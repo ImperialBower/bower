@@ -7,15 +7,19 @@
 GitHub will review your pull requests with CoPilot, and it will write them,
 too. So we handed the kata to CoPilot and let it open a pull request.
 
-Its attempt is preserved on the `copilot` branch of
-[the kata](https://github.com/devplaybooks/hell_in_a_cell_kata_rust_edition/tree/copilot).
-In this book's repository it's replayed exactly as it was handed in, forked
-from the kata as delivered, on a branch of the same name.
+Its attempt is preserved on the
+[`copilot/make-code-green`](https://github.com/folkengine/wsk_CoPilot2/tree/copilot/make-code-green)
+branch, as a single commit: *"Fix build errors and bugs in lib.rs, main.rs,
+and Cargo.toml."* CoPilot fought an earlier cut of the kata, one with a
+`#![warn(clippy::pedantic)]` line at the top of `lib.rs`, package version
+0.1.2, and `license = "GPL-3"`. None of those lines are on the scorecard, so
+this book replays CoPilot's edits, line for line, onto the kata as delivered in
+Part II. The result lives on a branch named `copilot`.
 
 > ✍️ **EDITOR:** Record the conditions: the date, the CoPilot surface (PR
 > agent? review? chat in the IDE?), the model if GitHub disclosed it, and the
-> exact prompt. See *Rules of Engagement*. The original PR is linked from the
-> branch's README.
+> exact prompt. See *Rules of Engagement*. Link the original PR, if there
+> was one.
 
 ## What it changed
 
@@ -55,7 +59,8 @@ path = "src/main.rs"
 pedantic = "warn"
 ```
 
-The library: the doc link, the return type, the name, and the typo.
+The library: the doc link, the doc test, the double space, the return type,
+the name, and the typo. Seven lines, and every one of them right.
 
 <!-- bower repo="hellbook" step="copilot" branch="copilot" file="src/lib.rs" op="replace" -->
 
@@ -73,13 +78,15 @@ pub struct Hello;
 /// use worlds_simplest_kata::Hello;
 ///
 /// let hello = Hello::hello("everyone".to_string());
-/// assert_eq!("Hello, everyone.", hello);
+// bower:show
+/// assert_eq!("Hello, everyone!", hello);
+// bower:show end
 ///
 /// ```
 impl Hello {
     // bower:show
     pub fn hello(name: String) -> String {
-        format!("Hello,  {}!", name)
+        format!("Hello, {}!", name)
     }
 
     pub fn hello_world() -> String {
@@ -119,28 +126,65 @@ fn main() {
 
 ```text
 cargo test --all
+[...]
+test src/lib.rs - Hello (line 8) ... ok
+[...]
+cargo clippy -- -Dclippy::all -Dclippy::pedantic
+error: this method could have a `#[must_use]` attribute
+  --> src/lib.rs:16:12
+   |
+16 |     pub fn hello(name: String) -> String {
+   |            ^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#must_use_candidate
+   = note: `-D clippy::must-use-candidate` implied by `-D clippy::pedantic`
+   = help: to override `-D clippy::pedantic` add `#[allow(clippy::must_use_candidate)]`
+help: add the attribute
+   |
+16 ~     #[must_use]
+17 ~     pub fn hello(name: String) -> String {
+   |
 
-running 1 test
-test tests::hello_world ... FAILED
+error: this argument is passed by value, but not consumed in the function body
+  --> src/lib.rs:16:24
+   |
+16 |     pub fn hello(name: String) -> String {
+   |                        ^^^^^^ help: consider changing the type to: `&str`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#needless_pass_by_value
+   = note: `-D clippy::needless-pass-by-value` implied by `-D clippy::pedantic`
+   = help: to override `-D clippy::pedantic` add `#[allow(clippy::needless_pass_by_value)]`
 
-failures:
+error: variables can be used directly in the `format!` string
+  --> src/lib.rs:17:9
+   |
+17 |         format!("Hello, {}!", name)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#uninlined_format_args
+   = note: `-D clippy::uninlined-format-args` implied by `-D clippy::pedantic`
+   = help: to override `-D clippy::pedantic` add `#[allow(clippy::uninlined_format_args)]`
+help: change this to
+   |
+17 -         format!("Hello, {}!", name)
+17 +         format!("Hello, {name}!")
+   |
 
----- tests::hello_world stdout ----
+error: this method could have a `#[must_use]` attribute
+  --> src/lib.rs:20:12
+   |
+20 |     pub fn hello_world() -> String {
+   |            ^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#must_use_candidate
+help: add the attribute
+   |
+20 ~     #[must_use]
+21 ~     pub fn hello_world() -> String {
+   |
 
-thread 'tests::hello_world' panicked at src/lib.rs:31:9:
-assertion `left == right` failed
-  left: "Hello, world!"
- right: "Hello,  world!"
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-
-
-failures:
-    tests::hello_world
-
-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out
-
-error: test failed, to rerun pass `--lib`
-make: *** [test] Error 101
+error: could not compile `worlds_simplest_kata` (lib) due to 4 previous errors
+make: *** [clippy] Error 101
 ```
 
 <!-- bower repo="hellbook" branch="copilot" pr="CoPilot's attempt at the kata" -->
@@ -159,10 +203,10 @@ See Part IV, "CoPilot", for the round-by-round scoring.
 | 3 | `&'static str` vs. `String` | ✅ returns `String` |
 | 4 | `hello__world` dunder | ✅ renamed |
 | 5 | …in all three places | ✅ lib, test, `main.rs` |
-| 6 | Two spaces in `format!` | ❌ |
+| 6 | Two spaces in `format!` | ✅ |
 | 7 | `wirld` | ✅ |
 | 8 | Double `!` | ✅ (by removing it from the caller) |
-| 9 | Doc test expects a period | ❌ |
+| 9 | Doc test expects a period | ✅ |
 | 10–12 | Clippy pedantic | ❌ not attempted |
 | 13 | `fn  hello_world` formatting | ✅ (incidentally, in the rename) |
 | 14 | `[Helo]` broken doc link | ✅ |
@@ -176,13 +220,15 @@ The scorecard's numbering is from *The Scorecard*, at the end of Part III.
 
 > ✍️ **EDITOR:** Your commentary. A few things worth drawing out:
 >
-> - The fixes it made are the ones a compiler error or a squint at the diff
->   hands you. The ones it missed need something to be *run*: the unit test
->   would have caught the double space, and `cargo test` runs the doc test.
->   Did it run anything at all?
+> - Everything it fixed, it fixed correctly, and `cargo test` is fully
+>   green, doc test included. Everything it missed is a judge that never
+>   scored its PR: Clippy and Fmt. It fixed what the PR's checks showed it,
+>   and nothing more.
 > - What did the PR's checks show? If Clippy and Fmt were skipped on the
 >   pull request, as Round 9 describes, how green did CoPilot's PR look?
-> - Your old draft saw a different CoPilot run get six of seven gates green,
->   and fail only on Clippy. Worth saying whether results vary run to run.
+> - This is the run your old draft described: every test fixed, then red
+>   on Clippy. An earlier CoPilot attempt (the kata's own `copilot` branch)
+>   left the double space and the doc test's period alone. Worth saying
+>   that results vary run to run.
 
 > ✍️ **EDITOR:** Verdict and round score.

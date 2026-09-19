@@ -195,31 +195,68 @@
 010 r8-docs expect=pass anchor=src/p3-08-round-8-docs.md:25 files=src/lib.rs
 011 r9-referee expect=pass anchor=src/p3-09-round-9-the-referee.md:36 files=.github/workflows/CI.yaml,Makefile
 012 r10-undercard expect=pass anchor=src/p3-10-round-10-the-undercard.md:19 files=Cargo.toml
-013 copilot expect=test_fail anchor=src/p4-02-copilot.md:26 files=Cargo.toml,src/lib.rs,src/main.rs line=copilot parents=002
-    output verify at=src/p4-02-copilot.md:118
+013 copilot expect=test_fail anchor=src/p4-02-copilot.md:30 files=Cargo.toml,src/lib.rs,src/main.rs line=copilot parents=002
+    output verify at=src/p4-02-copilot.md:125
     > cargo test --all
+    > [...]
+    > test src/lib.rs - Hello (line 8) ... ok
+    > [...]
+    > cargo clippy -- -Dclippy::all -Dclippy::pedantic
+    > error: this method could have a `#[must_use]` attribute
+    >   --> src/lib.rs:16:12
+    >    |
+    > 16 |     pub fn hello(name: String) -> String {
+    >    |            ^^^^^
+    >    |
+    >    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#must_use_candidate
+    >    = note: `-D clippy::must-use-candidate` implied by `-D clippy::pedantic`
+    >    = help: to override `-D clippy::pedantic` add `#[allow(clippy::must_use_candidate)]`
+    > help: add the attribute
+    >    |
+    > 16 ~     #[must_use]
+    > 17 ~     pub fn hello(name: String) -> String {
+    >    |
     > 
-    > running 1 test
-    > test tests::hello_world ... FAILED
+    > error: this argument is passed by value, but not consumed in the function body
+    >   --> src/lib.rs:16:24
+    >    |
+    > 16 |     pub fn hello(name: String) -> String {
+    >    |                        ^^^^^^ help: consider changing the type to: `&str`
+    >    |
+    >    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#needless_pass_by_value
+    >    = note: `-D clippy::needless-pass-by-value` implied by `-D clippy::pedantic`
+    >    = help: to override `-D clippy::pedantic` add `#[allow(clippy::needless_pass_by_value)]`
     > 
-    > failures:
+    > error: variables can be used directly in the `format!` string
+    >   --> src/lib.rs:17:9
+    >    |
+    > 17 |         format!("Hello, {}!", name)
+    >    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    >    |
+    >    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#uninlined_format_args
+    >    = note: `-D clippy::uninlined-format-args` implied by `-D clippy::pedantic`
+    >    = help: to override `-D clippy::pedantic` add `#[allow(clippy::uninlined_format_args)]`
+    > help: change this to
+    >    |
+    > 17 -         format!("Hello, {}!", name)
+    > 17 +         format!("Hello, {name}!")
+    >    |
     > 
-    > ---- tests::hello_world stdout ----
+    > error: this method could have a `#[must_use]` attribute
+    >   --> src/lib.rs:20:12
+    >    |
+    > 20 |     pub fn hello_world() -> String {
+    >    |            ^^^^^^^^^^^
+    >    |
+    >    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#must_use_candidate
+    > help: add the attribute
+    >    |
+    > 20 ~     #[must_use]
+    > 21 ~     pub fn hello_world() -> String {
+    >    |
     > 
-    > thread 'tests::hello_world' panicked at src/lib.rs:31:9:
-    > assertion `left == right` failed
-    >   left: "Hello, world!"
-    >  right: "Hello,  world!"
-    > note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-    > 
-    > 
-    > failures:
-    >     tests::hello_world
-    > 
-    > test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out
-    > 
-    > error: test failed, to rerun pass `--lib`
-    > make: *** [test] Error 101
+    > error: could not compile `worlds_simplest_kata` (lib) due to 4 previous errors
+    > make: *** [clippy] Error 101
 
 [hellbook.branches]
 copilot from=002 head=013 merged=no pr="CoPilot's attempt at the kata" state=open

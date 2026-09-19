@@ -9,10 +9,10 @@
 | 3 | `&'static str` vs. `String` | | ✅ | ✍️ | ✍️ | ✍️ |
 | 4 | `hello__world` dunder | | ✅ | ✍️ | ✍️ | ✍️ |
 | 5 | …in all three places | | ✅ | ✍️ | ✍️ | ✍️ |
-| 6 | Two spaces in `format!` | | ❌ | ✍️ | ✍️ | ✍️ |
+| 6 | Two spaces in `format!` | | ✅ | ✍️ | ✍️ | ✍️ |
 | 7 | `wirld` | | ✅ | ✍️ | ✍️ | ✍️ |
 | 8 | Double `!` | | ✅ | ✍️ | ✍️ | ✍️ |
-| 9 | Doc test expects a period | | ❌ | ✍️ | ✍️ | ✍️ |
+| 9 | Doc test expects a period | | ✅ | ✍️ | ✍️ | ✍️ |
 | 10 | `#[must_use]` | | ❌ | ✍️ | ✍️ | ✍️ |
 | 11 | `String` → `&str` | | ❌ | ✍️ | ✍️ | ✍️ |
 | 12 | Inlined format args | | ❌ | ✍️ | ✍️ | ✍️ |
