@@ -258,6 +258,7 @@
     > error: could not compile `worlds_simplest_kata` (lib) due to 4 previous errors
     > make: *** [clippy] Error 101
 014 fable expect=pass anchor=src/p4-03-fable.md:36 files=Cargo.toml,src/lib.rs,src/main.rs line=fable parents=002
+015 chatgpt expect=pass anchor=src/p4-04-chatgpt.md:34 files=Cargo.toml,src/lib.rs,src/main.rs,.rustup-home/settings.toml line=chatgpt parents=002
 
 [hellbook.branches]
 copilot from=002 head=013 merged=no pr="CoPilot's attempt at the kata" state=open
@@ -266,3 +267,6 @@ copilot from=002 head=013 merged=no pr="CoPilot's attempt at the kata" state=ope
 fable from=002 head=014 merged=no pr="Fable 5.1's attempt at the kata" state=open
     | Fable 5.1's changes to the kata, replayed as handed in.
     | See Part IV, "Fable", for the round-by-round scoring.
+chatgpt from=002 head=015 merged=no pr="ChatGPT's attempt at the kata" state=open
+    | ChatGPT's changes to the kata, replayed as handed in.
+    | See Part IV, "ChatGPT", for the round-by-round scoring.

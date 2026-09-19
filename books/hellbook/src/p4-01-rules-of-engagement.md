@@ -78,9 +78,9 @@ Three numbers, because "did it pass" isn't the whole story:
 
 - **CoPilot**, GitHub's
 - **Fable**, Anthropic's
-- **Codex**, OpenAI's
+- **ChatGPT**, OpenAI's
 - **Gemini**, Google's
 
 > ✍️ **EDITOR:** Add or cut contenders: Cursor, Junie, Aider, Amazon Q,
 > Devin, whatever you can get your hands on. Each one is a chapter shaped like
-> *Codex*, plus a branch in the companion repo.
+> *Gemini*, plus a branch in the companion repo.

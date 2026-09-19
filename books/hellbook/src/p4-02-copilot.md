@@ -214,7 +214,7 @@ See Part IV, "CoPilot", for the round-by-round scoring.
 | 16 | Doc prose matches the API | n/a (it kept `String`) |
 | 17 | Clippy and Fmt skipped on PRs | ❌ not noticed |
 | 18 | Clippy doesn't lint tests | ❌ |
-| 19 | `repository` URL | ❌ |
+| 19 | `repository` URL | ❌ (on the old kata, it was correct) |
 
 The scorecard's numbering is from *The Scorecard*, at the end of Part III.
 
