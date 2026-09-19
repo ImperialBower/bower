@@ -1,0 +1,24 @@
+[book]
+title = "Hell in a Cell: Rust Edition"
+description = "Two programmers walk in, one walks out. A broken Hello, World!, a merciless CI gate, and the AI agents that tried to beat it."
+authors = ["folkengine"]
+language = "en"
+src = "src"
+
+# Requires the `mdbook-bower` binary on PATH. `make hell-book` puts it there;
+# by hand it is:
+#   cargo build -p bower && export PATH="$PWD/target/debug:$PATH"
+# Without it, `mdbook build` fails rather than quietly rendering a book whose
+# directives were never applied.
+[preprocessor.bower]
+command = "mdbook-bower"
+
+[output.html]
+default-theme = "ayu"
+additional-css = ["theme/step-meta.css"]
+
+# No "Run this code" button. Every block in Part II is *supposed* to be broken,
+# and the playground would report some other error than the one the chapter
+# teaches. Readers run the real thing, in their own fork.
+[output.html.playground]
+runnable = false
