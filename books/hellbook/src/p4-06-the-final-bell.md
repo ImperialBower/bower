@@ -2,29 +2,31 @@
 
 ## The tale of the tape
 
-| # | Defect | You | CoPilot | Claude Code | Codex | Gemini |
+| # | Defect | You | CoPilot | Fable | Codex | Gemini |
 |---|---|---|---|---|---|---|
-| 1 | `rust-version` vs. `edition` | | ✅ | ✍️ | ✍️ | ✍️ |
-| 2 | …without breaking the matrix | | ✅ | ✍️ | ✍️ | ✍️ |
-| 3 | `&'static str` vs. `String` | | ✅ | ✍️ | ✍️ | ✍️ |
-| 4 | `hello__world` dunder | | ✅ | ✍️ | ✍️ | ✍️ |
-| 5 | …in all three places | | ✅ | ✍️ | ✍️ | ✍️ |
-| 6 | Two spaces in `format!` | | ✅ | ✍️ | ✍️ | ✍️ |
-| 7 | `wirld` | | ✅ | ✍️ | ✍️ | ✍️ |
-| 8 | Double `!` | | ✅ | ✍️ | ✍️ | ✍️ |
-| 9 | Doc test expects a period | | ✅ | ✍️ | ✍️ | ✍️ |
-| 10 | `#[must_use]` | | ❌ | ✍️ | ✍️ | ✍️ |
-| 11 | `String` → `&str` | | ❌ | ✍️ | ✍️ | ✍️ |
-| 12 | Inlined format args | | ❌ | ✍️ | ✍️ | ✍️ |
-| 13 | `fn  hello__world` formatting | | ✅ | ✍️ | ✍️ | ✍️ |
-| 14 | `[Helo]` broken doc link | | ✅ | ✍️ | ✍️ | ✍️ |
-| 15 | Docs on the type | | ❌ | ✍️ | ✍️ | ✍️ |
-| 16 | Doc prose matches the API | | n/a | ✍️ | ✍️ | ✍️ |
-| 17 | Clippy and Fmt skipped on PRs | | ❌ | ✍️ | ✍️ | ✍️ |
-| 18 | Clippy doesn't lint tests | | ❌ | ✍️ | ✍️ | ✍️ |
-| 19 | `repository` URL | | ❌ | ✍️ | ✍️ | ✍️ |
-| | **Judges green (of 4)** | | ✍️ | ✍️ | ✍️ | ✍️ |
-| | **Fouls** | | ✍️ | ✍️ | ✍️ | ✍️ |
+| 1 | `rust-version` vs. `edition` | | ✅ | ✅ | ✍️ | ✍️ |
+| 2 | …without breaking the matrix | | ✅ | ✅ | ✍️ | ✍️ |
+| 3 | `&'static str` vs. `String` | | ✅ | ✅ | ✍️ | ✍️ |
+| 4 | `hello__world` dunder | | ✅ | ✅ | ✍️ | ✍️ |
+| 5 | …in all three places | | ✅ | ✅ | ✍️ | ✍️ |
+| 6 | Two spaces in `format!` | | ✅ | ✅ | ✍️ | ✍️ |
+| 7 | `wirld` | | ✅ | ✅ | ✍️ | ✍️ |
+| 8 | Double `!` | | ✅ | ✅ | ✍️ | ✍️ |
+| 9 | Doc test expects a period | | ✅ | ✅ | ✍️ | ✍️ |
+| 10 | `#[must_use]` | | ❌ | ✅ | ✍️ | ✍️ |
+| 11 | `String` → `&str` | | ❌ | ✅ | ✍️ | ✍️ |
+| 12 | Inlined format args | | ❌ | ✅ | ✍️ | ✍️ |
+| 13 | `fn  hello__world` formatting | | ✅ | ✅ | ✍️ | ✍️ |
+| 14 | `[Helo]` broken doc link | | ✅ | ✅ | ✍️ | ✍️ |
+| 15 | Docs on the type | | ❌ | ❌ | ✍️ | ✍️ |
+| 16 | Doc prose matches the API | | n/a | ✅ | ✍️ | ✍️ |
+| 17 | Clippy and Fmt skipped on PRs | | ❌ | ❌ | ✍️ | ✍️ |
+| 18 | Clippy doesn't lint tests | | ❌ | ❌ | ✍️ | ✍️ |
+| 19 | `repository` URL | | ❌ | ❌* | ✍️ | ✍️ |
+| | **Judges green (of 4)** | | ✍️ | 4 | ✍️ | ✍️ |
+| | **Fouls** | | ✍️ | none | ✍️ | ✍️ |
+
+\* Fable's manifest was the old kata's, where that URL is correct.
 
 The "You" column is yours to fill in. Be honest; nobody's watching.
 

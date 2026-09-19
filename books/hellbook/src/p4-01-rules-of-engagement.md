@@ -77,10 +77,10 @@ Three numbers, because "did it pass" isn't the whole story:
 ## The card
 
 - **CoPilot**, GitHub's
-- **Claude Code**, Anthropic's
+- **Fable**, Anthropic's
 - **Codex**, OpenAI's
 - **Gemini**, Google's
 
 > ✍️ **EDITOR:** Add or cut contenders: Cursor, Junie, Aider, Amazon Q,
 > Devin, whatever you can get your hands on. Each one is a chapter shaped like
-> *Claude Code*, plus a branch in the companion repo.
+> *Codex*, plus a branch in the companion repo.

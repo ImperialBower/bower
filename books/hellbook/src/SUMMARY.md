@@ -35,7 +35,7 @@
 
 - [Rules of Engagement](p4-01-rules-of-engagement.md)
 - [CoPilot](p4-02-copilot.md)
-- [Claude Code](p4-03-claude-code.md)
+- [Fable](p4-03-fable.md)
 - [Codex](p4-04-codex.md)
 - [Gemini](p4-05-gemini.md)
 - [The Final Bell](p4-06-the-final-bell.md)
