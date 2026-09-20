@@ -1,4 +1,4 @@
-.PHONY: default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity minimal plan slow book epub pdf ship-hello ship-hello-execute failures-book failures-epub failures-pdf failures ship-failures ship-failures-execute
+.PHONY: default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity minimal plan slow book epub pdf ship-hello ship-hello-execute failures-book failures-epub failures-pdf failures ship-failures ship-failures-execute hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute
 default: ayce
 
 help:  ## self-documenting: every target has a '## comment' printed here
@@ -142,3 +142,50 @@ ship-failures: failures failures-epub failures-pdf ## the whole book, then repor
 
 ship-failures-execute: ship-failures ## the same, then push the repo, its site, and a release
 	cargo run -q -p bower -- --book $(R4F) push -o $(R4F_OUT) --execute
+
+# ---------------------------------------------------------------------------
+# Hell in a Cell: Rust Edition — the kata book.
+#
+# The same shape as Rust for Failures, and standalone for the same reason:
+# nothing in `ayce`, `build` or CI reaches these targets. Its repo's `verify`
+# is `make ci` inside each replayed tree, so `hell` needs `make` on PATH as
+# well as the pinned toolchain's clippy and rustfmt.
+# ---------------------------------------------------------------------------
+
+HELL     := books/hellbook
+HELL_OUT := target/hellbook
+# The book's `verify` runs `make ci` in each replayed tree. Run from here, that
+# inner make would see this make's MAKELEVEL and print `make[1]: ***` where the
+# recorded outputs say `make: ***`. Clearing it makes `make hell` and a bare
+# `bower verify` print the same thing.
+HELL_BOWER := env -u MAKELEVEL -u MAKEFLAGS -u MFLAGS cargo run -q -p bower -- --book $(HELL)
+
+hell-plan: ## regenerate the Hell in a Cell lock after editing a chapter
+	$(HELL_BOWER) plan
+
+hell-record: ## replay Hell in a Cell and rewrite every recorded compiler output that drifted
+	$(HELL_BOWER) verify --record
+
+hell-book: ## render Hell in a Cell as HTML
+	cargo build -p bower --all-features
+	PATH="$(CURDIR)/target/debug:$$PATH" cargo run -q -p bower -- \
+		--book $(HELL) publish --target html -o $(HELL)/book
+
+hell-epub: ## render Hell in a Cell as an epub (needs pandoc)
+	$(HELL_BOWER) publish --target epub -o $(HELL)/published
+
+hell-pdf: ## render Hell in a Cell as a PDF (needs pandoc and typst)
+	$(HELL_BOWER) publish --target pdf -o $(HELL)/published
+
+hell: hell-book ## build, verify and render Hell in a Cell, then report drift
+	$(HELL_BOWER) build -o $(HELL_OUT)
+	$(HELL_BOWER) verify
+	$(HELL_BOWER) status -o $(HELL_OUT)
+
+ship-hell: hell hell-epub hell-pdf ## the whole book, then report what a push would do
+	$(HELL_BOWER) push -o $(HELL_OUT)
+	@echo
+	@echo "dry run only. to publish: make ship-hell-execute"
+
+ship-hell-execute: ship-hell ## the same, then push the repo, its site, and a release
+	$(HELL_BOWER) push -o $(HELL_OUT) --execute

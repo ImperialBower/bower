@@ -1,0 +1,39 @@
+# Hell in a Cell: Rust Edition — the replay layer's configuration.
+# `bower/src/config.rs` parses this file; `bower-core` never sees it.
+
+[book]
+# The timestamp base for deterministic commit SHAs. Replay never reads a clock:
+# every commit's time is this epoch plus its step number, in minutes.
+epoch = 2026-09-19T00:00:00Z
+# EDITOR: confirm the owner. Nothing dials out until `make ship-hell-execute`.
+site = "https://abstecker.github.io/hellbook"
+version = "0.0.1"
+
+[identity]
+name = "folkengine"
+email = "bower@folkengine.example"
+
+# One repository receives both halves of this book: the kata's code, round by
+# round, on the default branch, and the rendered book on `site_branch`. The
+# AI contenders' attempts live on branches of their own (Part IV).
+[repos.hellbook]
+github = "abstecker/hellbook"
+site_branch = "gh-pages"
+assets = "published"
+template = "template"
+keep_region_markers = false
+# The referee is the kata's own CI. `check` answers "does it compile";
+# `verify` is `make ci`, the template's local mirror of .github/workflows/CI.yaml
+# (test, clippy, fmt, doc — with RUSTFLAGS=-Dwarnings, as the workflow sets it).
+# So `expect="test_fail"` in this book means "compiles, but the gate is red",
+# and every `output="verify"` block is what the referee actually said.
+check = "cargo check"
+verify = "make ci"
+# The compiler for every step. The book records what the compiler says, so
+# which compiler says it is part of the book. Matches the workspace pin.
+toolchain = "1.98.1"
+
+[repos.hellbook.links]
+blob = "https://github.com/abstecker/hellbook/blob/{tag}/{path}#L{start}-L{end}"
+tree = "https://github.com/abstecker/hellbook/tree/{tag}"
+commit = "https://github.com/abstecker/hellbook/commit/{tag}"

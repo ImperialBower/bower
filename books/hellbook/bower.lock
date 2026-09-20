@@ -1,0 +1,272 @@
+# bower.lock — generated; review, don't edit
+
+[hellbook]
+001 corner expect=none anchor=src/p1-04-your-corner.md:74 files=Makefile
+002 kata expect=compile_fail anchor=src/p2-01-the-manifest.md:10 files=Cargo.toml,src/lib.rs,src/main.rs,.github/workflows/CI.yaml
+    exercise form=block answer=r1-manifest task="Make the GitHub Actions green"
+    | Fork [the kata](https://github.com/devplaybooks/hell_in_a_cell_kata_rust_edition),
+    | enable GitHub Actions on your fork, and push until every job is green —
+    | both entries in the test matrix included.
+    | 
+    | - Run the four commands from `HINTS.md` locally before you push. They are
+    |   most of the referee, but not all of it.
+    | - Fix one thing at a time and re-run. The tools report problems in an order,
+    |   and some problems hide behind others.
+    | - Don't delete a test, a doc test, or a job to make it pass. That isn't
+    |   winning; that's bribing the referee.
+    | - Green isn't done. When you get there, reread every line one more time.
+    output check at=src/p3-01-round-1-the-manifest.md:7
+    > error: failed to parse manifest at `Cargo.toml`
+    > 
+    > Caused by:
+    >   rust-version 1.72.1 is incompatible with the version (1.85.0) required by the specified edition (2024)
+003 r1-manifest expect=compile_fail anchor=src/p3-01-round-1-the-manifest.md:51 files=Cargo.toml
+    output check at=src/p3-01-round-1-the-manifest.md:85
+    > error[E0308]: mismatched types
+    >   --> src/lib.rs:21:9
+    >    |
+    > 20 |     pub fn  hello__world() -> &'static str {
+    >    |                               ------------ expected `&'static str` because of return type
+    > 21 |         Hello::hello("wirld!".to_string())
+    >    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `&str`, found `String`
+    >    |
+    > help: consider borrowing here
+    >    |
+    > 21 |         &Hello::hello("wirld!".to_string())
+    >    |         +
+    > 
+    > For more information about this error, try `rustc --explain E0308`.
+    > error: could not compile `worlds_simplest_kata` (lib) due to 1 previous error
+004 r2-types expect=test_fail anchor=src/p3-02-round-2-the-types.md:53 files=src/lib.rs
+    output verify at=src/p3-02-round-2-the-types.md:101
+    > cargo test --all
+    > error: method `hello__world` should have a snake case name
+    >   --> src/lib.rs:20:13
+    >    |
+    > 20 |     pub fn  hello__world() -> String {
+    >    |             ^^^^^^^^^^^^ help: convert the identifier to snake case: `hello_world`
+    >    |
+    >    = note: `-D non-snake-case` implied by `-D warnings`
+    >    = help: to override `-D warnings` add `#[allow(non_snake_case)]`
+    > 
+    > error: could not compile `worlds_simplest_kata` (lib) due to 1 previous error
+    > make: *** [test] Error 101
+005 r3-name expect=test_fail anchor=src/p3-03-round-3-the-name.md:17 files=src/lib.rs,src/main.rs
+    output verify at=src/p3-03-round-3-the-name.md:79
+    > cargo test --all
+    > 
+    > running 1 test
+    > test tests::hello_world ... FAILED
+    > 
+    > failures:
+    > 
+    > ---- tests::hello_world stdout ----
+    > 
+    > thread 'tests::hello_world' panicked at src/lib.rs:31:9:
+    > assertion `left == right` failed
+    >   left: "Hello, world!"
+    >  right: "Hello,  wirld!!"
+    > note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+    > 
+    > 
+    > failures:
+    >     tests::hello_world
+    > 
+    > test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out
+    > 
+    > error: test failed, to rerun pass `--lib`
+    > make: *** [test] Error 101
+006 r4-greeting expect=test_fail anchor=src/p3-04-round-4-the-greeting.md:23 files=src/lib.rs
+    output verify at=src/p3-04-round-4-the-greeting.md:67
+    > cargo test --all
+    > 
+    > running 1 test
+    > test tests::hello_world ... ok
+    > [...]
+    > running 1 test
+    > test src/lib.rs - Hello (line 8) ... FAILED
+    > 
+    > failures:
+    > 
+    > ---- src/lib.rs - Hello (line 8) stdout ----
+    > Test executable failed (exit status: 101).
+    > 
+    > stderr:
+    > [...]
+    > assertion `left == right` failed
+    >   left: "Hello, everyone."
+    >  right: "Hello, everyone!"
+    > [...]
+    > error: doctest failed, to rerun pass `--doc`
+    > make: *** [test] Error 101
+007 r5-doc-test expect=test_fail anchor=src/p3-05-round-5-the-doc-test.md:20 files=src/lib.rs
+    output verify at=src/p3-05-round-5-the-doc-test.md:72
+    > cargo test --all
+    > [...]
+    > test src/lib.rs - Hello (line 8) ... ok
+    > [...]
+    > cargo clippy -- -Dclippy::all -Dclippy::pedantic
+    > error: this method could have a `#[must_use]` attribute
+    >   --> src/lib.rs:16:12
+    >    |
+    > 16 |     pub fn hello(name: String) -> String {
+    >    |            ^^^^^
+    >    |
+    >    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#must_use_candidate
+    >    = note: `-D clippy::must-use-candidate` implied by `-D clippy::pedantic`
+    >    = help: to override `-D clippy::pedantic` add `#[allow(clippy::must_use_candidate)]`
+    > help: add the attribute
+    >    |
+    > 16 ~     #[must_use]
+    > 17 ~     pub fn hello(name: String) -> String {
+    >    |
+    > 
+    > error: this argument is passed by value, but not consumed in the function body
+    >   --> src/lib.rs:16:24
+    >    |
+    > 16 |     pub fn hello(name: String) -> String {
+    >    |                        ^^^^^^ help: consider changing the type to: `&str`
+    >    |
+    >    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#needless_pass_by_value
+    >    = note: `-D clippy::needless-pass-by-value` implied by `-D clippy::pedantic`
+    >    = help: to override `-D clippy::pedantic` add `#[allow(clippy::needless_pass_by_value)]`
+    > 
+    > error: variables can be used directly in the `format!` string
+    >   --> src/lib.rs:17:9
+    >    |
+    > 17 |         format!("Hello, {}!", name)
+    >    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    >    |
+    >    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#uninlined_format_args
+    >    = note: `-D clippy::uninlined-format-args` implied by `-D clippy::pedantic`
+    >    = help: to override `-D clippy::pedantic` add `#[allow(clippy::uninlined_format_args)]`
+    > help: change this to
+    >    |
+    > 17 -         format!("Hello, {}!", name)
+    > 17 +         format!("Hello, {name}!")
+    >    |
+    > 
+    > error: this method could have a `#[must_use]` attribute
+    >   --> src/lib.rs:20:13
+    >    |
+    > 20 |     pub fn  hello_world() -> String {
+    >    |             ^^^^^^^^^^^
+    >    |
+    >    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#must_use_candidate
+    > help: add the attribute
+    >    |
+    > 20 ~     #[must_use]
+    > 21 ~     pub fn  hello_world() -> String {
+    >    |
+    > 
+    > error: could not compile `worlds_simplest_kata` (lib) due to 4 previous errors
+    > make: *** [clippy] Error 101
+008 r6-clippy expect=test_fail anchor=src/p3-06-round-6-clippy.md:40 files=src/lib.rs
+    output verify at=src/p3-06-round-6-clippy.md:91
+    > cargo test --all
+    > [...]
+    > cargo clippy -- -Dclippy::all -Dclippy::pedantic
+    > cargo fmt --all -- --check
+    > Diff in src/lib.rs:19:
+    > [...]
+    > -    pub fn  hello_world() -> String {
+    > [...]
+    > make: *** [fmt] Error 1
+009 r7-fmt expect=test_fail anchor=src/p3-07-round-7-format.md:14 files=src/lib.rs
+    output verify at=src/p3-07-round-7-format.md:64
+    > cargo test --all
+    > [...]
+    > cargo clippy -- -Dclippy::all -Dclippy::pedantic
+    > cargo fmt --all -- --check
+    > RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --document-private-items
+    > [...]
+    > error: unresolved link to `Helo`
+    >  --> src/lib.rs:3:10
+    >   |
+    > 3 | /// The [Helo] project is a simple hello world program. It comes with two methods:
+    >   |          ^^^^ no item named `Helo` in scope
+    >   |
+    >   = help: to escape `[` and `]` characters, add '\' before them like `\[` or `\]`
+    >   = note: `-D rustdoc::broken-intra-doc-links` implied by `-D warnings`
+    >   = help: to override `-D warnings` add `#[allow(rustdoc::broken_intra_doc_links)]`
+    > 
+    > error: could not document `worlds_simplest_kata`
+    > make: *** [doc] Error 101
+010 r8-docs expect=pass anchor=src/p3-08-round-8-docs.md:25 files=src/lib.rs
+011 r9-referee expect=pass anchor=src/p3-09-round-9-the-referee.md:36 files=.github/workflows/CI.yaml,Makefile
+012 r10-undercard expect=pass anchor=src/p3-10-round-10-the-undercard.md:19 files=Cargo.toml
+013 copilot expect=test_fail anchor=src/p4-02-copilot.md:30 files=Cargo.toml,src/lib.rs,src/main.rs line=copilot parents=002
+    output verify at=src/p4-02-copilot.md:125
+    > cargo test --all
+    > [...]
+    > test src/lib.rs - Hello (line 8) ... ok
+    > [...]
+    > cargo clippy -- -Dclippy::all -Dclippy::pedantic
+    > error: this method could have a `#[must_use]` attribute
+    >   --> src/lib.rs:16:12
+    >    |
+    > 16 |     pub fn hello(name: String) -> String {
+    >    |            ^^^^^
+    >    |
+    >    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#must_use_candidate
+    >    = note: `-D clippy::must-use-candidate` implied by `-D clippy::pedantic`
+    >    = help: to override `-D clippy::pedantic` add `#[allow(clippy::must_use_candidate)]`
+    > help: add the attribute
+    >    |
+    > 16 ~     #[must_use]
+    > 17 ~     pub fn hello(name: String) -> String {
+    >    |
+    > 
+    > error: this argument is passed by value, but not consumed in the function body
+    >   --> src/lib.rs:16:24
+    >    |
+    > 16 |     pub fn hello(name: String) -> String {
+    >    |                        ^^^^^^ help: consider changing the type to: `&str`
+    >    |
+    >    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#needless_pass_by_value
+    >    = note: `-D clippy::needless-pass-by-value` implied by `-D clippy::pedantic`
+    >    = help: to override `-D clippy::pedantic` add `#[allow(clippy::needless_pass_by_value)]`
+    > 
+    > error: variables can be used directly in the `format!` string
+    >   --> src/lib.rs:17:9
+    >    |
+    > 17 |         format!("Hello, {}!", name)
+    >    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    >    |
+    >    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#uninlined_format_args
+    >    = note: `-D clippy::uninlined-format-args` implied by `-D clippy::pedantic`
+    >    = help: to override `-D clippy::pedantic` add `#[allow(clippy::uninlined_format_args)]`
+    > help: change this to
+    >    |
+    > 17 -         format!("Hello, {}!", name)
+    > 17 +         format!("Hello, {name}!")
+    >    |
+    > 
+    > error: this method could have a `#[must_use]` attribute
+    >   --> src/lib.rs:20:12
+    >    |
+    > 20 |     pub fn hello_world() -> String {
+    >    |            ^^^^^^^^^^^
+    >    |
+    >    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.98.0/index.html#must_use_candidate
+    > help: add the attribute
+    >    |
+    > 20 ~     #[must_use]
+    > 21 ~     pub fn hello_world() -> String {
+    >    |
+    > 
+    > error: could not compile `worlds_simplest_kata` (lib) due to 4 previous errors
+    > make: *** [clippy] Error 101
+014 fable expect=pass anchor=src/p4-03-fable.md:36 files=Cargo.toml,src/lib.rs,src/main.rs line=fable parents=002
+015 chatgpt expect=pass anchor=src/p4-04-chatgpt.md:34 files=Cargo.toml,src/lib.rs,src/main.rs,.rustup-home/settings.toml line=chatgpt parents=002
+
+[hellbook.branches]
+copilot from=002 head=013 merged=no pr="CoPilot's attempt at the kata" state=open
+    | CoPilot's changes to the Hell in a Cell kata, replayed as handed in.
+    | See Part IV, "CoPilot", for the round-by-round scoring.
+fable from=002 head=014 merged=no pr="Fable 5.1's attempt at the kata" state=open
+    | Fable 5.1's changes to the kata, replayed as handed in.
+    | See Part IV, "Fable", for the round-by-round scoring.
+chatgpt from=002 head=015 merged=no pr="ChatGPT's attempt at the kata" state=open
+    | ChatGPT's changes to the kata, replayed as handed in.
+    | See Part IV, "ChatGPT", for the round-by-round scoring.
