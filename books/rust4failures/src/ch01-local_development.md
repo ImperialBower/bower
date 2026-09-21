@@ -1,274 +1,178 @@
 # The First Perspective
 
-## TL;DR
+One of the main ways that I think about systems is in terms of perspectives. One of the reasons I
+like poker so much as the foundational domain for this work is that it has all of the perspectives
+spelled out plainly if you care to notice.
 
-Taking our first look at our repository. Get the code to run locally, isolate the problems, and
-fix them.
+While there are perspectives to the domain we will be working with, there are also perspectives
+in software systems. We build things that run on servers. Those servers are interacted with by 
+clients. Those servers are monitored by platforms and engineers. The data they create, process, 
+and use are stored in databases. 
 
-------- 
+None of those perspectives matter at all without the first perspective: you. That means being able
+to run code and develop it. Here's my setup: 
 
-Systems are all about perspectives. When exploring a problem, I like to start with
-mapping out the different perspectives that will be interacting with it. For example, let's take
-a game of chess. In this case, an blindfold chess exhibition match between the #1 player in the world,
-[Magnus Carlsen](https://en.chessbase.com/post/ice-barcelona-2026-exhibition), and the #2 [Hikaru Nakamura](https://hikarunakamura.com/). 
+- macOS 26.7 on Apple Silicon
+- [Oh My Zsh](https://ohmyz.sh/)
+- [JetBrains RustRover](https://www.jetbrains.com/rust/), [VSCode](https://code.visualstudio.com/) & [Neovim](https://neovim.io/)
+- [Rustup](https://rustup.rs/) & [Cargo](https://doc.rust-lang.org/cargo/)
 
-Take a minute, and try to picture all of there different perspectives that can exist on a simple, 
-15 minute game.
+## Let's go
 
-...
+First thing we're going to do is create a new Rust project. One of the things that I really love about
+the language is how easy they make it to manage projects. Languages like Python are a hellscape.
+[Uv](https://docs.astral.sh/uv/), [Poetry](https://python-poetry.org/),
+[Hatch](https://hatch.pypa.io/latest/), [PDM](https://pdm-project.org/en/latest/),
+[pip](https://pip.pypa.io/en/stable/); gang, I love ya, but come on. I just got myself acclimated to 
+Poetry when uv became all the rage. 
 
-Here's what I came up with:
-
-- Magnus while playing
-- Hikaru while playing
-- Each of the players coaching.
-- Each of the players past experiences playing each other.
-- The live, [play by play on Take Take Take](https://www.youtube.com/live/_gL44mmsLlI?t=5911s) by GM David Howell and WFM Maud Rødsmoen.
-- GothamChess aka Levy Rozman and GM Benjamin Bok doing play by play on [Hikaru's YouTube Channel](https://www.youtube.com/watch?v=UlwCgM5x9IM).
-- GothamChess aka Levy Rozman giving his famous brand of [analysis of the game](https://www.youtube.com/watch?v=1YXsf6cmY4Y) on his YouTube channel.
-- A [playable web version of the game](https://www.chess.com/events/ice-2026-fira-barcelona-event/01/Carlsen_Magnus-Nakamura_Hikaru) with analysis by Stockfish on Chess.com.
-- [Analysis of the game](https://en.chessbase.com/post/ice-barcelona-2026-exhibition) on the chess database Chessbase.
-- Some enlightening [reddit commentary](https://www.reddit.com/r/chess/comments/1qhz6i6/woah_didnt_even_know_ow_this_match_was_happening/).
-
-
-
-A simple, text representation of the game. But that's the final outcome, not the foundation. Could
-it be said that it's the very game itself? The pieces, on the board, governed by rules, passed
-down over generations. 
-
-For software developent, I maintain that the foundation is the software developer, and unfortunately, 
-probably the one that is least appreciated in modern enterprise. 
-Your perspective on creating systems is what matters most. Our goal is to make things as smooth
-as possible for you, or any other developer to work on something. In the case of this book, I've
-designed it so that you can walk in at any point, and start working on the next, at any time. I've
-tried to make it as easy possible for you to code along, making this an experience were you are 
-an essential part of the process. 
-
-As we go along, building our poker engine, we will be adding more and more perspectives, as our system
-matures. Right now there is only one: you... the developer. 
-
-It's my not so humber opinion, that how little companies consider this, is one of the most needless
-wastes of money in our industry. Case in point: 
-
-> _Story time. Y'all can skip these things. I wouldn't be a Baker if I didn't litter this book 
-> with stories._ 
-> 
-> It was my first day working on an engagement for a major clothing retailer.
-> 
-> _"So, what are you working on?"_
-> 
-> The question came from the gentleman sitting next to me on the open floor of their stunning 
-> corporate main office. _"Nothing. I don't access yet."_
-> 
-> He laughed. _"Oh, your signing bonus."_
-> 
-> _"My what?"_
-> 
-> _"Your signing bonus. Getting paid to do nothing... that's your signing bonus. Here it's around two weeks."_
-
-Over the years, I have see signing bonuses that have gone on for months. I would bet that there are many
-who's signing bonus lasts for years. 
-
-
-I hate initial setup chapters in coding books. Instead, let's start our project's codebase
-with a really messed up version based on my [World's Simplest Kata](https://github.com/devplaybooks/rust_worlds_simplest_kata). It's designed
-to show you many of the different ways that Rust code can fail continuous integration tools
-like GitHub Actions. 
-
-Here are the files for our initial commit:
+Rust removed all the uncertainty. Install Rust with [Rustup](https://rustup.rs/). Manage your projects
+with [Cargo](https://doc.rust-lang.org/cargo/).
 
 ```shell
-.github/workflows/CI.yaml
-.gitignore
-Cargo.lock
-Cargo.toml
-LICENSE-APACHE
-LICENSE-MIT
-src/lib.rs
+cargo new rust4failures --lib
 ```
 
-## Cargo.toml
+First off, you'll notice that we're using the [lib flag](https://doc.rust-lang.org/cargo/commands/cargo-new.html#option-cargo-new---lib).
+By default, `cargo` will create a repo with a main file, but when I am doing domain exploration like
+this, I like to start off with a library that I can use in different contexts. 
 
-We start with `Cargo.toml`, the manifest file that defines the key elements of our Rust project. You can see a breakdown
-of the entries in [The Cargo Book](https://doc.rust-lang.org/cargo/reference/manifest.html).
+Here's what we've got so far:
 
-<!-- bower repo="rust4failures" step="kata" file="Cargo.toml" expect="compile_fail" msg="init" -->
+<!-- bower repo="rust4failures" step="cargo-init" file="Cargo.toml" msg="init" -->
 
 ```toml
 [package]
 name = "rust4failures"
-description = "Poker library."
-version = "0.0.1"
+version = "0.1.0"
 edition = "2024"
-rust-version = "1.98.1"
-authors = ["electronicpanopticon <gaoler@electronicpanopticon.com>", "Readers"]
-license = "MIT OR Apache-2.0"
-keywords = ["rust", "book", "poker", "wasm"]
+
+[dependencies]
+```
+
+<!-- bower repo="rust4failures" step="cargo-init" file=".gitignore" msg="init" -->
+
+```shell
+/target
+```
+
+<!-- bower repo="rust4failures" step="cargo-init" file="src/lib.rs" msg="init" -->
+
+```rust
+pub fn add(left: u64, right: u64) -> u64 {
+    left + right
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_works() {
+        let result = add(2, 2);
+        assert_eq!(result, 4);
+    }
+}
+```
+
+Now that we have the project initialized, let's add some customizations to, shall we say, "harden" things. 
+
+## Linting
+
+Rust's [Clippy linter](https://doc.rust-lang.org/clippy/index.html) is the best in the business. And
+since I'm insane, I like to [dial it up to 11](https://en.wikipedia.org/wiki/Up_to_eleven) with the
+[pedantic setting](https://doc.rust-lang.org/clippy/lints.html#pedantic).
+![Spinal_Tap_-_Up_to_Eleven.jpg](images/Spinal_Tap_-_Up_to_Eleven.jpg)
+
+To install it simply run `rustup component add clippy`.
+
+Here's our updated `Cargo.toml`:
+
+<!-- bower repo="rust4failures" step="clippy-pendantic" file="Cargo.toml" op="replace" msg="Set clippy linting to pedantic" -->
+
+```toml
+[package]
+name = "rust4failures"
+version = "0.1.0"
+edition = "2024"
 
 [dependencies]
 
-[dev-dependencies]
-
+# bower:begin dev-dependencies
+# bower:end dev-dependencies
 [lints.clippy]
-pedantic = "warn"
+pedantic = { level = "warn", priority = -1 }
+expect_used = "warn"
+unwrap_used = "warn"
+upper_case_acronyms = "allow"
 ```
 
-Up next is `Cargo.lock`. It's autogenerated when you run `cargo build`. Don't
-touch it. We are committing it. 
-
-<!-- bower repo="rust4failures" step="kata" file="Cargo.lock" msg="init" -->
-
-```toml
-# This file is automatically @generated by Cargo.
-# It is not intended for manual editing.
-version = 4
-
-[[package]]
-name = "rust4failures"
-version = "0.0.1"
-```
-
-### Linting
-
-One thing that I want to call out is this line `pedantic = "warn"` under `lints.clippy`. I love linters
-on my projects, and add them whenever I can. It's best to use them from the start, since the longer
-you wait, the more you have to clean up when you add it. 
-
-Rust's [Clippy linter](https://doc.rust-lang.org/clippy/index.html) is the best in the business. And
-since I'm insane, I like to [dial it up to 11](https://en.wikipedia.org/wiki/Up_to_eleven) with the 
-[pedantic setting](https://doc.rust-lang.org/clippy/lints.html#pedantic). 
-![Spinal_Tap_-_Up_to_Eleven.jpg](images/Spinal_Tap_-_Up_to_Eleven.jpg)
-
-> 💡LESSON: Linters are a powerful way to keep your code clean, and catch basic coding issues.
-
-## lib.rs
-
-Now down to business. This is a simple `Hello, World` example. It's all going to be gone in a 
-bit, but it's a good way to kick the tires on how we are ensuring quality in this project.
-
-<!-- bower repo="rust4failures" step="kata" file="src/lib.rs" msg="init" -->
+When I started working on this project, lints were set at the top of the primary file in the project, like this:
 
 ```rust
-pub struct Hello;
-
-/// The [Helo] project is a simple hello world program. It comes with two methods:
-///
-/// 1. `hello` - This method takes a `String` and returns `Hello, {name}!`.
-/// 2. `hello_world` - A default method that returns `Hello, world!`.
-///
-/// ```
-/// use worlds_simplest_kata::Hello;
-///
-/// let hello = Hello::hello("everyone".to_string());
-/// assert_eq!("Hello, everyone.", hello);
-///
-/// ```
-impl Hello {
-    pub fn hello(name: String) -> String {
-        format!("Hello,  {}!", name)
-    }
-
-    pub fn  hello__world() -> &'static str {
-        Hello::hello("wirld!".to_string())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn hello_world() {
-        assert_eq!("Hello, world!", Hello::hello__world());
-    }
-}
+#![warn(clippy::pedantic)]
 ```
 
-```
-            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-            ()-()                            ()-()
-             \"/     NOW IT'S YOUR TURN!      \"/
-              `                                ` 
-```
+Since Rust 1.74.0, the preferred method of setting lints is in the project's `Cargo.toml` file. One big benefit
+of this is that applies to all of the crates in the project, if you have more than one. 
 
+Let's break down the lint settings. 
 
+### Pedantic Linting
 
+First off, the pedantic lint. Here's what the [clippy docs](https://doc.rust-lang.org/clippy/lints.html#pedantic) says about it: 
 
-````markdown
-`hello` hands back an owned `String`. `hello__world` promises a borrowed
-`&'static str`. Both cannot be true, so one of the two has to move.
+> This lint group is for Clippy power users that want an in depth check of their code.
 
-- The compiler suggests `&Hello::hello(…)`. Take the suggestion, run
-  `cargo check` again, and read what it says next.
-- The other direction changes the signature. Which one leaves the caller —
-  the test at the bottom of the file — still working?
-- Everything else in this file is still wrong: the doc test names a crate that
-  does not exist, the greeting has two spaces, the world is spelled `wirld`,
-  and the method has two underscores. Leave them. Compiling and being correct
-  are different jobs, and this one is compiling.
-````
+Yes! I'm a power user 💪! Let's go!
 
-## The one-line answer
+The reason I've set `priority = -1` is to make sure that these lints go first, so that if I override any of them, such
+as `upper_case_acronyms`, I am sure that my settings hold. Since the linting doesn't ensure a specific order without
+a priority setting, this is how you lock it in. 
 
-The signature moves, not the body. `hello__world` returns exactly what `hello`
-returns, and now it says so.
+### Upper Case Acronyms
 
-<!-- bower repo="rust4failures" step="kata-compiles" file="src/lib.rs" op="replace" expect="test_fail" msg="fix: hello__world returns what hello returns" -->
+This is a selfish stylistic thing with me. I just like the look of `Card::SIX_SPADES, Card::SEVEN_SPADES` a lot more
+than `Card::SixSpades, Card::SevenSpades`. Maybe that's the old C programmer in me. 
+
+### Expect and Unwrap
+
+Finally, this is probably the most important Rust lint that you an set, and TBH, I am surprised that it isn't a part
+of the pedantic lints: `expect_used` and `unwrap_used`. Here's why:
+
+On [November 18, 2025 Cloudflare's engineering team](https://blog.cloudflare.com/18-november-2025-outage/) released the
+following code update:
 
 ```rust
-pub struct Hello;
-
-/// The [Helo] project is a simple hello world program. It comes with two methods:
-///
-/// 1. `hello` - This method takes a `String` and returns `Hello, {name}!`.
-/// 2. `hello_world` - A default method that returns `Hello, world!`.
-///
-/// ```
-/// use worlds_simplest_kata::Hello;
-///
-/// let hello = Hello::hello("everyone".to_string());
-/// assert_eq!("Hello, everyone.", hello);
-///
-/// ```
-impl Hello {
-    pub fn hello(name: String) -> String {
-        format!("Hello,  {}!", name)
-    }
-
-    // bower:show
-    pub fn  hello__world() -> String {
-        Hello::hello("wirld!".to_string())
-    }
-    // bower:show end
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn hello_world() {
-        assert_eq!("Hello, world!", Hello::hello__world());
-    }
-}
+/// Fetch edge features based on `input` struct into [`Features`] buffer.
+pub fn fetch_features(
+    &mut self,
+    input: &dyn BotsInput,
+    features: &mut Features,
+) -> Result<(), (ErrorFlags, i32)> {
+    // update features checksum (lower 32 bits) and copy edge feature names
+    features.checksum &= 0xFFFF_FFFF_0000_0000;
+    features.checksum |= u64::from(self.config.checksum);
+    let (feature_values, _) = features
+        .append_with_names(&self.config.feature_names)
+        .unwrap();
 ```
 
-One word. The block holds the whole file, because the repository needs the
-whole file, but only the method was printed on the page.
+It brought down a significant portion of the internet. Can you spot why? If you're like me, as soon as you looked over
+this code you let out a cackle of pure glee. _Nooooooo, not that?!!!!_
 
-`cargo check` is green. `cargo test` is not, which is why this step declares
-`expect="test_fail"`:
+---
 
-<!-- bower repo="rust4failures" output="verify" -->
+See, unwrap() has this wonderfully nasty habit of crashing your programs when something returns `Err` or `None`. This
+is why you never ever ever ever use `unwrap()` like this and why as soon as I saw this error, and went through all
+my rust libraries and made sure there weren't any of them hiding in my code.
 
-```text
-[...]
-thread 'tests::hello_world' panicked at src/lib.rs:31:9:
-assertion `left == right` failed
-  left: "Hello, world!"
- right: "Hello,  wirld!!"
-[...]
-```
+TBH, whomever wrote this code is a real boss. I know they're probably really embarassed by it, but it takes a real king
+to bring down the internet with a single line of code. I remember the time I DDOSed my own startup when I had our email
+servers email me whenever an error was seen on the site. 
 
-> 💡LESSON: "It compiles" is the first gate, not the last one. A green compiler
-> only means the code is well formed. The tests are what say it is right.
+Failure is a gift, and this example didn't just teach the coder a valuable lesson, it taught an entire planet of Rust
+developers, while giving us all a good laugh. 
+
+I do have one exception to this lint: I don't enforce it in tests. I want my bad tests to fail hard, and I want it to 
+be as easy as possible to get the the meat of what we are testing. 

@@ -138,5 +138,18 @@ just [one](https://github.com/ImperialBower/pkgto-web), but several
 [web applications](https://github.com/ImperialBower/pkarena0-web), all using a blob of code that's under 5MBs, and
 working with the same, battle tested library functioning as a single source of truth.
 
+## SPOILER ALERT
+
+Here are a few examples of what I am talking about. When I started out on this project, I was curious
+about web assembly. I wanted to build my library, and see how it faired from the command line and maybe
+through a web page. Now, thanks to web assembly, I can create multiple purely client side tools, such
+as a [GTO style card combination analyzer](https://imperialbower.github.io/pkgto-web/),
+and a client based [poker table where you play against eight bots](https://imperialbower.github.io/pkarena0-web/),
+as well as binding it to a [Python](https://pypi.org/project/pkcore-py/) or
+[Node.JS](https://www.npmjs.com/package/@imperialbower/pkcore) library. These are all built with
+the same foundational codebase. There are many other examples that I have been playing with, including
+a client/server architecture where you can play against various AI bots, and a command line
+terminal client for those old school like me.
+
 So, come along, as I show you how to turn failing into your superpower. Or don't.
 You're still going to fail. The question is, will you see it as the gift it really is?

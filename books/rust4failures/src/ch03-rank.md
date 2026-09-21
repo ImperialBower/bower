@@ -11,6 +11,20 @@ can check it out. You can run `cargo check` inside it and watch it fail.
 That is the argument of this whole book. A failure you have never seen is a
 failure you do not understand. So we are going to look at them.
 
+## Clearing the ground
+
+Chapter 1 left a `Hello` kata in `src/lib.rs`, with a test that fails. It did its
+job, which was to show the gate working, and a poker library has no use for it.
+Remove it, and leave an empty `mods` region behind for the modules to come.
+
+<!-- bower repo="rust4failures" step="clear-the-kata" file="src/lib.rs" op="replace" msg="refactor: the Hello kata has done its job" -->
+
+```rust
+//! Poker library.
+// bower:begin mods
+// bower:end mods
+```
+
 ## The rank itself
 
 <!-- bower repo="rust4failures" step="rank-enum" file="src/rank.rs" msg="feat: the Rank enum" -->
@@ -50,13 +64,10 @@ pub enum Rank {
 
 ```rust
 pub mod rank;
-
 ```
 
 A module that nothing declares is never compiled, so the declaration and the
-file it points at belong in the same commit. Note the blank line at the end of
-that block: it belongs to the region, not to the file around it, so that
-emptying the region again would not leave two blank lines behind.
+file it points at belong in the same commit.
 
 The names are shouted — `ACE`, not `Ace`. That is a break with Rust's usual
 style, and you would expect `non_camel_case_types` to complain. It does not:

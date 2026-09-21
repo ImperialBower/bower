@@ -1,6 +1,12 @@
 # Summary
 
-- [Introduction](ch00-introduction.md)
+# Part 0: Prelude
+
+- [Introduction](ch00a-introduction.md)
+- [What This Is](ch00b-what_this_is.md)
+
+# Part 1: Init
+
 - [Local Development](ch01-local_development.md)
 - [Continuous Integration](ch02-cicd.md)
 - [Rank](ch03-rank.md)
