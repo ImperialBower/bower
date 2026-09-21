@@ -4,6 +4,7 @@
 
 - [Introduction](ch00a-introduction.md)
 - [What This Is](ch00b-what_this_is.md)
+- [You Have to be This Tall](ch00c-you_have_to_be_this_tell.md)
 
 # Part 1: Init
 
