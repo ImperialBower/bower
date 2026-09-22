@@ -77,7 +77,49 @@ mod tests {
 
 Now that we have the project initialized, let's add some customizations to, shall we say, "harden" things. 
 
-## Linting
+## rust-toolchain.toml
+
+First thing we're going to do is add a new file to the repo: the
+[rustup toolchain file](https://rust-lang.github.io/rustup/overrides.html#the-toolchain-file):
+
+<!-- bower repo="rust4failures" step="clippy-pendantic" file="rust-toolchain.toml" op="init" msg="adding rust-toolchain.toml" -->
+
+```toml
+[toolchain]
+channel = "1.94.1"
+components = ["clippy", "rustfmt"]
+```
+
+##### Release Channel
+
+Rather than setting `channel` to one of the release channels of
+[stable, beta, or nightly](https://doc.rust-lang.org/book/appendix-07-nightly-rust.html#choo-choo-release-channels-and-riding-the-trains),
+we are going to specify an exact version of the toolchain. This is because
+
+1. Later on, when we add linting, new lints can get added, and we don't want to accidentally break the build.
+2. It's a trauma response to having one too many times where a slight difference in versions of a language created brutal nasty bugs.
+
+##### Components
+
+Next, we're adding two rustup components that are essential to my Rust development. 
+
+###### rustfmt
+
+Having solid consistent formatting will save you so much time dealing with pull requests when 
+you have teams of more than one developers. While I love to listen to developers debate about
+[tabs vs. spaces](https://www.youtube.com/watch?v=oRva7UxGQDw), my personal opinion is that 
+I don't give a shit. Pick one and move on. 
+
+Luckily, Rust makes all that drama go away with [rustfmt](https://rust-lang.github.io/rustfmt/?version=v1.10.0&search=).
+
+
+###### clippy
+
+
+
+## Cargo.toml
+
+###### Linting
 
 Rust's [Clippy linter](https://doc.rust-lang.org/clippy/index.html) is the best in the business. And
 since I'm insane, I like to [dial it up to 11](https://en.wikipedia.org/wiki/Up_to_eleven) with the
@@ -94,6 +136,7 @@ Here's our updated `Cargo.toml`:
 [package]
 name = "rust4failures"
 version = "0.1.0"
+rust-version = "1.94.1"
 edition = "2024"
 
 [dependencies]
@@ -106,6 +149,8 @@ expect_used = "warn"
 unwrap_used = "warn"
 upper_case_acronyms = "allow"
 ```
+
+## Rust Version
 
 When I started working on this project, lints were set at the top of the primary file in the project, like this:
 
