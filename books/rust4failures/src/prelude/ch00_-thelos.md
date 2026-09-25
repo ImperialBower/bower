@@ -89,15 +89,19 @@ For Facebook, it's the [Graph API](https://developers.facebook.com/docs/graph-ap
 and relationships and deconstructing them into into an easily traversable map of information snippets to manipulate
 users similar to how a virus uses our own building blocks to attack us. Never underestimate what a man with an intensie
 need to harass women can accomplish when he puts his mind to it. For Beethoven, it was composing
-[Für Elise](https://en.wikipedia.org/wiki/F%C3%BCr_Elise). For Zuckerberg, it's the creation of an endless stream of reality warping dystopia machines. Genius does not select the path it must walk down.  
-Genius doesn't have an [alignment](https://en.wikipedia.org/wiki/Alignment_(role-playing_games)). But it must have elegance.
+[Für Elise](https://en.wikipedia.org/wiki/F%C3%BCr_Elise). For Zuckerberg, it's the creation of an endless stream of
+reality warping dystopia machines designed to feed his hunger for endless profits by openly creating a reality that
+farms hate based on [what has been called the "Zuck Curve."](https://www.youtube.com/watch?v=zCvPPaIN5Ew&t=834s).
+(See [A Blueprint For Content Governance And Enforcement Facebook](https://archive.org/details/a-blueprint-for-content-governance-and-enforcement-facebook).)
 
-The problem with this technologies is that they are fueled by turning their customers into their product creating a kind
-of toxic feedback loop that magnifies the worse in human interaction.
+Genius does not select which path it musts. Genius doesn't have an [alignment](https://en.wikipedia.org/wiki/Alignment_(role-playing_games)). But it must have elegance. The
+problem with these technologies is that they are fueled by 
+[turning their customers into their product](https://www.youtube.com/watch?v=4UPDUpjkHg0) creating a kind of toxic
+feedback loop that magnifies the worse in human interaction.
 
 For me, programming is a creative, artistic practice. When I code, I am trying to find that sweet spot in a system where
 its fundamental elements can flower like this. I know, this is a quest of folly, but I find that it creates systems that
-are easier to build and maintain.
+are much easier to build and maintain.
 
 ## The Power of One
 
