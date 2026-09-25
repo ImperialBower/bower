@@ -2,9 +2,10 @@
 
 # Part 0: Prelude
 
-- [Introduction](ch00a-introduction.md)
-- [What This Is](ch00b-what_this_is.md)
-- [You Have to be This Tall](ch00c-you_have_to_be_this_tell.md)
+- [Thelos.md](prelude/ch00_-thelos.md)
+- [Introduction](prelude/ch00a-introduction.md)
+- [What This Is](prelude/ch00b-what_this_is.md)
+- [You Have to be This Tall](prelude/ch00c-you_have_to_be_this_tell.md)
 
 # Part 1: Init
 

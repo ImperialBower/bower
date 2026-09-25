@@ -29,6 +29,16 @@ pub enum LoadError {
     /// rather than a deliberately empty book, so it is an error, not an
     /// empty plan.
     NoChapters { path: PathBuf },
+    /// A `SUMMARY.md` link names a chapter that is not on disk — almost
+    /// always a page moved without its link following, or an editor's
+    /// "update links on move" that pasted the new path over the old one.
+    /// `suggestion` is set only when exactly one file fits; Bower points at
+    /// it but never rewrites the summary itself.
+    MissingChapter {
+        link: String,
+        line: usize,
+        suggestion: Option<String>,
+    },
     /// A `SUMMARY.md` link points outside the book. Refused rather than
     /// skipped: a book that asks to read `/etc/passwd` is not a book with a
     /// typo, and quietly omitting the chapter would hide that.
@@ -48,6 +58,17 @@ impl fmt::Display for LoadError {
             Self::Read { path, source } => write!(f, "cannot read {}: {source}", path.display()),
             Self::NoChapters { path } => {
                 write!(f, "{} lists no chapters", path.display())
+            }
+            Self::MissingChapter {
+                link,
+                line,
+                suggestion,
+            } => {
+                write!(f, "SUMMARY.md:{line} links `{link}`, which is not in src/")?;
+                match suggestion {
+                    Some(s) => write!(f, "; did you mean `{s}`?"),
+                    None => Ok(()),
+                }
             }
             Self::UnsafeLink { link, reason } => {
                 write!(f, "SUMMARY.md links outside the book: `{link}` — {reason}")
@@ -106,6 +127,13 @@ impl BookLoader {
                 reason: e.to_string(),
             })?;
             let on_disk = self.root.join("src").join(&link);
+            if !on_disk.exists() {
+                return Err(LoadError::MissingChapter {
+                    line: line_of(&summary_text, &link),
+                    suggestion: suggest(&self.root.join("src"), &link),
+                    link,
+                });
+            }
             let text = read(&on_disk)?;
             chapters.push(Chapter::new(&format!("src/{link}"), &text));
         }
@@ -124,6 +152,66 @@ fn read(path: &Path) -> Result<String, LoadError> {
         path: path.to_path_buf(),
         source,
     })
+}
+
+/// The 1-based `SUMMARY.md` line that first links `link`.
+fn line_of(summary: &str, link: &str) -> usize {
+    let needle = format!("]({link})");
+    summary
+        .lines()
+        .position(|l| l.contains(&needle))
+        .map_or(0, |i| i + 1)
+}
+
+/// The one `.md` file under `src` that a broken `link` most plausibly meant,
+/// or `None` when no single file fits. Two cases, both what moving a page
+/// leaves behind:
+///
+/// - the link *starts with* a file's path — a rename that pasted the new
+///   path over the old one (`prelude/intro.mdtro.md`); the longest such
+///   file wins;
+/// - a file has the link's *filename* in another directory — a page moved
+///   and its link not updated. Two such files is a guess, so neither wins.
+fn suggest(src: &Path, link: &str) -> Option<String> {
+    let mut files = Vec::new();
+    markdown_under(src, src, &mut files);
+    files.sort();
+
+    let prefixed = files
+        .iter()
+        .filter(|f| link.starts_with(f.as_str()))
+        .max_by_key(|f| f.len());
+    if let Some(found) = prefixed {
+        return Some(found.clone());
+    }
+
+    let name = Path::new(link).file_name()?;
+    let mut same_name = files
+        .iter()
+        .filter(|f| Path::new(f).file_name() == Some(name));
+    match (same_name.next(), same_name.next()) {
+        (Some(only), None) => Some(only.clone()),
+        _ => None,
+    }
+}
+
+/// Every `.md` file under `dir`, as a `/`-separated path relative to `src`.
+/// Unreadable directories are skipped: this only feeds a suggestion.
+fn markdown_under(src: &Path, dir: &Path, out: &mut Vec<String>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            markdown_under(src, &path, out);
+        } else if let Ok(rel) = path.strip_prefix(src)
+            && let Some(rel) = rel.to_str()
+            && is_markdown(rel)
+        {
+            out.push(rel.replace('\\', "/"));
+        }
+    }
 }
 
 /// What `SUMMARY.md` says: the chapters, and where each part opens.
@@ -405,6 +493,78 @@ mod loader_tests {
 
         let err = BookLoader::new(&dir).load().unwrap_err();
         assert!(matches!(err, LoadError::UnsafeLink { .. }), "{err:?}");
+    }
+
+    /// A temporary book whose `src/` holds `files` and this `SUMMARY.md`.
+    fn book_with(name: &str, files: &[&str], summary: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(name);
+        let _ = std::fs::remove_dir_all(&dir);
+        for file in files {
+            let path = dir.join("src").join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "# Chapter\n").unwrap();
+        }
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(dir.join("src").join("SUMMARY.md"), summary).unwrap();
+        dir
+    }
+
+    #[test]
+    fn loader__missing_chapter_names_the_summary_line() {
+        let dir = book_with(
+            "bower-loader-missing",
+            &["a.md"],
+            "# Summary\n\n- [A](a.md)\n- [Gone](gone.md)\n",
+        );
+        let err = BookLoader::new(&dir).load().unwrap_err();
+        assert!(matches!(err, LoadError::MissingChapter { .. }), "{err:?}");
+        let msg = err.to_string();
+        assert!(msg.contains("SUMMARY.md:4"), "{msg}");
+        assert!(msg.contains("`gone.md`"), "{msg}");
+        assert!(!msg.contains("did you mean"), "{msg}");
+    }
+
+    #[test]
+    fn loader__missing_chapter_suggests_a_mangled_rename() {
+        // What an editor's "update links on move" left behind: the new path
+        // pasted over the old one, with the old tail still attached.
+        let dir = book_with(
+            "bower-loader-mangled",
+            &["prelude/ch00a-introduction.md"],
+            "# Summary\n\n- [Intro](prelude/ch00a-introduction.mdction.md)\n",
+        );
+        let err = BookLoader::new(&dir).load().unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("did you mean `prelude/ch00a-introduction.md`?"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn loader__missing_chapter_suggests_a_moved_file() {
+        let dir = book_with(
+            "bower-loader-moved",
+            &["prelude/ch00a-introduction.md"],
+            "# Summary\n\n- [Intro](ch00a-introduction.md)\n",
+        );
+        let err = BookLoader::new(&dir).load().unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("did you mean `prelude/ch00a-introduction.md`?"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn loader__missing_chapter_does_not_guess_between_two_moves() {
+        let dir = book_with(
+            "bower-loader-ambiguous",
+            &["one/intro.md", "two/intro.md"],
+            "# Summary\n\n- [Intro](intro.md)\n",
+        );
+        let err = BookLoader::new(&dir).load().unwrap_err();
+        assert!(!err.to_string().contains("did you mean"), "{err}");
     }
 
     #[test]
