@@ -526,6 +526,21 @@ pub fn render_plan(
     version: Option<String>,
     assets: Vec<RenderAsset>,
 ) -> RenderPlan {
+    let chapters = book
+        .chapters
+        .iter()
+        .map(|c| {
+            let markdown = render::chapter(&c.text, &c.path, plan, links, target);
+            RenderedChapter {
+                path: c.path.clone(),
+                title: heading_of(&c.text).unwrap_or_else(|| c.path.clone()),
+                markdown: match target {
+                    Target::Html => markdown,
+                    Target::Epub | Target::Pdf => rebase_asset_links(&markdown, &c.path, &assets),
+                },
+            }
+        })
+        .collect();
     RenderPlan {
         target,
         meta,
@@ -539,16 +554,97 @@ pub fn render_plan(
                 before: p.first.clone(),
             })
             .collect(),
-        chapters: book
-            .chapters
-            .iter()
-            .map(|c| RenderedChapter {
-                path: c.path.clone(),
-                title: heading_of(&c.text).unwrap_or_else(|| c.path.clone()),
-                markdown: render::chapter(&c.text, &c.path, plan, links, target),
-            })
-            .collect(),
+        chapters,
     }
+}
+
+/// Rewrite a chapter's links to book assets so they resolve from `src/`.
+///
+/// mdBook resolves a link against the chapter's own directory, so a chapter
+/// in `src/prelude/` rightly links `../images/a.jpg`. pandoc and typst see one
+/// flattened document whose assets are mirrored from `src/`, where that link
+/// climbs out of the book — typst refuses it, pandoc drops the image. Only a
+/// link that lands on a known asset is touched: a chapter link, a URL, or a
+/// typo is left exactly as written, for its own error to report.
+fn rebase_asset_links(markdown: &str, chapter: &str, assets: &[RenderAsset]) -> String {
+    let dir = chapter
+        .strip_prefix("src/")
+        .unwrap_or(chapter)
+        .rsplit_once('/')
+        .map_or("", |(dir, _)| dir);
+    if dir.is_empty() {
+        return markdown.to_string();
+    }
+    let mut out = String::with_capacity(markdown.len());
+    let mut rest = markdown;
+    while let Some(i) = rest.find("](") {
+        let (before, after) = rest.split_at(i + 2);
+        out.push_str(before);
+        let Some(j) = after.find(')') else {
+            rest = after;
+            break;
+        };
+        let inside = &after[..j];
+        // `(path "title")`: only the path moves.
+        let (target, title) = inside.split_once(' ').unwrap_or((inside, ""));
+        match rebased(dir, target, assets) {
+            Some(new) => {
+                out.push_str(&new);
+                if !title.is_empty() {
+                    out.push(' ');
+                    out.push_str(title);
+                }
+            }
+            None => out.push_str(inside),
+        }
+        out.push(')');
+        rest = &after[j + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// `target`, read from `dir`, as a `src/`-relative path — when it names one of
+/// `assets`. Still percent-encoded as the author wrote it; decoded only to
+/// compare against the file on disk.
+fn rebased(dir: &str, target: &str, assets: &[RenderAsset]) -> Option<String> {
+    if target.is_empty() || target.contains("://") || target.starts_with(['#', '/']) {
+        return None;
+    }
+    let mut parts: Vec<&str> = dir.split('/').collect();
+    for seg in target.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            _ => parts.push(seg),
+        }
+    }
+    let joined = parts.join("/");
+    let decoded = percent_decode(&joined);
+    assets.iter().any(|a| a.rel == decoded).then_some(joined)
+}
+
+/// `%XX` escapes decoded, anything malformed kept as is. Enough to match a
+/// link like `Sinfonie_5%2C_4.png` to the file `Sinfonie_5,_4.png`.
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && let Some(hex) = s.get(i + 1..i + 3)
+            && let Ok(b) = u8::from_str_radix(hex, 16)
+        {
+            out.push(b);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// A chapter's first ATX heading, if it has one.
@@ -1315,7 +1411,7 @@ mod publish_tests {
     }
 
     use crate::loader::BookLoader;
-    use bower_core::prelude::{PartMark, RepoCatalog, plan};
+    use bower_core::prelude::{Chapter, PartMark, RepoCatalog, plan};
 
     fn sample_root() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1424,6 +1520,71 @@ mod publish_tests {
             std::fs::read(dest.join("images").join("a.jpg")).unwrap(),
             b"jpg"
         );
+    }
+
+    fn asset(rel: &str) -> RenderAsset {
+        RenderAsset {
+            rel: rel.to_string(),
+            from: PathBuf::from("/unused"),
+        }
+    }
+
+    #[test]
+    fn rebase_asset_links__a_nested_chapter_links_from_src() {
+        // mdBook resolves `../images/a.jpg` against `src/prelude/`. pandoc and
+        // typst see one flattened document based at `src/`, where the same
+        // link climbs out of the book.
+        let assets = [asset("images/a.jpg"), asset("images/b, c.png")];
+        let md = "![a](../images/a.jpg)\n![b](../images/b%2C%20c.png \"B\")\n";
+        assert_eq!(
+            rebase_asset_links(md, "src/prelude/intro.md", &assets),
+            "![a](images/a.jpg)\n![b](images/b%2C%20c.png \"B\")\n"
+        );
+    }
+
+    #[test]
+    fn rebase_asset_links__leaves_everything_that_is_not_an_asset() {
+        let assets = [asset("images/a.jpg")];
+        let md = concat!(
+            "[next](../ch01.md)\n",
+            "[web](https://x.invalid/a.jpg)\n",
+            "[here](#top)\n",
+            "![gone](../images/missing.jpg)\n",
+        );
+        assert_eq!(rebase_asset_links(md, "src/prelude/intro.md", &assets), md);
+    }
+
+    #[test]
+    fn rebase_asset_links__a_top_level_chapter_is_untouched() {
+        let assets = [asset("images/a.jpg")];
+        let md = "![a](images/a.jpg)\n";
+        assert_eq!(rebase_asset_links(md, "src/ch01.md", &assets), md);
+    }
+
+    #[test]
+    fn render_plan__rebases_asset_links_except_for_html() {
+        let (mut book, plan) = sample_plan();
+        book.chapters.push(Chapter::new(
+            "src/prelude/pic.md",
+            "# Pic\n\n![a](../images/a.jpg)\n",
+        ));
+        let meta = BookMeta::load(&sample_root()).unwrap();
+        let md = |target| {
+            let rp = render_plan(
+                &book,
+                &plan,
+                meta.clone(),
+                target,
+                &links(),
+                None,
+                vec![asset("images/a.jpg")],
+            );
+            rp.chapters.last().unwrap().markdown.clone()
+        };
+        assert!(md(Target::Pdf).contains("](images/a.jpg)"));
+        assert!(md(Target::Epub).contains("](images/a.jpg)"));
+        // mdBook resolves against the chapter, as the author wrote it.
+        assert!(md(Target::Html).contains("](../images/a.jpg)"));
     }
 
     #[test]
