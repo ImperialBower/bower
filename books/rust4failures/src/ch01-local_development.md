@@ -86,11 +86,17 @@ with [Cargo](https://doc.rust-lang.org/cargo/).
 cargo new rust4failures --lib
 ```
 
-First off, you'll notice that we're using the [lib flag](https://doc.rust-lang.org/cargo/commands/cargo-new.html#option-cargo-new---lib).
+You'll notice that we're using the [lib flag](https://doc.rust-lang.org/cargo/commands/cargo-new.html#option-cargo-new---lib).
 By default, `cargo` will create a repo with a main file, but when I am doing domain exploration like
 this, I like to start off with a library that I can use in different contexts. 
 
-Here's what we've got so far:
+Let's go over what we get out of the box.
+
+## `Cargo.toml`
+
+This is the [dramatis personae](https://en.wikipedia.org/wiki/Dramatis_personae) of any Rust project. As we work through
+things it will fill with a cast of supporting characters as we add things like unit tests, examples, and support for
+[web assembly](https://en.wikipedia.org/wiki/WebAssembly).
 
 <!-- bower repo="rust4failures" step="cargo-init" file="Cargo.toml" msg="init" -->
 
@@ -103,11 +109,23 @@ edition = "2024"
 [dependencies]
 ```
 
+## `.gitignore`
+
+These are the files that we don't want committed to our git repo. A while ago on a PR I was chastized for adding a 
+bunch of IDE config folders saying that it was best practice to place them in a global gitignore file, so here's
+[mine](https://gist.github.com/folkengine/ce01eb4b6f8a5bd26c926725b9a12778). 
+
+I just want to take a moment to thank all the jerks pointing out when I was being a newb. This is the way.
+
 <!-- bower repo="rust4failures" step="cargo-init" file=".gitignore" msg="init" -->
 
 ```shell
 /target
 ```
+
+## `src/lib.rs`
+
+This is Grand Central Station for our library. Right now it's just a function and a dream, but some day... 
 
 <!-- bower repo="rust4failures" step="cargo-init" file="src/lib.rs" msg="init" -->
 
@@ -128,12 +146,15 @@ mod tests {
 }
 ```
 
+## Let's make it our own.
+
 Now that we have the project initialized, let's add some customizations to, shall we say, "harden" things. 
 
-## rust-toolchain.toml
+## `rust-toolchain.toml`
 
 First thing we're going to do is add a new file to the repo: the
-[rustup toolchain file](https://rust-lang.github.io/rustup/overrides.html#the-toolchain-file):
+[rustup toolchain file](https://rust-lang.github.io/rustup/overrides.html#the-toolchain-file). The great thing about
+this is that you don't have to remember to install the two main components we will be working with, clippy and rustfmt.
 
 <!-- bower repo="rust4failures" step="clippy-pendantic" file="rust-toolchain.toml" msg="adding rust-toolchain.toml" -->
 
@@ -156,7 +177,7 @@ we are going to specify an exact version of the toolchain. This is because
 
 Next, we're adding two rustup components that are essential to my Rust development. 
 
-###### rustfmt
+###### `rustfmt`
 
 Having solid consistent formatting will save you so much time dealing with pull requests when 
 you have teams of more than one developers. While I love to listen to developers debate about
@@ -165,21 +186,13 @@ I don't give a shit. Pick one and move on.
 
 Luckily, Rust makes all that drama go away with [rustfmt](https://rust-lang.github.io/rustfmt/?version=v1.10.0&search=).
 
+###### `clippy`
 
-###### clippy
-
-
-
-## Cargo.toml
-
-###### Linting
-
-Rust's [Clippy linter](https://doc.rust-lang.org/clippy/index.html) is the best in the business. And
-since I'm insane, I like to [dial it up to 11](https://en.wikipedia.org/wiki/Up_to_eleven) with the
-[pedantic setting](https://doc.rust-lang.org/clippy/lints.html#pedantic).
+Rust's [Clippy linter](https://doc.rust-lang.org/clippy/index.html) is the best in the business. And since I'm insane, I like to [dial it up to 11](https://en.wikipedia.org/wiki/Up_to_eleven) with
+the [pedantic setting](https://doc.rust-lang.org/clippy/lints.html#pedantic).
 ![Spinal_Tap_-_Up_to_Eleven.jpg](images/Spinal_Tap_-_Up_to_Eleven.jpg)
 
-To install it simply run `rustup component add clippy`.
+## `Cargo.toml`
 
 Here's our updated `Cargo.toml`:
 
@@ -203,12 +216,31 @@ unwrap_used = "warn"
 upper_case_acronyms = "allow"
 ```
 
-## Rust Version
+### `rust-version`
+
+`1.94.1` is what's the latest at the time of this writing. Maybe, we'll update it. Maybe we won't.
+
+### `[lints.clippy]`
 
 When I started working on this project, lints were set at the top of the primary file in the project, like this:
 
 ```rust
 #![warn(clippy::pedantic)]
+
+pub fn add(left: u64, right: u64) -> u64 {
+    left + right
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_works() {
+        let result = add(2, 2);
+        assert_eq!(result, 4);
+    }
+}
 ```
 
 Since Rust 1.74.0, the preferred method of setting lints is in the project's `Cargo.toml` file. One big benefit
@@ -222,7 +254,7 @@ First off, the pedantic lint. Here's what the [clippy docs](https://doc.rust-lan
 
 > This lint group is for Clippy power users that want an in depth check of their code.
 
-Yes! I'm a power user 💪! Let's go!
+Yes! [I'm have the power 💪!](https://www.youtube.com/watch?v=hzrsG1NE2CQ) Let's go!
 
 The reason I've set `priority = -1` is to make sure that these lints go first, so that if I override any of them, such
 as `upper_case_acronyms`, I am sure that my settings hold. Since the linting doesn't ensure a specific order without
@@ -274,3 +306,4 @@ developers, while giving us all a good laugh.
 
 I do have one exception to this lint: I don't enforce it in tests. I want my bad tests to fail hard, and I want it to 
 be as easy as possible to get the the meat of what we are testing. 
+

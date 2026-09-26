@@ -54,3 +54,15 @@
     border-radius: 4px;
     background: var(--table-alternate-bg, rgba(127, 127, 127, 0.08));
 }
+
+/* The book's repo link, printed once at the bottom of every page. */
+.page-footer {
+    margin-top: 2em;
+    padding-top: 0.8em;
+    border-top: 1px solid var(--table-border-color, #ccc);
+    font-size: 0.9em;
+}
+
+.page-footer a {
+    color: var(--links, #4183c4);
+}

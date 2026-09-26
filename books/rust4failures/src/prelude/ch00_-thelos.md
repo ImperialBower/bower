@@ -24,7 +24,8 @@ The secret to unlocking the pure genius of Beethoven's 5th is right there in the
 
 ![middleground.svg](../images/middleground.svg)
 
-It's a ladder. V III IV II. 5 3 4 2 ____. Start at the top note in the chord, G. Subtract 2: Eb. Go up one: F. Subtract 2 again: D. It's a formula... X - (2 + 1)...
+It's a ladder. V III IV II. 5 3 4 2 ____. We're in the ke of c minor. Start at the top: G or V. Subtract 2: III or Eb . Go up one: IV or F. Subtract 2 again: II or D.
+It's a formula... X - (2 + 1)...
 
 Except something is missing. V III IV II... no I. No root of the chord. No home.
 
@@ -87,16 +88,16 @@ necessarily benefit the company's shareholders, and corporations do not have art
 
 For Facebook, it's the [Graph API](https://developers.facebook.com/docs/graph-api/). Taking your personal information
 and relationships and deconstructing them into into an easily traversable map of information snippets to manipulate
-users similar to how a virus uses our own building blocks to attack us. Never underestimate what a man with an intensie
-need to harass women can accomplish when he puts his mind to it. For Beethoven, it was composing
+users, similar to how a virus uses our own building blocks to attack us. Never underestimate a nerd with self
+esteem issues can accomplish when he puts his mind to it. For Beethoven, it was composing
 [Für Elise](https://en.wikipedia.org/wiki/F%C3%BCr_Elise). For Zuckerberg, it's the creation of an endless stream of
 reality warping dystopia machines designed to feed his hunger for endless profits by openly creating a reality that
 farms hate based on [what has been called the "Zuck Curve."](https://www.youtube.com/watch?v=zCvPPaIN5Ew&t=834s).
 (See [A Blueprint For Content Governance And Enforcement Facebook](https://archive.org/details/a-blueprint-for-content-governance-and-enforcement-facebook).)
 
-Genius does not select which path it musts. Genius doesn't have an [alignment](https://en.wikipedia.org/wiki/Alignment_(role-playing_games)). But it must have elegance. The
+Genius does not select its path... genius doesn't have an [alignment](https://en.wikipedia.org/wiki/Alignment_(role-playing_games))... but it must have elegance. The
 problem with these technologies is that they are fueled by 
-[turning their customers into their product](https://www.youtube.com/watch?v=4UPDUpjkHg0) creating a kind of toxic
+[turning their customers into their product](https://www.youtube.com/watch?v=4UPDUpjkHg0), creating a kind of toxic
 feedback loop that magnifies the worse in human interaction.
 
 For me, programming is a creative, artistic practice. When I code, I am trying to find that sweet spot in a system where

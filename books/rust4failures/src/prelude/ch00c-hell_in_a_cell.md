@@ -2,12 +2,12 @@
 
 ## TL;DR
 
-I hate initial setup chapters in coding books. Just do the 
+I hate initial setup chapters in coding books. Just do the
 [The World's Simplest Kata](https://github.com/devplaybooks/rust_worlds_simplest_kata) to make sure you have everything setup correctly.
 
 ------
 
-# EDITOR: This all may suck. Could just leave the top part. 
+# EDITOR: This all may suck. Could just leave the top part.
 
 ------
 
