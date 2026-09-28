@@ -1,8 +1,8 @@
 # bower.lock — generated; review, don't edit
 
 [rust4failures]
-001 cargo-init expect=pass anchor=src/ch01-local_development.md:95 files=Cargo.toml,.gitignore,src/lib.rs
-002 clippy-pendantic expect=pass anchor=src/ch01-local_development.md:138 files=rust-toolchain.toml,Cargo.toml
+001 cargo-init expect=pass anchor=src/1stPerspective/ch01-local_development.md:29 files=Cargo.toml,.gitignore,src/lib.rs
+002 clippy-pendantic expect=pass anchor=src/1stPerspective/ch01-local_development.md:87 files=rust-toolchain.toml,Cargo.toml
 003 kata expect=pass anchor=src/ch02-cicd.md:12 files=.github/workflows/CI.yaml
 004 clear-the-kata expect=pass anchor=src/ch03-rank.md:20 files=src/lib.rs
 005 rank-enum expect=pass anchor=src/ch03-rank.md:30 files=src/rank.rs,src/lib.rs
