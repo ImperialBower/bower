@@ -20,13 +20,31 @@ of the attractions of working with startups. Generally, you come into something 
 entrenched that you feel more like the guy at the end of the circus parade cleaning up shit, than
 someone "innovating."
 
+## The Perspectives
+
+The book eexplores software through an exploration of perspectives.
+
+- The Developer
+- The Team
+- The Business
+- The Users
+
+## Pick a theme, any theme
+
 The work that makes up the code in this book started as a way for me to learn Rust by exploring 
 a domain space that interests me: poker; specifically what they call the GTO of Game Theory Optimal
 style of poker poker play. Generally, the way to explore this is to purchase what they call a poker 
 solver. It helps you with the doing the calculations around the style, allowing you to get familiar
 with the math, and develop your own style of play around it. 
 
-Fuck that. Let's write our own. 
+Fuck that. Let's write our own.
+
+As you grow as a developer, side projects are a way for you to build up your muscle memory without 
+corpo neck breathers. When I describe being a programmer to people, I compare it to banging your head
+against the wall until you either break through it or pass out. Now that sounds crazy, but they high
+you get when you solve that crazy ass problem is amazing. I like to call it finding your crazy. Find
+the thing that gives you that rush if you want to make it as a dev. Otherwise, the job is shit. Me, 
+I love it. I mean I've driven in a test vehicle with code that I helped depelop!
 
 The original goal of this book was to allow programmers at various levels to experience what it was like
 to pair with me. Pair programming was something that I was introduced to at a company called Pilar 
@@ -41,8 +59,10 @@ the short circuit, or as a [wise philosopher once called it](https://www.youtube
 It's hard to explain how it works. It's mainly about how it's been my experience that stakeholders have
 a very narrow grasp of how the systems they want to build would actually work. How the state would
 be leveraged in a way to bend to their will. They think they have all the answers, whereas in fact, 
-they've come across more often than not as toxic idiots. Are news is now filled with the results of
-their hubris. Always bet on stupid. 
+they've come across more often than not within the narrow bandwidth of charming idiots to toxic idiots.
+Our news is now filled with the results of their hubris. 
+
+> MAXIM: _Always bet on stupid._ 
 
 That's why I say that people don't know what they want until they see it. It's why one of my core values
 as a developer is what I call "demo on demand." That we should ready at any time and any place to show
