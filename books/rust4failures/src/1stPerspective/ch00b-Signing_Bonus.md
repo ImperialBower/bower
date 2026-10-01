@@ -96,20 +96,49 @@ of software development, shall we 😁?
 > 
 > On War - Book 1, Chapter 3
 
-While it is logical to presume this when actual war is happening, this is more a trait of the toxic culture pf modern
-software developent forged in the Silicon Valley startup culture were I got my beginning. One example I experience was
-from a startup trying to create an authication agregator that would quickly be wiped off the map when companies such
-as Google and Apple created their own solutions baked into their prducts. We were told that if we didn't work a minimum
-of 60 hours a week, we weren't team players. I warn people about this because I consider falling for it one of the 
-biggest mistakes of my life, since it caused me to miss a significant portion time of my son growing up. 
+While physical danger and exhaustian would seem like a logical state in actual war, in many software development
+cultures, it's considered a sign that you are one of the _10x in it to win_ it cool crew.
 
-Now, you can see it through the Pantheon of Stupid™ with examples such as:
+It's a trait forged in the toxic mess that is Silicon Valley startup culture. It's a con. It's peak stupid.
 
-- [Dara Khosrowshahi](https://en.wikipedia.org/wiki/Dara_Khosrowshahi), CEO of Uber, who [expects his employees to work on the weekends](https://fortune.com/article/uber-ceo-dara-khosrowshahi-really-demanding-work-culture-includes-expecting-employees-answer-emails-over-weekend-dont-come-here-if-you-want-to-coast/).
-- [Daksh Gupta](https://dakshgupta.com/), CEO of the AI code review startup Greptile, expects employees to work [84 hours a week](https://www.nbcbayarea.com/news/local/greptile-daksh-gupta-84-hour-work-week/3725977/).
-- [Niraj Shah](https://en.wikipedia.org/wiki/Niraj_Shah), CEO of Wayfair, who [said](https://www.entrepreneur.com/business-news/ceo-under-fire-for-saying-employees-need-to-work-more/467423), "_Working long hours, being responsive, blending work and life, is not anything to shy away from. There is not a lot of history of laziness being rewarded with success._"
+It is also my origin story. 
 
-I classify these people as a member of the _work hard, not smart_ crew. They get off on the power trip of sucking as
+I bought into the line that I wasn't a "team player" if I didn't work at least 60 hours a week. I thought it was cool
+getting my first cellular phone in the form of a Blackberry. But the Blackberry meant that we all were on call 24/7,
+and the product we were building was already being created in the dark towers of Google and Apple that would make
+our work a painful joke. 
+
+Falling for this bullshit is one of my biggest regrets, because I missed so much of my seeing my son grow up. You can't
+replace these moments. You can certainly replace these dime a dozen startups. It's interesting watching the pantheon of
+competitors in our America's Got Sociopathic Talent game show. 
+
+Luckily, I was saved by getting recruited by another startup where I created some of my best work, only for the board
+to vote themselves nice bonuses before having armed plain clothes security guards giving us lowly workers one hour to
+vacate the premises. The crash was just beginning, and when I started competing for jobs with OGs who helped write the
+original Mozilla Browser, I knew it was time to move to my wife's home state of Ohio and take a 50% pay cut. BTW, this
+is why I don't have shelves of books at my office any more. (When I had an office.) 
+
+TBH, I got off easy. Several of my friends vested at other companies and ended up getting massive tax bills becuase of
+how much their shares were at their pump time, and not what they were at their dump time. Turns out that many 
+employees of companies that are dominating the news and the stock markets are at a similar risk as their CEOs play
+games with the timing of their IPOs. 
+
+When I was deciding to write a book about building a poker solver in Rust, I prided myself that I didn't have a 
+gambling problem. I rarely play poker at all, and when I do it's for fixed price tournaments. Then, a few weeks ago I
+realized that every one of us chasing the startup dream is a gambler. We dream of hitting it big even as our lives
+burn away around us. We're all degenerate gamblers locked in a casino that is blinding out the entire planet. 
+
+> ASIDE: For those not hip to the poker lingo, blinding out is how as you play in a poker tournament, the forced bets
+> you have to make keep going up, creating situations that even if you don't want to bet, you will be forced out, 
+> and many times lose. It's a wonderful analogy for what's happening how with the global economy. We're literally being
+> blinded out.
+
+Turns out, the toxic traits that I encountered back in my start, are alive and well. This is why they perfer hiring
+younger employees. They are easier ton manipulate. The headlines are full of CEOs expecting their employees to
+work a minimum if [84 hours a week](https://www.nbcbayarea.com/news/local/greptile-daksh-gupta-84-hour-work-week/3725977/), [on weekends](https://fortune.com/article/uber-ceo-dara-khosrowshahi-really-demanding-work-culture-includes-expecting-employees-answer-emails-over-weekend-dont-come-here-if-you-want-to-coast/), and that people who value a work life balance
+[are lazy](https://www.entrepreneur.com/business-news/ceo-under-fire-for-saying-employees-need-to-work-more/467423). 
+
+I classify these people as charter members of the _work hard, not smart_ crew. They get off on the power trip of sucking as
 much blood out of their employees as possible, seeing them as resources to exploit and not people to collaborate with.
 Capitalist vampires that could give a flying fuck about anyone but themselves. 
 
@@ -119,17 +148,11 @@ across the SF Bay Bridge to work, staring at the beautiful bay, which Alcatraz, 
 came up with the idea that would instantly transform the startup that we were working for, and essential to us 
 launching on time. 
 
-The people advocating for this shit are get high off of power, and not a vision. They see ideas as disposable
-commodities, to wrap around themselves... crypto... AI... it's all about disrubtion and the exhaultation of the supreme
+The people advocating for this shit are get high off of power, and not vision. They see ideas as disposable
+commodities, to wrap around themselves... crypto... AI... it's all about the exhaultation of the supreme
 self... the embodiment of Ayn Rand's porn for sociopaths: Objectivism.
 
 ### Imperfect Information
-
-* Physical Exhaustion & Danger: War is conducted by human beings under extreme physical stress, deprivation, and mortal peril. Fear and fatigue degrade the ability of soldiers and commanders to think clearly or execute orders.
-* Imperfect Information: What Clausewitz termed the "fog of war." Commanders rarely have a complete or accurate picture of the battlefield. They must make life-or-death decisions based on rumors, delays, and outright misinformation.
-* The Resistance of Reality: The physical world imposes constraints. Bad weather, muddy roads, broken-down vehicles, and lost supply trains routinely disrupt the most flawless strategic plans.
-* The Independent Will of the Enemy: War is not an exercise against a passive object. It is a clash between two living forces. The enemy constantly works to actively disrupt, deceive, and counter your plans.
-* Chance: Pure luck or random coincidence—such as a sudden downpour, a stray bullet hitting a key officer, or a misdelivered message—can derail an operation.
 
 > "_Der Krieg ist das Gebiet der Ungewißheit; drei Vierteile derjenigen Dinge, worauf das Handeln im Kriege gebaut wird, liegen im Nebel einer mehr oder weniger großen Ungewißheit. Hier ist es also zuerst, wo ein feiner, durchdringender Verstand in Anspruch genommen wird, um mit dem Takte seines Urteils die Wahrheit herauszufühlen._"
 > 
@@ -137,14 +160,12 @@ self... the embodiment of Ayn Rand's porn for sociopaths: Objectivism.
 > 
 > On War - Book 1, Chapter 3
 
+### The Resistance of Reality
 
 
-
-
-
-
-
-
+* The Resistance of Reality: The physical world imposes constraints. Bad weather, muddy roads, broken-down vehicles, and lost supply trains routinely disrupt the most flawless strategic plans.
+* The Independent Will of the Enemy: War is not an exercise against a passive object. It is a clash between two living forces. The enemy constantly works to actively disrupt, deceive, and counter your plans.
+* Chance: Pure luck or random coincidence—such as a sudden downpour, a stray bullet hitting a key officer, or a misdelivered message—can derail an operation.
 
 
 

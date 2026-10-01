@@ -1,18 +1,21 @@
 # Summary
 
-# Part 0: Prelude
+# Prelude
 
 - [Thelos.md](prelude/ch00_-thelos.md)
 - [Introduction](prelude/ch00a-introduction.md)
 - [What This Is](prelude/ch00b-what_this_is.md)
 - [Hell in a Cell](prelude/ch00c-hell_in_a_cell.md)
  
-# Part 1: The First Perspective
+# The First Perspective
 
 - [Local Development](1stPerspective/ch01-local_development.md)
-- [Continuous Integration](ch02-cicd.md)
+
 - [Rank](ch03-rank.md)
 
+# The Second Perspective
+
+- [Continuous Integration](2ndPerspective/ch02-cicd.md)
 
 
 [//]: # (- [Init]&#40;ch02-init.md&#41;)
