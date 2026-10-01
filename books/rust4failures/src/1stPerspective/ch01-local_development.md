@@ -20,7 +20,7 @@ this, I like to start off with a library that I can use in different contexts.
 
 Let's go over what we get out of the box.
 
-## `../../../../Cargo.toml`
+## `Cargo.toml`
 
 This is the [dramatis personae](https://en.wikipedia.org/wiki/Dramatis_personae) of any Rust project. As we work through
 things it will fill with a cast of supporting characters as we add things like unit tests, examples, and support for
@@ -37,7 +37,7 @@ edition = "2024"
 [dependencies]
 ```
 
-## `../../../../.gitignore`
+## `.gitignore`
 
 These are the files that we don't want committed to our git repo. A while ago on a PR I was chastized for adding a 
 bunch of IDE config folders saying that it was best practice to place them in a global gitignore file, so here's
