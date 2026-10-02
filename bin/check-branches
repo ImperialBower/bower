@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# Does every branch still compile, and do its tests pass?
+#
+#   bin/check-branches                 every local branch
+#   bin/check-branches --remote        every branch on origin
+#   bin/check-branches main feat/x     just these
+#
+# Each branch's committed tree is exported with `git archive` into one scratch
+# directory, so neither this working tree nor git's state is touched: no
+# checkout, no worktree, no stash. Uncommitted changes are not what is tested.
+#
+# Every branch lands at the same path and `target/` survives between them, so
+# dependencies compile once rather than once per branch. `tar -m` stamps the
+# files with the extraction time, not the commit time — otherwise an older
+# branch's sources can look older than the last build and cargo skips them.
+#
+# The scratch directory lives outside this repository on purpose: bower's
+# verifier refuses a scratch tree nested inside another cargo workspace.
+set -uo pipefail
+
+usage() {
+	sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'
+	echo
+	echo "  CHECK_BRANCHES_DIR  scratch directory (default: \$TMPDIR/bower-check-branches)"
+}
+
+remote=0
+branches=()
+while [ $# -gt 0 ]; do
+	case $1 in
+	-r | --remote) remote=1 ;;
+	-h | --help) usage; exit 0 ;;
+	-*) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
+	*) branches+=("$1") ;;
+	esac
+	shift
+done
+
+repo=$(git rev-parse --show-toplevel) || exit 2
+cd "$repo" || exit 2
+
+if [ ${#branches[@]} -eq 0 ]; then
+	if [ $remote -eq 1 ]; then
+		refs=refs/remotes/origin
+	else
+		refs=refs/heads
+	fi
+	while IFS= read -r b; do
+		# origin/HEAD is a pointer to another branch, not a branch of its own.
+		[ "$b" = origin/HEAD ] || [ "$b" = origin ] || branches+=("$b")
+	done < <(git for-each-ref --format='%(refname:short)' "$refs")
+fi
+
+if [ ${#branches[@]} -eq 0 ]; then
+	echo "no branches to check" >&2
+	exit 2
+fi
+
+tmp=${TMPDIR:-/tmp}
+scratch=${CHECK_BRANCHES_DIR:-${tmp%/}/bower-check-branches}
+tree=$scratch/tree
+logs=$scratch/logs
+mkdir -p "$tree" "$logs"
+rm -f "$logs"/*.log
+
+passed=()
+failed=()
+
+# A "running" line overwritten in place is for a terminal; in a log or CI it
+# would just run into the result.
+if [ -t 1 ]; then cr=$'\r'; else cr=''; fi
+
+for branch in "${branches[@]}"; do
+	if ! sha=$(git rev-parse --verify --quiet "$branch^{commit}"); then
+		printf 'SKIP  %-36s not a branch or commit\n' "$branch"
+		failed+=("$branch (unknown ref)")
+		continue
+	fi
+	short=${sha:0:7}
+	log=$logs/${branch//\//_}.log
+
+	# Empty the tree but keep target/, then lay this branch's files in.
+	find "$tree" -mindepth 1 -maxdepth 1 ! -name target -exec rm -rf {} +
+	git archive "$sha" | tar -x -m -C "$tree"
+
+	[ -n "$cr" ] && printf '....  %-36s %s' "$branch" "$short"
+	stage=
+	for step in build test; do
+		echo "=== $branch ($sha): cargo $step" >>"$log"
+		if ! (cd "$tree" && cargo "$step" --workspace --all-features) >>"$log" 2>&1; then
+			stage=$step
+			break
+		fi
+	done
+
+	if [ -z "$stage" ]; then
+		printf '%sPASS  %-36s %s\n' "$cr" "$branch" "$short"
+		passed+=("$branch")
+	else
+		printf '%sFAIL  %-36s %s  cargo %s failed — %s\n' "$cr" "$branch" "$short" "$stage" "$log"
+		tail -n 20 "$log" | sed 's/^/        /'
+		failed+=("$branch (cargo $stage)")
+	fi
+done
+
+echo
+echo "${#passed[@]} passed, ${#failed[@]} failed"
+for f in "${failed[@]+"${failed[@]}"}"; do
+	echo "  $f"
+done
+
+[ ${#failed[@]} -eq 0 ]
