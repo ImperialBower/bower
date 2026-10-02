@@ -81,14 +81,15 @@ Now that we have the project initialized, let's add some customizations to, shal
 ## `rust-toolchain.toml`
 
 First thing we're going to do is add a new file to the repo: the
-[rustup toolchain file](https://rust-lang.github.io/rustup/overrides.html#the-toolchain-file). The great thing about
-this is that you don't have to remember to install the two main components we will be working with, clippy and rustfmt.
+[rustup toolchain file](https://rust-lang.github.io/rustup/overrides.html#the-toolchain-file).
+This ensures that when someone downloads the repo it will install  the two main components we will be working with:
+clippy and rustfmt.
 
 <!-- bower repo="rust4failures" step="clippy-pendantic" file="rust-toolchain.toml" msg="adding rust-toolchain.toml" -->
 
 ```toml
 [toolchain]
-channel = "1.94.1"
+channel = "1.99.0"
 components = ["clippy", "rustfmt"]
 ```
 
@@ -130,7 +131,7 @@ Here's our updated `Cargo.toml`:
 [package]
 name = "rust4failures"
 version = "0.1.0"
-rust-version = "1.94.1"
+rust-version = "1.99.0"
 edition = "2024"
 
 [dependencies]
@@ -146,7 +147,7 @@ upper_case_acronyms = "allow"
 
 ### `rust-version`
 
-`1.94.1` is what's the latest at the time of this writing. Maybe, we'll update it. Maybe we won't.
+`1.99.0` is what's the latest at the time of this writing. Maybe, we'll update it. Maybe we won't.
 
 ### `[lints.clippy]`
 
