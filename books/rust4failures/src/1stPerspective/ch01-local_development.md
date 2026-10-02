@@ -78,7 +78,7 @@ mod tests {
 
 Now that we have the project initialized, let's add some customizations to, shall we say, "harden" things. 
 
-## `../../../../rust-toolchain.toml`
+## `rust-toolchain.toml`
 
 First thing we're going to do is add a new file to the repo: the
 [rustup toolchain file](https://rust-lang.github.io/rustup/overrides.html#the-toolchain-file). The great thing about
