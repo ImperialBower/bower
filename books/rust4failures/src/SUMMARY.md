@@ -1,5 +1,7 @@
 # Summary
 
+[Rust for Failures](title.md)
+
 # Prelude
 
 - [Thelos.md](prelude/ch00_-thelos.md)
