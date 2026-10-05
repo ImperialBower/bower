@@ -144,7 +144,7 @@ error: could not compile `worlds_simplest_kata` (lib) due to 1 previous error
 
 Rust strings still terrify me. I feel like I am a lot better at dealing with them then when I first started out, but still... damn do they call out all of my deficiencies as a developer. My php, perl coding early ass didn't know shit... didn't learn shit... was just making it up as I went along... *ASIDE: I still am.*
 
-Basically, a [String](https://doc.rust-lang.org/std/string/struct.String.html) is is stored in the heap[^2] of your program. It's like that extra suitcase you take on a trip so that you can fit in silly nick knacks you collect along your way. A [str primitive type](https://doc.rust-lang.org/std/primitive.str.html), on the other hand, is something that you can borrow, but not buy. It's like that key to the gas station restroom, chained to an old license plate. You can borrow it, but it's not yours.
+Basically, a [String](https://doc.rust-lang.org/std/string/struct.String.html) is stored in the heap[^2] of your program. It's like that extra suitcase you take on a trip so that you can fit in silly nick knacks you collect along your way. A [str primitive type](https://doc.rust-lang.org/std/primitive.str.html), on the other hand, is something that you can borrow, but not buy. It's like that key to the gas station restroom, chained to an old license plate. You can borrow it, but it's not yours.
 
 In this case, the `hello__world` function is returning `&'static str`; what's called a string literal. It's a string that's burned into your program, and will exist unti it ends. It's like that tattoo you got that one night, in that place were no one can see it... you know the one.
 
@@ -183,7 +183,7 @@ It builds, but with a warning. First, ret's get rid of that warning, and remove 
 
 > Did you know that a double underscore in some programmering circles is called a dunder? I learned that while attending one of the [Central Ohio Python User's Group](http://cohpy.org/) meetings. In python code you will see functions named [____init____ ](https://www.geeksforgeeks.org/python/__init__-in-python/), and they would call them "dunder inits."
 
-Here's the update to the function that matches the recomentation from error message as close as possible:
+Here's the update to the function that matches the recommendation from error message as close as possible:
 
 ```rust
 pub fn hello_world() -> &'static str {  
@@ -324,9 +324,9 @@ TAKE 2:
 
 
 
-Looking at the error, it's clear that they are mixing up the trwo
+Looking at the error, it's clear that they are mixing up the two
 
-If you want to see a a microcosm that contains almost everything maddening about Rust, this file is it. Strings in Rust are pure pain.
+If you want to see a microcosm that contains almost everything maddening about Rust, this file is it. Strings in Rust are pure pain.
 
 Nope. We've still got a problem, and this one is the
 and it points to what is probably the hardest thing to understand about Rust programming: strings. Rust pulls no punches. If you come from a scripting background like JavaScript or Python, Rust strings are going to seem like pain incarnate. Unlike most other languages, Rust puts it all out there. Strings aren't easy.
@@ -350,7 +350,7 @@ Good coverage from unit tests translates into an army of automated regression te
 
 > *And for the record, Quality Assurance is still an essential role in any software worth its salt. But with unit tests, they can spend their time doing what's called exploratory testing. The big flaw in unit tests are that they're a self fulfilling prophecy. You can only test the things you think of. A good QA dev can bring down a site in ways that [many would call unnatural](https://www.youtube.com/watch?v=GqcSXt1CQOQ).*
 >
-> STORY TIME: I was leading a team at a small rust belt financial institution. The consulting practice I was working for at the time  brought in a QA by the name of Paul Oaks. When we were ready to test out the front end of our application, he sat down and typed in an address. The site instantly self destructed. It took him less than one minute to destroy our application.
+> STORY TIME: I was leading a team at a small rust belt financial institution. The consulting practice I was working for at the time brought in a QA by the name of Paul Oaks. When we were ready to test out the front end of our application, he sat down and typed in an address. The site instantly self destructed. It took him less than one minute to destroy our application.
 >
 > So, I'm like, how the F' did you do that? Paul collected bizarre addresses that he knew would crap out at a lot of commercial address validation services. **RESPECT YOUR QA.**
 

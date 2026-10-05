@@ -68,7 +68,7 @@ The slowly accelerating mania of [Lucy and Ethel wrapping chocolates](https://ww
 [Any guitar solo](https://www.youtube.com/watch?v=cZQBvdFboM4) by Sister Rosetta Tharpe.
 
 They are the seeds of humanity. The link us across time and space. They are the living magic of
-telepathy and time travel that is consiousness. 
+telepathy and time travel that is consciousness. 
 
 ## I thought this was about fucking software
 
@@ -87,7 +87,7 @@ foundation has spawned many applications, more often than not winding up in the
 necessarily benefit the company's shareholders, and corporations do not have artistic integrity.
 
 For Facebook, it's the [Graph API](https://developers.facebook.com/docs/graph-api/). Taking your personal information
-and relationships and deconstructing them into into an easily traversable map of information snippets to manipulate
+and relationships and deconstructing them into an easily traversable map of information snippets to manipulate
 users, similar to how a virus uses our own building blocks to attack us. Never underestimate a nerd with self
 esteem issues can accomplish when he puts his mind to it. For Beethoven, it was composing
 [Für Elise](https://en.wikipedia.org/wiki/F%C3%BCr_Elise). For Zuckerberg, it's the creation of an endless stream of
@@ -117,7 +117,7 @@ civilization. The one inspiring the many, and the many creating the space for ma
 I am not saying I am a genius. A great friend once said to me, "you are a seeker." A truer word about me was never said. 
 I seek a world that gives space to every seeker, and a platform for each to have their moments. This does not place us
 above others, just acknowledges the power of creation while bowing in eternal gratitude to the collective coming together
-to build those visions. Not for profit of self, but for upliftingof all.
+to build those visions. Not for profit of self, but for uplifting of all.
 
 [^1]: https://en.wikipedia.org/wiki/The_Classical_Style
 [^2]: https://en.wikipedia.org/wiki/Symphony_No._5_(Beethoven)

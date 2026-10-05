@@ -39,7 +39,7 @@ edition = "2024"
 
 ## `.gitignore`
 
-These are the files that we don't want committed to our git repo. A while ago on a PR I was chastized for adding a 
+These are the files that we don't want committed to our git repo. A while ago on a PR I was chastised for adding a 
 bunch of IDE config folders saying that it was best practice to place them in a global gitignore file, so here's
 [mine](https://gist.github.com/folkengine/ce01eb4b6f8a5bd26c926725b9a12778). 
 
@@ -196,7 +196,7 @@ than `Card::SixSpades, Card::SevenSpades`. Maybe that's the old C programmer in 
 
 ### Expect and Unwrap
 
-Finally, this is probably the most important Rust lint that you an set, and TBH, I am surprised that it isn't a part
+Finally, this is probably the most important Rust lint that you can set, and TBH, I am surprised that it isn't a part
 of the pedantic lints: `expect_used` and `unwrap_used`. Here's why:
 
 On [November 18, 2025 Cloudflare's engineering team](https://blog.cloudflare.com/18-november-2025-outage/) released the
@@ -226,7 +226,7 @@ See, unwrap() has this wonderfully nasty habit of crashing your programs when so
 is why you never ever ever ever use `unwrap()` like this and why as soon as I saw this error, and went through all
 my rust libraries and made sure there weren't any of them hiding in my code.
 
-TBH, whomever wrote this code is a real boss. I know they're probably really embarassed by it, but it takes a real king
+TBH, whomever wrote this code is a real boss. I know they're probably really embarrassed by it, but it takes a real king
 to bring down the internet with a single line of code. I remember the time I DDOSed my own startup when I had our email
 servers email me whenever an error was seen on the site. 
 
@@ -234,5 +234,5 @@ Failure is a gift, and this example didn't just teach the coder a valuable lesso
 developers, while giving us all a good laugh. 
 
 I do have one exception to this lint: I don't enforce it in tests. I want my bad tests to fail hard, and I want it to 
-be as easy as possible to get the the meat of what we are testing. 
+be as easy as possible to get the meat of what we are testing. 
 

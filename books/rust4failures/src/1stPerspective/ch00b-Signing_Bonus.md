@@ -32,7 +32,7 @@ the stupidest problems.
 
 A lot of times this anti-pattern can be masked as gatekeeping. The great 10x developer that doesn't trust anyone else
 to mess with querying the internals of your no-sql database. Rube-Goldberg like deployment rituals that can only be
-run by those have done the ritual sacrifices to join Eternal Order of the Neovingians. 
+run by those who have done the ritual sacrifices to join Eternal Order of the Neovingians. 
 
 ## Xoom
 
@@ -40,7 +40,7 @@ I'm sure I am cursed with noticing how bad things are by how good they were for 
 working for my first startup: [Xoom.com](https://rip.so/xoom.html). (You can see a variation of how it looked like
 on the Wayback Machine's archive of [Xoom.it](https://web.archive.org/web/20000511030104/http://xoom.it/).)
 
-I was escorted over the the main front-end developer for the site: [Jeff Glover](https://jeffglover.com/). Jeff showed
+I was escorted over to the main front-end developer for the site: [Jeff Glover](https://jeffglover.com/). Jeff showed
 me my cubicle, and then said, "let's get you setup." We walked to a small computer retailer, where he ordered a Mac Pro,
 and a large monitor, plopping down the corpo credit card. It was delivered that afternoon. Back at the office, he handed
 me a zip drive with all the software I would need, and we were off to the races. 
@@ -49,7 +49,7 @@ Since then I've seen onboarding times that have run from the median of 2 weeks t
 is the inverse of the [doorman fallacy](https://en.wikipedia.org/wiki/Doorman_fallacy). Instead of being completely
 ignorant of all the wonderful things that someone in a particular role does, it's complete ignorance of all the 
 gatekeepers and bureaucracy that keeps people from doing their jobs. This is generally because, most companies are
-focused on their spreadsheets full of $$$, with little visiblity of the friction under the surface of those numbers. 
+focused on their spreadsheets full of $$$, with little visibility of the friction under the surface of those numbers. 
 
 ## Reibung
 
@@ -82,10 +82,10 @@ of software development, shall we 😁?
 > on similar pages: _Carl von Clausewitz, the Fog-of-War, and the AI Revolution: The Real World Is Not A Game Of Go_, 
 > by [Rodrick Wallace](https://www.goodreads.com/author/show/262949.Rodrick_Wallace).
 > 
-> This guy is clearly 10x smarter and more edamacated than me, but I want to get these ideas out of my head before I
+> This guy is clearly 10x smarter and more educated than me, but I want to get these ideas out of my head before I
 > checkout his book, which, between the title and the copyright date of 2018, was way ahead of the curve.  
 > 
-> Now, as an caveat, I do have the advantage if living in the middle of the dystopian hellscape that is the our current
+> Now, as a caveat, I do have the advantage of living in the middle of the dystopian hellscape that is our current
 > Nerd Reich Utopia.
 
 ### Physical Exhaustion & Danger
@@ -96,7 +96,7 @@ of software development, shall we 😁?
 > 
 > On War - Book 1, Chapter 3
 
-While physical danger and exhaustian would seem like a logical state in actual war, in many software development
+While physical danger and exhaustion would seem like a logical state in actual war, in many software development
 cultures, it's considered a sign that you are one of the _10x in it to win_ it cool crew.
 
 It's a trait forged in the toxic mess that is Silicon Valley startup culture. It's a con. It's peak stupid.
@@ -118,7 +118,7 @@ vacate the premises. The crash was just beginning, and when I started competing 
 original Mozilla Browser, I knew it was time to move to my wife's home state of Ohio and take a 50% pay cut. BTW, this
 is why I don't have shelves of books at my office any more. (When I had an office.) 
 
-TBH, I got off easy. Several of my friends vested at other companies and ended up getting massive tax bills becuase of
+TBH, I got off easy. Several of my friends vested at other companies and ended up getting massive tax bills because of
 how much their shares were at their pump time, and not what they were at their dump time. Turns out that many 
 employees of companies that are dominating the news and the stock markets are at a similar risk as their CEOs play
 games with the timing of their IPOs. 
@@ -149,7 +149,7 @@ came up with the idea that would instantly transform the startup that we were wo
 launching on time. 
 
 The people advocating for this shit are get high off of power, and not vision. They see ideas as disposable
-commodities, to wrap around themselves... crypto... AI... it's all about the exhaultation of the supreme
+commodities, to wrap around themselves... crypto... AI... it's all about the exaltation of the supreme
 self... the embodiment of Ayn Rand's porn for sociopaths: Objectivism.
 
 ### Imperfect Information

@@ -30,7 +30,7 @@ door and drove away in a stolen car, which they crashed into the Balboa Bart Sta
 thereafter where they were quickly arrested.
 
 As I stared down the barrel of the rusty gun, I didn't see my life flash before my eyes. What I did see surprised me.
-You see, for the last few years I had been dating this girl who was a vegetarian. So I decided to be a vegitarian
+You see, for the last few years I had been dating this girl who was a vegetarian. So I decided to be a vegetarian
 too. At that moment, however, I had one thought in my mind: _man, I really want a pepperoni pizza._ So that day, I
 went out for lunch with my friend Irving, and stopped being a vegetarian. It would take me another 10 years to get
 my shit together.
@@ -85,7 +85,7 @@ and TBH, I got off pretty good walking away with nothing, given how fucked sever
 from companies where their contributions were critical. I did make a lot of fucking money for a lot of
 companies, and always by doing work that I was proud of. I try to be a force multiplier. Find gaps...
 automate away the gaps... repeat until no longer needed... walk away smiling. I've worked with dozens
-of developers who could code me under the table, and I'm greatful for how much I've learned from them.
+of developers who could code me under the table, and I'm grateful for how much I've learned from them.
 But there's only one Christoph, and I'm Christoph, mother-fucker.
 
 ## Why Poker?
@@ -119,13 +119,13 @@ are seeing that feature being used against them. Anyone maintaining systems now 
 Security alerts about popular libraries are now a daily occurrence. Agentic coding systems may not be the best at
 constructing architectural beauty, but they can sure as shit act like a million chaos monkeys.
 
-You see, when I talk abour failing as a skill, it's all about controlled failure.
+You see, when I talk about failing as a skill, it's all about controlled failure.
 Minimizing risk. Python, and other scripting languages like it, are so flexible that the variance they introduce,
 compounded by the velocity of the coding agents that produce it, creates a terrifying cocktail. Add on to that the fact
 that many of the people using these systems have no fucking clue what the code they are creating actually does.
 
 Rust, combined with disciplined design and technologies like web assembly, offer a way to simplify and organize what
-has been traditionally been a mess, outside of the exhalted chambers of bank mainframe system develoers. Not only do I believe that
+has traditionally been a mess, outside of the exalted chambers of bank mainframe system developers. Not only do I believe that
 but I intend to prove it.
 
 That doesn't mean that these languages like Python and JavaScript won't play a supporting role

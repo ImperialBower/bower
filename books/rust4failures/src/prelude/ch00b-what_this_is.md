@@ -4,8 +4,8 @@ This is a mining expedition. One of the things I like to do as a programmer is t
 find a problem area, and explore it; explore the way the data lends itself to 
 patterns. I call it making the data plastic. 
 
-When I refer to the term _plastic_, I am using the ol' timey definition of the 
-word... what Merrian-Webster has relegated to the 3a and 3b spots in their
+When I refer to the term _plastic_, I am using the old-timey definition of the 
+word... what Merriam-Webster has relegated to the 3a and 3b spots in their
 [definition](https://www.merriam-webster.com/dictionary/plastic).
 
 ```txt
@@ -22,7 +22,7 @@ someone "innovating."
 
 ## The Perspectives
 
-The book eexplores software through an exploration of perspectives.
+The book explores software through an exploration of perspectives.
 
 - The Developer
 - The Team
@@ -33,7 +33,7 @@ The book eexplores software through an exploration of perspectives.
 
 The work that makes up the code in this book started as a way for me to learn Rust by exploring 
 a domain space that interests me: poker; specifically what they call the GTO of Game Theory Optimal
-style of poker poker play. Generally, the way to explore this is to purchase what they call a poker 
+style of poker play. Generally, the way to explore this is to purchase what they call a poker 
 solver. It helps you with the doing the calculations around the style, allowing you to get familiar
 with the math, and develop your own style of play around it. 
 
@@ -44,7 +44,7 @@ corpo neck breathers. When I describe being a programmer to people, I compare it
 against the wall until you either break through it or pass out. Now that sounds crazy, but they high
 you get when you solve that crazy ass problem is amazing. I like to call it finding your crazy. Find
 the thing that gives you that rush if you want to make it as a dev. Otherwise, the job is shit. Me, 
-I love it. I mean I've driven in a test vehicle with code that I helped depelop!
+I love it. I mean I've driven in a test vehicle with code that I helped develop!
 
 The original goal of this book was to allow programmers at various levels to experience what it was like
 to pair with me. Pair programming was something that I was introduced to at a company called Pilar 
@@ -72,14 +72,14 @@ our work.
 
 One note, about five years into this little exercise, agentic coding agents started entering the 
 playing field. I started out playing with GitHub's Copilot. I found it to be mainly good at helping
-to fill out long, repetative code sections such as 
+to fill out long, repetitive code sections such as 
 [this macro to help create hand ranges](https://github.com/ImperialBower/pkcore/blob/78a45ab121e05221ac2ede3d1ea95f4260aa4e2f/src/macros.rs#L55).
 It was amusing watching it create code snippets, only for the Rust compiler to point out through
 linting how the code had issues. Generally, this is because Rust is in very active development,
 and LLMs are months if not years behind things. 
 
 Later on, I was introduced to Claude Code at work, and decided to explore its impact on how I programmed
-as a veteran developer. It's allowed to to establish some defensive techniques around the technology,
+as a veteran developer. It's allowed to establish some defensive techniques around the technology,
 that have allowed me to leverage the technologies in ways that I find interesting, but also concerning...
 feelings that I will be exploring as a part of our work through this book. 
 
@@ -93,7 +93,7 @@ ass has a delicious [Taste of Tuscany](https://www.thetasteoftuscany.com/) calzo
 ## Creating the Developer's HANS Device
 
 As you will soon learn following along with me, I test the shit out of my code. I test it one way, and 
-then another way, and even then I test it some more. Agentic coding tools have given us velosity, but at
+then another way, and even then I test it some more. Agentic coding tools have given us velocity, but at
 the cost of safety. We're moving at hundreds of miles an hours faster than every before without a care in
 the world, unprepared for when our stupid asses fly through the window of our top of the line racing car.
 Just as it did in the automotive field, the coding field will only discover the path forward through

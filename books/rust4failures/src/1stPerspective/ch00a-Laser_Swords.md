@@ -15,7 +15,7 @@ person in the room.
 frustrated single mother just trying to schedule a doctor's appointment for her child, or the family trusting
 the "autonomous" driving software to take them home safely. We live in the age of disruption... the golden age of grift.
 The software written by the giants before us in the mainframes of our global financial systems still powers the world.
-Their creators aren't billionaries because their created a tool to look at pictures of cats on a computer, or suckered
+Their creators aren't billionaires because they created a tool to look at pictures of cats on a computer, or suckered
 states into giving them carbon credits for their gas powered "climate saving" electric vehicles, and yet every single
 cent of these "titans" of silicon valley owns their fortunes to those before them that built the digital highways
 that enable their hubris. They are the ultimate "welfare queens" hoovering up every last cent of capital on the
@@ -26,7 +26,7 @@ of the single most utilitarian software application of all time.~~
 
 In starting this journey together, I am going to share my love of the craft. I want to show you how the tools  of
 our chosen path are the foundation that underpins everything. You can chose the path of our age, and let the coding
-agents do the work for you. They will leave you weak; another clone in a vaste army of replacable clones that cant hit
+agents do the work for you. They will leave you weak; another clone in a vast army of replaceable clones that can't hit
 the side of a barn, let alone rescue a princess, and are only their to make the powerful project the illusion of strength.
 Cannon fodder in a world where humanity's value towards humanity has never been lower.
 
@@ -38,19 +38,19 @@ I'm not advocating that you ignore the chaotic innovations that are generative p
 Claudette and Chat Gipity. What I am advocating is that you don't become their bitch. If you don't understand
 the underlying why of the droids you're having do your bidding, it's you that's the droid. Replaceable. Expendible.
 
-~~When I interview candidates for jobs, it frustrates my colleges from HR, and also many of my more tech savy
+~~When I interview candidates for jobs, it frustrates my colleagues from HR, and also many of my more tech savvy
 coworkers. I look at their resume, and simply ask them about their tool stacks. I see you're a Java developer.
 How do you test your code? Unit? Which version do you prefer? Angular and React. Why would you recommend one
 over the other to a client? What Python package manager is your preference? It's amazing how quickly you can
 tell that the light saber they are presenting as their own is borrowed. Every once in a very rare while do you
-get to have a real indepth discussion about~~
+get to have a real in-depth discussion about~~
 
 # The First Perspective
 
-When I meditate on systems, of the the first ways I try to visualize them is through perspectives. A bank through
+When I meditate on systems, one of the first ways I try to visualize them is through perspectives. A bank through
 customers, tellers, and payment processors; a
 
-If it's a bank, it's through customers, and bank tellers, and payment processors, and regulators, and a miriad number of
+If it's a bank, it's through customers, and bank tellers, and payment processors, and regulators, and a myriad number of
 other systems that interact with it.
 
 One of the reasons I
