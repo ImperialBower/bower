@@ -66,3 +66,11 @@
 .page-footer a {
     color: var(--links, #4183c4);
 }
+
+/* The repo URL in the page footer sits outside <main>, so it hugged the left
+   edge of the content area while the text was centred in a column. Give it
+   the same column mdBook gives <main>. */
+.content .page-footer {
+    margin-inline: auto;
+    max-width: var(--content-max-width);
+}
