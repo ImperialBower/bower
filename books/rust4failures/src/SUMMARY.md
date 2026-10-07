@@ -12,8 +12,8 @@
 # The First Perspective
 
 - [Local Development](1stPerspective/ch01-local_development.md)
-
-- [Rank](ch03-rank.md)
+- [Cards](1stPerspective/ch02-cards.md)
+- [Rank](1stPerspective/ch03-rank.md)
 
 # The Second Perspective
 

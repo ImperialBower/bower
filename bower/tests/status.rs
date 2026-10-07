@@ -131,6 +131,45 @@ fn an_edited_chapter_makes_the_lock_stale() {
 }
 
 #[test]
+fn a_stale_lock_names_the_command_that_fixes_it() {
+    // Run from outside the book, as `make` does: a bare `bower plan` would
+    // be the wrong advice there, so the hint has to carry `--book`.
+    let book = copy_book("fix-hint");
+    let chapter = book
+        .join("src")
+        .join("ch04-tests-and-failing-on-purpose.md");
+    let text = std::fs::read_to_string(&chapter).unwrap();
+    std::fs::write(
+        &chapter,
+        text.replace(r#"expect="test_fail""#, r#"expect="pass""#),
+    )
+    .unwrap();
+
+    let o = bower(
+        &book,
+        &[
+            "status",
+            "-o",
+            "/nonexistent-repo-dir",
+            "--site",
+            "/nonexistent-site",
+        ],
+    );
+    assert!(!o.status.success());
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(
+        err.contains(&format!("bower --book {} plan", book.display())),
+        "{err}"
+    );
+
+    // And the advice is right: following it clears the drift.
+    let fixed = bower(&book, &["plan"]);
+    assert!(fixed.status.success());
+    let (ok, out) = status(&book, Path::new("/nonexistent-repo-dir"));
+    assert!(ok, "{out}");
+}
+
+#[test]
 fn a_deleted_file_is_reported() {
     let out = scratch("deleted-file");
     build(&book_root(), &out);

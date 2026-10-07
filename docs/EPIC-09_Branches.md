@@ -581,7 +581,7 @@ Every item is slice 1 unless marked **(slice 2)**.
   merged) and `feat/greet-many` (two steps, merged by an `op="none"` step
   after one unrelated main step).
 - **4b. (slice 2)** ~~The `from-char` PR in
-  `books/rust4failures/src/ch03-rank.md`, once that chapter is listed.~~
+  `../books/rust4failures/src/1stPerspective/ch03-rank.md`, once that chapter is listed.~~
   *Withdrawn 14 September 2026.* No EPIC depends on *Rust for Failures*; 4a's
   two branches and two PRs are the EPIC's proof, and the book adopts branches
   as its own work (`BACKLOG.md`).

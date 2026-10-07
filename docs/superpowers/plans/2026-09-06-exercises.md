@@ -39,7 +39,7 @@
 | `bower/src/render.rs` | `exercise_box`, the block-form consumption, the HTML fold. |
 | `bower/src/trailers.rs` | `STEPS.md` marks exercise steps. |
 | `bower/tests/preprocessor.rs`, `bower/tests/publish.rs` | Sample-book assertions. |
-| `books/hello-playbook/src/ch04-…md`, `books/rust4failures/src/ch03-rank.md` | One exercise each; both `theme/step-meta.css` files style the box and fold. |
+| `books/hello-playbook/src/ch04-…md`, `../../../books/rust4failures/src/1stPerspective/ch03-rank.md` | One exercise each; both `theme/step-meta.css` files style the box and fold. |
 | `README.md`, `bower-spec.md`, `BACKLOG.md` | The key, the feature, the two backlog items. |
 
 ---
@@ -1796,7 +1796,7 @@ git add bower/src/trailers.rs && git commit -m "feat(bower): STEPS.md names each
 **Files:**
 - Modify: `books/hello-playbook/src/ch04-tests-and-failing-on-purpose.md:70`
 - Modify: `books/hello-playbook/theme/step-meta.css`, `books/rust4failures/theme/step-meta.css`
-- Modify: `books/rust4failures/src/ch03-rank.md` (before `## Answering the question`)
+- Modify: `../../../books/rust4failures/src/1stPerspective/ch03-rank.md` (before `## Answering the question`)
 - Regenerate: `books/hello-playbook/bower.lock`, `books/rust4failures/bower.lock`
 - Modify: `bower/tests/preprocessor.rs`, `bower/tests/publish.rs`
 
@@ -1867,7 +1867,7 @@ next section is one answer; it stays folded until you open it.
 
 - [ ] **Step 4: Add the block form to *Rust for Failures***
 
-In `books/rust4failures/src/ch03-rank.md`, immediately before the `## Answering the question` heading, add:
+In `../../../books/rust4failures/src/1stPerspective/ch03-rank.md`, immediately before the `## Answering the question` heading, add:
 
 ```markdown
 <!-- bower repo="rust4failures" exercise="Make this compile" -->

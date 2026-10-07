@@ -4131,7 +4131,7 @@ git commit -m "feat(render): caption a recorded output with its command, step, a
 
 **Files:**
 - Modify: `books/hello-playbook/src/ch04-tests-and-failing-on-purpose.md`, `books/hello-playbook/bower.lock`
-- Modify: `books/rust4failures/bower.toml`, `books/rust4failures/src/ch01-local_development.md`, `books/rust4failures/src/ch03-rank.md`, `books/rust4failures/bower.lock`
+- Modify: `books/rust4failures/bower.toml`, `books/rust4failures/src/ch01-local_development.md`, `../../../books/rust4failures/src/1stPerspective/ch03-rank.md`, `books/rust4failures/bower.lock`
 - Modify: `bower/tests/verification.rs`, `bower/tests/determinism.rs`, `bower/tests/preprocessor.rs`, `bower-testkit/tests/sample_book.rs`
 
 **Interfaces:**
@@ -4533,7 +4533,7 @@ assertion `left == right` failed
 
 The caption prints `$ cargo test`, which is why the fence no longer does.
 
-In `books/rust4failures/src/ch03-rank.md`, replace
+In `../../../books/rust4failures/src/1stPerspective/ch03-rank.md`, replace
 
 ````markdown
 ```console

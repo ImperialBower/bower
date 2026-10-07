@@ -258,7 +258,7 @@ Same shape as everything else in the workspace.
   no `<details>`; html plan carries both.
 - **Sample book**: `books/hello-playbook` gets one exercise so `make book`
   renders it and the testkit plans it.
-- **The real book**: `books/rust4failures/src/ch03-rank.md` gets an exercise on
+- **The real book**: `../../../books/rust4failures/src/1stPerspective/ch03-rank.md` gets an exercise on
   `from-char-broken`; `make failures` stays green.
 
 ## 9. Backlog entries this creates

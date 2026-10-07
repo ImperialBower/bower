@@ -26,7 +26,9 @@ use bower::publish::{
 };
 use bower::push::{PushPlan, ReleasePush, SitePush, plan_push, schedule_lines};
 use bower::replay::{Replayer, book_name, final_blobs, scaffolding};
-use bower::status::{StatusReport, lock_drift, repo_drift, site_drift};
+use bower::status::{
+    LockDrift, RepoDrift, SiteDrift, StatusReport, lock_drift, repo_drift, site_drift,
+};
 use bower::verify::{OutputResult, Verdict, Verifier, VerifyReport};
 
 #[derive(Debug, Parser)]
@@ -599,6 +601,12 @@ fn run_status(
     }
     let single = selected.len() == 1;
     let mut drifted = false;
+    // In the order they must run: building and publishing read the lock, so
+    // a stale lock is fixed first.
+    let mut fixes = Vec::new();
+    if matches!(lock, LockDrift::Stale { .. }) {
+        fixes.push("plan".to_string());
+    }
 
     for repo in selected {
         let dir = if single {
@@ -643,10 +651,34 @@ fn run_status(
         };
         print!("{report}");
         drifted |= report.has_drift();
+        if matches!(report.repo_state, RepoDrift::Stale { .. }) {
+            let only = if single {
+                String::new()
+            } else {
+                format!(" --repo {}", repo.repo.0)
+            };
+            fixes.push(format!("build{only} -o {}", out.display()));
+        }
+        if matches!(report.site, SiteDrift::Stale { .. })
+            && !fixes.iter().any(|f| f.starts_with("publish"))
+        {
+            fixes.push(format!("publish --target html -o {}", site_dir.display()));
+        }
     }
 
     if drifted {
-        eprintln!("\nsomething is out of date");
+        // The verdicts above say *what* drifted; this says what to type. The
+        // hint has to carry `--book`, or it is wrong from anywhere but the
+        // book's own directory — which is exactly where `make` never runs it.
+        let book = if book_root == Path::new(".") {
+            String::new()
+        } else {
+            format!(" --book {}", book_root.display())
+        };
+        eprintln!("\nsomething is out of date. to fix it, run:");
+        for fix in &fixes {
+            eprintln!("  bower{book} {fix}");
+        }
         ExitCode::FAILURE
     } else {
         ExitCode::SUCCESS
