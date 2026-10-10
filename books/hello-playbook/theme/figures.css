@@ -20,7 +20,6 @@
   border: 1px solid var(--fg); background: var(--bg); color: var(--fg); cursor: pointer;
 }
 .pk-chips button[aria-pressed="true"] { background: var(--links); border-color: var(--links); color: var(--bg); }
-.pk-paper { display: none; }
 /* M2: div-drawn, like the design-tool panel. */
 pk-gate, pk-range-grid { display: block; margin: 1em 0; }
 .pk-m2-gate { display: flex; flex-direction: column; align-items: center; gap: 28px; }

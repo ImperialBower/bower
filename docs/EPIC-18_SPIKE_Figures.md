@@ -675,11 +675,11 @@ M1 and M6, its README under `docs/spikes/figures/`) holds the evidence.
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | M1 iframe (off-book) | 112 KB + 248 KB fetched per open | unpkg, Google Fonts; offline: empty frame | none (Playwright for the screenshot) | template text (`{{ … }}`) | one export, from the design tool | a screenshot: kept, 244 ppi, never in step | typed | yes · yes · yes (in frame) | its own four, not mdBook's | 18 buttons yes, 127 cells no | cannot (other sites at read time) | n/a (no gate in the library) |
 | M2 custom element | 65 KB (7 KB element) | none (file://: images only) | node (build only) | images | two renderers in one file | nothing lost | typed | yes · yes · yes | gate yes, grid fixed | yes | yes | 2 data lines, 0 code |
-| M3 SVG + upgrade | 51 KB load / 99 KB all states | none (file://: static only) | none | images, light cards | one file per state | nothing lost | typed | yes · yes · yes | inline yes, img no | yes (171 stops) | yes | 16 lines, layout by hand |
+| M3 SVG + upgrade | 51 KB load / 99 KB all states | none (file://: static only) | none | images | one file per state | nothing lost | typed | yes · yes · yes | inline yes, img no | yes, but one stop per cell: 171 here, 717 Tab stops on the whole page | yes | 16 lines, layout by hand |
 | M4 no script | 55 KB, no script | none | node (build only) | same pictures | generated from M3 | nothing lost (tooltips, style ignored) | typed | no · no · no (hover needs a per-target embed) | no | no | yes | 0 beyond M3 |
-| M5 Mermaid | 131 KB (grid 116 KB) | none | mmdc (+ its Chromium), node | images | one .mmd per gate state; grid text generated | nothing lost with plain-text labels; all labels lost by default | typed | no · no · no | no | no | yes | 7 lines (1 new) |
+| M5 Mermaid | 131 KB (grid 116 KB) | none | mmdc (+ its Chromium), node | images | one .mmd per gate state; grid text generated; breaks the SVG contract (ids, opacity, no data-node/data-hand) | nothing lost with plain-text labels; all labels lost by default | typed | no · no · no | no | no | yes | 7 lines (1 new) |
 | M6 wasm + JS draws (off-book) | 286 KB (wasm 275 KB; pkcore adds 169 KB raw / 43 KB gz over M7) | none (file://: nothing) | wasm-pack + wasm target; pkcore | nothing | two renderers (JS screen, Rust paper) | none of its own | engine — wrong on 2/169 (42s, 42o: pkcore 0.15 gap) | tooltip · no · views | no | buttons yes, cells no | cannot (no engine, by rule) | n/a (grid only) |
-| M7 Rust draws SVG | 226 KB section (wasm 105 KB) | none (file://: static only) | wasm-pack + wasm target; node to check | images | one function, checked (check-m7) | nothing lost (= M3 bytes) | typed (pkcore off-book) | yes · yes · yes | inline yes, img no | yes, focus survives redraw | yes | 2 data lines, 0 code |
+| M7 Rust draws SVG | 226 KB section (wasm 105 KB) | none (file://: static only) | wasm-pack + wasm target; node to check | images | one function, checked (check-m7) | nothing lost (= M3 bytes) | typed (pkcore off-book) | yes · yes · yes | inline yes, img no | yes, focus survives redraw; one stop per cell, as M3 | yes | 2 data lines, 0 code |
 
 Where a method's answer differs between F-gate and F-grid, the appendix
 holds both and the cell holds the worse one. C12 is counted in lines, not
@@ -691,40 +691,51 @@ minutes: the minutes were an agent's, and would not predict an author's.
 carried method that adds no tool at all (C3), it loses nothing on paper (C6),
 it degrades to correct still pictures with script off or from `file://`
 (C2, C4), and it is the cheapest on the page — 51 KB for both figures' first
-state, 99 KB with every state (C1). Every hover target takes focus, 171 stops
-in all (C10). Its minuses, as measured: the layout is arithmetic done by hand,
+state, 99 KB with every state (C1). Every hover target takes focus (C10).
+Its minuses, as measured: the layout is arithmetic done by hand,
 so one more gate state cost 16 lines — a new file plus an edit to every
 existing state's `data-states` (C12); a figure is one file per state, so
-nothing but care keeps the states consistent (C5); and as a plain `<img>` it
-cannot follow the dark theme, so a static figure is a light card on `ayu`
-(C9). For a book with a handful of figures and a few states each, that is the
-right trade. M4 is M3 without the script and buys nothing M3 lacks; M2
+nothing but care keeps the states consistent (C5); as a plain `<img>` it
+cannot follow the dark theme, so a static figure keeps its own fixed colours
+on `ayu` — legible, but not themed (C9); and one tab stop per cell makes the
+keyboard path long — 171 stops for M3's section, 717 for the appendix page
+with four grids (C10). The fix is one stop per figure with arrow keys inside
+(a roving `tabindex`), and an upgraded SVG that stops calling itself
+`role="img"` once its parts take focus. For a book with a handful of figures
+and a few states each, that is the right trade. M4 is M3 without the script
+and buys nothing M3 lacks; M2
 draws twice and keeps the two in step only by sharing a file; M5 needs mmdc
 and its own Chromium, loses every label on paper unless its HTML labels are
 turned off, and makes the grid 116 KB of generated text. None of them beats
 M3 for this book.
 
-**The poker books: M7, a drawing crate beside pkcore, fed at build time.**
-The poker panels have many states (streets, seats, views) and numbers that
-must be right. M7 draws every state from data with one function, so a new
-state is two lines of data and no code (C12); the screen and paper cannot
-drift, and `check-m7.mjs` proves it on every change (C5); its 105 KB of
-WebAssembly redraws in the browser with focus kept across redraws (C10).
-Its minuses, as measured: 226 KB for the section (C1); wasm-pack and the wasm
-target to build it, though the committed output means `make ayce` needs
-neither (C3); the same light card on a dark theme as M3 when shown as a
-picture (C9). The numbers should come from pkcore, but **not in the page**:
-M6 measured pkcore at 169 KB raw, 43 KB gzipped, on top of the drawing, and
-found it wrong on two of 169 hands (42s, 42o: `From<Combo> for Twos` has no
-arm for them). Run pkcore natively when the figures are built, write its
-numbers into the fixture, and test them against an independent count — the
-test is what caught pkcore, not the picture. That arrangement was not
-measured as one piece; its parts were (M7's drawing, M6's engine call).
-M1 is out for any book: an offline reader gets an empty frame (C2, C4).
+**The poker books: M7, a drawing crate beside pkcore, fed at build time.** The
+poker panels have many states (streets, seats, views) and numbers that must be
+right. M7 draws every state from data with one function, so a new state is two
+lines of data and no code (C12); the screen and paper cannot drift, and
+`check-m7.mjs` proves it on every change (C5); its 105 KB of WebAssembly
+redraws in the browser with focus kept across redraws (C10). Its minuses, as
+measured: 226 KB for the section (C1); wasm-pack and the wasm target to build
+it, though the committed output means `make ayce` needs neither (C3); the same
+fixed colours on a dark theme as M3 when shown as a picture (C9), and the same
+one-stop-per-cell keyboard path (C10). The numbers should come from pkcore,
+but **not in the page**: M6 measured pkcore at 169 KB raw, 43 KB gzipped, on
+top of the drawing, and found it wrong on two of 169 hands (42s, 42o:
+`From<Combo> for Twos` has no arm for them). Run pkcore natively when the
+figures are built, write its numbers into the fixture, and test them against
+an independent count — the test is what caught pkcore, not the picture. That
+arrangement was not measured as one piece; its parts were (M7's drawing, M6's
+engine call). M1 is out for any book: an offline reader gets an empty frame
+(C2, C4).
 
 **Where each piece belongs.**
 
-- **bower** — the fingerprint over asset bytes (done in Phase 1, `e090537`);
+- **bower** — the fingerprint over asset bytes (done in Phase 1, `e090537`).
+  It still misses `theme/` and `book.toml`: editing `theme/pk-elements.js`,
+  which draws M2 on screen, or `figures.js` leaves `bower status` saying the
+  site is in sync. Hashing `theme/**` would mark every book's site stale once
+  (all three have a `theme/`), so it was left for the Figures EPIC rather
+  than slipped in here;
   the `figures/` → `src/figures/` convention, with `make figures` and
   `figures-check` as the pattern a book copies; and, only if a book asks for
   script-free hover, a per-target embed: M4 showed it is needed, since
@@ -740,8 +751,11 @@ M1 is out for any book: an offline reader gets an empty frame (C2, C4).
   own and stays in `books/hello-playbook/figures/`.
 - **pkcore itself** — the three missing match arms for 4-2 (and 14 more
   `*_PLUS` constants that return nothing), found by M6. A fix there, then
-  drop `PKCORE_GAPS` in `m6-wasm-js`.
+  drop `PKCORE_GAPS` in `m6-wasm-js`. That test is off-book and no CI job
+  runs it, so nothing announces the fix: run it by hand after a pkcore
+  upgrade.
 
-The follow-up is a **Figures EPIC**: promote M3's contract and `figures.js`
-to the documented way a bower book draws, decide whether the per-target embed
-is worth building, and start the poker crate.
+The follow-up is a **Figures EPIC**: promote M3's contract and `figures.js` to
+the documented way a bower book draws, close the `theme/` and `book.toml`
+fingerprint gap, give figures one tab stop each, decide whether the per-target
+embed is worth building, and start the poker crate.

@@ -5,8 +5,10 @@
 # tools run: it regenerates every figure and fails on a difference.
 #
 # Only when something a figure is made from changes, and never on a schedule:
-# a figure that did not change does not need re-proving. Rendering the
-# appendix to epub and PDF is already slow.yml's job, weekly.
+# a figure that did not change does not need re-proving. The Makefile (the
+# figures-check recipe) and rust-toolchain.toml (the clippy that gates the
+# drawing crate) count as sources too. Rendering the appendix to epub and PDF
+# is already slow.yml's job, weekly.
 
 name: figures
 
@@ -19,6 +21,8 @@ on:
       - "books/hello-playbook/theme/figures.*"
       - "books/hello-playbook/theme/pk-elements.js"
       - ".github/workflows/figures.yml"
+      - "Makefile"
+      - "rust-toolchain.toml"
   pull_request:
     paths:
       - "books/hello-playbook/figures/**"
@@ -26,6 +30,8 @@ on:
       - "books/hello-playbook/theme/figures.*"
       - "books/hello-playbook/theme/pk-elements.js"
       - ".github/workflows/figures.yml"
+      - "Makefile"
+      - "rust-toolchain.toml"
   workflow_dispatch:
 
 concurrency:

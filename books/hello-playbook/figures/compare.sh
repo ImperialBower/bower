@@ -34,6 +34,12 @@ for f in "$out"/m5/*.svg; do
 		status=1
 	fi
 done
+for f in "$committed"/m5/*.svg; do
+	if [ ! -f "$out/m5/$(basename "$f")" ]; then
+		echo "figures-check: m5/$(basename "$f") has no source — run \`make figures\` and commit" >&2
+		status=1
+	fi
+done
 
 node "$here/check-m7.mjs" "$out/m7" || status=1
 

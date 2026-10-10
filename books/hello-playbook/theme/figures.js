@@ -60,6 +60,9 @@
     const old = current(box);
     if (old) old.replaceWith(svg); else box.insertBefore(svg, box.querySelector(".pk-detail"));
     svg.querySelectorAll(TARGET).forEach((g) => g.setAttribute("tabindex", "0"));
+    // The chips say what is drawn, whichever request drew it.
+    box.querySelectorAll(".pk-chips button").forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.state === svg.dataset.state)));
   }
 
   // Swap the drawing, and give focus back to whichever cell held it at the
@@ -82,11 +85,16 @@
       detail.textContent = describe(g);
       if (method !== "m7" || !g.dataset.hand || box.dataset.hover === g.dataset.hand) return;
       box.dataset.hover = g.dataset.hand;
-      const mine = (box.pkSeq = (box.pkSeq || 0) + 1);
+      // A hover never cancels a chip: it only yields to a newer hover, or to
+      // a chip pressed after it. So a hover that fails cannot lose a click.
+      const mine = (box.pkHover = (box.pkHover || 0) + 1);
+      const seq = box.pkSeq;
       try {
+        // The state last asked for, not the one on screen: a chip's redraw
+        // may still be in flight.
         const svg = current(box);
-        const next = await m7Draw(svg.dataset.figure, svg.dataset.state, g.dataset.hand);
-        if (mine !== box.pkSeq) return; // a newer hover or chip won
+        const next = await m7Draw(svg.dataset.figure, box.dataset.state || svg.dataset.state, g.dataset.hand);
+        if (mine !== box.pkHover || seq !== box.pkSeq) return;
         installKeepingFocus(box, next);
       } catch (e) {
         console.warn("figures:", e.message);
@@ -111,16 +119,21 @@
       b.setAttribute("aria-pressed", String(s === svg.dataset.state));
       b.addEventListener("click", async () => {
         const mine = (box.pkSeq = (box.pkSeq || 0) + 1);
+        box.dataset.state = s;
+        // Every state is also a static file beside the first; M7 falls back to
+        // it when the wasm will not load, so a chip is never a dead button.
+        const sibling = () => fetchSvg(src.replace(/-[a-z0-9]+\.svg(?=$|[?#])/, "-" + s + ".svg"));
         try {
           const now = current(box);
           const next = method === "m7"
-            ? await m7Draw(now.dataset.figure, s, null)
-            : await fetchSvg(src.replace(/-[a-z0-9]+\.svg(?=$|[?#])/, "-" + s + ".svg"));
+            ? await m7Draw(now.dataset.figure, s, null).catch((e) => {
+              console.warn("figures: m7 fell back to the static file —", e.message);
+              return sibling();
+            })
+            : await sibling();
           if (mine !== box.pkSeq) return;
           box.dataset.hover = "";
           install(box, next);
-          bar.querySelectorAll("button").forEach((x) =>
-            x.setAttribute("aria-pressed", String(x.dataset.state === s)));
         } catch (e) {
           console.warn("figures:", e.message);
         }

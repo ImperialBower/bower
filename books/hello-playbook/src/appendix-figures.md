@@ -53,7 +53,7 @@ and the page keeps the plain pictures: still correct, just still.
 
 | bytes | other sites | new tools | script off | one source | paper | numbers | hover · step · chips | theme | keyboard | this book | one more state |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 51 KB on load (both figures' first state + 6.6 KB script and style); 99 KB with every state | none; from disk, interaction is lost, pictures stay | none | the pictures, as light cards | one file per state | everything | typed | yes · yes · yes | inline yes; as a picture no | yes — 171 stops in all, 169 of them the grid | yes | 16 lines: a new file, plus every existing state's list of states; the work is the layout arithmetic |
+| 51 KB on load (both figures' first state + 6.6 KB script and style); 99 KB with every state | none; from disk, interaction is lost, pictures stay | none | the pictures | one file per state | everything | typed | yes · yes · yes | inline yes; as a picture no | yes, but one stop per cell: 171 for this section, 717 for the page with every grid on it, a long way to Tab past | yes | 16 lines: a new file, plus every existing state's list of states; the work is the layout arithmetic |
 
 ## M4 — no script at all
 
@@ -108,7 +108,7 @@ every file matched M3's exactly: they are the same bytes.
 
 | bytes | other sites | new tools | script off | one source | paper | numbers | hover · step · chips | theme | keyboard | this book | one more state |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 226 KB for the section, 105 KB of it the WebAssembly | none; from disk, interaction is lost, pictures stay | wasm-pack and the wasm target (to build); node (to check) | the pictures | one function draws both, checked on every change | everything | typed — the engine-backed version is measured off-book | yes · yes · yes | inline yes; as a picture no | yes, and focus survives every redraw | yes | 2 lines of data, no code |
+| 226 KB for the section, 105 KB of it the WebAssembly | none; from disk, interaction is lost, pictures stay | wasm-pack and the wasm target (to build); node (to check) | the pictures | one function draws both, checked on every change | everything | typed — the engine-backed version is measured off-book | yes · yes · yes | inline yes; as a picture no | yes, and focus survives every redraw; one stop per cell, as M3 | yes | 2 lines of data, no code |
 
 ## M2 — a custom element
 
@@ -153,6 +153,10 @@ one colour per hand. Nobody writes that by hand, so the build generates it
 from the same data the other sections use, and the "text diagram" for a grid
 is a generated file like any other.
 
+Mermaid's pictures also break the rules the other sections' pictures keep:
+they carry ids, transparency and fractional coordinates, and none of the
+data attributes a script needs, so nothing could ever make them respond.
+
 | bytes | other sites | new tools | script off | one source | paper | numbers | hover · step · chips | theme | keyboard | this book | one more state |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 131 KB for the two pictures shown; the grid alone is 116 KB, almost three times M3's | none | mmdc, which brings its own Chromium; node | the pictures | one text file per gate state; the grid's text is generated | everything, once labels are plain text; nothing but boxes with Mermaid's default | typed | no · no · no | no | no | yes | 7 lines: copy the chapter 5 file, add one |
@@ -187,11 +191,11 @@ the engine's numbers with the typed ones did, and the typed ones were right.
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | M1 iframe (off-book) | 112 KB + 248 KB fetched per open | unpkg, Google Fonts; offline: empty frame | none (Playwright for the screenshot) | template text (`{{ … }}`) | one export, from the design tool | a screenshot: kept, 244 ppi, never in step | typed | yes · yes · yes (in frame) | its own four, not mdBook's | 18 buttons yes, 127 cells no | cannot (other sites at read time) | n/a (no gate in the library) |
 | M2 custom element | 65 KB (7 KB element) | none (file://: images only) | node (build only) | images | two renderers in one file | nothing lost | typed | yes · yes · yes | gate yes, grid fixed | yes | yes | 2 data lines, 0 code |
-| M3 SVG + upgrade | 51 KB load / 99 KB all states | none (file://: static only) | none | images, light cards | one file per state | nothing lost | typed | yes · yes · yes | inline yes, img no | yes (171 stops) | yes | 16 lines, layout by hand |
+| M3 SVG + upgrade | 51 KB load / 99 KB all states | none (file://: static only) | none | images | one file per state | nothing lost | typed | yes · yes · yes | inline yes, img no | yes, but one stop per cell: 171 here, 717 Tab stops on the whole page | yes | 16 lines, layout by hand |
 | M4 no script | 55 KB, no script | none | node (build only) | same pictures | generated from M3 | nothing lost (tooltips, style ignored) | typed | no · no · no (hover needs a per-target embed) | no | no | yes | 0 beyond M3 |
-| M5 Mermaid | 131 KB (grid 116 KB) | none | mmdc (+ its Chromium), node | images | one .mmd per gate state; grid text generated | nothing lost with plain-text labels; all labels lost by default | typed | no · no · no | no | no | yes | 7 lines (1 new) |
+| M5 Mermaid | 131 KB (grid 116 KB) | none | mmdc (+ its Chromium), node | images | one .mmd per gate state; grid text generated; breaks the SVG contract (ids, opacity, no data-node/data-hand) | nothing lost with plain-text labels; all labels lost by default | typed | no · no · no | no | no | yes | 7 lines (1 new) |
 | M6 wasm + JS draws (off-book) | 286 KB (wasm 275 KB; pkcore adds 169 KB raw / 43 KB gz over M7) | none (file://: nothing) | wasm-pack + wasm target; pkcore | nothing | two renderers (JS screen, Rust paper) | none of its own | engine — wrong on 2/169 (42s, 42o: pkcore 0.15 gap) | tooltip · no · views | no | buttons yes, cells no | cannot (no engine, by rule) | n/a (grid only) |
-| M7 Rust draws SVG | 226 KB section (wasm 105 KB) | none (file://: static only) | wasm-pack + wasm target; node to check | images | one function, checked (check-m7) | nothing lost (= M3 bytes) | typed (pkcore off-book) | yes · yes · yes | inline yes, img no | yes, focus survives redraw | yes | 2 data lines, 0 code |
+| M7 Rust draws SVG | 226 KB section (wasm 105 KB) | none (file://: static only) | wasm-pack + wasm target; node to check | images | one function, checked (check-m7) | nothing lost (= M3 bytes) | typed (pkcore off-book) | yes · yes · yes | inline yes, img no | yes, focus survives redraw; one stop per cell, as M3 | yes | 2 data lines, 0 code |
 
 **C1** bytes the figure adds to the page · **C2** other sites contacted while
 reading · **C3** tools added to build the book · **C4** what shows with
