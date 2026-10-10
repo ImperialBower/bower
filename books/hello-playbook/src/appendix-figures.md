@@ -24,7 +24,19 @@ The full write-up, and the reasoning behind the choice of method, is
 
 ## M3 — the picture is the figure
 
-*Not yet drawn.*
+The figure is an SVG file, drawn once and kept in the book. On the web page a
+small script swaps the picture for the same SVG inline and makes it respond;
+everywhere else, the picture is all there is.
+
+![The gate at chapter 2: ayce depends on build](figures/m3/gate-ch02.svg)
+
+![The gate at chapter 3: ayce depends on build, fmt, lint](figures/m3/gate-ch03.svg)
+
+![The gate at chapter 5: ayce depends on build, fmt, lint, test, audit](figures/m3/gate-ch05.svg)
+
+![Hand range grid, BTN open](figures/m3/grid-btn.svg)
+
+![Hand range grid, BB defend](figures/m3/grid-bb.svg)
 
 ## M4 — no script at all
 

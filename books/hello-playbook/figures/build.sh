@@ -27,4 +27,8 @@ need() {
 mkdir -p "$out/data"
 cp "$here/gate.json" "$here/ranges.json" "$out/data/"
 
+# M3 — the authored SVGs are the figure; copy them as they are.
+mkdir -p "$out/m3"
+cp "$here"/m3/*.svg "$out/m3/"
+
 echo "build.sh: figures written to $out"
