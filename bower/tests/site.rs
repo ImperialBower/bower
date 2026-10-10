@@ -13,7 +13,7 @@ use bower::config::BookConfig;
 use bower::forge::{FakeForge, RemoteState};
 use bower::loader::BookLoader;
 use bower::materialize::write_files;
-use bower::publish::{site_fingerprint, site_marker, write_site_files};
+use bower::publish::{site_assets, site_fingerprint, site_marker, write_site_files};
 use bower::push::{PushPlan, plan_push};
 use bower::replay::{book_name, expected_branches, expected_tags, final_blobs, scaffolding};
 use bower::status::{SiteDrift, site_drift};
@@ -43,7 +43,11 @@ fn sample() -> (BookConfig, BookPlan, RepoPlan, String) {
     }
     let book = BookLoader::new(&book_root()).load().unwrap();
     let resolved = plan(&book, &cfg.catalog()).unwrap();
-    let fingerprint = site_fingerprint(&book, &lock_text(&resolved));
+    let fingerprint = site_fingerprint(
+        &book,
+        &lock_text(&resolved),
+        &site_assets(&book_root()).unwrap(),
+    );
     let repo = resolved.repos[0].clone();
     (cfg, resolved, repo, fingerprint)
 }
@@ -171,10 +175,11 @@ fn a_prose_edit_alone_makes_the_site_stale() {
     let book = BookLoader::new(&book_root()).load().unwrap();
     let lock = lock_text(&resolved);
 
-    let before = site_fingerprint(&book, &lock);
+    let assets = site_assets(&book_root()).unwrap();
+    let before = site_fingerprint(&book, &lock, &assets);
     let mut edited = book.clone();
     edited.chapters[1].text.push_str("\nAn added paragraph.\n");
-    let after = site_fingerprint(&edited, &lock);
+    let after = site_fingerprint(&edited, &lock, &assets);
 
     assert_ne!(
         before, after,
