@@ -83,7 +83,32 @@ the same as M3's.
 
 ## M7 — drawn by Rust, on paper and in the browser
 
-*Not yet drawn.*
+The picture is drawn by a small Rust crate from the same data the other
+sections use. The build runs it once to write the files paper reads; the web
+page runs the same code, compiled to WebAssembly, every time a chip or a hover
+asks for a new picture. Because one function draws both, the screen and the
+paper cannot disagree — a check in the build proves it on every change.
+
+Every state is listed here, so paper carries all of them:
+
+![The gate at chapter 2](figures/m7/gate-ch02.svg)
+
+![The gate at chapter 3](figures/m7/gate-ch03.svg)
+
+![The gate at chapter 5](figures/m7/gate-ch05.svg)
+
+![Hand range grid, BTN open](figures/m7/grid-btn.svg)
+
+![Hand range grid, BB defend](figures/m7/grid-bb.svg)
+
+The WebAssembly that redraws them is 105 KB — a twentieth of the 2.2 MB a
+whole poker engine compiles to — and the drawings it makes in the browser are
+checked, character for character, against the files paper uses. On paper
+every file matched M3's exactly: they are the same bytes.
+
+| bytes | other sites | new tools | script off | one source | paper | numbers | hover · step · chips | theme | keyboard | this book | one more state |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 226 KB for the section, 105 KB of it the WebAssembly | none; from disk, interaction is lost, pictures stay | wasm-pack and the wasm target (to build); node (to check) | the pictures | one function draws both, checked on every change | everything | typed — the engine-backed version is measured off-book | yes · yes · yes | inline yes; as a picture no | yes, and focus survives every redraw | yes | 2 lines of data, no code |
 
 ## M2 — a custom element
 

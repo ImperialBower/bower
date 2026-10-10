@@ -12,4 +12,4 @@ Where F-gate and F-grid differ, the cell holds the worse and the appendix holds 
 | M4 no script | 55 KB, no script | none | node (build only) | same pictures | generated from M3 | nothing lost (tooltips, style ignored) | typed | no · no · no (hover needs a per-target embed) | no | no | yes | 0 beyond M3 |
 | M5 Mermaid | | | | | | | | | | | | |
 | M6 wasm + JS draws (off-book) | | | | | | | | | | | | |
-| M7 Rust draws SVG | | | | | | | | | | | | |
+| M7 Rust draws SVG | 226 KB section (wasm 105 KB) | none (file://: static only) | wasm-pack + wasm target; node to check | images | one function, checked (check-m7) | nothing lost (= M3 bytes) | typed (pkcore off-book) | yes · yes · yes | inline yes, img no | yes, focus survives redraw | yes | 2 data lines, 0 code |

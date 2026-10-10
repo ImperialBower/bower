@@ -205,6 +205,29 @@ pub fn range_grid(ranges: &Ranges, view: &str, hover: Option<&str>) -> String {
     s
 }
 
+/// The browser's entry points: the same functions, behind JSON strings.
+/// Bad JSON draws nothing; the page keeps the picture it has.
+#[cfg(target_arch = "wasm32")]
+mod web {
+    use wasm_bindgen::prelude::wasm_bindgen;
+
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn gate_svg(gate_json: &str, chapter: &str) -> String {
+        serde_json::from_str::<super::Gate>(gate_json)
+            .map(|g| super::gate(&g, chapter))
+            .unwrap_or_default()
+    }
+
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn range_grid_svg(ranges_json: &str, view: &str, hover: Option<String>) -> String {
+        serde_json::from_str::<super::Ranges>(ranges_json)
+            .map(|r| super::range_grid(&r, view, hover.as_deref()))
+            .unwrap_or_default()
+    }
+}
+
 #[cfg(test)]
 #[allow(non_snake_case)]
 mod tests {

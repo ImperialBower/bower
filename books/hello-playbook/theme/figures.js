@@ -7,6 +7,9 @@
 (function () {
   "use strict";
   const root = typeof path_to_root === "string" ? path_to_root : "";
+  // Absolute, against the page: import() refuses a bare "figures/…" and, from
+  // a classic script, would resolve against this file's URL, not the page's.
+  const abs = (p) => new URL(root + p, document.baseURI).href;
   const SELECTOR = 'img[src*="figures/m3/"], img[src*="figures/m7/"]';
   const TARGET = "[data-node], [data-hand]";
 
@@ -27,11 +30,11 @@
   async function m7Draw(figure, state, hover) {
     if (!m7) {
       m7 = (async () => {
-        const mod = await import(root + "figures/m7/pk_figures.js");
-        await mod.default({ module_or_path: root + "figures/m7/pk_figures_bg.wasm" });
+        const mod = await import(abs("figures/m7/pk_figures.js"));
+        await mod.default({ module_or_path: abs("figures/m7/pk_figures_bg.wasm") });
         const [gate, ranges] = await Promise.all([
-          fetch(root + "figures/data/gate.json").then((r) => r.text()),
-          fetch(root + "figures/data/ranges.json").then((r) => r.text()),
+          fetch(abs("figures/data/gate.json")).then((r) => r.text()),
+          fetch(abs("figures/data/ranges.json")).then((r) => r.text()),
         ]);
         return { mod, gate, ranges };
       })();
@@ -59,6 +62,18 @@
     svg.querySelectorAll(TARGET).forEach((g) => g.setAttribute("tabindex", "0"));
   }
 
+  // Swap the drawing, and give focus back to whichever cell held it at the
+  // moment of the swap — not when the redraw was asked for. Keys outrun
+  // redraws, so the two are often different cells.
+  function installKeepingFocus(box, svg) {
+    const active = document.activeElement;
+    const keep = current(box).contains(active) ? active.dataset.hand : null;
+    install(box, svg);
+    if (!keep) return;
+    const again = current(box).querySelector('[data-hand="' + keep + '"]');
+    if (again) again.focus();
+  }
+
   function wire(box, method) {
     const detail = box.querySelector(".pk-detail");
     const show = async (ev) => {
@@ -67,14 +82,12 @@
       detail.textContent = describe(g);
       if (method !== "m7" || !g.dataset.hand || box.dataset.hover === g.dataset.hand) return;
       box.dataset.hover = g.dataset.hand;
-      const hadFocus = document.activeElement === g;
+      const mine = (box.pkSeq = (box.pkSeq || 0) + 1);
       try {
         const svg = current(box);
-        install(box, await m7Draw(svg.dataset.figure, svg.dataset.state, g.dataset.hand));
-        if (hadFocus) {
-          const again = current(box).querySelector('[data-hand="' + g.dataset.hand + '"]');
-          if (again) again.focus();
-        }
+        const next = await m7Draw(svg.dataset.figure, svg.dataset.state, g.dataset.hand);
+        if (mine !== box.pkSeq) return; // a newer hover or chip won
+        installKeepingFocus(box, next);
       } catch (e) {
         console.warn("figures:", e.message);
       }
@@ -97,11 +110,13 @@
       b.dataset.state = s;
       b.setAttribute("aria-pressed", String(s === svg.dataset.state));
       b.addEventListener("click", async () => {
+        const mine = (box.pkSeq = (box.pkSeq || 0) + 1);
         try {
           const now = current(box);
           const next = method === "m7"
             ? await m7Draw(now.dataset.figure, s, null)
             : await fetchSvg(src.replace(/-[a-z0-9]+\.svg(?=$|[?#])/, "-" + s + ".svg"));
+          if (mine !== box.pkSeq) return;
           box.dataset.hover = "";
           install(box, next);
           bar.querySelectorAll("button").forEach((x) =>

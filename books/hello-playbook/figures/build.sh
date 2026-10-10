@@ -38,4 +38,15 @@ node "$here/make-m4.mjs" "$here/m3" "$out/m4"
 # M7 — Rust draws every state from the fixtures.
 cargo run -q --release --manifest-path "$here/m7-rust-svg/Cargo.toml" -- "$here" "$out/m7"
 
+# M7 wasm — only with --wasm (`make figures`). wasm-pack writes a .gitignore
+# of `*` into its out-dir, so build into scratch and copy the two files.
+if [ "$wasm" = --wasm ]; then
+	need wasm-pack "cargo install wasm-pack; rustup target add wasm32-unknown-unknown"
+	scratch=$(mktemp -d)
+	wasm-pack build --release --target web --no-typescript --no-pack \
+		--out-dir "$scratch" --out-name pk_figures "$here/m7-rust-svg" >/dev/null
+	cp "$scratch/pk_figures.js" "$scratch/pk_figures_bg.wasm" "$out/m7/"
+	rm -rf "$scratch"
+fi
+
 echo "build.sh: figures written to $out"
