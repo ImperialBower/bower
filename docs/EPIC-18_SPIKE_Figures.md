@@ -245,10 +245,13 @@ books/hello-playbook/
   figures/                      # sources and generators — outside src/, never published
     gate.json                   # nodes, edges, detail per node, at ch02/ch03/ch05
     ranges.json                 # btn and bb, 169 weights each
-    gate.mmd                    # M5's source
     m3/*.svg                    # M3's hand-drawn SVGs (the authored source)
+    m5/                         # M5's .mmd sources, mermaid.json, puppeteer.json
     m7-rust-svg/                # crate: Cargo.toml, src/lib.rs, src/main.rs
-    export-m2.mjs               # runs pk-elements.js's toSVG() under node
+    build.sh                    # build.sh <out> [--wasm]: regenerate every method into <out>
+    compare.sh                  # make figures-check: build into scratch, compare
+    make-m4.mjs                 # M3 → M4: <title> and an inline :hover style
+    export-m2.cjs               # runs pk-elements.js's toSVG() under node
     check-m7.mjs                # loads the committed .wasm, diffs against host SVGs
   src/
     appendix-figures.md         # the gallery
@@ -302,7 +305,7 @@ makes C5 and C6 comparisons of drawing methods rather than of markup habits.
 
 | | Author writes | HTML | Static form from |
 |---|---|---|---|
-| **M2** custom element | `<pk-gate src="figures/data/gate.json" state="ch02">` above the image link | `theme/pk-elements.js` (`additional-js`) draws divs, as the DC panel does (`…dc.html:156-175`), and hides the image link after it | the element's `toSVG()`, a pure string function, run under node by `export-m2.mjs` — a second renderer in the same file, which is the C5 cost |
+| **M2** custom element | `<pk-gate src="figures/data/gate.json" state="ch02">` above the image link | `theme/pk-elements.js` (`additional-js`) draws divs, as the DC panel does (`…dc.html:156-175`), and hides the image link after it | the element's `toSVG()`, a pure string function, run under node by `export-m2.cjs` — a second renderer in the same file, which is the C5 cost |
 | **M3** SVG + upgrade | the image link | `theme/figures.js` finds `img[src*="figures/m3/"]`, fetches same-origin, swaps in the inline `<svg>`, adds `tabindex`, hover, focus, and chips from `data-states` | hand-drawn `figures/m3/*.svg`, copied by `make figures` |
 | **M4** no script | an embed that gives HTML `<object>` and paper the image | the SVG's own `<title>` and inline `:hover` | the M3 SVGs plus `<title>` and `<style>` |
 | **M5** Mermaid | the image link | the same SVG as an image; no `mdbook-mermaid`, no client-side Mermaid | `mmdc -i figures/gate.mmd` |
@@ -351,7 +354,7 @@ figures-check:  ## regenerate into a temp dir; fail on any difference from what 
 
 `figures` writes, in order: `data/` (copies of the two fixtures), `m3/`
 (copies), `m4/` (M3 plus titles and hover style), `m5/` (`mmdc`), `m7/`
-(native run, then `wasm-pack`), `m2/` (node, `export-m2.mjs`).
+(native run, then `wasm-pack`), `m2/` (node, `export-m2.cjs`).
 
 `figures-check` regenerates every SVG and JSON into `target/figures-check/`
 and diffs byte for byte against `src/figures/`. The `.wasm` is **not**
@@ -436,9 +439,9 @@ the live signal.
 ### Phase 1 — The fingerprint sees figures
 
 - [ ] **1a.** `publish.rs:987`: `site_fingerprint` includes asset bytes as
-  in § Design. Tests `publish__fingerprint_changes_when_a_figure_does`,
-  `publish__fingerprint_is_unchanged_for_a_book_without_figures`,
-  `publish__book_assets_lists_figures`.
+  in § Design. Tests `fingerprint__a_changed_figure_changes_it`,
+  `fingerprint__a_book_without_assets_is_unchanged`,
+  `fingerprint__reads_non_utf8_bytes`, `book_assets__lists_figures_in_order`.
 - [ ] **1b.** `cargo test -p bower`, clippy, `make docs` green.
 
 ### Phase 2 — M3, the SVG is the figure
@@ -477,7 +480,7 @@ the live signal.
 
 - [ ] **5a.** `theme/pk-elements.js`: `pk-gate` and `pk-range-grid`, no
   dependencies, div-drawn from the Range Grid section's markup.
-- [ ] **5b.** `toSVG()` on each; `export-m2.mjs` writes `src/figures/m2/`;
+- [ ] **5b.** `toSVG()` on each; `export-m2.cjs` writes `src/figures/m2/`;
   `check.sh` each.
 - [ ] **5c.** Fill M2's section.
 
@@ -528,14 +531,16 @@ the live signal.
 
 ## Test Plan
 
-- `publish__fingerprint_changes_when_a_figure_does` — a book with
-  `src/figures/a.svg` gets a different `site_fingerprint` when the file's
-  bytes change and nothing else does.
-- `publish__fingerprint_is_unchanged_for_a_book_without_figures` — a book
-  with no assets keeps the fingerprint it had at `b512033`.
-- `publish__book_assets_lists_figures` — `book_assets` yields
-  `figures/m3/gate-ch02.svg` for a book that has one, sorted among the
-  others.
+- `fingerprint__a_changed_figure_changes_it` — a book whose
+  `figures/a.svg` bytes change, and nothing else, gets a different
+  `site_fingerprint`; adding a figure changes it too.
+- `fingerprint__reads_non_utf8_bytes` — a `.wasm` asset hashes without
+  panicking; the fingerprint is over bytes, not a `String`.
+- `fingerprint__a_book_without_assets_is_unchanged` — a book with no
+  assets keeps the fingerprint it had at `b512033`.
+- `book_assets__lists_figures_in_order` — `book_assets` yields
+  `figures/m3/gate-ch02.svg` before `gate-ch03.svg`, and `read_assets`
+  returns their bytes in that order.
 - `both_targets_carry_every_chapter_and_its_metadata` — updated: 9 chapters,
   "Appendix: figures" last.
 - `pk-figures` unit tests — one state of `gate()` and one of `range_grid()`
@@ -613,7 +618,7 @@ the live signal.
 docs/spikes/figures/check.sh books/hello-playbook/cover.svg
 
 # Fingerprint and the chapter count
-cargo test -p bower publish__fingerprint publish__book_assets
+cargo test -p bower --lib fingerprint__ book_assets__
 cargo test -p bower --test publish both_targets_carry_every_chapter
 
 # Figures: regenerate, then prove nothing drifted
