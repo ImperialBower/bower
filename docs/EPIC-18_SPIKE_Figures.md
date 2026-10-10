@@ -27,8 +27,8 @@
   the same day; reframed again on 9 October 2026 at `b512033` as a gallery
   that ships in `hello-playbook`. Built 10 October 2026 on `epic-18-figures`
   (`e090537`‥`3e92f2a`, then the scorecard commit): five methods carried in
-  the appendix, two measured off-book, every scorecard cell filled. One exit
-  criterion waits on a push — `figures.yml`'s first green run. The appendix
+  the appendix, two measured off-book, every scorecard cell filled, and
+  `figures.yml` green on PR #14 (run 38089237869, at `b608214`). The appendix
   first ships in the first release cut from `main` after v0.1.2.
 
 ---
@@ -135,7 +135,7 @@ variant) is measured off-book. It does not depend on *Rust for Failures*.
 | Phase 5 — M2, vanilla custom element + `toSVG()` | **Complete** — `1669ffb` |
 | Phase 6 — M5, Mermaid compiled by `mmdc` | **Complete** — `d8d2056` |
 | Phase 7 — off-book: M1 iframe, M6 pkcore wasm | **Complete** — `f190acc`, `3e92f2a` |
-| Phase 8 — `make figures`, `make figures-check`, `figures.yml` | **Complete** — `2c707f3`; `figures.yml`'s first run waits on the branch's push |
+| Phase 8 — `make figures`, `make figures-check`, `figures.yml` | **Complete** — `2c707f3`; `figures.yml` green on PR #14 (first run 38085418264) |
 | Phase 9 — scorecard filled, § Recommendation written | **Complete** — the commit after `3e92f2a` |
 
 ---
@@ -517,7 +517,8 @@ the live signal.
 - [x] **8a.** `make figures` and `make figures-check` in the root
   `Makefile`, beside `book`/`epub`/`pdf`.
 - [x] **8b.** `bin/check-dependencies`: node, `mmdc`, `wasm-pack` optional.
-- [ ] **8c.** `.github/workflows/figures.yml` as § Design; one green run.
+- [x] **8c.** `.github/workflows/figures.yml` as § Design; one green run.
+  (PR #14: runs 38085418264, 38087685603, 38089237869, all green.)
 - [x] **8d.** `figures-check` green on a clean tree; red after editing one
   detail in `figures/gate.json`; green after `make figures`.
 
