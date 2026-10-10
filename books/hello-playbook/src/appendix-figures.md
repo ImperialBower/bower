@@ -168,7 +168,18 @@ keeps in step with the page.
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 112 KB in the book, plus 248 KB from other sites on every open | unpkg (React), Google Fonts; offline, an empty frame | none to show it; a browser driver for the screenshot | the layout with its template text showing | one export, made in the design tool | a screenshot, kept everywhere, a millimetre-high label on a PDF page, and out of date the day the export changes | typed | yes · yes · yes, inside the frame | its own four, not the book's | buttons yes, cells no | cannot: reads from other sites at read time | none to add: the library has no gate |
 
-*M6: not yet measured.*
+**M6 — a poker engine in the page.** The hand counts on the grid could come
+from a real poker library compiled to WebAssembly, instead of being typed in.
+It works, and it costs 275 KB per page against 105 KB for drawing alone. This
+book teaches a Rust foundation, not poker, so it carries no engine.
+
+It also turned out to be wrong: the engine counts no combinations at all for
+four-deuce, suited or not. Nothing in the picture showed it. A test comparing
+the engine's numbers with the typed ones did, and the typed ones were right.
+
+| bytes | other sites | new tools | script off | one source | paper | numbers | hover · step · chips | theme | keyboard | this book | one more state |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 286 KB, 275 KB of it WebAssembly; the engine alone adds 169 KB | none; from a file, nothing | wasm-pack, the wasm target, the engine | nothing: script draws the whole grid | two renderers: script for the screen, Rust for paper | none of its own | from the engine — wrong for 2 hands of 169 | tooltip · no · views | no | buttons yes, cells no | cannot: no engine, by rule | none to add: it draws the grid only |
 
 ## The scorecard
 
