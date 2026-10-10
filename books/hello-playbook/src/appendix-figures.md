@@ -159,7 +159,16 @@ is a generated file like any other.
 
 ## Not carried: M1 and M6
 
-*Not yet measured.*
+**M1 — the design tool's export, as is.** Dropped into the page as a frame,
+it works — until the reader is offline. It fetches React and its fonts from
+other sites every time it is opened, and paper gets a screenshot that nothing
+keeps in step with the page.
+
+| bytes | other sites | new tools | script off | one source | paper | numbers | hover · step · chips | theme | keyboard | this book | one more state |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 112 KB in the book, plus 248 KB from other sites on every open | unpkg (React), Google Fonts; offline, an empty frame | none to show it; a browser driver for the screenshot | the layout with its template text showing | one export, made in the design tool | a screenshot, kept everywhere, a millimetre-high label on a PDF page, and out of date the day the export changes | typed | yes · yes · yes, inside the frame | its own four, not the book's | buttons yes, cells no | cannot: reads from other sites at read time | none to add: the library has no gate |
+
+*M6: not yet measured.*
 
 ## The scorecard
 

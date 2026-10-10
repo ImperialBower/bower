@@ -6,7 +6,7 @@ Where F-gate and F-grid differ, the cell holds the worse and the appendix holds 
 
 | | C1 bytes | C2 network | C3 tools | C4 script off | C5 one source | C6 paper | C7 truth | C8 hover/step/chips | C9 theme | C10 keyboard | C11 sample book | C12 effort |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| M1 iframe (off-book) | | | | | | | | | | | | |
+| M1 iframe (off-book) | 112 KB + 248 KB fetched per open | unpkg, Google Fonts; offline: empty frame | none (Playwright for the screenshot) | template text (`{{ … }}`) | one export, from the design tool | a screenshot: kept, 244 ppi, never in step | typed | yes · yes · yes (in frame) | its own four, not mdBook's | 18 buttons yes, 127 cells no | cannot (other sites at read time) | n/a (no gate in the library) |
 | M2 custom element | 65 KB (7 KB element) | none (file://: images only) | node (build only) | images | two renderers in one file | nothing lost | typed | yes · yes · yes | gate yes, grid fixed | yes | yes | 2 data lines, 0 code |
 | M3 SVG + upgrade | 51 KB load / 99 KB all states | none (file://: static only) | none | images, light cards | one file per state | nothing lost | typed | yes · yes · yes | inline yes, img no | yes (171 stops) | yes | 16 lines, layout by hand |
 | M4 no script | 55 KB, no script | none | node (build only) | same pictures | generated from M3 | nothing lost (tooltips, style ignored) | typed | no · no · no (hover needs a per-target embed) | no | no | yes | 0 beyond M3 |
