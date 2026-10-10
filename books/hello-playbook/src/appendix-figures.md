@@ -57,7 +57,29 @@ and the page keeps the plain pictures: still correct, just still.
 
 ## M4 — no script at all
 
-*Not yet drawn.*
+The same SVG, with a tooltip on every box and a hover rule written inside the
+file, and no script anywhere. The plan was to embed it with `<object>`, which
+runs an SVG's own styles and tooltips, and keep a plain picture for paper.
+
+That embed did not survive the epub. pandoc kept the `<object>` tag but
+packed only the plain picture's file, so the epub carried a frame pointing at
+a file that is not in the book, beside the picture. The PDF got its picture
+and the web page got the `<object>` with the picture hidden; the epub was not
+right. So this section uses a plain picture, and its
+hover is lost: an SVG shown as a picture runs none of its own styles and
+shows none of its tooltips. Fixing that needs bower to write a different
+embed for each target — recorded for the Figures EPIC.
+
+![The gate at chapter 5: ayce depends on build, fmt, lint, test, audit](figures/m4/gate-ch05.svg)
+
+![Hand range grid, BB defend](figures/m4/grid-bb.svg)
+
+On paper the tooltips and the hover rule are simply ignored; the picture is
+the same as M3's.
+
+| bytes | other sites | new tools | script off | one source | paper | numbers | hover · step · chips | theme | keyboard | this book | one more state |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 55 KB for the two figures shown; no script | none | node, to write the tooltips in at build time | the same pictures — there is no script | generated from M3's files | everything; tooltips and hover style ignored | typed | no · no · no as a picture (hover only, with a per-target embed) | no | no — a picture has nothing to focus | yes | none beyond M3's: it is derived from them |
 
 ## M7 — drawn by Rust, on paper and in the browser
 

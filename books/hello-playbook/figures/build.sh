@@ -31,4 +31,8 @@ cp "$here/gate.json" "$here/ranges.json" "$out/data/"
 mkdir -p "$out/m3"
 cp "$here"/m3/*.svg "$out/m3/"
 
+# M4 — M3 plus <title> and an inline :hover style; no script.
+need node "asdf install nodejs 24.14.1"
+node "$here/make-m4.mjs" "$here/m3" "$out/m4"
+
 echo "build.sh: figures written to $out"

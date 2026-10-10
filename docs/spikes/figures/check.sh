@@ -36,7 +36,7 @@ probe() {
 
 	local html=no epub=no pdf=no
 	mdbook build "$dir" -d "$dir/book" >/dev/null 2>&1 && [ -f "$dir/book/fig.svg" ] && html=yes
-	(cd "$dir/src" && pandoc ch.md -o ../book.epub 2>/dev/null) && unzip -l "$dir/book.epub" | grep -q '\.svg' && epub=yes
+	(cd "$dir/src" && pandoc ch.md -o ../book.epub 2>/dev/null) && unzip -l "$dir/book.epub" | grep '\.svg' >/dev/null && epub=yes
 	# Typst resolves image() from the .typ file's own directory, so it lives beside the SVG.
 	(cd "$dir/src" && pandoc ch.md -t typst -o book.typ 2>/dev/null && typst compile book.typ ../book.pdf 2>"$dir/typst.err") && pdf=yes
 
