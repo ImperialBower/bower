@@ -962,8 +962,15 @@ impl Renderer for PandocRenderer {
 /// across runs and machines, which is all the site marker asks of it.
 #[must_use]
 pub fn digest(text: &str) -> String {
+    digest_bytes(text.as_bytes())
+}
+
+/// [`digest`] over raw bytes. A figure's SVG is text; its `.wasm` is not, and
+/// the site fingerprint has to hash both.
+#[must_use]
+pub fn digest_bytes(bytes: &[u8]) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in text.as_bytes() {
+    for b in bytes {
         h ^= u64::from(*b);
         h = h.wrapping_mul(0x0000_0100_0000_01b3);
     }
@@ -979,20 +986,22 @@ pub fn digest(text: &str) -> String {
 /// 2 September 2026, by changing one `msg=` and watching the repo drift while
 /// the site did not.
 ///
-/// So: the lock, plus every chapter's source, plus every part mark. Some
+/// So: the lock, plus every chapter's source, plus every part mark, plus the
+/// bytes of every file under `src/` that is not a chapter — a redrawn figure
+/// changes the render without changing a word (EPIC-18). Some
 /// changes this catches would render identically — a trailing space, say — and
 /// that is the right way to be wrong. A false "stale" costs one re-render; a false "in sync" serves the
 /// wrong book.
 #[must_use]
-pub fn site_fingerprint(book: &BookSource, lock: &str) -> String {
+pub fn site_fingerprint(book: &BookSource, lock: &str, assets: &[AssetBytes]) -> String {
     let mut all = String::from(lock);
     for chapter in &book.chapters {
         all.push_str(&chapter.path);
         all.push('\n');
         all.push_str(&chapter.text);
     }
-    // Parts go last, and only when there are any, so a book without parts
-    // keeps the fingerprint it had before parts existed.
+    // Parts go after chapters, and only when there are any, so a book without
+    // parts keeps the fingerprint it had before parts existed.
     for part in &book.parts {
         all.push_str("\npart\n");
         all.push_str(&part.title);
@@ -1000,7 +1009,51 @@ pub fn site_fingerprint(book: &BookSource, lock: &str) -> String {
         all.push_str(&part.first);
         all.push('\n');
     }
-    digest(&all)
+    // Assets go last by the same rule: a book without figures keeps the
+    // fingerprint it had before figures existed.
+    let mut bytes = all.into_bytes();
+    for (rel, data) in assets {
+        bytes.extend_from_slice(b"\nasset\n");
+        bytes.extend_from_slice(rel.as_bytes());
+        bytes.push(b'\n');
+        bytes.extend_from_slice(data);
+    }
+    digest_bytes(&bytes)
+}
+
+/// One asset as the site fingerprint reads it: its `src`-relative path and
+/// its bytes.
+pub type AssetBytes = (String, Vec<u8>);
+
+/// Read every asset [`book_assets`] found, keeping its order.
+///
+/// # Errors
+///
+/// [`PublishError::Read`] if a file cannot be read — removed between the walk
+/// and the read, or unreadable. A fingerprint that skipped it would claim a
+/// site is in sync with a book nobody could render.
+pub fn read_assets(assets: &[RenderAsset]) -> Result<Vec<AssetBytes>, PublishError> {
+    assets
+        .iter()
+        .map(|a| {
+            std::fs::read(&a.from)
+                .map(|bytes| (a.rel.clone(), bytes))
+                .map_err(|source| PublishError::Read {
+                    path: a.from.clone(),
+                    source,
+                })
+        })
+        .collect()
+}
+
+/// Every asset of the book at `book_root`, read — what [`site_fingerprint`]
+/// needs beside the book and the lock.
+///
+/// # Errors
+///
+/// As [`read_assets`].
+pub fn site_assets(book_root: &Path) -> Result<Vec<AssetBytes>, PublishError> {
+    read_assets(&book_assets(book_root))
 }
 
 /// The contents of `.bower-site`.
@@ -1774,7 +1827,7 @@ mod publish_tests {
 
         assert_eq!(fake.seen().len(), 1);
         assert_eq!(fake.seen()[0].target, Target::Epub);
-        assert_eq!(fake.seen()[0].chapters.len(), 8);
+        assert_eq!(fake.seen()[0].chapters.len(), 9);
         assert_eq!(artifact.bytes, 0, "a fake writes nothing");
     }
 
@@ -2020,7 +2073,7 @@ mod publish_tests {
         let dir = std::env::temp_dir().join("bower-write-chapters");
         let files = write_chapters(&dir, &rp).unwrap();
 
-        // Eight chapters and the sample's three part dividers (EPIC-17).
+        // Nine chapters and the sample's three part dividers (EPIC-17).
         assert_eq!(
             names(&files),
             [
@@ -2035,8 +2088,9 @@ mod publish_tests {
                 "009-ch06-ci.md",
                 "010-ch07-try-it-on-a-branch.md",
                 "011-appendix-credits.md",
+                "012-appendix-figures.md",
             ],
-            "the appendix is last, outside Part III"
+            "the appendices are last, outside Part III"
         );
     }
 
@@ -2071,7 +2125,7 @@ mod publish_tests {
                 },
             ]
         );
-        assert_eq!(rp.chapters.len(), 8, "a part adds no chapter");
+        assert_eq!(rp.chapters.len(), 9, "a part adds no chapter");
     }
 
     #[test]
@@ -2109,7 +2163,7 @@ mod publish_tests {
                 "005-ch03-lints-and-format.md",
             ]
         );
-        assert_eq!(files.len(), 10);
+        assert_eq!(files.len(), 11);
         assert_eq!(
             std::fs::read_to_string(&files[3]).unwrap(),
             part_divider("Part II: *Checks*")
@@ -2132,6 +2186,7 @@ mod publish_tests {
                 "006-ch06-ci.md",
                 "007-ch07-try-it-on-a-branch.md",
                 "008-appendix-credits.md",
+                "009-appendix-figures.md",
             ]
         );
     }
@@ -2148,7 +2203,7 @@ mod publish_tests {
             before.push('\n');
             before.push_str(&c.text);
         }
-        assert_eq!(site_fingerprint(&book, "lock"), digest(&before));
+        assert_eq!(site_fingerprint(&book, "lock", &[]), digest(&before));
     }
 
     #[test]
@@ -2158,10 +2213,13 @@ mod publish_tests {
         let mut renamed = two_parts();
         renamed[1].title = "Part II: Lints".to_string();
         let b = book.clone().with_parts(renamed).unwrap();
-        assert_ne!(site_fingerprint(&a, "lock"), site_fingerprint(&b, "lock"));
         assert_ne!(
-            site_fingerprint(&a, "lock"),
-            site_fingerprint(&book.with_parts(Vec::new()).unwrap(), "lock")
+            site_fingerprint(&a, "lock", &[]),
+            site_fingerprint(&b, "lock", &[])
+        );
+        assert_ne!(
+            site_fingerprint(&a, "lock", &[]),
+            site_fingerprint(&book.with_parts(Vec::new()).unwrap(), "lock", &[])
         );
     }
 
@@ -2172,7 +2230,80 @@ mod publish_tests {
         let mut moved = two_parts();
         moved[1].first = "src/ch04-tests-and-failing-on-purpose.md".to_string();
         let b = book.with_parts(moved).unwrap();
-        assert_ne!(site_fingerprint(&a, "lock"), site_fingerprint(&b, "lock"));
+        assert_ne!(
+            site_fingerprint(&a, "lock", &[]),
+            site_fingerprint(&b, "lock", &[])
+        );
+    }
+
+    #[test]
+    fn fingerprint__a_changed_figure_changes_it() {
+        // The bug EPIC-18 found: a redrawn figure left `bower status` saying
+        // the site was in sync, because only prose was hashed.
+        let (book, _) = sample_plan();
+        let a = vec![("figures/a.svg".to_string(), b"<svg>one</svg>".to_vec())];
+        let b = vec![("figures/a.svg".to_string(), b"<svg>two</svg>".to_vec())];
+        assert_ne!(
+            site_fingerprint(&book, "lock", &a),
+            site_fingerprint(&book, "lock", &b)
+        );
+        assert_ne!(
+            site_fingerprint(&book, "lock", &a),
+            site_fingerprint(&book, "lock", &[]),
+            "adding a figure is a change too"
+        );
+    }
+
+    #[test]
+    fn fingerprint__a_book_without_assets_is_unchanged() {
+        // A site published before figures existed must not turn stale the day
+        // they ship: no assets, no bytes appended.
+        let (book, _) = sample_plan();
+        let mut before = String::from("lock");
+        for c in &book.chapters {
+            before.push_str(&c.path);
+            before.push('\n');
+            before.push_str(&c.text);
+        }
+        for part in &book.parts {
+            before.push_str("\npart\n");
+            before.push_str(&part.title);
+            before.push('\n');
+            before.push_str(&part.first);
+            before.push('\n');
+        }
+        assert_eq!(site_fingerprint(&book, "lock", &[]), digest(&before));
+    }
+
+    #[test]
+    fn fingerprint__reads_non_utf8_bytes() {
+        // A `.wasm` is not text. The fingerprint hashes bytes, not a String.
+        let (book, _) = sample_plan();
+        let wasm = vec![(
+            "figures/m7/x.wasm".to_string(),
+            vec![0x00, 0x61, 0x73, 0x6d, 0xff],
+        )];
+        assert_eq!(site_fingerprint(&book, "lock", &wasm).len(), 16);
+    }
+
+    #[test]
+    fn book_assets__lists_figures_in_order() {
+        let dir = std::env::temp_dir().join("bower-book-assets-figures");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src/figures/m3")).unwrap();
+        std::fs::write(dir.join("src/ch01.md"), "# One\n").unwrap();
+        std::fs::write(dir.join("src/figures/m3/gate-ch03.svg"), "<svg/>").unwrap();
+        std::fs::write(dir.join("src/figures/m3/gate-ch02.svg"), "<svg/>").unwrap();
+        let rels: Vec<String> = book_assets(&dir).into_iter().map(|a| a.rel).collect();
+        assert_eq!(
+            rels,
+            ["figures/m3/gate-ch02.svg", "figures/m3/gate-ch03.svg"]
+        );
+        let read = read_assets(&book_assets(&dir)).unwrap();
+        assert_eq!(
+            read[0],
+            ("figures/m3/gate-ch02.svg".to_string(), b"<svg/>".to_vec())
+        );
     }
 
     #[test]
@@ -2202,8 +2333,8 @@ mod publish_tests {
     #[test]
     fn site_marker__changes_when_the_plan_does() {
         // Staleness is answerable without fetching a page.
-        let a = site_marker("b", &site_fingerprint(&sample_plan().0, "lock-a"));
-        let b = site_marker("b", &site_fingerprint(&sample_plan().0, "lock-b"));
+        let a = site_marker("b", &site_fingerprint(&sample_plan().0, "lock-a", &[]));
+        let b = site_marker("b", &site_fingerprint(&sample_plan().0, "lock-b", &[]));
         assert_ne!(a, b, "a changed plan must change the marker");
     }
 

@@ -18,6 +18,9 @@ required=(
 optional=(
 	"mdbook|cargo install mdbook|make book, and the #[ignore]d lanes in make slow"
 	"gh|brew install gh|make ship-hello, make ship-failures"
+	"node|asdf install nodejs 24.14.1|make figures, make figures-check"
+	"mmdc|npm install -g @mermaid-js/mermaid-cli|make figures: the M5 Mermaid figures"
+	"wasm-pack|cargo install wasm-pack (and: rustup target add wasm32-unknown-unknown)|make figures: the M7 wasm"
 )
 
 missing=0

@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["bower", "bower-core", "bower-testkit"]
+exclude = ["books/hello-playbook/figures/m7-rust-svg", "docs/spikes/figures/m6-wasm-js"]
 
 [workspace.package]
 version = "0.1.2"

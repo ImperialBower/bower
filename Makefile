@@ -1,4 +1,4 @@
-.PHONY: default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity minimal plan slow book epub pdf ship-hello ship-hello-execute failures-book failures-epub failures-pdf failures ship-failures ship-failures-execute hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute
+.PHONY: default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity minimal plan slow book epub pdf figures figures-check ship-hello ship-hello-execute failures-book failures-epub failures-pdf failures ship-failures ship-failures-execute hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute
 default: ayce
 
 help:  ## self-documenting: every target has a '## comment' printed here
@@ -81,6 +81,14 @@ epub: ## render the sample book as an epub (needs pandoc)
 
 pdf: ## render the sample book as a PDF (needs pandoc and typst)
 	cargo run -q -p bower -- --book $(HELLO) publish --target pdf -o $(HELLO)/published
+
+FIGURES := $(HELLO)/figures
+
+figures: ## regenerate the sample book's figures (needs node, mmdc, wasm-pack — optional in check-dependencies)
+	$(FIGURES)/build.sh $(HELLO)/src/figures --wasm
+
+figures-check: ## prove the committed figures are what their sources make (EPIC-18)
+	$(FIGURES)/compare.sh
 
 # ---------------------------------------------------------------------------
 # Shipping the sample book.

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M6 — pkcore in the page</title>
+<style>
+  body { font-family: sans-serif; margin: 2rem; color: #1a202c; background: #fff; }
+  .row { display: flex; gap: 2rem; flex-wrap: wrap; }
+  figure { margin: 0; }
+  figcaption { font-size: 0.9rem; margin-top: 0.5rem; }
+  #zero { color: #c53030; }
+</style>
+</head>
+<body>
+<h1>M6 — the range grid, counted by pkcore</h1>
+<p>EPIC-18, off-book. Serve this directory over HTTP; wasm will not load from <code>file://</code>.</p>
+<p><button data-view="btn">BTN open</button> <button data-view="bb">BB defend</button></p>
+<p id="zero"></p>
+<div class="row">
+  <figure><div id="m6"></div><figcaption>M6: JavaScript draws, pkcore counts</figcaption></figure>
+  <figure><div id="m7"></div><figcaption>M7 with pkcore: Rust draws and counts, in wasm</figcaption></figure>
+</div>
+<script type="module" src="draw.js"></script>
+</body>
+</html>

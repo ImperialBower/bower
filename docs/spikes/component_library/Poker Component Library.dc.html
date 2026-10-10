@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&amp;family=IBM+Plex+Mono:wght@400;500;700&amp;family=JetBrains+Mono:wght@400;500;700;800&amp;family=Archivo:wght@400;500;700;800&amp;family=Marcellus&amp;family=Caprasimo&amp;family=Figtree:wght@400;500;700;800&amp;display=swap">
+<style>
+html,body{margin:0;padding:0;background:#0B0E13}
+:root{--t-bg:#0B0E13;--t-panel:#0E1219;--t-panel2:#141A23;--t-border:rgba(255,255,255,.07);--t-border2:rgba(255,255,255,.14);--t-line:rgba(255,255,255,.08);--t-text:#E7ECF3;--t-dim:#7C8698;--t-faint:#4A5364;--t-accent:#2FD98F;--t-accentDeep:#1F8A5F;--t-accentHalf:#17402f;--t-accentSoft:rgba(47,217,143,.13);--t-cellText:#EAFFF4;--t-gold:#F2C14E;--t-goldDeep:#8a6a2a;--t-goldHalf:#4a3d1f;--t-danger:#F26D7E;--t-dangerDeep:#8a3a3a;--t-blue:#4EA1FF;--t-deep:#121A24;--t-muted:#A7B1C2;--t-check:#2a3644;--t-eqDim:#1d4634;--t-tlOn:#0f1d17;--t-tlOff:#0d1319;--t-feltA:#154236;--t-feltB:#0F2E27;--t-feltBorder:rgba(255,255,255,.06);--t-feltRing:rgba(255,255,255,.07);--t-feltText:rgba(255,255,255,.24);--t-potBg:rgba(0,0,0,.34);--t-potBorder:transparent;--t-potCol:#F2C14E;--t-slotBorder:rgba(255,255,255,.16);--t-slotText:rgba(255,255,255,.3);--t-cardBg:#FBFBF8;--t-cardBorder:transparent;--t-cardShadow:0 2px 10px rgba(0,0,0,.5);--t-feltShadow:inset 0 0 60px rgba(0,0,0,.45);--t-backA:#1a2530;--t-backB:#141d26;--t-rlg:16px;--t-rmd:10px;--t-rpill:999px;--t-rcard:6px;--t-rsm:4px;--t-font:'Space Grotesk',sans-serif;--t-mono:'IBM Plex Mono',monospace;--t-display:'Space Grotesk',sans-serif}
+a{color:#2FD98F}a:hover{color:#6fe3a6}
+::selection{background:#1F8A5F;color:#eafff4}
+</style>
+</helmet>
+<div style="{{ themeVars }}min-height:100vh;background:var(--t-bg);color:var(--t-text);font-family:var(--t-font);padding-bottom:72px">
+  <header style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:18px 32px;border-bottom:1px solid var(--t-border)">
+    <div style="display:flex;align-items:baseline;gap:12px">
+      <div style="font-family:var(--t-display);font-weight:800;font-size:19px;letter-spacing:1px"><span style="color:var(--t-text)">PK</span><span style="color:var(--t-accent)">COMPONENTS</span></div>
+      <div style="font-family:var(--t-mono);font-size:11px;color:var(--t-dim);letter-spacing:2px">HAND ANALYSIS · GTO TOOLKIT</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <div style="display:flex;gap:6px">
+        <sc-for list="{{ themeChips }}" as="t" hint-placeholder-count="4">
+          <button onClick="{{ t.onClick }}" style="{{ t.style }}">{{ t.name }}</button>
+        </sc-for>
+      </div>
+      <span style="width:1px;height:20px;background:var(--t-border2)"></span>
+      <div style="font-family:var(--t-mono);font-size:11px;color:var(--t-dim);letter-spacing:1px">BTN vs BB · 100BB · NLHE</div>
+      <button onClick="{{ toggleColor }}" style="{{ colorBtnStyle }}" style-hover="border-color:var(--t-accent)">4-COLOR<span style="{{ colorDotStyle }}"></span></button>
+    </div>
+  </header>
+  <main style="max-width:1480px;margin:0 auto;padding:28px 32px;display:flex;flex-direction:column;gap:26px">
+
+    <section data-screen-label="Hand Replayer" style="background:var(--t-panel);border:1px solid var(--t-border);border-radius:var(--t-rlg);padding:22px 24px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px">
+        <div style="font-family:var(--t-mono);font-size:11px;letter-spacing:2px;color:var(--t-accent);font-weight:700">01 · HAND REPLAYER</div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span style="font-family:var(--t-mono);font-size:10px;color:var(--t-dim);letter-spacing:1px;margin-right:2px">SEATS</span>
+          <sc-for list="{{ seatChips }}" as="sc" hint-placeholder-count="5">
+            <button onClick="{{ sc.onClick }}" style="{{ sc.style }}">{{ sc.n }}</button>
+          </sc-for>
+          <span style="width:1px;height:20px;background:var(--t-border2);margin:0 8px"></span>
+          <button onClick="{{ prevStreet }}" style="background:var(--t-panel2);border:1px solid var(--t-border2);color:var(--t-text);font-family:inherit;font-size:12px;padding:6px 12px;border-radius:var(--t-rpill);cursor:pointer" style-hover="border-color:var(--t-accent);color:var(--t-accent)">◀</button>
+          <sc-for list="{{ streetChips }}" as="ch" hint-placeholder-count="4">
+            <button onClick="{{ ch.onClick }}" style="{{ ch.style }}">{{ ch.name }}</button>
+          </sc-for>
+          <button onClick="{{ nextStreet }}" style="background:var(--t-panel2);border:1px solid var(--t-border2);color:var(--t-text);font-family:inherit;font-size:12px;padding:6px 12px;border-radius:var(--t-rpill);cursor:pointer" style-hover="border-color:var(--t-accent);color:var(--t-accent)">▶</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:24px;flex-wrap:wrap">
+        <div style="position:relative;flex:1.7;min-width:520px;min-height:340px">
+          <div style="position:absolute;inset:0;border-radius:50%;background:radial-gradient(ellipse at 50% 32%,var(--t-feltA),var(--t-feltB) 78%);border:2px solid var(--t-feltBorder);box-shadow:var(--t-feltShadow)"></div>
+          <div style="position:absolute;inset:22px;border-radius:50%;border:1px solid var(--t-feltRing)"></div>
+          <sc-for list="{{ seats }}" as="s" hint-placeholder-count="2">
+            <div style="{{ s.wrapStyle }}">
+              <div style="display:flex;gap:4px;justify-content:center">
+                <sc-for list="{{ s.cards }}" as="c" hint-placeholder-count="2">
+                  <div style="{{ c.miniStyle }}">{{ c.rank }}{{ c.suit }}</div>
+                </sc-for>
+              </div>
+              <div style="{{ s.plateStyle }}">
+                <span style="{{ s.posStyle }}">{{ s.pos }}</span><span>{{ s.name }}</span><span style="color:var(--t-gold)">{{ s.stack }}</span><span style="{{ s.dotStyle }}"></span>
+              </div>
+            </div>
+          </sc-for>
+          <div style="position:absolute;top:33%;left:50%;transform:translateX(-50%);background:var(--t-potBg);border:1px solid var(--t-potBorder);border-radius:var(--t-rpill);padding:6px 18px;font-family:var(--t-mono);font-size:13px;font-weight:700;color:var(--t-potCol);letter-spacing:1px">POT {{ potNow }}bb</div>
+          <div style="position:absolute;top:46%;left:50%;transform:translateX(-50%);display:flex;gap:8px">
+            <sc-for list="{{ boardSlots }}" as="b" hint-placeholder-count="5">
+              <div style="{{ b.style }}"><span style="font-size:16px;font-weight:800">{{ b.rank }}</span><span style="font-size:14px">{{ b.suit }}</span><span style="font-size:8px;color:var(--t-slotText);letter-spacing:1px">{{ b.label }}</span></div>
+            </sc-for>
+          </div>
+          <div style="position:absolute;top:70%;left:50%;transform:translateX(-50%);font-family:var(--t-mono);font-size:10px;letter-spacing:4px;color:var(--t-feltText);white-space:nowrap">NO LIMIT HOLD'EM</div>
+        </div>
+        <div style="flex:1;min-width:260px;display:flex;flex-direction:column;gap:10px">
+          <div style="font-family:var(--t-mono);font-size:11px;letter-spacing:2px;color:var(--t-dim)">ACTION — {{ streetName }}</div>
+          <sc-for list="{{ actions }}" as="a" hint-placeholder-count="3">
+            <div style="{{ a.style }}"><span style="{{ a.whoStyle }}">{{ a.who }}</span><span>{{ a.txt }}</span></div>
+          </sc-for>
+          <div style="margin-top:auto;font-size:11px;color:var(--t-faint);line-height:1.6">Step through streets with the chips above — every panel below tracks the selected street.</div>
+        </div>
+      </div>
+    </section>
+
+    <div style="display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:26px">
+      <section data-screen-label="Board and Hole Cards" style="background:var(--t-panel);border:1px solid var(--t-border);border-radius:var(--t-rlg);padding:22px 24px">
+        <div style="font-family:var(--t-mono);font-size:11px;letter-spacing:2px;color:var(--t-accent);font-weight:700;margin-bottom:16px">02 · BOARD + HOLE CARDS</div>
+        <div style="display:flex;flex-direction:column;gap:16px">
+          <div style="display:flex;gap:8px;align-items:center">
+            <sc-for list="{{ heroCardsBig }}" as="c" hint-placeholder-count="2">
+              <div style="{{ c.bigStyle }}"><span style="font-size:24px;font-weight:800">{{ c.rank }}</span><span style="font-size:20px">{{ c.suit }}</span></div>
+            </sc-for>
+            <div style="margin-left:8px;font-size:12px;color:var(--t-dim);line-height:1.6">HERO<br><span style="color:var(--t-text);font-weight:700">{{ handEval }}</span></div>
+          </div>
+          <div style="display:flex;gap:6px">
+            <sc-for list="{{ boardSlots }}" as="b" hint-placeholder-count="5">
+              <div style="{{ b.smStyle }}"><span style="font-weight:800">{{ b.rank }}</span><span>{{ b.suit }}</span></div>
+            </sc-for>
+          </div>
+        </div>
+      </section>
+      <section data-screen-label="Equity Bar" style="background:var(--t-panel);border:1px solid var(--t-border);border-radius:var(--t-rlg);padding:22px 24px">
+        <div style="font-family:var(--t-mono);font-size:11px;letter-spacing:2px;color:var(--t-accent);font-weight:700;margin-bottom:16px">03 · EQUITY vs BB RANGE</div>
+        <div style="font-family:var(--t-mono);font-size:34px;font-weight:700;color:var(--t-accent)">{{ eqNow }}<span style="font-size:16px;color:var(--t-dim)">%</span></div>
+        <div style="height:12px;border-radius:var(--t-rpill);background:var(--t-deep);overflow:hidden;margin:12px 0 16px;display:flex">
+          <div style="{{ eqBarStyle }}"></div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:flex-end;height:64px">
+          <sc-for list="{{ eqBars }}" as="e" hint-placeholder-count="4">
+            <div onClick="{{ e.onClick }}" style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;cursor:pointer;height:100%">
+              <div style="{{ e.barStyle }}"></div>
+              <div style="{{ e.lblStyle }}">{{ e.name }}</div>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+      <section data-screen-label="Stack and Pot" style="background:var(--t-panel);border:1px solid var(--t-border);border-radius:var(--t-rlg);padding:22px 24px">
+        <div style="font-family:var(--t-mono);font-size:11px;letter-spacing:2px;color:var(--t-accent);font-weight:700;margin-bottom:16px">04 · STACK &amp; POT</div>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <sc-for list="{{ stackStats }}" as="s" hint-placeholder-count="4">
+            <div style="display:flex;justify-content:space-between;font-size:13px;border-bottom:1px solid var(--t-line);padding-bottom:8px">
+              <span style="color:var(--t-dim)">{{ s.k }}</span><span style="{{ s.vStyle }}">{{ s.v }}</span>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+    </div>
+
+    <section data-screen-label="Action Timeline" style="background:var(--t-panel);border:1px solid var(--t-border);border-radius:var(--t-rlg);padding:22px 24px">
+      <div style="font-family:var(--t-mono);font-size:11px;letter-spacing:2px;color:var(--t-accent);font-weight:700;margin-bottom:18px">05 · ACTION TIMELINE — BET SIZING BY STREET</div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px">
+        <sc-for list="{{ timeline }}" as="t" hint-placeholder-count="4">
+          <div onClick="{{ t.onClick }}" style="{{ t.colStyle }}">
+            <div style="display:flex;justify-content:space-between;align-items:baseline">
+              <span style="{{ t.nameStyle }}">{{ t.name }}</span><span style="font-size:11px;color:var(--t-dim)">{{ t.cards }}</span>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px;min-height:88px">
+              <sc-for list="{{ t.acts }}" as="a" hint-placeholder-count="2">
+                <div style="{{ a.style }}"><span style="{{ a.whoStyle }}">{{ a.who }}</span> {{ a.txt }}</div>
+              </sc-for>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px">
+              <div style="flex:1;height:6px;border-radius:var(--t-rpill);background:var(--t-deep);overflow:hidden"><div style="{{ t.potBarStyle }}"></div></div>
+              <span style="font-family:var(--t-mono);font-size:11px;color:var(--t-gold);font-weight:700">{{ t.pot }}bb</span>
+            </div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+
+    <div style="display:grid;grid-template-columns:1.35fr 1fr;gap:26px">
+      <section data-screen-label="Hand Range Grid" style="background:var(--t-panel);border:1px solid var(--t-border);border-radius:var(--t-rlg);padding:22px 24px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px">
+          <div style="font-family:var(--t-mono);font-size:11px;letter-spacing:2px;color:var(--t-accent);font-weight:700">06 · HAND RANGE GRID</div>
+          <div style="display:flex;gap:6px">
+            <button onClick="{{ viewBtn }}" style="{{ viewBtnStyle }}">BTN OPEN</button>
+            <button onClick="{{ viewBb }}" style="{{ viewBbStyle }}">BB DEFEND</button>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(13,1fr);gap:2px">
+          <sc-for list="{{ rangeCells }}" as="c" hint-placeholder-count="26">
+            <div onMouseEnter="{{ c.enter }}" style="{{ c.style }}">{{ c.label }}</div>
+          </sc-for>
+        </div>
+        <div style="margin-top:14px;background:var(--t-panel2);border:1px solid var(--t-border2);border-radius:var(--t-rmd);padding:10px 14px;display:flex;gap:18px;font-size:12px;align-items:center">
+          <span style="font-family:var(--t-mono);font-weight:700;color:var(--t-accent);font-size:14px">{{ hovName }}</span>
+          <span style="color:var(--t-dim)">{{ hovCombos }} combos</span>
+          <span style="color:var(--t-dim)">weight <span style="color:var(--t-text);font-weight:700">{{ hovWeight }}</span></span>
+          <span style="margin-left:auto;color:var(--t-faint)">{{ rangeSummary }}</span>
+        </div>
+      </section>
+      <section data-screen-label="GTO Strategy Mix" style="background:var(--t-panel);border:1px solid var(--t-border);border-radius:var(--t-rlg);padding:22px 24px">
+        <div style="font-family:var(--t-mono);font-size:11px;letter-spacing:2px;color:var(--t-accent);font-weight:700;margin-bottom:6px">07 · GTO STRATEGY MIX</div>
+        <div style="font-size:11px;color:var(--t-dim);margin-bottom:14px">BTN c-bet strategy · flop K♠7♦2♥</div>
+        <div style="display:flex;gap:14px;font-size:10px;color:var(--t-dim);margin-bottom:12px">
+          <span><span style="display:inline-block;width:8px;height:8px;background:var(--t-accent);border-radius:2px;margin-right:5px"></span>BET 33%</span>
+          <span><span style="display:inline-block;width:8px;height:8px;background:var(--t-gold);border-radius:2px;margin-right:5px"></span>BET 75%</span>
+          <span><span style="display:inline-block;width:8px;height:8px;background:var(--t-check);border-radius:2px;margin-right:5px"></span>CHECK</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <sc-for list="{{ gtoRows }}" as="g" hint-placeholder-count="7">
+            <div style="display:flex;flex-direction:column;gap:4px">
+              <div style="display:flex;justify-content:space-between;font-size:11px"><span>{{ g.cls }}</span><span style="color:var(--t-dim)">{{ g.combos }} combos</span></div>
+              <div style="display:flex;height:14px;border-radius:var(--t-rsm);overflow:hidden">
+                <div style="{{ g.s1 }}"></div><div style="{{ g.s2 }}"></div><div style="{{ g.s3 }}"></div>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1.35fr 1fr;gap:26px">
+      <section data-screen-label="Range vs Range" style="background:var(--t-panel);border:1px solid var(--t-border);border-radius:var(--t-rlg);padding:22px 24px">
+        <div style="font-family:var(--t-mono);font-size:11px;letter-spacing:2px;color:var(--t-accent);font-weight:700;margin-bottom:16px">08 · RANGE vs RANGE</div>
+        <div style="display:flex;gap:24px;flex-wrap:wrap">
+          <div style="flex:1;min-width:160px;max-width:220px">
+            <div style="font-family:var(--t-mono);font-size:11px;color:var(--t-accent);margin-bottom:8px;font-weight:700">BTN OPEN · 43% of hands</div>
+            <div style="display:grid;grid-template-columns:repeat(13,1fr);gap:1px">
+              <sc-for list="{{ btnMini }}" as="c" hint-placeholder-count="26"><div style="{{ c.style }}"></div></sc-for>
+            </div>
+          </div>
+          <div style="flex:1;min-width:160px;max-width:220px">
+            <div style="font-family:var(--t-mono);font-size:11px;color:var(--t-gold);margin-bottom:8px;font-weight:700">BB DEFEND · 38% of hands</div>
+            <div style="display:grid;grid-template-columns:repeat(13,1fr);gap:1px">
+              <sc-for list="{{ bbMini }}" as="c" hint-placeholder-count="26"><div style="{{ c.style }}"></div></sc-for>
+            </div>
+          </div>
+        </div>
+        <div style="margin-top:18px">
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px">
+            <span style="font-family:var(--t-mono);color:var(--t-accent);font-weight:700">BTN 55.3%</span><span style="color:var(--t-dim)">preflop range equity</span><span style="font-family:var(--t-mono);color:var(--t-gold);font-weight:700">BB 44.7%</span>
+          </div>
+          <div style="height:10px;border-radius:var(--t-rpill);overflow:hidden;display:flex">
+            <div style="width:55.3%;background:linear-gradient(90deg,var(--t-accentDeep),var(--t-accent))"></div>
+            <div style="flex:1;background:linear-gradient(90deg,var(--t-goldDeep),var(--t-gold))"></div>
+          </div>
+        </div>
+      </section>
+      <section data-screen-label="Combo Breakdown" style="background:var(--t-panel);border:1px solid var(--t-border);border-radius:var(--t-rlg);padding:22px 24px">
+        <div style="font-family:var(--t-mono);font-size:11px;letter-spacing:2px;color:var(--t-accent);font-weight:700;margin-bottom:6px">09 · COMBO BREAKDOWN</div>
+        <div style="font-size:11px;color:var(--t-dim);margin-bottom:16px">BTN river bet 66% pot · value : bluff</div>
+        <div style="position:relative;height:18px;border-radius:var(--t-rsm);overflow:hidden;display:flex;margin-bottom:6px">
+          <div style="width:67.5%;background:linear-gradient(90deg,var(--t-accentDeep),var(--t-accent))"></div>
+          <div style="flex:1;background:var(--t-dangerDeep)"></div>
+          <div style="position:absolute;left:71.6%;top:0;bottom:0;width:2px;background:var(--t-text)"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--t-dim);margin-bottom:18px">
+          <span><span style="color:var(--t-accent);font-weight:700">27 value</span> (67.5%)</span>
+          <span>GTO target 72 : 28</span>
+          <span><span style="color:var(--t-danger);font-weight:700">13 bluffs</span> (32.5%)</span>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;font-size:12px">
+          <div>
+            <div style="font-family:var(--t-mono);color:var(--t-accent);font-weight:700;margin-bottom:8px;font-size:11px;letter-spacing:1px">VALUE</div>
+            <sc-for list="{{ valueCombos }}" as="v" hint-placeholder-count="3">
+              <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--t-line)"><span>{{ v.h }}</span><span style="color:var(--t-dim)">{{ v.n }}</span></div>
+            </sc-for>
+          </div>
+          <div>
+            <div style="font-family:var(--t-mono);color:var(--t-danger);font-weight:700;margin-bottom:8px;font-size:11px;letter-spacing:1px">BLUFF</div>
+            <sc-for list="{{ bluffCombos }}" as="v" hint-placeholder-count="3">
+              <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--t-line)"><span>{{ v.h }}</span><span style="color:var(--t-dim)">{{ v.n }}</span></div>
+            </sc-for>
+          </div>
+        </div>
+        <div style="margin-top:14px;font-size:11px;color:var(--t-faint);line-height:1.7">At 66% pot, bluffs should be ~28% of the betting range. 13/40 (32.5%) is slightly over-bluffed — drop the weakest 2 combos.</div>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1480},&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;default&quot;:&quot;midnight&quot;,&quot;options&quot;:[&quot;midnight&quot;,&quot;terminal&quot;,&quot;luxe&quot;,&quot;organic&quot;],&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Theme&quot;},&quot;players&quot;:{&quot;editor&quot;:&quot;int&quot;,&quot;default&quot;:2,&quot;min&quot;:2,&quot;max&quot;:6,&quot;tsType&quot;:&quot;number&quot;,&quot;section&quot;:&quot;Replayer&quot;},&quot;startStreet&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;default&quot;:&quot;PREFLOP&quot;,&quot;options&quot;:[&quot;PREFLOP&quot;,&quot;FLOP&quot;,&quot;TURN&quot;,&quot;RIVER&quot;],&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Replayer&quot;},&quot;fourColor&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Cards&quot;}}">
+class Component extends DCLogic {
+  state = { street: null, fourColor: null, view: 'BTN', hov: null, players: null, theme: null };
+  renderVals() {
+    const R = 'AKQJT98765432';
+    const SUIT = { s: '♠', h: '♥', d: '♦', c: '♣' };
+    // Theme tokens ported from ImperialBower/pkarena0-web www/css/tokens.css
+    const THEMES = {
+      midnight: { bg: '#0B0E13', panel: '#0E1219', panel2: '#141A23', border: 'rgba(255,255,255,.07)', border2: 'rgba(255,255,255,.14)', line: 'rgba(255,255,255,.08)', text: '#E7ECF3', dim: '#7C8698', faint: '#4A5364', accent: '#2FD98F', accentDeep: '#1F8A5F', accentHalf: '#17402f', accentSoft: 'rgba(47,217,143,.13)', cellText: '#EAFFF4', gold: '#F2C14E', goldDeep: '#8a6a2a', goldHalf: '#4a3d1f', danger: '#F26D7E', dangerDeep: '#8a3a3a', blue: '#4EA1FF', deep: '#121A24', muted: '#A7B1C2', check: '#2a3644', eqDim: '#1d4634', tlOn: '#0f1d17', tlOff: '#0d1319', feltA: '#154236', feltB: '#0F2E27', feltBorder: 'rgba(255,255,255,.06)', feltRing: 'rgba(255,255,255,.07)', feltText: 'rgba(255,255,255,.24)', potBg: 'rgba(0,0,0,.34)', potBorder: 'transparent', potCol: '#F2C14E', slotBorder: 'rgba(255,255,255,.16)', slotText: 'rgba(255,255,255,.3)', cardBg: '#FBFBF8', cardBorder: 'transparent', cardShadow: '0 2px 10px rgba(0,0,0,.5)', feltShadow: 'inset 0 0 60px rgba(0,0,0,.45)', backA: '#1a2530', backB: '#141d26', rlg: '16px', rmd: '10px', rpill: '999px', rcard: '6px', rsm: '4px', font: "'Space Grotesk',sans-serif", mono: "'IBM Plex Mono',monospace", display: "'Space Grotesk',sans-serif" },
+      terminal: { bg: '#F4F2EC', panel: '#FCFBF7', panel2: '#EFEDE5', border: '#1A1712', border2: '#1A1712', line: 'rgba(26,23,18,.15)', text: '#1A1712', dim: '#6D675B', faint: '#8A8477', accent: '#2E5FD0', accentDeep: '#2E5FD0', accentHalf: '#A9BCE8', accentSoft: 'rgba(46,95,208,.1)', cellText: '#FCFBF7', gold: '#C4432F', goldDeep: '#C4432F', goldHalf: '#E2B0A7', danger: '#C4432F', dangerDeep: '#8a2f20', blue: '#1F7A45', deep: '#E4E1D6', muted: '#3D382F', check: '#D8D4C6', eqDim: '#A9BCE8', tlOn: '#FCFBF7', tlOff: '#EFEDE5', feltA: '#EBEFE6', feltB: '#EBEFE6', feltBorder: '#1A1712', feltRing: 'rgba(26,23,18,.28)', feltText: 'rgba(26,23,18,.4)', potBg: '#FCFBF7', potBorder: '#1A1712', potCol: '#1A1712', slotBorder: 'rgba(26,23,18,.3)', slotText: 'rgba(26,23,18,.4)', cardBg: '#FFFFFF', cardBorder: '#1A1712', cardShadow: '3px 3px 0 rgba(26,23,18,.14)', feltShadow: 'none', backA: '#EFEDE5', backB: '#E2DFD5', rlg: '0px', rmd: '0px', rpill: '0px', rcard: '0px', rsm: '0px', font: "'Archivo',sans-serif", mono: "'JetBrains Mono',monospace", display: "'JetBrains Mono',monospace" },
+      luxe: { bg: '#131110', panel: '#181512', panel2: '#1C1916', border: 'rgba(201,164,92,.25)', border2: 'rgba(201,164,92,.4)', line: 'rgba(201,164,92,.15)', text: '#EAE3D6', dim: '#8A7D66', faint: '#5C523F', accent: '#C9A45C', accentDeep: '#8F7136', accentHalf: '#4a3d24', accentSoft: 'rgba(201,164,92,.15)', cellText: '#F5EFE0', gold: '#D9B878', goldDeep: '#7A6640', goldHalf: '#3e372a', danger: '#CE8080', dangerDeep: '#7a4444', blue: '#8FBF7F', deep: '#191613', muted: '#BCB09B', check: '#37312a', eqDim: '#4a3d24', tlOn: '#201b15', tlOff: '#161310', feltA: '#123528', feltB: '#0C271D', feltBorder: 'rgba(201,164,92,.5)', feltRing: 'rgba(201,164,92,.28)', feltText: 'rgba(217,184,120,.4)', potBg: 'rgba(0,0,0,.4)', potBorder: 'rgba(201,164,92,.35)', potCol: '#D9B878', slotBorder: 'rgba(201,164,92,.3)', slotText: 'rgba(217,184,120,.45)', cardBg: '#F5EFE0', cardBorder: 'rgba(201,164,92,.5)', cardShadow: '0 3px 14px rgba(0,0,0,.6)', feltShadow: '0 0 60px rgba(0,0,0,.6),inset 0 0 80px rgba(0,0,0,.45)', backA: '#2a2118', backB: '#221a12', rlg: '12px', rmd: '9px', rpill: '99px', rcard: '6px', rsm: '5px', font: "'Archivo',sans-serif", mono: "'IBM Plex Mono',monospace", display: "'Marcellus',serif" },
+      organic: { bg: '#f5ead8', panel: '#f0e5d0', panel2: '#fdf8ee', border: '#dccfb4', border2: '#c9b998', line: 'rgba(32,30,29,.12)', text: '#201e1d', dim: '#6f6552', faint: '#a29579', accent: '#c67139', accentDeep: '#a4551f', accentHalf: '#eac4a4', accentSoft: '#f3ddc9', cellText: '#ffffff', gold: '#7a8a5e', goldDeep: '#5c6a45', goldHalf: '#ccd3b8', danger: '#b0442a', dangerDeep: '#8a3620', blue: '#4c573a', deep: '#e9deca', muted: '#4f473a', check: '#d8ccb2', eqDim: '#eac4a4', tlOn: '#fdf8ee', tlOff: '#f0e5d0', feltA: '#dde3cd', feltB: '#d3dbc0', feltBorder: '#7a8a5e', feltRing: '#a3b184', feltText: '#4c573a', potBg: '#ffffff', potBorder: '#7a8a5e', potCol: '#2a3023', slotBorder: '#7a8a5e', slotText: '#55613f', cardBg: '#ffffff', cardBorder: '#dccfb4', cardShadow: '0 2px 8px rgba(90,70,40,.18)', feltShadow: 'none', backA: '#eadfc7', backB: '#e0d3b6', rlg: '18px', rmd: '14px', rpill: '999px', rcard: '10px', rsm: '6px', font: "'Figtree',sans-serif", mono: "'Figtree',sans-serif", display: "'Caprasimo',cursive" },
+    };
+    const theme = this.state.theme ?? (this.props.theme ?? 'midnight');
+    const T = THEMES[theme] || THEMES.midnight;
+    const themeVars = Object.entries(T).map(([k, v]) => `--t-${k}:${v}`).join(';') + ';';
+    const fourColor = this.state.fourColor ?? (this.props.fourColor ?? true);
+    // Fixed pip colors per pkarena0-web (--pip-red/--pip-black + four-color overrides)
+    const pip = (s) => fourColor
+      ? ({ s: '#20242C', c: '#1F8A54', h: '#C63C4C', d: '#2E5FD0' }[s])
+      : ({ s: '#20242C', c: '#20242C', h: '#C63C4C', d: '#C63C4C' }[s]);
+    const streetNames = ['PREFLOP', 'FLOP', 'TURN', 'RIVER'];
+    const st = this.state.street ?? Math.max(0, streetNames.indexOf(this.props.startStreet ?? 'PREFLOP'));
+    const board = ['Ks', '7d', '2h', '9c', '4s'];
+    const P = Math.max(2, Math.min(6, this.state.players ?? (this.props.players ?? 2)));
+    const positions = P === 2 ? ['BTN', 'BB'] : ['BTN', 'SB', 'BB', 'UTG', 'HJ', 'CO'].slice(0, P);
+    const pf = P === 2 ? 5.0 : 5.5;
+    const f1 = +(pf * 0.33).toFixed(1), fEnd = +(pf + 2 * f1).toFixed(1);
+    const t1 = +(fEnd * 0.75).toFixed(1), tEnd = +(fEnd + 2 * t1).toFixed(1);
+    const r1 = +(tEnd * 0.66).toFixed(1), rEnd = +(tEnd + 2 * r1).toFixed(1);
+    const preActs = [];
+    ['UTG', 'HJ', 'CO'].forEach((p) => { if (positions.includes(p)) preActs.push({ who: p, txt: 'fold' }); });
+    preActs.push({ who: 'BTN', txt: 'raise 2.5bb' });
+    if (positions.includes('SB')) preActs.push({ who: 'SB', txt: 'fold' });
+    preActs.push({ who: 'BB', txt: 'call 2.5bb' });
+    const streets = [
+      { name: 'PREFLOP', reveal: 0, potStart: 1.5, potEnd: pf, eq: 66.4, inv: 2.5, eval: 'A♥K♥ — suited broadway', acts: preActs },
+      { name: 'FLOP', reveal: 3, potStart: pf, potEnd: fEnd, eq: 87.2, inv: f1, eval: 'Top pair, top kicker', acts: [{ who: 'BB', txt: 'check' }, { who: 'BTN', txt: `bet ${f1}bb · 33%` }, { who: 'BB', txt: 'call' }] },
+      { name: 'TURN', reveal: 4, potStart: fEnd, potEnd: tEnd, eq: 84.5, inv: t1, eval: 'Top pair — 9 adds draws', acts: [{ who: 'BB', txt: 'check' }, { who: 'BTN', txt: `bet ${t1}bb · 75%` }, { who: 'BB', txt: 'call' }] },
+      { name: 'RIVER', reveal: 5, potStart: tEnd, potEnd: rEnd, eq: 91.8, inv: r1, eval: 'Top pair, top kicker — value', acts: [{ who: 'BB', txt: 'check' }, { who: 'BTN', txt: `bet ${r1}bb · 66%` }, { who: 'BB', txt: 'call' }, { who: 'SD', txt: `BTN wins ${rEnd}bb` }] },
+    ];
+    const cur = streets[st];
+    const invested = streets.slice(0, st + 1).reduce((a, s) => a + s.inv, 0);
+    const behind = (100 - invested).toFixed(1);
+    const setStreet = (i) => () => this.setState({ street: Math.max(0, Math.min(3, i)) });
+    const mkCard = (code, up, size) => {
+      const rank = code[0] === 'T' ? '10' : code[0], suit = SUIT[code[1]], col = pip(code[1]);
+      const base = 'display:flex;flex-direction:column;align-items:center;justify-content:center;';
+      if (!up) return { rank: '', suit: '', miniStyle: base + 'width:30px;height:42px;border-radius:var(--t-rsm);background:repeating-linear-gradient(45deg,var(--t-backA),var(--t-backA) 3px,var(--t-backB) 3px,var(--t-backB) 6px);border:1px solid var(--t-border2)' };
+      if (size === 'mini') return { rank, suit, miniStyle: base + `width:30px;height:42px;border-radius:var(--t-rsm);background:var(--t-cardBg);border:1px solid var(--t-cardBorder);box-shadow:var(--t-cardShadow);font-size:12px;font-weight:800;color:${col}` };
+      return { rank, suit, bigStyle: base + `width:64px;height:90px;gap:2px;border-radius:var(--t-rcard);background:var(--t-cardBg);border:1px solid var(--t-cardBorder);color:${col};box-shadow:var(--t-cardShadow)` };
+    };
+    const boardSlots = board.map((c, i) => {
+      const label = i < 3 ? 'FLOP' : i === 3 ? 'TURN' : 'RIVER';
+      if (i >= cur.reveal) return { rank: '', suit: '', label, style: 'width:46px;height:66px;border:1.5px dashed var(--t-slotBorder);border-radius:var(--t-rcard);display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:6px', smStyle: 'width:34px;height:48px;border:1.5px dashed var(--t-slotBorder);border-radius:var(--t-rsm)' };
+      const col = pip(c[1]);
+      return { rank: c[0] === 'T' ? '10' : c[0], suit: SUIT[c[1]], label: '', style: `width:46px;height:66px;background:var(--t-cardBg);border:1px solid var(--t-cardBorder);border-radius:var(--t-rcard);display:flex;flex-direction:column;align-items:center;justify-content:center;color:${col};box-shadow:var(--t-cardShadow)`, smStyle: `width:34px;height:48px;background:var(--t-cardBg);border:1px solid var(--t-cardBorder);border-radius:var(--t-rsm);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:13px;color:${col}` };
+    });
+    const showdown = st === 3;
+    const wc = (w) => w === 'BTN' ? 'var(--t-accent)' : w === 'BB' ? 'var(--t-gold)' : w === 'SD' ? 'var(--t-blue)' : 'var(--t-dim)';
+    const seatNames = { BTN: 'Hero', BB: 'Villain', SB: 'Sam', UTG: 'Uri', HJ: 'Hana', CO: 'Cole' };
+    const seats = positions.map((pos, k) => {
+      const ang = (90 + k * 360 / P) * Math.PI / 180;
+      const yRaw = 50 + 40 * Math.sin(ang);
+      const mid = Math.abs(yRaw - 50) < 10;
+      const x = 50 + 36 * Math.cos(ang);
+      const y = mid ? 30 : yRaw;
+      const folded = pos !== 'BTN' && pos !== 'BB';
+      const isHero = pos === 'BTN';
+      return { pos, name: seatNames[pos],
+        stack: !folded ? behind + 'bb' : pos === 'SB' ? '99.5bb' : '100bb',
+        cards: isHero ? ['Ah', 'Kh'].map((c) => mkCard(c, true, 'mini')) : pos === 'BB' ? ['Kc', 'Jc'].map((c) => mkCard(c, showdown, 'mini')) : [],
+        wrapStyle: `position:absolute;left:${x.toFixed(1)}%;top:${y.toFixed(1)}%;transform:translate(-50%,-50%);display:flex;flex-direction:${y < 50 ? 'column-reverse' : 'column'};align-items:center;gap:6px;z-index:2;${folded ? 'opacity:.45;' : ''}`,
+        plateStyle: `background:var(--t-panel2);border:1px solid ${isHero ? 'var(--t-accent)' : 'var(--t-border2)'};border-radius:var(--t-rmd);padding:7px 14px;display:flex;align-items:center;gap:10px;font-size:12px;white-space:nowrap;box-shadow:var(--t-cardShadow)`,
+        posStyle: `font-weight:800;color:${folded ? 'var(--t-dim)' : wc(pos)}`,
+        dotStyle: isHero ? 'width:10px;height:10px;border-radius:50%;background:var(--t-gold);display:inline-block' : 'display:none' };
+    });
+    const chipStyle = (on) => `font-family:var(--t-mono);font-size:11px;letter-spacing:1px;padding:6px 14px;border-radius:var(--t-rpill);cursor:pointer;border:1px solid ${on ? 'var(--t-accent)' : 'var(--t-border2)'};background:${on ? 'var(--t-accentSoft)' : 'var(--t-panel2)'};color:${on ? 'var(--t-accent)' : 'var(--t-dim)'};font-weight:${on ? 800 : 500}`;
+    const seatChips = [2, 3, 4, 5, 6].map((n) => ({ n, onClick: () => this.setState({ players: n }),
+      style: `font-family:var(--t-mono);font-size:11px;width:28px;height:28px;border-radius:var(--t-rpill);cursor:pointer;border:1px solid ${n === P ? 'var(--t-accent)' : 'var(--t-border2)'};background:${n === P ? 'var(--t-accentSoft)' : 'var(--t-panel2)'};color:${n === P ? 'var(--t-accent)' : 'var(--t-dim)'};font-weight:${n === P ? 800 : 500}` }));
+    const themeChips = [{ id: 'midnight', name: 'MIDNIGHT PRO' }, { id: 'terminal', name: 'TERMINAL' }, { id: 'luxe', name: 'TABLE STAKES' }, { id: 'organic', name: 'ORGANIC' }].map((t) => ({
+      name: t.name, onClick: () => this.setState({ theme: t.id }),
+      style: `white-space:nowrap;font-family:var(--t-mono);font-size:10px;letter-spacing:1px;padding:6px 11px;border-radius:var(--t-rpill);cursor:pointer;border:1px solid ${t.id === theme ? 'var(--t-accent)' : 'var(--t-border2)'};background:${t.id === theme ? 'var(--t-accentSoft)' : 'var(--t-panel2)'};color:${t.id === theme ? 'var(--t-accent)' : 'var(--t-dim)'};font-weight:${t.id === theme ? 800 : 500}` }));
+    const actStyle = (who) => `display:flex;gap:10px;align-items:center;background:var(--t-panel2);border:1px solid var(--t-border);border-radius:var(--t-rmd);padding:8px 12px;font-size:12px;border-left:3px solid ${wc(who)}`;
+    const whoStyle = (who) => `font-weight:800;font-size:11px;min-width:34px;color:${wc(who)}`;
+    const btnW = (i, j) => {
+      if (i === j) return 1;
+      if (i < j) { const hi = i, lo = j;
+        if (hi === 0 || lo - hi === 1) return 1;
+        if (hi === 1) return 1;
+        if (hi === 2) return lo <= 10 ? 1 : 0.5;
+        if (hi === 3) return lo <= 8 ? 1 : (lo === 9 ? 0.5 : 0);
+        if (hi === 4) return lo <= 8 ? 1 : (lo === 9 ? 0.5 : 0);
+        if (hi === 5) return lo <= 8 ? 1 : (lo === 9 ? 0.5 : 0);
+        if (hi === 6) return lo <= 9 ? 1 : 0;
+        if (hi === 7) return lo <= 10 ? 1 : 0;
+        if (hi === 8) return lo <= 10 ? 1 : 0;
+        if (hi === 9) return lo === 10 ? 1 : (lo === 11 ? 0.5 : 0);
+        if (hi === 10) return lo === 11 ? 0.5 : 0;
+        return 0; }
+      const hi = j, lo = i;
+      if (hi === 0) return lo <= 10 ? 1 : 0.5;
+      if (hi === 1) return lo <= 6 ? 1 : (lo === 7 ? 0.5 : 0);
+      if (hi === 2) return lo <= 5 ? 1 : (lo === 6 ? 0.5 : 0);
+      if (hi === 3) return lo <= 5 ? 1 : 0;
+      if (hi === 4) return lo === 5 ? 1 : 0;
+      if (hi === 5) return lo === 6 ? 0.5 : 0;
+      return 0;
+    };
+    const bbW = (i, j) => {
+      if (i === j) return i >= 3 ? 1 : 0.5;
+      if (i < j) { const hi = i, lo = j;
+        if (hi === 0) return lo >= 5 ? 1 : 0.5;
+        if (lo - hi <= 3 || hi <= 2) return 1;
+        if (hi <= 6) return 1;
+        return lo <= 11 ? 0.5 : 0; }
+      const hi = j, lo = i;
+      if (hi === 0) return lo <= 6 ? 1 : 0.5;
+      if (hi === 1) return lo <= 6 ? 1 : (lo <= 8 ? 0.5 : 0);
+      if (hi === 2) return lo <= 6 ? 1 : 0;
+      if (hi === 3) return lo <= 5 ? 1 : 0;
+      if (hi === 4) return lo === 5 ? 1 : 0;
+      if (lo - hi === 1 && hi <= 7) return 0.5;
+      return 0;
+    };
+    const handName = (i, j) => i === j ? R[i] + R[j] : (i < j ? R[i] + R[j] + 's' : R[j] + R[i] + 'o');
+    const combosOf = (i, j) => i === j ? 6 : (i < j ? 4 : 12);
+    const view = this.state.view;
+    const wFn = view === 'BTN' ? btnW : bbW;
+    const fill = view === 'BTN' ? 'var(--t-accentDeep)' : 'var(--t-goldDeep)';
+    const half = view === 'BTN' ? 'var(--t-accentHalf)' : 'var(--t-goldHalf)';
+    const cells = [], btnMini = [], bbMini = [];
+    for (let i = 0; i < 13; i++) for (let j = 0; j < 13; j++) {
+      const w = wFn(i, j), name = handName(i, j);
+      const isHero = name === 'AKs';
+      let bg = w === 1 ? fill : w === 0.5 ? `linear-gradient(135deg,${half} 50%,var(--t-deep) 50%)` : 'var(--t-deep)';
+      cells.push({ label: name, enter: (() => { const h = { name, w, c: combosOf(i, j) }; return () => this.setState({ hov: h }); })(),
+        style: `aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:${w ? 700 : 400};border-radius:3px;cursor:default;background:${bg};color:${w === 1 ? 'var(--t-cellText)' : w === 0.5 ? 'var(--t-text)' : 'var(--t-faint)'};${isHero ? 'outline:2px solid var(--t-gold);outline-offset:-2px;' : ''}` });
+      const bw = btnW(i, j), bbw = bbW(i, j);
+      btnMini.push({ style: `aspect-ratio:1;border-radius:2px;background:${bw === 1 ? 'var(--t-accentDeep)' : bw === 0.5 ? 'var(--t-accentHalf)' : 'var(--t-deep)'}` });
+      bbMini.push({ style: `aspect-ratio:1;border-radius:2px;background:${bbw === 1 ? 'var(--t-goldDeep)' : bbw === 0.5 ? 'var(--t-goldHalf)' : 'var(--t-deep)'}` });
+    }
+    const hov = this.state.hov ?? { name: 'AKs', w: 1, c: 4 };
+    const gto = [
+      { cls: 'Sets', combos: 9, a: 80, b: 15 }, { cls: 'Top pair (Kx)', combos: 36, a: 72, b: 8 },
+      { cls: '2nd pair (7x)', combos: 12, a: 38, b: 0 }, { cls: 'Underpairs', combos: 30, a: 45, b: 0 },
+      { cls: 'Overcards', combos: 32, a: 64, b: 6 }, { cls: 'Backdoor draws', combos: 40, a: 58, b: 4 },
+      { cls: 'Air', combos: 60, a: 30, b: 2 },
+    ];
+    return {
+      themeVars, themeChips,
+      streetName: cur.name, potNow: cur.potEnd, eqNow: cur.eq, handEval: cur.eval,
+      seats, seatChips,
+      toggleColor: () => this.setState({ fourColor: !fourColor }),
+      colorBtnStyle: `white-space:nowrap;display:flex;align-items:center;gap:8px;font-family:var(--t-mono);font-size:11px;letter-spacing:1px;padding:7px 14px;border-radius:var(--t-rpill);cursor:pointer;border:1px solid ${fourColor ? 'var(--t-accent)' : 'var(--t-border2)'};background:var(--t-panel2);color:${fourColor ? 'var(--t-accent)' : 'var(--t-dim)'}`,
+      colorDotStyle: `width:8px;height:8px;border-radius:50%;background:${fourColor ? 'var(--t-accent)' : 'var(--t-faint)'}`,
+      prevStreet: setStreet(st - 1), nextStreet: setStreet(st + 1),
+      streetChips: streets.map((s, i) => ({ name: s.name, onClick: setStreet(i), style: chipStyle(i === st) })),
+      boardSlots,
+      heroCardsBig: ['Ah', 'Kh'].map((c) => mkCard(c, true, 'big')),
+      actions: cur.acts.map((a) => ({ ...a, style: actStyle(a.who), whoStyle: whoStyle(a.who) })),
+      eqBarStyle: `width:${cur.eq}%;background:linear-gradient(90deg,var(--t-accentDeep),var(--t-accent));transition:width .5s cubic-bezier(.4,0,.2,1)`,
+      eqBars: streets.map((s, i) => ({ name: s.name.slice(0, 3), onClick: setStreet(i),
+        barStyle: `height:${s.eq * 0.62}%;border-radius:4px 4px 0 0;background:${i === st ? 'var(--t-accent)' : 'var(--t-eqDim)'};transition:background .2s`,
+        lblStyle: `font-family:var(--t-mono);font-size:9px;text-align:center;color:${i === st ? 'var(--t-accent)' : 'var(--t-faint)'}` })),
+      stackStats: [
+        { k: 'Effective behind', v: behind + 'bb', vStyle: 'font-weight:700' },
+        { k: 'Pot', v: cur.potEnd + 'bb', vStyle: 'font-weight:700;color:var(--t-gold)' },
+        { k: 'SPR', v: ((100 - (invested - cur.inv)) / cur.potStart).toFixed(1), vStyle: 'font-weight:700;color:var(--t-accent)' },
+        { k: 'Hero invested', v: invested.toFixed(1) + 'bb', vStyle: 'font-weight:700' },
+        { k: 'Bet / pot', v: (cur.inv / cur.potStart * 100).toFixed(0) + '%', vStyle: 'font-weight:700' },
+      ],
+      timeline: streets.map((s, i) => ({
+        name: s.name, onClick: setStreet(i), pot: s.potEnd,
+        cards: i === 0 ? '—' : i === 1 ? 'K♠7♦2♥' : i === 2 ? '+9♣' : '+4♠',
+        nameStyle: `font-family:var(--t-mono);font-size:12px;font-weight:800;letter-spacing:1px;color:${i === st ? 'var(--t-accent)' : 'var(--t-dim)'}`,
+        colStyle: `display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:var(--t-rmd);cursor:pointer;border:1px solid ${i === st ? 'var(--t-accent)' : 'var(--t-border)'};background:${i === st ? 'var(--t-tlOn)' : 'var(--t-tlOff)'}`,
+        potBarStyle: `height:100%;width:${s.potEnd / rEnd * 100}%;background:linear-gradient(90deg,var(--t-goldDeep),var(--t-gold))`,
+        acts: s.acts.map((a) => ({ ...a, whoStyle: `font-weight:800;color:${wc(a.who)}`, style: 'font-size:11px;color:var(--t-muted)' })),
+      })),
+      viewBtn: () => this.setState({ view: 'BTN' }), viewBb: () => this.setState({ view: 'BB' }),
+      viewBtnStyle: chipStyle(view === 'BTN'), viewBbStyle: chipStyle(view === 'BB'),
+      rangeCells: cells, btnMini, bbMini,
+      hovName: hov.name, hovCombos: hov.c, hovWeight: hov.w === 1 ? '100%' : hov.w === 0.5 ? '50%' : '0%',
+      rangeSummary: view === 'BTN' ? 'BTN opens ~43% · 2.5bb' : 'BB defends ~38% vs 2.5bb',
+      gtoRows: gto.map((g) => ({ cls: g.cls, combos: g.combos,
+        s1: `width:${g.a}%;background:var(--t-accent)`, s2: `width:${g.b}%;background:var(--t-gold)`, s3: `flex:1;background:var(--t-check)` })),
+      valueCombos: [{ h: 'AK (top pair)', n: '9' }, { h: 'KQ (top pair)', n: '12' }, { h: '77 / 22 (sets)', n: '6' }],
+      bluffCombos: [{ h: 'QJs (missed)', n: '3' }, { h: 'JTs (missed)', n: '3' }, { h: 'T8s / 53s', n: '7' }],
+    };
+  }
+}
+</script>
+</body>
+</html>

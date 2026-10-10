@@ -575,9 +575,9 @@ fn run_status(
     let Some(resolved) = resolve(book_root, cfg) else {
         return ExitCode::FAILURE;
     };
-    // The site's fingerprint covers the chapters' prose, not only the plan.
-    let Ok(book_for_site) = BookLoader::new(book_root).load() else {
-        eprintln!("bower: cannot read the book");
+    // The site's fingerprint covers the chapters' prose and figures, not only
+    // the plan.
+    let Some((book_for_site, site_assets)) = site_inputs(book_root) else {
         return ExitCode::FAILURE;
     };
 
@@ -638,7 +638,11 @@ fn run_status(
             site: site_drift(
                 site_dir,
                 &name,
-                &bower::publish::site_fingerprint(&book_for_site, &lock_text(&resolved)),
+                &bower::publish::site_fingerprint(
+                    &book_for_site,
+                    &lock_text(&resolved),
+                    &site_assets,
+                ),
                 cfg.repos
                     .get(&repo.repo.0)
                     .is_some_and(|r| r.site_branch.is_some()),
@@ -706,11 +710,10 @@ fn run_push(
     };
 
     // The site's fingerprint covers the chapters' prose, not only the plan.
-    let Ok(book) = BookLoader::new(book_root).load() else {
-        eprintln!("bower: cannot read the book");
+    let Some((book, site_assets)) = site_inputs(book_root) else {
         return ExitCode::FAILURE;
     };
-    let fingerprint = bower::publish::site_fingerprint(&book, &lock_text(&resolved));
+    let fingerprint = bower::publish::site_fingerprint(&book, &lock_text(&resolved), &site_assets);
 
     let selected: Vec<_> = resolved
         .repos
@@ -761,6 +764,9 @@ fn run_publish(book_root: &Path, cfg: &BookConfig, target: Target, out: &Path) -
             return ExitCode::FAILURE;
         }
     };
+    let Some(site_assets) = site_assets(book_root) else {
+        return ExitCode::FAILURE;
+    };
     let Some(resolved) = resolve(book_root, cfg) else {
         return ExitCode::FAILURE;
     };
@@ -805,7 +811,11 @@ fn run_publish(book_root: &Path, cfg: &BookConfig, target: Target, out: &Path) -
                     let name = book_name(book_root, "book");
                     // The fingerprint, not the lock: prose changes the render
                     // without changing the plan.
-                    let fp = bower::publish::site_fingerprint(&book, &lock_text(&resolved));
+                    let fp = bower::publish::site_fingerprint(
+                        &book,
+                        &lock_text(&resolved),
+                        &site_assets,
+                    );
                     bower::publish::site_marker(&name, &fp)
                 }),
         }),
@@ -1027,4 +1037,27 @@ fn report_push(
         }
     }
     true
+}
+
+/// The book and its assets, read for the site fingerprint — or `None` after
+/// saying why not.
+fn site_inputs(
+    book_root: &Path,
+) -> Option<(
+    bower_core::prelude::BookSource,
+    Vec<bower::publish::AssetBytes>,
+)> {
+    let Ok(book) = BookLoader::new(book_root).load() else {
+        eprintln!("bower: cannot read the book");
+        return None;
+    };
+    Some((book, site_assets(book_root)?))
+}
+
+/// The book's assets, read for the site fingerprint — or `None` after saying
+/// why not. A figure that cannot be read is a site nobody can render.
+fn site_assets(book_root: &Path) -> Option<Vec<bower::publish::AssetBytes>> {
+    bower::publish::site_assets(book_root)
+        .map_err(|e| eprintln!("bower: {e}"))
+        .ok()
 }
