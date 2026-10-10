@@ -84,6 +84,10 @@ rustc 1.98.1, wasm-pack 0.15.0, both crates `opt-level = "z"`, `lto = true`,
 
 Glue: `m6_wasm_js.js` 9,077 B; `draw.js` 2,292 B.
 
+Against pkarena0-web's 2.19 MB `pkarena0_web_bg.wasm` (the whole engine and
+game, pkcore 0.12.1, as served 8 October 2026), M6 is an eighth: link-time
+optimisation keeps only the combo tables and enumeration the grid calls.
+
 | | |
 |---|---|
 | C1 bytes | 286 KB (wasm 275 KB + glue 9 KB + `draw.js` 2 KB); 95 KB gzipped |

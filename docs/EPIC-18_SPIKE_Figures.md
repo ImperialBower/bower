@@ -25,7 +25,11 @@
   poker books, with their minuses.
 - **Status:** Spike filed 8 October 2026 at `e87924c`; reframed as a bake-off
   the same day; reframed again on 9 October 2026 at `b512033` as a gallery
-  that ships in `hello-playbook`. Nothing built. Every row below is Planned.
+  that ships in `hello-playbook`. Built 10 October 2026 on `epic-18-figures`
+  (`e090537`‥`3e92f2a`, then the scorecard commit): five methods carried in
+  the appendix, two measured off-book, every scorecard cell filled. One exit
+  criterion waits on a push — `figures.yml`'s first green run. The appendix
+  first ships in the first release cut from `main` after v0.1.2.
 
 ---
 
@@ -123,16 +127,16 @@ variant) is measured off-book. It does not depend on *Rust for Failures*.
 
 | Component | Status |
 |---|---|
-| Phase 0 — fixtures, `check.sh`, scorecard, empty appendix | Planned |
-| Phase 1 — `site_fingerprint` covers assets | Planned |
-| Phase 2 — M3, authored SVG + `theme/figures.js` upgrade | Planned |
-| Phase 3 — M4, no script: `<title>` and `:hover` | Planned |
-| Phase 4 — M7, Rust draws the SVG, host and wasm | Planned |
-| Phase 5 — M2, vanilla custom element + `toSVG()` | Planned |
-| Phase 6 — M5, Mermaid compiled by `mmdc` | Planned |
-| Phase 7 — off-book: M1 iframe, M6 pkcore wasm | Planned |
-| Phase 8 — `make figures`, `make figures-check`, `figures.yml` | Planned |
-| Phase 9 — scorecard filled, § Recommendation written | Planned |
+| Phase 0 — fixtures, `check.sh`, scorecard, empty appendix | **Complete** — `a9656fe`, `1b92503` |
+| Phase 1 — `site_fingerprint` covers assets | **Complete** — `e090537` |
+| Phase 2 — M3, authored SVG + `theme/figures.js` upgrade | **Complete** — `a6ff133`, `e0ee643` |
+| Phase 3 — M4, no script: `<title>` and `:hover` | **Complete** — `33dbdfe`; the `<object>` embed failed the epub, so M4 is a plain picture and the per-target embed goes to the Figures EPIC |
+| Phase 4 — M7, Rust draws the SVG, host and wasm | **Complete** — `f83998e`, `4d0ce1e` |
+| Phase 5 — M2, vanilla custom element + `toSVG()` | **Complete** — `1669ffb` |
+| Phase 6 — M5, Mermaid compiled by `mmdc` | **Complete** — `d8d2056` |
+| Phase 7 — off-book: M1 iframe, M6 pkcore wasm | **Complete** — `f190acc`, `3e92f2a` |
+| Phase 8 — `make figures`, `make figures-check`, `figures.yml` | **Complete** — `2c707f3`; `figures.yml`'s first run waits on the branch's push |
+| Phase 9 — scorecard filled, § Recommendation written | **Complete** — the commit after `3e92f2a` |
 
 ---
 
@@ -416,21 +420,21 @@ the live signal.
 
 ### Phase 0 — Harness
 
-- [ ] **0a.** `books/hello-playbook/figures/gate.json`: nodes and edges at
+- [x] **0a.** `books/hello-playbook/figures/gate.json`: nodes and edges at
   ch02, ch03, ch05, read off the three `GATE :=` blocks
   (`ch02-the-gate.md:17`, `ch03-lints-and-format.md:54`,
   `ch05-supply-chain.md:48`), each node carrying its command as `detail`.
-- [ ] **0b.** `figures/ranges.json`: `btn` and `bb`, 169 weights each,
+- [x] **0b.** `figures/ranges.json`: `btn` and `bb`, 169 weights each,
   transcribed from the DC template's range literals.
-- [ ] **0c.** `docs/spikes/figures/check.sh <file.svg>`: builds a
+- [x] **0c.** `docs/spikes/figures/check.sh <file.svg>`: builds a
   one-chapter mdBook, a pandoc epub, and a Typst PDF around the file; prints
   survived/dropped for `rx`, `text-anchor`, `font-family`, `<title>`,
   `data-*`, `<style>`, `var()`, `<foreignObject>`, `opacity`,
   `display:none`, class-only fill; leaves outputs under
   `target/figures-check/`. Verify it on `books/hello-playbook/cover.svg`.
-- [ ] **0d.** `docs/spikes/figures/SCORECARD.md`: the C1–C12 matrix, one
+- [x] **0d.** `docs/spikes/figures/SCORECARD.md`: the C1–C12 matrix, one
   empty row per method.
-- [ ] **0e.** `src/appendix-figures.md` with its intro and one empty section
+- [x] **0e.** `src/appendix-figures.md` with its intro and one empty section
   per method; listed in `SUMMARY.md` after `appendix-credits.md`. Update
   `both_targets_carry_every_chapter_and_its_metadata`
   (`bower/tests/publish.rs:114-126`) to 9 chapters, credits at index 7,
@@ -438,93 +442,95 @@ the live signal.
 
 ### Phase 1 — The fingerprint sees figures
 
-- [ ] **1a.** `publish.rs:987`: `site_fingerprint` includes asset bytes as
+- [x] **1a.** `publish.rs:987`: `site_fingerprint` includes asset bytes as
   in § Design. Tests `fingerprint__a_changed_figure_changes_it`,
   `fingerprint__a_book_without_assets_is_unchanged`,
   `fingerprint__reads_non_utf8_bytes`, `book_assets__lists_figures_in_order`.
-- [ ] **1b.** `cargo test -p bower`, clippy, `make docs` green.
+- [x] **1b.** `cargo test -p bower`, clippy, `make docs` green.
 
 ### Phase 2 — M3, the SVG is the figure
 
-- [ ] **2a.** Hand-draw `figures/m3/gate-{ch02,ch03,ch05}.svg` and
+- [x] **2a.** Hand-draw `figures/m3/gate-{ch02,ch03,ch05}.svg` and
   `grid-{btn,bb}.svg` to the contract; `check.sh` each.
-- [ ] **2b.** `theme/figures.js` and `theme/figures.css`; `book.toml` gains
+- [x] **2b.** `theme/figures.js` and `theme/figures.css`; `book.toml` gains
   `additional-js = ["theme/figures.js"]` and the stylesheet. Inline, hover,
   focus, chips.
-- [ ] **2c.** Fill M3's appendix section: both figures, the `check.sh`
+- [x] **2c.** Fill M3's appendix section: both figures, the `check.sh`
   table, script-off and fetch-blocked observations, C1–C12.
 
 ### Phase 3 — M4, no script
 
-- [ ] **3a.** `m4/` SVGs: M3's plus `<title>` and an inline `:hover` style.
-- [ ] **3b.** Try the `<object>` + `pk-paper` embed; record what HTML, epub,
+- [x] **3a.** `m4/` SVGs: M3's plus `<title>` and an inline `:hover` style.
+- [x] **3b.** Try the `<object>` + `pk-paper` embed; record what HTML, epub,
   and PDF each show. Keep it if all three are right; otherwise fall back as
   § Design says and record "needs a per-target embed".
-- [ ] **3c.** Fill M4's section, C8 honest about what hover alone gives.
+- [x] **3c.** Fill M4's section, C8 honest about what hover alone gives.
 
 ### Phase 4 — M7, Rust draws the SVG
 
-- [ ] **4a.** `figures/m7-rust-svg/` crate, `exclude`d from the workspace;
+- [x] **4a.** `figures/m7-rust-svg/` crate, `exclude`d from the workspace;
   `gate()` and `range_grid()` with unit tests that pin one state of each.
   Native `main` writes `src/figures/m7/*.svg`; `check.sh` each.
-- [ ] **4b.** `rustup target add wasm32-unknown-unknown`; `wasm-pack build
+- [x] **4b.** `rustup target add wasm32-unknown-unknown`; `wasm-pack build
   --target web`; commit `pk_figures.js` and `pk_figures_bg.wasm` under
   `src/figures/m7/`. Record the `.wasm` size.
-- [ ] **4c.** `figures.js` hooks `figures/m7/` images to the wasm on chips
+- [x] **4c.** `figures.js` hooks `figures/m7/` images to the wasm on chips
   and hover.
-- [ ] **4d.** `check-m7.mjs`: committed wasm vs host SVGs, every state.
+- [x] **4d.** `check-m7.mjs`: committed wasm vs host SVGs, every state.
   Record identical, or the first difference.
-- [ ] **4e.** Fill M7's section.
+- [x] **4e.** Fill M7's section.
 
 ### Phase 5 — M2, the custom element
 
-- [ ] **5a.** `theme/pk-elements.js`: `pk-gate` and `pk-range-grid`, no
+- [x] **5a.** `theme/pk-elements.js`: `pk-gate` and `pk-range-grid`, no
   dependencies, div-drawn from the Range Grid section's markup.
-- [ ] **5b.** `toSVG()` on each; `export-m2.cjs` writes `src/figures/m2/`;
+- [x] **5b.** `toSVG()` on each; `export-m2.cjs` writes `src/figures/m2/`;
   `check.sh` each.
-- [ ] **5c.** Fill M2's section.
+- [x] **5c.** Fill M2's section.
 
 ### Phase 6 — M5, Mermaid
 
-- [ ] **6a.** `figures/gate.mmd` per state; `mmdc` writes `src/figures/m5/`;
+- [x] **6a.** `figures/m5/gate-ch0{2,3,5}.mmd` (one file per state); `mmdc` writes `src/figures/m5/`;
   `check.sh` each.
-- [ ] **6b.** Attempt F-grid in Mermaid; record whether it is possible and
+- [x] **6b.** Attempt F-grid in Mermaid; record whether it is possible and
   what it looks like. The appendix shows the attempt or the "cannot".
-- [ ] **6c.** Fill M5's section.
+- [x] **6c.** Fill M5's section.
 
 ### Phase 7 — Off-book
 
-- [ ] **7a.** M1: the DC page and `support.js` embedded by iframe in a
+- [x] **7a.** M1: the DC page and `support.js` embedded by iframe in a
   scratch copy of the book under `target/figures-offbook/m1/`; a Playwright
   screenshot for paper; `check.sh` the PNG; `docs/spikes/figures/m1-iframe/README.md`.
-- [ ] **7b.** M6: `docs/spikes/figures/m6-wasm-js/` crate over pkcore with
+  (`check.sh` reads SVG only; the PNG went through the same three targets by
+  hand, and the README holds the table.)
+- [x] **7b.** M6: `docs/spikes/figures/m6-wasm-js/` crate over pkcore with
   `range_grid_json`; `wasm-pack build --target web`; a module that draws the
   grid from JSON, lifted from pkarena0-web's `table.js`; size against
-  2.19 MB; README.
-- [ ] **7c.** M7 with pkcore: the same `range_grid` fed by pkcore types in
+  2.19 MB; README. (275 KB. The engine was wrong on 42s and 42o — README.)
+- [x] **7c.** M7 with pkcore: the same `range_grid` fed by pkcore types in
   the M6 crate; record the size delta over the drawing-only `.wasm`.
-- [ ] **7d.** M1's and M6's rows in the appendix, each with "not carried,
+- [x] **7d.** M1's and M6's rows in the appendix, each with "not carried,
   because …".
 
 ### Phase 8 — Tooling
 
-- [ ] **8a.** `make figures` and `make figures-check` in the root
+- [x] **8a.** `make figures` and `make figures-check` in the root
   `Makefile`, beside `book`/`epub`/`pdf`.
-- [ ] **8b.** `bin/check-dependencies`: node, `mmdc`, `wasm-pack` optional.
+- [x] **8b.** `bin/check-dependencies`: node, `mmdc`, `wasm-pack` optional.
 - [ ] **8c.** `.github/workflows/figures.yml` as § Design; one green run.
-- [ ] **8d.** `figures-check` green on a clean tree; red after editing one
+- [x] **8d.** `figures-check` green on a clean tree; red after editing one
   detail in `figures/gate.json`; green after `make figures`.
 
 ### Phase 9 — Scorecard and the call
 
-- [ ] **9a.** Fill `SCORECARD.md`; copy the matrix into § Scorecard below
+- [x] **9a.** Fill `SCORECARD.md`; copy the matrix into § Scorecard below
   and into the appendix's closing table.
-- [ ] **9b.** Write § Recommendation: the method for the Figures EPIC, the
+- [x] **9b.** Write § Recommendation: the method for the Figures EPIC, the
   method for the poker books if different, each one's minuses as measured;
   what belongs in bower (the `figures/` convention, the fingerprint, a
   default `figures.js` in the repo template, a per-target embed if M4 needed
   one) and what belongs in a book's `theme/` or a crate beside pkcore.
-- [ ] **9c.** Flip the Status table; add this EPIC to `BACKLOG.md`; note the
+- [x] **9c.** Flip the Status table; add this EPIC to `BACKLOG.md`; note the
   release the appendix first ships in.
 
 ---
@@ -545,8 +551,12 @@ the live signal.
   "Appendix: figures" last.
 - `pk-figures` unit tests — one state of `gate()` and one of `range_grid()`
   pinned, so a drawing change is a failing test before it is a diff.
-- `make figures-check` — the drift test: byte diff for every SVG and JSON,
-  committed-wasm-vs-host for M7.
+- `make figures-check` — the drift test: byte diff for every SVG and JSON
+  but M5's, which is compared by label set (mmdc's layout follows the fonts
+  its Chromium finds); committed-wasm-vs-host for M7 (`check-m7.mjs`).
+- `engine_combos_match_the_typed_ones` (off-book, `m6-wasm-js`) — pkcore's
+  combo count for every hand equals the typed one, except the two pkcore 0.15
+  gets wrong, which are pinned so a pkcore fix fails the test.
 - `check.sh` — the paper test, its table pasted into each method's appendix
   section.
 - `make slow` — publishes the sample book to epub and PDF, so the appendix
@@ -618,7 +628,7 @@ the live signal.
 docs/spikes/figures/check.sh books/hello-playbook/cover.svg
 
 # Fingerprint and the chapter count
-cargo test -p bower --lib fingerprint__ book_assets__
+cargo test -p bower --lib -- fingerprint__ book_assets__
 cargo test -p bower --test publish both_targets_carry_every_chapter
 
 # Figures: regenerate, then prove nothing drifted
@@ -627,7 +637,8 @@ make figures-check
 
 # The book, all three targets
 make book epub pdf
-grep -rlE 'unpkg|googleapis|cdn\.' books/hello-playbook/book/ || echo "no CDN"   # C2
+# C2: a URL to a CDN, not a mention: the appendix names unpkg as M1's host
+grep -rlE "//[^\"' )]*(unpkg|googleapis|cdn\.)" books/hello-playbook/book/ || echo "no CDN"
 ls -l books/hello-playbook/src/figures/m7/*.wasm                                 # C1
 
 # Nothing reached the plan
@@ -636,6 +647,7 @@ make build
 
 # The gate
 make
+make slow
 ```
 
 Exit criteria:
@@ -655,22 +667,81 @@ Exit criteria:
 
 ## Scorecard
 
-*Filled by Phase 9 from `docs/spikes/figures/SCORECARD.md`. Empty until
-measured.*
+Filled by Phase 9 from `docs/spikes/figures/SCORECARD.md`; the same matrix
+closes the appendix. Each method's section of `appendix-figures.md` (and, for
+M1 and M6, its README under `docs/spikes/figures/`) holds the evidence.
 
 | | C1 bytes | C2 network | C3 tools | C4 script off | C5 one source | C6 paper | C7 truth | C8 hover/step/chips | C9 theme | C10 keyboard | C11 sample book | C12 effort |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| M1 iframe (off-book) | | | | | | | | | | | | |
-| M2 custom element | | | | | | | | | | | | |
-| M3 SVG + upgrade | | | | | | | | | | | | |
-| M4 no script | | | | | | | | | | | | |
-| M5 Mermaid | | | | | | | | | | | | |
-| M6 wasm + JS draws (off-book) | | | | | | | | | | | | |
-| M7 Rust draws SVG | | | | | | | | | | | | |
+| M1 iframe (off-book) | 112 KB + 248 KB fetched per open | unpkg, Google Fonts; offline: empty frame | none (Playwright for the screenshot) | template text (`{{ … }}`) | one export, from the design tool | a screenshot: kept, 244 ppi, never in step | typed | yes · yes · yes (in frame) | its own four, not mdBook's | 18 buttons yes, 127 cells no | cannot (other sites at read time) | n/a (no gate in the library) |
+| M2 custom element | 65 KB (7 KB element) | none (file://: images only) | node (build only) | images | two renderers in one file | nothing lost | typed | yes · yes · yes | gate yes, grid fixed | yes | yes | 2 data lines, 0 code |
+| M3 SVG + upgrade | 51 KB load / 99 KB all states | none (file://: static only) | none | images, light cards | one file per state | nothing lost | typed | yes · yes · yes | inline yes, img no | yes (171 stops) | yes | 16 lines, layout by hand |
+| M4 no script | 55 KB, no script | none | node (build only) | same pictures | generated from M3 | nothing lost (tooltips, style ignored) | typed | no · no · no (hover needs a per-target embed) | no | no | yes | 0 beyond M3 |
+| M5 Mermaid | 131 KB (grid 116 KB) | none | mmdc (+ its Chromium), node | images | one .mmd per gate state; grid text generated | nothing lost with plain-text labels; all labels lost by default | typed | no · no · no | no | no | yes | 7 lines (1 new) |
+| M6 wasm + JS draws (off-book) | 286 KB (wasm 275 KB; pkcore adds 169 KB raw / 43 KB gz over M7) | none (file://: nothing) | wasm-pack + wasm target; pkcore | nothing | two renderers (JS screen, Rust paper) | none of its own | engine — wrong on 2/169 (42s, 42o: pkcore 0.15 gap) | tooltip · no · views | no | buttons yes, cells no | cannot (no engine, by rule) | n/a (grid only) |
+| M7 Rust draws SVG | 226 KB section (wasm 105 KB) | none (file://: static only) | wasm-pack + wasm target; node to check | images | one function, checked (check-m7) | nothing lost (= M3 bytes) | typed (pkcore off-book) | yes · yes · yes | inline yes, img no | yes, focus survives redraw | yes | 2 data lines, 0 code |
 
 Where a method's answer differs between F-gate and F-grid, the appendix
-holds both and the cell holds the worse one.
+holds both and the cell holds the worse one. C12 is counted in lines, not
+minutes: the minutes were an agent's, and would not predict an author's.
 
 ## Recommendation
 
-*Written by Phase 9.*
+**The sample book: M3, the authored SVG with `figures.js`.** It is the only
+carried method that adds no tool at all (C3), it loses nothing on paper (C6),
+it degrades to correct still pictures with script off or from `file://`
+(C2, C4), and it is the cheapest on the page — 51 KB for both figures' first
+state, 99 KB with every state (C1). Every hover target takes focus, 171 stops
+in all (C10). Its minuses, as measured: the layout is arithmetic done by hand,
+so one more gate state cost 16 lines — a new file plus an edit to every
+existing state's `data-states` (C12); a figure is one file per state, so
+nothing but care keeps the states consistent (C5); and as a plain `<img>` it
+cannot follow the dark theme, so a static figure is a light card on `ayu`
+(C9). For a book with a handful of figures and a few states each, that is the
+right trade. M4 is M3 without the script and buys nothing M3 lacks; M2
+draws twice and keeps the two in step only by sharing a file; M5 needs mmdc
+and its own Chromium, loses every label on paper unless its HTML labels are
+turned off, and makes the grid 116 KB of generated text. None of them beats
+M3 for this book.
+
+**The poker books: M7, a drawing crate beside pkcore, fed at build time.**
+The poker panels have many states (streets, seats, views) and numbers that
+must be right. M7 draws every state from data with one function, so a new
+state is two lines of data and no code (C12); the screen and paper cannot
+drift, and `check-m7.mjs` proves it on every change (C5); its 105 KB of
+WebAssembly redraws in the browser with focus kept across redraws (C10).
+Its minuses, as measured: 226 KB for the section (C1); wasm-pack and the wasm
+target to build it, though the committed output means `make ayce` needs
+neither (C3); the same light card on a dark theme as M3 when shown as a
+picture (C9). The numbers should come from pkcore, but **not in the page**:
+M6 measured pkcore at 169 KB raw, 43 KB gzipped, on top of the drawing, and
+found it wrong on two of 169 hands (42s, 42o: `From<Combo> for Twos` has no
+arm for them). Run pkcore natively when the figures are built, write its
+numbers into the fixture, and test them against an independent count — the
+test is what caught pkcore, not the picture. That arrangement was not
+measured as one piece; its parts were (M7's drawing, M6's engine call).
+M1 is out for any book: an offline reader gets an empty frame (C2, C4).
+
+**Where each piece belongs.**
+
+- **bower** — the fingerprint over asset bytes (done in Phase 1, `e090537`);
+  the `figures/` → `src/figures/` convention, with `make figures` and
+  `figures-check` as the pattern a book copies; and, only if a book asks for
+  script-free hover, a per-target embed: M4 showed it is needed, since
+  pandoc keeps an `<object>` but packs only the fallback's file, leaving the
+  epub with a dangling reference. `wrap_box` (`render.rs:586-605`) is the
+  pattern. With M3's script available it is low priority.
+- **a book's `theme/`** — `figures.js`, `figures.css`, and any custom
+  element. They are HTML-only, so they belong to the book, as
+  `step-meta.css` does. A repo template may carry a copy; bower should not
+  inject one.
+- **a crate beside pkcore** — the range grid's drawing (`pk-figures`'s
+  `range_grid`) and the other poker panels. The gate is the sample book's
+  own and stays in `books/hello-playbook/figures/`.
+- **pkcore itself** — the three missing match arms for 4-2 (and 14 more
+  `*_PLUS` constants that return nothing), found by M6. A fix there, then
+  drop `PKCORE_GAPS` in `m6-wasm-js`.
+
+The follow-up is a **Figures EPIC**: promote M3's contract and `figures.js`
+to the documented way a bower book draws, decide whether the per-target embed
+is worth building, and start the poker crate.
