@@ -1,0 +1,63 @@
+# figures-check: the sample book's figures are what their sources make.
+#
+# EPIC-18. The appendix's pictures are committed, the way bower.lock is, so
+# `make ayce` needs none of the tools that draw them. This job is where those
+# tools run: it regenerates every figure and fails on a difference.
+#
+# Only when something a figure is made from changes, and never on a schedule:
+# a figure that did not change does not need re-proving. Rendering the
+# appendix to epub and PDF is already slow.yml's job, weekly.
+
+name: figures
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "books/hello-playbook/figures/**"
+      - "books/hello-playbook/src/figures/**"
+      - "books/hello-playbook/theme/figures.*"
+      - "books/hello-playbook/theme/pk-elements.js"
+      - ".github/workflows/figures.yml"
+  pull_request:
+    paths:
+      - "books/hello-playbook/figures/**"
+      - "books/hello-playbook/src/figures/**"
+      - "books/hello-playbook/theme/figures.*"
+      - "books/hello-playbook/theme/pk-elements.js"
+      - ".github/workflows/figures.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: figures-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  figures-check:
+    name: figures-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain
+      # No wasm target and no wasm-pack: figures-check never rebuilds the
+      # wasm. It checks the committed one by what it draws (check-m7.mjs).
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: books/hello-playbook/figures/m7-rust-svg
+      # The version is written here, not read from .tool-versions: that file
+      # is a local asdf convenience and is not committed.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.14.1
+      # Pinned to the version that drew the committed M5 figures, so a new
+      # Mermaid release is a change someone makes, not one CI discovers.
+      - run: npm install -g @mermaid-js/mermaid-cli@12.0.0
+      - name: the drawing crate's own gate
+        run: |
+          cargo fmt --manifest-path books/hello-playbook/figures/m7-rust-svg/Cargo.toml --check
+          cargo clippy --manifest-path books/hello-playbook/figures/m7-rust-svg/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path books/hello-playbook/figures/m7-rust-svg/Cargo.toml
+      - run: make figures-check
