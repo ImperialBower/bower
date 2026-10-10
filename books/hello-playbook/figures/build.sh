@@ -35,4 +35,7 @@ cp "$here"/m3/*.svg "$out/m3/"
 need node "asdf install nodejs 24.14.1"
 node "$here/make-m4.mjs" "$here/m3" "$out/m4"
 
+# M7 — Rust draws every state from the fixtures.
+cargo run -q --release --manifest-path "$here/m7-rust-svg/Cargo.toml" -- "$here" "$out/m7"
+
 echo "build.sh: figures written to $out"
