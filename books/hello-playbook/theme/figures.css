@@ -21,3 +21,12 @@
 }
 .pk-chips button[aria-pressed="true"] { background: var(--links); border-color: var(--links); color: var(--bg); }
 .pk-paper { display: none; }
+/* M2: div-drawn, like the design-tool panel. */
+pk-gate, pk-range-grid { display: block; margin: 1em 0; }
+.pk-m2-gate { display: flex; flex-direction: column; align-items: center; gap: 28px; }
+.pk-m2-row { display: flex; gap: 30px; justify-content: center; flex-wrap: wrap; }
+.pk-m2-node { min-width: 100px; padding: 10px 0; text-align: center; border: 1px solid var(--fg); border-radius: 6px; background: var(--quote-bg); color: var(--fg); }
+.pk-m2-root { background: var(--fg); color: var(--bg); }
+.pk-m2-grid { display: grid; grid-template-columns: repeat(13, 28px); gap: 2px; }
+.pk-m2-cell { height: 28px; display: flex; align-items: center; justify-content: center; font-size: 9px; border-radius: 3px; background: #edf2f7; color: #1a202c; }
+.pk-m2-node:focus, .pk-m2-cell:focus, .pk-m2-node:hover, .pk-m2-cell:hover { outline: 2px solid var(--links); }

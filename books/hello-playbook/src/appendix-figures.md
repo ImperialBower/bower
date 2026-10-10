@@ -112,7 +112,27 @@ every file matched M3's exactly: they are the same bytes.
 
 ## M2 — a custom element
 
-*Not yet drawn.*
+A custom HTML element draws the figure with ordinary page boxes, the way the
+design tool's panel did. The same file can also write the figure out as an
+SVG, which is what paper gets — two drawings of one figure, kept in step only
+by being in the same file.
+
+<pk-gate src="figures/data/gate.json" state="ch03"></pk-gate>
+
+![The gate at chapter 3](figures/m2/gate-ch03.svg)
+
+<pk-range-grid src="figures/data/ranges.json" state="bb"></pk-range-grid>
+
+![Hand range grid, BB defend](figures/m2/grid-bb.svg)
+
+Its SVG output matched M3's files byte for byte — but only because both were
+written to match; nothing ties the boxes on screen to the file on paper. In
+the epub the element is an empty tag a reader ignores, and the picture
+shows once.
+
+| bytes | other sites | new tools | script off | one source | paper | numbers | hover · step · chips | theme | keyboard | this book | one more state |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 65 KB (7 KB element, the two pictures, the data) | none; from disk, the element stays empty and the pictures show | node, to write the pictures at build time | the pictures | two renderers in one file | everything | typed | yes · yes · yes | gate yes; grid colours fixed | yes | yes | 2 lines of data, no code |
 
 ## M5 — a text diagram
 

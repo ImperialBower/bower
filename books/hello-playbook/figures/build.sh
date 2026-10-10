@@ -49,4 +49,8 @@ if [ "$wasm" = --wasm ]; then
 	rm -rf "$scratch"
 fi
 
+# M2 — the custom element's own toSVG, run under node.
+need node "asdf install nodejs 24.14.1"
+node "$here/export-m2.cjs" "$out/m2"
+
 echo "build.sh: figures written to $out"
