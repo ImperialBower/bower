@@ -30,13 +30,30 @@ everywhere else, the picture is all there is.
 
 ![The gate at chapter 2: ayce depends on build](figures/m3/gate-ch02.svg)
 
-![The gate at chapter 3: ayce depends on build, fmt, lint](figures/m3/gate-ch03.svg)
-
-![The gate at chapter 5: ayce depends on build, fmt, lint, test, audit](figures/m3/gate-ch05.svg)
-
 ![Hand range grid, BTN open](figures/m3/grid-btn.svg)
 
-![Hand range grid, BB defend](figures/m3/grid-bb.svg)
+On paper this section shows chapter 2 and the button's range; the other
+states are one chip away on the web page, and listed in full under M7.
+
+What paper kept, from the probe run on every M3 file (the chapter 5 gate
+shown; the others match):
+
+| feature | in the SVG | on paper |
+|---|---|---|
+| rounded corners | yes | kept |
+| centred text | yes | kept |
+| named font | yes | kept |
+| data attributes | yes | inert |
+| classes | yes | ignored — but every colour is also written on the shape itself, so nothing was lost |
+| tooltips, inline styles, CSS variables, HTML inside SVG, transparency, hidden layers | no | — |
+
+Read in a browser, the script fetches each picture from the book's own
+server. Opened straight from disk (`file://`), the browser refuses that fetch
+and the page keeps the plain pictures: still correct, just still.
+
+| bytes | other sites | new tools | script off | one source | paper | numbers | hover · step · chips | theme | keyboard | this book | one more state |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 51 KB on load (both figures' first state + 6.6 KB script and style); 99 KB with every state | none; from disk, interaction is lost, pictures stay | none | the pictures, as light cards | one file per state | everything | typed | yes · yes · yes | inline yes; as a picture no | yes — 171 stops in all, 169 of them the grid | yes | 16 lines: a new file, plus every existing state's list of states; the work is the layout arithmetic |
 
 ## M4 — no script at all
 

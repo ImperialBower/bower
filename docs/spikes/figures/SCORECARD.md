@@ -8,7 +8,7 @@ Where F-gate and F-grid differ, the cell holds the worse and the appendix holds 
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | M1 iframe (off-book) | | | | | | | | | | | | |
 | M2 custom element | | | | | | | | | | | | |
-| M3 SVG + upgrade | | | | | | | | | | | | |
+| M3 SVG + upgrade | 51 KB load / 99 KB all states | none (file://: static only) | none | images, light cards | one file per state | nothing lost | typed | yes · yes · yes | inline yes, img no | yes (171 stops) | yes | 16 lines, layout by hand |
 | M4 no script | | | | | | | | | | | | |
 | M5 Mermaid | | | | | | | | | | | | |
 | M6 wasm + JS draws (off-book) | | | | | | | | | | | | |

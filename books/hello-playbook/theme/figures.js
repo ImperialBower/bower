@@ -1,0 +1,140 @@
+// Figures (EPIC-18): turn a figure's <img> into inline, interactive SVG.
+//
+// The image is the figure. This script only adds to it, and gives up
+// silently — script off, fetch refused, file:// — leaving the picture that
+// paper gets anyway. Every box is wired on its own, so print.html, which holds
+// every chapter at once, works the same as a single page.
+(function () {
+  "use strict";
+  const root = typeof path_to_root === "string" ? path_to_root : "";
+  const SELECTOR = 'img[src*="figures/m3/"], img[src*="figures/m7/"]';
+  const TARGET = "[data-node], [data-hand]";
+
+  function parse(text, where) {
+    const svg = new DOMParser().parseFromString(text, "image/svg+xml").documentElement;
+    if (!svg || svg.nodeName !== "svg") throw new Error(where + ": not an SVG");
+    return document.importNode(svg, true);
+  }
+
+  async function fetchSvg(url) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(url + ": HTTP " + res.status);
+    return parse(await res.text(), url);
+  }
+
+  // M7 redraws with the Rust function that wrote the static file.
+  let m7 = null;
+  async function m7Draw(figure, state, hover) {
+    if (!m7) {
+      m7 = (async () => {
+        const mod = await import(root + "figures/m7/pk_figures.js");
+        await mod.default({ module_or_path: root + "figures/m7/pk_figures_bg.wasm" });
+        const [gate, ranges] = await Promise.all([
+          fetch(root + "figures/data/gate.json").then((r) => r.text()),
+          fetch(root + "figures/data/ranges.json").then((r) => r.text()),
+        ]);
+        return { mod, gate, ranges };
+      })();
+    }
+    const { mod, gate, ranges } = await m7;
+    const text = figure === "gate"
+      ? mod.gate_svg(gate, state)
+      : mod.range_grid_svg(ranges, state, hover || undefined);
+    if (!text) throw new Error("m7: the drawing came back empty");
+    return parse(text, "m7");
+  }
+
+  function describe(g) {
+    if (g.dataset.node) return g.dataset.node + " — " + g.dataset.detail;
+    return g.dataset.hand + " · " + g.dataset.combos + " combos · weight " + g.dataset.weight;
+  }
+
+  function current(box) {
+    return box.querySelector("svg.pk-figure");
+  }
+
+  function install(box, svg) {
+    const old = current(box);
+    if (old) old.replaceWith(svg); else box.insertBefore(svg, box.querySelector(".pk-detail"));
+    svg.querySelectorAll(TARGET).forEach((g) => g.setAttribute("tabindex", "0"));
+  }
+
+  function wire(box, method) {
+    const detail = box.querySelector(".pk-detail");
+    const show = async (ev) => {
+      const g = ev.target.closest(TARGET);
+      if (!g || !box.contains(g)) return;
+      detail.textContent = describe(g);
+      if (method !== "m7" || !g.dataset.hand || box.dataset.hover === g.dataset.hand) return;
+      box.dataset.hover = g.dataset.hand;
+      const hadFocus = document.activeElement === g;
+      try {
+        const svg = current(box);
+        install(box, await m7Draw(svg.dataset.figure, svg.dataset.state, g.dataset.hand));
+        if (hadFocus) {
+          const again = current(box).querySelector('[data-hand="' + g.dataset.hand + '"]');
+          if (again) again.focus();
+        }
+      } catch (e) {
+        console.warn("figures:", e.message);
+      }
+    };
+    // Listen on the box, not the svg: the svg is replaced on every chip.
+    box.addEventListener("mouseover", show);
+    box.addEventListener("focusin", show);
+  }
+
+  function chips(box, method, src) {
+    const svg = current(box);
+    const states = (svg.dataset.states || "").split(/\s+/).filter(Boolean);
+    if (states.length < 2) return;
+    const bar = document.createElement("div");
+    bar.className = "pk-chips";
+    for (const s of states) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = s;
+      b.dataset.state = s;
+      b.setAttribute("aria-pressed", String(s === svg.dataset.state));
+      b.addEventListener("click", async () => {
+        try {
+          const now = current(box);
+          const next = method === "m7"
+            ? await m7Draw(now.dataset.figure, s, null)
+            : await fetchSvg(src.replace(/-[a-z0-9]+\.svg(?=$|[?#])/, "-" + s + ".svg"));
+          box.dataset.hover = "";
+          install(box, next);
+          bar.querySelectorAll("button").forEach((x) =>
+            x.setAttribute("aria-pressed", String(x.dataset.state === s)));
+        } catch (e) {
+          console.warn("figures:", e.message);
+        }
+      });
+      bar.appendChild(b);
+    }
+    box.prepend(bar);
+  }
+
+  async function upgrade(img) {
+    const method = img.getAttribute("src").includes("figures/m7/") ? "m7" : "m3";
+    let svg;
+    try {
+      svg = await fetchSvg(img.src);
+    } catch (e) {
+      console.warn("figures: keeping the picture —", e.message);
+      return;
+    }
+    const box = document.createElement("div");
+    box.className = "pk-figure-box";
+    const detail = document.createElement("p");
+    detail.className = "pk-detail";
+    detail.setAttribute("aria-live", "polite");
+    box.appendChild(detail);
+    install(box, svg);
+    img.replaceWith(box);
+    wire(box, method);
+    chips(box, method, img.src);
+  }
+
+  document.querySelectorAll(SELECTOR).forEach(upgrade);
+})();
