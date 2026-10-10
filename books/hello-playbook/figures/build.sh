@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Regenerate the sample book's figures (EPIC-18).
+#
+#   build.sh <out-dir> [--wasm]
+#
+# `make figures` runs it into src/figures with --wasm, and the result is
+# committed — the way bower.lock is. `make figures-check` runs it into a
+# scratch directory without --wasm and compares (compare.sh): wasm bytes move
+# with the rustc version, so the committed wasm is checked by what it draws.
+#
+# One block per method. A missing tool stops the run and names itself.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+out=${1:?usage: build.sh <out-dir> [--wasm]}
+wasm=${2:-}
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+
+need() {
+	command -v "$1" >/dev/null 2>&1 || {
+		echo "build.sh: \`$1\` is not installed — $2" >&2
+		exit 1
+	}
+}
+
+# data — the fixtures M2 and M7 fetch at read time.
+mkdir -p "$out/data"
+cp "$here/gate.json" "$here/ranges.json" "$out/data/"
+
+echo "build.sh: figures written to $out"

@@ -1,0 +1,15 @@
+# EPIC-18 scorecard
+
+Filled from each method's section of `books/hello-playbook/src/appendix-figures.md`
+using the measurement protocol in `docs/superpowers/plans/2026-10-09-figures-gallery.md`.
+Where F-gate and F-grid differ, the cell holds the worse and the appendix holds both.
+
+| | C1 bytes | C2 network | C3 tools | C4 script off | C5 one source | C6 paper | C7 truth | C8 hover/step/chips | C9 theme | C10 keyboard | C11 sample book | C12 effort |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| M1 iframe (off-book) | | | | | | | | | | | | |
+| M2 custom element | | | | | | | | | | | | |
+| M3 SVG + upgrade | | | | | | | | | | | | |
+| M4 no script | | | | | | | | | | | | |
+| M5 Mermaid | | | | | | | | | | | | |
+| M6 wasm + JS draws (off-book) | | | | | | | | | | | | |
+| M7 Rust draws SVG | | | | | | | | | | | | |
