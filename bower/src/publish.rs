@@ -1827,7 +1827,7 @@ mod publish_tests {
 
         assert_eq!(fake.seen().len(), 1);
         assert_eq!(fake.seen()[0].target, Target::Epub);
-        assert_eq!(fake.seen()[0].chapters.len(), 8);
+        assert_eq!(fake.seen()[0].chapters.len(), 9);
         assert_eq!(artifact.bytes, 0, "a fake writes nothing");
     }
 
@@ -2073,7 +2073,7 @@ mod publish_tests {
         let dir = std::env::temp_dir().join("bower-write-chapters");
         let files = write_chapters(&dir, &rp).unwrap();
 
-        // Eight chapters and the sample's three part dividers (EPIC-17).
+        // Nine chapters and the sample's three part dividers (EPIC-17).
         assert_eq!(
             names(&files),
             [
@@ -2088,8 +2088,9 @@ mod publish_tests {
                 "009-ch06-ci.md",
                 "010-ch07-try-it-on-a-branch.md",
                 "011-appendix-credits.md",
+                "012-appendix-figures.md",
             ],
-            "the appendix is last, outside Part III"
+            "the appendices are last, outside Part III"
         );
     }
 
@@ -2124,7 +2125,7 @@ mod publish_tests {
                 },
             ]
         );
-        assert_eq!(rp.chapters.len(), 8, "a part adds no chapter");
+        assert_eq!(rp.chapters.len(), 9, "a part adds no chapter");
     }
 
     #[test]
@@ -2162,7 +2163,7 @@ mod publish_tests {
                 "005-ch03-lints-and-format.md",
             ]
         );
-        assert_eq!(files.len(), 10);
+        assert_eq!(files.len(), 11);
         assert_eq!(
             std::fs::read_to_string(&files[3]).unwrap(),
             part_divider("Part II: *Checks*")
@@ -2185,6 +2186,7 @@ mod publish_tests {
                 "006-ch06-ci.md",
                 "007-ch07-try-it-on-a-branch.md",
                 "008-appendix-credits.md",
+                "009-appendix-figures.md",
             ]
         );
     }

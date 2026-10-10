@@ -19,3 +19,4 @@
 ---
 
 [Appendix: credits](appendix-credits.md)
+[Appendix: figures](appendix-figures.md)
