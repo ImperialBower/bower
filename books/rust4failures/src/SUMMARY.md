@@ -4,7 +4,7 @@
 
 # Prelude
 
-- [Thelos.md](prelude/ch00_-thelos.md)
+- [Telos](prelude/ch00_-telos.md)
 - [Introduction](prelude/ch00a-introduction.md)
 - [What This Is](prelude/ch00b-what_this_is.md)
 - [Hell in a Cell](prelude/ch00c-hell_in_a_cell.md)
