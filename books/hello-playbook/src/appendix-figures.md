@@ -136,7 +136,26 @@ shows once.
 
 ## M5 — a text diagram
 
-*Not yet drawn.*
+The figure is a few lines of text in a diagram language, Mermaid, compiled to
+a picture when the figures are rebuilt. The whole of the chapter 5 gate is
+six lines. It is the least work to write and the least to look at: no hover,
+no chips, the same picture everywhere.
+
+![The gate at chapter 5, drawn by Mermaid](figures/m5/gate-ch05.svg)
+
+![Hand range grid, BTN open, drawn by Mermaid](figures/m5/grid-btn.svg)
+
+Two findings. First, Mermaid's default puts every label inside a piece of
+HTML embedded in the SVG, which the PDF drops: paper got five empty boxes.
+Turning that off (plain SVG text) brought the labels back. Second, the grid
+can be drawn — as a "block" diagram — but its text is 340 lines, one block and
+one colour per hand. Nobody writes that by hand, so the build generates it
+from the same data the other sections use, and the "text diagram" for a grid
+is a generated file like any other.
+
+| bytes | other sites | new tools | script off | one source | paper | numbers | hover · step · chips | theme | keyboard | this book | one more state |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 131 KB for the two pictures shown; the grid alone is 116 KB, almost three times M3's | none | mmdc, which brings its own Chromium; node | the pictures | one text file per gate state; the grid's text is generated | everything, once labels are plain text; nothing but boxes with Mermaid's default | typed | no · no · no | no | no | yes | 7 lines: copy the chapter 5 file, add one |
 
 ## Not carried: M1 and M6
 

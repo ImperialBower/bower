@@ -10,6 +10,6 @@ Where F-gate and F-grid differ, the cell holds the worse and the appendix holds 
 | M2 custom element | 65 KB (7 KB element) | none (file://: images only) | node (build only) | images | two renderers in one file | nothing lost | typed | yes · yes · yes | gate yes, grid fixed | yes | yes | 2 data lines, 0 code |
 | M3 SVG + upgrade | 51 KB load / 99 KB all states | none (file://: static only) | none | images, light cards | one file per state | nothing lost | typed | yes · yes · yes | inline yes, img no | yes (171 stops) | yes | 16 lines, layout by hand |
 | M4 no script | 55 KB, no script | none | node (build only) | same pictures | generated from M3 | nothing lost (tooltips, style ignored) | typed | no · no · no (hover needs a per-target embed) | no | no | yes | 0 beyond M3 |
-| M5 Mermaid | | | | | | | | | | | | |
+| M5 Mermaid | 131 KB (grid 116 KB) | none | mmdc (+ its Chromium), node | images | one .mmd per gate state; grid text generated | nothing lost with plain-text labels; all labels lost by default | typed | no · no · no | no | no | yes | 7 lines (1 new) |
 | M6 wasm + JS draws (off-book) | | | | | | | | | | | | |
 | M7 Rust draws SVG | 226 KB section (wasm 105 KB) | none (file://: static only) | wasm-pack + wasm target; node to check | images | one function, checked (check-m7) | nothing lost (= M3 bytes) | typed (pkcore off-book) | yes · yes · yes | inline yes, img no | yes, focus survives redraw | yes | 2 data lines, 0 code |

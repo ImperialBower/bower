@@ -53,4 +53,17 @@ fi
 need node "asdf install nodejs 24.14.1"
 node "$here/export-m2.cjs" "$out/m2"
 
+# M5 — Mermaid text compiled to SVG. Plain-text labels: Typst drops
+# <foreignObject>, which is Mermaid's default.
+need mmdc "npm install -g @mermaid-js/mermaid-cli"
+mkdir -p "$out/m5"
+gridmmd=$(mktemp -d)
+node "$here/m5/grid-mmd.mjs" "$here/ranges.json" "$gridmmd"
+for src in "$here"/m5/*.mmd "$gridmmd"/*.mmd; do
+	name=$(basename "$src" .mmd)
+	mmdc -q -i "$src" -o "$out/m5/$name.svg" -c "$here/m5/mermaid.json" \
+		-p "$here/m5/puppeteer.json" -I "$name"
+done
+rm -rf "$gridmmd"
+
 echo "build.sh: figures written to $out"
