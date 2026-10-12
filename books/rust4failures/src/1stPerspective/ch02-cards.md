@@ -39,12 +39,10 @@ of the world [Freeway Ricky Ross](https://en.wikipedia.org/wiki/Freeway_Ricky_Ro
 gangsta rappers got nothing on orchestral brass players. Don't let the Ravel fool ya.)
 
 Having said that, I love you guys. Hey, late stage Capitalism is a hell of a drug. But I'm not getting high off my own
-supply. Let me cook.
-
-As I said before, our muse is [Telos](../prelude/ch00_-telos.md), and our goal is make a futile attempt at creating
-genius. This is problem spelunking. Exploring a concept, and realizing it in digital form. It uses lenses of perspective,
-to give us windows into these ideas, and see how they manifest into practical tools and utilities. It may never be 
-completed, but that's OK. 
+supply. Let me cook. And when we cook, our muse is [Telos](../prelude/ch00_-telos.md). This is problem spelunking.
+Exploring a concept, and discovering how it realizes in digital form. It uses lenses of perspective,
+to give us windows into these ideas, and see how they manifest into practical tools and utilities. It's a journey, not 
+a destination.
 
 I started this because I like watching poker shows, and I was curious about all the statistics and graphics that they
 show, and about the poker solvers that they talk about. I wanted to take the game, and try to distill it down to
@@ -101,7 +99,7 @@ have been better spent cracking open a book, or talking to an expert. But what's
 sci guys are the masters of time and space and have already taken over the world, so why should we bother listening
 to anyone else?
 
-You start with a deck of 52 playing cards.
+You start with a deck of 52 [playing cards](https://www.youtube.com/watch?v=kY6DmPs4klU).
 
 ```txt
 A♠ K♠ Q♠ J♠ T♠ 9♠ 8♠ 7♠ 6♠ 5♠ 4♠ 3♠ 2♠
@@ -109,3 +107,38 @@ A♥ K♥ Q♥ J♥ T♥ 9♥ 8♥ 7♥ 6♥ 5♥ 4♥ 3♥ 2♥
 A♦ K♦ Q♦ J♦ T♦ 9♦ 8♦ 7♦ 6♦ 5♦ 4♦ 3♦ 2♦
 A♣ K♣ Q♣ J♣ T♣ 9♣ 8♣ 7♣ 6♣ 5♣ 4♣ 3♣ 2♣
 ```
+
+There is not a more concentrated form of pure mischief than the deck of cards. Much like pasta, 
+playing cards started in [ancient China](https://en.wikipedia.org/wiki/Chinese_playing_cards) as 
+a drinking game before spreading through [India](https://en.wikipedia.org/wiki/Ganjifa),
+[Persia](https://en.wikipedia.org/wiki/As-Nas) and Egypt, only to arrive in Europe in the late 14th century; 
+the first record of which was their being banned in the city of Bern in 1367. 
+
+The modern deck that we play today in casinos is what is called the
+[French Deck](https://en.wikipedia.org/wiki/French-suited_playing_cards) because of their
+choice of suits being Spades, Hearts, Diamonds and Clubs, as well as their introduction of 
+the Queen. _🇫🇷 Vive la France! 🇫🇷_
+
+## Deconstructing the Cards
+
+In our quest to bring poker into The Matrix, we need to define what they are digitally. 
+
+If we were to define cards from a [DDD](https://en.wikipedia.org/wiki/Domain-driven_design#Building_blocks)
+perspective we would call them [Value Objects](https://en.wikipedia.org/wiki/Value_object). But
+we would also call their Ranks and Suits Value Objects, as well as their collection into a Deck or 52, 
+or the hands each players are dealt, or the common cards sitting in the middle of the table. One of the funny things
+about talking with computer scientists is, given how specific their craft is, it sure can be fucking vague. 
+
+The truth is, that every domain you wrestle with has its own unique set of textures. In finance, it is the hell that 
+is decimal places and percentages. In mail, it's the nightmare that is addresses and zip codes. 
+
+Playing cards are a fun one. I can't think of any domain where the underlying structures are so simple, and yet the 
+results can be so complex. Maybe it's just that mathmeticians are all degenerate gamblers, but they've managed to make
+a simple deck of 52 cards a central player in the study in the fields of [combinatorics](https://en.wikipedia.org/wiki/Combinatorics),
+[probability](https://en.wikipedia.org/wiki/Probability), [information](https://en.wikipedia.org/wiki/Information_theory),
+[game](https://en.wikipedia.org/wiki/Game_theory) and [group](https://en.wikipedia.org/wiki/Group_theory) theory, as well
+as the study of the surprisingly tricky and soon to be very much in the news thanks to the fun that is quantum computing:
+[randomness](https://en.wikipedia.org/wiki/Randomness).
+
+
+
