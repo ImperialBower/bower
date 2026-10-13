@@ -131,30 +131,34 @@ impl std::str::FromStr for Expect {
     }
 }
 
-/// Whose output an `output="…"` block records: the repo's `check` command or
-/// its `verify` command, as `bower.toml` names them (EPIC-11 Decision 2).
+/// Whose output an `output="…"` block records: the repo's `check` command,
+/// its `verify` command, as `bower.toml` names them (EPIC-11 Decision 2), or a
+/// program the block names itself with `run="…"`.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum Capture {
     Check,
     Verify,
+    /// The command is the block's own `run="…"`, carried beside the capture
+    /// rather than inside it so `Capture` stays `Copy`.
+    Run,
 }
 
 impl Capture {
-    /// Both captures, for coverage reporting in the testkit.
+    /// Every capture, for coverage reporting in the testkit.
     #[must_use]
-    pub fn all() -> [Capture; 2] {
-        [Self::Check, Self::Verify]
+    pub fn all() -> [Capture; 3] {
+        [Self::Check, Self::Verify, Self::Run]
     }
 
     /// Does the verifier run this capture's command at a step that claims
-    /// `expect`? `check` runs unless the step is skipped; `verify` runs only
-    /// when the check must pass. A fence the verifier could never fill is a
-    /// typo, and `plan` says so (`BowerError::OutputNeverRuns`).
+    /// `expect`? `check` runs unless the step is skipped; `verify` and `run`
+    /// run only when the check must pass. A fence the verifier could never
+    /// fill is a typo, and `plan` says so (`BowerError::OutputNeverRuns`).
     #[must_use]
     pub fn runs_under(self, expect: Expect) -> bool {
         match self {
             Self::Check => expect != Expect::Skip,
-            Self::Verify => matches!(expect, Expect::Pass | Expect::TestFail),
+            Self::Verify | Self::Run => matches!(expect, Expect::Pass | Expect::TestFail),
         }
     }
 }
@@ -165,6 +169,7 @@ impl std::fmt::Display for Capture {
         f.pad(match self {
             Self::Check => "check",
             Self::Verify => "verify",
+            Self::Run => "run",
         })
     }
 }
@@ -176,6 +181,7 @@ impl std::str::FromStr for Capture {
         match s {
             "check" => Ok(Self::Check),
             "verify" => Ok(Self::Verify),
+            "run" => Ok(Self::Run),
             other => Err(other.to_string()),
         }
     }
@@ -209,6 +215,9 @@ pub struct Directive {
     /// `output="check"|"verify"` — the fence holds what that command printed
     /// at the bound step, normalized. Never repo content (EPIC-11).
     pub output: Option<Capture>,
+    /// `run="…"` — the program an `output="run"` fence records, as typed at a
+    /// shell prompt. Split on whitespace when run; no shell.
+    pub run: Option<String>,
     /// `branch="name"` — this step's commit sits on that branch, not on main
     /// (EPIC-09).
     pub branch: Option<String>,
@@ -296,6 +305,7 @@ impl Directive {
                 "from" => d.from = Some(value),
                 "merge" => d.merge = Some(value),
                 "pr" => d.pr = Some(value),
+                "run" => d.run = Some(value),
                 "output" => match value.parse::<Capture>() {
                     Ok(c) => d.output = Some(c),
                     Err(v) => errors.push(BowerError::BadValue {
@@ -358,6 +368,7 @@ impl Directive {
             notebook: self.notebook.clone().or_else(|| defaults.notebook.clone()),
             exercise: self.exercise.clone().or_else(|| defaults.exercise.clone()),
             output: self.output.or(defaults.output),
+            run: self.run.clone().or_else(|| defaults.run.clone()),
             branch: self.branch.clone().or_else(|| defaults.branch.clone()),
             from: self.from.clone().or_else(|| defaults.from.clone()),
             merge: self.merge.clone().or_else(|| defaults.merge.clone()),
@@ -498,6 +509,23 @@ mod directive_tests {
             matches!(&errs.0[0], BowerError::BadValue { key, value, .. } if key == "output" && value == "stderr"),
             "{errs}"
         );
+    }
+
+    #[test]
+    fn parse__output_accepts_run() {
+        let line =
+            "<!-- bower repo=\"failers\" output=\"run\" run=\"cargo run -q --example deal\" -->";
+        let d = Directive::parse(line, &loc()).unwrap();
+        assert_eq!(d.output, Some(Capture::Run));
+        assert_eq!(d.run.as_deref(), Some("cargo run -q --example deal"));
+    }
+
+    #[test]
+    fn runs_under__run_runs_where_verify_runs() {
+        assert!(Capture::Run.runs_under(Expect::Pass));
+        assert!(Capture::Run.runs_under(Expect::TestFail));
+        assert!(!Capture::Run.runs_under(Expect::CompileFail));
+        assert!(!Capture::Run.runs_under(Expect::Skip));
     }
 
     #[test]

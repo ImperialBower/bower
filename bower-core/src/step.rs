@@ -387,6 +387,7 @@ mod step_tests {
             exercise: None,
             exercise_block: false,
             output: None,
+            run: None,
             branch: None,
             from: None,
             merge: None,

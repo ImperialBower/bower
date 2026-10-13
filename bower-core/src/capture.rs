@@ -103,14 +103,20 @@ const STATUS_VERBS: &[&str] = &[
     "Fresh",
 ];
 
+/// The width of cargo's status column: every verb is right-aligned in it.
+const STATUS_COLUMN: usize = 12;
+
 /// Rule 4: build chatter that varies with the cache, and a `Running` line
-/// that names a hashed binary.
+/// that names a hashed binary. Matched by cargo's exact layout — the verb
+/// right-aligned in a twelve-column field — so a program's own indented line
+/// that happens to start with a verb is kept.
 fn is_cargo_status(line: &str) -> bool {
     let t = line.trim_start();
-    t.len() < line.len()
-        && STATUS_VERBS
-            .iter()
-            .any(|v| t.strip_prefix(v).is_some_and(|rest| rest.starts_with(' ')))
+    let indent = line.len() - t.len();
+    STATUS_VERBS.iter().any(|v| {
+        indent + v.len() == STATUS_COLUMN
+            && t.strip_prefix(v).is_some_and(|rest| rest.starts_with(' '))
+    })
 }
 
 /// Rule 5: `thread 'name' (691424) panicked at` → `thread 'name' panicked at`.
@@ -449,6 +455,18 @@ mod capture_tests {
         // Only cargo indents its status verbs. A program's own line that
         // starts with `Running` is the program's.
         assert_eq!(norm("Running the numbers\n"), v(&["Running the numbers"]));
+    }
+
+    #[test]
+    fn normalize__keeps_a_programs_indented_verb() {
+        // Indented is not enough: cargo right-aligns its verbs in a column
+        // twelve wide. A program's own indented `Running` line is the
+        // program's, and a run output must quote it.
+        let raw = "Totals:\n  Running total: 47\n  Adding 5 cards\n";
+        assert_eq!(
+            norm(raw),
+            v(&["Totals:", "  Running total: 47", "  Adding 5 cards"])
+        );
     }
 
     #[test]

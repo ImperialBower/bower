@@ -87,6 +87,9 @@ pub struct CapturedOutput {
     /// The directive: where errors point and where `--record` writes.
     pub loc: Location,
     pub capture: Capture,
+    /// The command of an `output="run"` block; `None` for `check` and
+    /// `verify`, whose commands live in `bower.toml`.
+    pub run: Option<String>,
     /// The author's fence info string, kept on rewrite.
     pub info: String,
     /// The fence body, tidied (`capture::tidy`). Empty means "not recorded
@@ -464,9 +467,10 @@ fn next_on_line(planned: &[PlannedStep], idx: usize) -> Option<&PlannedStep> {
 
 /// Attach every output block of `repo` to its step, with the play-cell rule:
 /// an explicit `step=`, else the nearest preceding code block. Blocks arrive in
-/// document order, so a duplicate is reported at the second one. A capture the
-/// verifier would never run at that step is refused here, at plan time: a
-/// fence nothing could fill is a typo.
+/// document order, so a duplicate — the same capture, and for `run` the same
+/// command — is reported at the second one. A capture the verifier would never
+/// run at that step is refused here, at plan time: a fence nothing could fill
+/// is a typo.
 fn bind_outputs(
     output_blocks: &[Block],
     repo: &RepoName,
@@ -500,17 +504,23 @@ fn bind_outputs(
             });
             continue;
         }
-        if step.outputs.iter().any(|o| o.capture == capture) {
+        if step
+            .outputs
+            .iter()
+            .any(|o| o.capture == capture && o.run == b.run)
+        {
             errors.push(BowerError::OutputDuplicate {
                 loc: b.loc.clone(),
                 step: step.id.0.clone(),
                 capture,
+                run: b.run.clone(),
             });
             continue;
         }
         step.outputs.push(CapturedOutput {
             loc: b.loc.clone(),
             capture,
+            run: b.run.clone(),
             info: b.content.info.clone(),
             lines: capture::tidy(&b.content.lines),
         });
@@ -556,7 +566,14 @@ pub fn lock_text(plan: &BookPlan) -> String {
             // Every recorded line, so a rewording shows up in review as a
             // diff of the lock as well as of the chapter.
             for o in &s.outputs {
-                let _ = writeln!(out, "    output {} at={}", o.capture, o.loc);
+                match &o.run {
+                    Some(command) => {
+                        let _ = writeln!(out, "    output {} {command:?} at={}", o.capture, o.loc);
+                    }
+                    None => {
+                        let _ = writeln!(out, "    output {} at={}", o.capture, o.loc);
+                    }
+                }
                 for line in &o.lines {
                     let _ = writeln!(out, "    > {line}");
                 }
@@ -982,6 +999,86 @@ mod plan_tests {
         assert!(
             matches!(&errs.0[0], BowerError::OutputDuplicate { loc, capture: Capture::Check, .. } if loc.line == 8),
             "{errs}"
+        );
+    }
+
+    #[test]
+    fn plan__run_outputs_bind_one_per_command() {
+        let book = one(concat!(
+            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n",
+            "<!-- bower repo=\"failers\" output=\"run\" run=\"cargo run -q --example deal\" -->\n```text\nhand\n```\n",
+            "<!-- bower repo=\"failers\" output=\"run\" run=\"cargo run -q --example shuffle\" -->\n```text\n```\n",
+        ));
+        let p = plan(&book, &catalog()).unwrap();
+        let outs = &p.repo("failers").unwrap().steps[0].outputs;
+        assert_eq!(outs.len(), 2);
+        assert!(outs.iter().all(|o| o.capture == Capture::Run));
+        assert_eq!(outs[0].run.as_deref(), Some("cargo run -q --example deal"));
+        assert_eq!(outs[0].lines, vec!["hand".to_string()]);
+        assert_eq!(
+            outs[1].run.as_deref(),
+            Some("cargo run -q --example shuffle")
+        );
+    }
+
+    #[test]
+    fn plan__check_and_verify_outputs_carry_no_command() {
+        let p = output_plan();
+        for s in &p.repo("failers").unwrap().steps {
+            assert!(s.outputs.iter().all(|o| o.run.is_none()));
+        }
+    }
+
+    #[test]
+    fn plan__the_same_run_command_twice_is_a_duplicate() {
+        let book = one(concat!(
+            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n", // 1-4
+            "<!-- bower repo=\"failers\" output=\"run\" run=\"cargo run -q\" -->\n```text\n```\n", // 5-7
+            "<!-- bower repo=\"failers\" output=\"run\" run=\"cargo  run -q\" -->\n```text\n```\n", // 8-10
+        ));
+        let errs = plan(&book, &catalog()).unwrap_err();
+        assert_eq!(errs.len(), 1, "{errs}");
+        assert!(
+            matches!(
+                &errs.0[0],
+                BowerError::OutputDuplicate { loc, capture: Capture::Run, run: Some(r), .. }
+                    if loc.line == 8 && r == "cargo run -q"
+            ),
+            "{errs}"
+        );
+        assert!(errs.to_string().contains("for `cargo run -q`"), "{errs}");
+    }
+
+    #[test]
+    fn plan__run_output_on_compile_fail_never_runs() {
+        let book = one(concat!(
+            "<!-- bower repo=\"failers\" file=\"a.rs\" expect=\"compile_fail\" -->\n```rust\nx\n```\n",
+            "<!-- bower repo=\"failers\" output=\"run\" run=\"cargo run -q\" -->\n```text\n```\n",
+        ));
+        let errs = plan(&book, &catalog()).unwrap_err();
+        assert!(
+            matches!(
+                &errs.0[0],
+                BowerError::OutputNeverRuns {
+                    capture: Capture::Run,
+                    expect: Expect::CompileFail,
+                    ..
+                }
+            ),
+            "{errs}"
+        );
+    }
+
+    #[test]
+    fn lock_text__names_a_run_outputs_command() {
+        let book = one(concat!(
+            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n",
+            "<!-- bower repo=\"failers\" output=\"run\" run=\"cargo run -q\" -->\n```text\nhi\n```\n",
+        ));
+        let lock = lock_text(&plan(&book, &catalog()).unwrap());
+        assert!(
+            lock.contains("    output run \"cargo run -q\" at=ch.md:5\n    > hi\n"),
+            "{lock}"
         );
     }
 

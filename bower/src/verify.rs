@@ -89,6 +89,17 @@ pub enum OutputResult {
     /// The step's claim did not hold, or the command never ran, so the output
     /// was not compared (Decision 6).
     Unjudged,
+    /// The output's program ran past its deadline and was killed, so there is
+    /// nothing to compare. Only a run output gets here: a `check` or `verify`
+    /// that times out breaks the step's claim, and its outputs are `Unjudged`.
+    /// Fails `verify`; never recorded.
+    TimedOut,
+    /// The output's program could not be started — a `run="…"` naming a
+    /// program that is not there, or a script that is not executable. Carries
+    /// the system's reason. Reported at the block, not as a verifier failure:
+    /// the command is book content, and one typo must not cost the rest of
+    /// the run. Fails `verify`; never recorded.
+    CouldNotRun(String),
 }
 
 /// One output block, judged.
@@ -97,6 +108,8 @@ pub struct OutputVerdict {
     /// The block's directive: where the report points and `--record` writes.
     pub loc: Location,
     pub capture: Capture,
+    /// The command of an `output="run"` block, for the report.
+    pub run: Option<String>,
     /// What the command printed, normalized. Empty when unjudged.
     pub live: Vec<String>,
     pub result: OutputResult,
@@ -115,10 +128,20 @@ pub fn judge_output(
         return OutputVerdict {
             loc: recorded.loc.clone(),
             capture: recorded.capture,
+            run: recorded.run.clone(),
             live: Vec::new(),
             result: OutputResult::Unjudged,
         };
     };
+    if outcome.timed_out {
+        return OutputVerdict {
+            loc: recorded.loc.clone(),
+            capture: recorded.capture,
+            run: recorded.run.clone(),
+            live: Vec::new(),
+            result: OutputResult::TimedOut,
+        };
+    }
     let live = normalize(&outcome.output, scrub);
     let result = if recorded.lines.is_empty() {
         OutputResult::NotRecorded
@@ -128,6 +151,7 @@ pub fn judge_output(
     OutputVerdict {
         loc: recorded.loc.clone(),
         capture: recorded.capture,
+        run: recorded.run.clone(),
         live,
         result,
     }
@@ -368,23 +392,57 @@ fn run_step(
     let verdict = verdict_for(step.expect, &check, verify.as_ref());
 
     let scrub = scrub_for(tree_dir, target_dir, bench.cargo_home.as_deref());
-    let outputs = step
-        .outputs
-        .iter()
-        .map(|o| {
-            let ran = match o.capture {
-                Capture::Check => Some(&check),
-                Capture::Verify => verify.as_ref(),
-            };
-            judge_output(o, &verdict, ran, &scrub)
-        })
-        .collect();
+    let mut outputs = Vec::with_capacity(step.outputs.len());
+    for o in &step.outputs {
+        let program = match run_program(o, &verdict, tree_dir, target_dir, &env, bench.timeout) {
+            Ok(program) => program,
+            // Only a run output's own program gets here: `run_program` runs
+            // nothing else.
+            Err(VerifyError::Io { source, .. }) => {
+                outputs.push(OutputVerdict {
+                    loc: o.loc.clone(),
+                    capture: o.capture,
+                    run: o.run.clone(),
+                    live: Vec::new(),
+                    result: OutputResult::CouldNotRun(source.to_string()),
+                });
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
+        let ran = match o.capture {
+            Capture::Check => Some(&check),
+            Capture::Verify => verify.as_ref(),
+            Capture::Run => program.as_ref(),
+        };
+        outputs.push(judge_output(o, &verdict, ran, &scrub));
+    }
 
     Ok(StepRun {
         verdict,
         outputs,
         unpinned: records && bench.toolchain.is_none() && !pins_toolchain(&blobs),
     })
+}
+
+/// A run output's program, run in the step's tree with everything the step's
+/// own commands had: environment, toolchain, target directory, timeout. Only
+/// where the claim held — a broken step's outputs are not judged, so running
+/// its program would be work nobody reads. `None` for `check` and `verify`.
+fn run_program(
+    output: &CapturedOutput,
+    verdict: &Verdict,
+    tree_dir: &Path,
+    target_dir: &Path,
+    env: &[(&str, String)],
+    timeout: Duration,
+) -> Result<Option<Outcome>, VerifyError> {
+    match (verdict, output.run.as_deref()) {
+        (Verdict::Upheld, Some(command)) => {
+            run(command, tree_dir, target_dir, env, timeout).map(Some)
+        }
+        _ => Ok(None),
+    }
 }
 
 /// The most steps verified at once by default. Each worker has its own target
@@ -1021,6 +1079,7 @@ mod verify_tests {
         CapturedOutput {
             loc: Location::new("src/ch04.md", 12),
             capture: Capture::Check,
+            run: None,
             info: "text".to_string(),
             lines: lines.iter().map(ToString::to_string).collect(),
         }
@@ -1064,6 +1123,35 @@ mod verify_tests {
                 live: Some(" --> src/scratch.rs:4:18".to_string()),
             })
         );
+    }
+
+    #[test]
+    fn output__a_run_that_timed_out_is_its_own_result() {
+        let mut hung = printed("Deck created with 52 cards.\n");
+        hung.timed_out = true;
+        let v = judge_output(
+            &recorded(&["Deck created with 52 cards."]),
+            &Verdict::Upheld,
+            Some(&hung),
+            &Scrub::default(),
+        );
+        assert_eq!(v.result, OutputResult::TimedOut);
+        assert!(v.live.is_empty());
+    }
+
+    #[test]
+    fn output__carries_its_run_command() {
+        let mut o = recorded(&["hi"]);
+        o.capture = Capture::Run;
+        o.run = Some("cargo run -q".to_string());
+        let v = judge_output(
+            &o,
+            &Verdict::Upheld,
+            Some(&printed("hi\n")),
+            &Scrub::default(),
+        );
+        assert_eq!(v.result, OutputResult::Matches);
+        assert_eq!(v.run.as_deref(), Some("cargo run -q"));
     }
 
     #[test]

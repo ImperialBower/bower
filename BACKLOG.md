@@ -60,7 +60,11 @@
   index (was EPIC-12 5b), and a hidden solution if the chapter map wants one
   (dropped from EPIC-13 5b). Next is the chapter map — the teaching order over
   `pkcore`'s `DIARY.md`, which is deliberately not the order the work was done
-  in.
+  in. Ch02 (`1stPerspective/ch02-cards.md`) is next: Gemini's `card_gemini.rs`
+  as a `compile_fail` Cargo example, the `::` fix, and its dealt hand as an
+  `output="run"` with the cards elided — set `check = "cargo check
+  --all-targets"` first (`docs/superpowers/specs/2026-10-12-run-output-design.md`
+  § 7.3).
   🤖 *Check before a push:* two `REJECTED_` drafts are listed in `SUMMARY.md`,
   so they would render into the published site.
 

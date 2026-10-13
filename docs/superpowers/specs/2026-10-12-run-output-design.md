@@ -1,6 +1,6 @@
 # Run outputs — what the program prints, verified
 
-**Status:** approved design, not yet implemented
+**Status:** implemented (plan: `docs/superpowers/plans/2026-10-12-run-output.md`)
 **Date:** 2026-10-12
 **Repo:** `ImperialBower/bower`
 **Relates to:** `bower-spec.md` Draft 0.2 (§ 3.2 the directive, § 6
@@ -80,9 +80,11 @@ Dealing a standard 5-card poker hand:
 Remaining cards in deck: 47
 ```
 
-`-q` is the author's choice, not Bower's: without it cargo's `Compiling …` /
-`Running …` lines land in the captured output (both streams are interleaved),
-and the author either records them or elides them with a leading `[...]`.
+`-q` is the author's choice, not Bower's. Both streams are interleaved, but
+`normalize` (EPIC-11 rule 4) already drops cargo's `Compiling …` / `Finished …`
+/ `Running …` status lines, so a recording without `-q` holds the same text.
+`-q` keeps the caption honest: it is what the reader should type to see what
+the fence shows.
 
 ## 4. Kernel (`bower-core`)
 
@@ -165,6 +167,11 @@ In `run_step` (`bower/src/verify.rs`), after `check` and — when it runs —
   cannot stand in: a hung example would otherwise pass silently.) It does not
   change the step's verdict.
 - Exit status is ignored (§ 2).
+- A program that cannot be started at all (no such program, a script that is
+  not executable) gets `OutputResult::CouldNotRun(reason)`, reported at the
+  block with the command — not a verifier error, which would abort every
+  other step and name no location. Fails `verify`; never recorded. *(Added
+  after the final review.)*
 
 The step's `Verdict` is unchanged by run outputs: it remains a statement about
 `expect`. A run output's drift is reported as an `OutputResult`, as check and
@@ -202,12 +209,25 @@ The `verify` report's per-output lines print the command for run outputs, so
 
 ### 7.1 hello-playbook (the EPIC's proof)
 
-- One new step writing `examples/hello.rs` (a few lines, deterministic
-  output) in the chapter where it reads naturally, with a recorded
-  `output="run"` block.
-- `books/hello-playbook/bower.toml`: `check = "cargo check --all-targets"`.
-  Re-record its existing `check` fences if their text changes.
-- `make slow`'s verify sweep and the real `mdbook build` cover it.
+*Revised while planning (2026-10-12).* hello-playbook gains **no new step and
+no tree change**: its tag list is hard-coded in the testkit
+(`HELLO_PLAYBOOK_TAGS`) and published to `abstecker/hello-playbook`, so a new
+step would renumber and rewrite every tag after it.
+
+- Chapter 1's `hello-runs` step (`op="none"`, "cargo run prints the greeting")
+  already shows `$ cargo run` / `Hello, world!` in a fence with **no
+  directive** — exactly the unverified paste this feature exists to replace.
+  That fence becomes `output="run" run="cargo run -q"`, and the prose that
+  says "Bower ignores it" is rewritten.
+- `books/hello-playbook/bower.toml` gains `toolchain = "1.95.0"` (the pin its
+  own `toolchain` step writes later), so the newly recording step is pinned
+  and `verify` does not print the unpinned-toolchain warning.
+- `check` stays `cargo check`: the sample book has no `examples/`.
+- The examples path itself — a broken example caught by
+  `cargo check --all-targets`, then run with `cargo run -q --example` — is
+  proved by an integration test that builds a throwaway book in a temp
+  directory (`bower/tests/run_outputs.rs`), not by the sample book.
+- `make slow`'s verify sweep and the real `mdbook build` cover the chapter.
 
 ### 7.2 Testkit
 
@@ -216,8 +236,8 @@ The `verify` report's per-output lines print the command for run outputs, so
   commands.
 - `Capture::all()` includes `Run`; the coverage report must show `run×pass`
   and `run×test_fail` covered and nothing uncovered.
-- Generators: arbitrary valid books may now carry run outputs (with an opaque
-  command string) on `pass`/`test_fail` steps.
+- Generators: unchanged. They draw no output blocks of any capture today;
+  adding run outputs alone would be scope the spec does not need.
 
 ### 7.3 Rust for Failures ch02 (book work, after the feature ships)
 
@@ -243,7 +263,8 @@ Kernel (unit, `bower-core`):
 - `plan`: each error in § 4.3 with its line; two distinct run commands on one
   step both bind, in document order; `CapturedOutput.run` is `Some` iff `Run`.
 
-CLI (`bower/tests/verification.rs`, real cargo):
+CLI (`bower/tests/run_outputs.rs`, throwaway books; `sh` scripts for speed,
+real cargo for the one examples case):
 
 - A step with a run output whose recording matches → upheld, `Matches`.
 - Same, recording edited → `Drifted` at the right line; `verify` fails.

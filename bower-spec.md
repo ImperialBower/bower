@@ -134,7 +134,8 @@ Full key set:
 | `include` | no | — | Pull block content from the block library instead of inline (see § 14.3) |
 | `notebook` | no | — | `play`: a live notebook cell, not repo content (see § 15) |
 | `exercise` | no | — | A "your turn" task on this step. Alone, with no tree keys, it is a block-form exercise whose fence is the detail. See `docs/superpowers/specs/2026-09-06-exercises-design.md` |
-| `output` | no | — | `check` \| `verify`: the fence holds what that command printed at the bound step, normalized. `bower verify` compares; `bower verify --record` writes. A `[...]` line elides. See `docs/EPIC-11_Diagnostics.md` |
+| `output` | no | — | `check` \| `verify` \| `run`: the fence holds what that command printed at the bound step, normalized — for `run`, the program named by `run="…"`. `bower verify` compares; `bower verify --record` writes. A `[...]` line elides. See `docs/EPIC-11_Diagnostics.md` and `docs/superpowers/specs/2026-10-12-run-output-design.md` |
+| `run` | with `output="run"` | — | The command whose output an `output="run"` fence records, e.g. `cargo run -q --example deal`. Whitespace-split, no shell. Only valid on an `output="run"` block |
 | `branch` | no | — | This step lives on that branch, not on main. See `docs/EPIC-09_Branches.md` |
 | `from` | on a branch's first step | the nearest preceding main step | Fork at that main step instead |
 | `merge` | no | — | This step merges that branch; blocks on it are the resolution, applied after the branch's changes. `op="none"` for a pure merge |
