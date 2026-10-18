@@ -1,150 +1,98 @@
 # Why Rust?
 
-I guess I'm a bit of a fuddy duddy when it comes to chosing programming languages. 
+I fell in love with Rust at the Columbus Rust MeetUp. One night they decided to have everyone pair up and work on 
+Emily Bache's classic [GildedRose Refactoring Kata](https://github.com/emilybache/GildedRose-Refactoring-Kata). 
+Both myself and Philip Fried were newbs to the language, so we paired up and went to it. we spent the next hour banging
+our heads against the wall. It was as if nothing was working. You got rid of one error, and then twelve others would
+spring up. It's as close to battling a hydra that I've gotten coding. 
 
-Bash for the basic shell shit. Perl for the most complicated shell shit. PHP to serve up web page shit.
-_Not that Java Server Pages sheit, or ASP sheit. Slow as fuck over-thought sheit. PHP rocks for this. It still does.
-Zuckerberg maybe be a fizznottle, but he was right to stick to it all those years ago._ TypeScript for scripting the web
-page shit. _Not for backend shit. NOT NOW NOT NEVER. Get that sheit out of my servers._
+Then, all of a sudden something clicked, and heaven and earth's mysteries all came together. We were green. We did it. 
+You'd think we'd won the World Cup by the way we were yelling and high-fiving each other. I've never had a greater rush
+programming in my life. 
 
-JavaScript only for front end shit if you know what the fuck you are doing and don't pass out when you see ===. Many 
-moons ago I wrote a library I called MasterQuery. The company I was working for decided long before I got there that
-they wanted their fat data services to have a different API for each type of market they were serving becuase they were
-fucking idiots. Everyone building front ends for customers would have to wade through the is it this API or that API
-and it was a stupid pain in the ass. 
+> I warn people, that programming is a lot like the feelings you get as a gambler, chasing that next big win. It's hours 
+> and hours of banging your head up against technical walls looking for that moment when you crash though and get to go
+> full on [Kool-Aid Man](https://www.youtube.com/watch?t=7s).
+    
+Then the pandemic hit. 
 
-> ASIDE: Actually, it's one of my favorite pains in the ass. The single decision early on that ends up fucking the
-> software developers over and over in the ass because somebody to busy to use his brain didn't have time to actually 
-> consider WTF beyond the next time he takes a crap, so you're just stuck with it. 
-> 
-> I collect these things. My fav was company where they decidide on their core identity table to all for duplicate 
-> email addresses in the rows because some employees in Latin America didn't have email. (Imagine not having email! How
-> sweet would that be?!!) So for years they build application after application all linked to that core table building
-> up this nightmare state like a cancer slowly eating away everyones time. 
-> 
-> Every year, the company would try to purge themselves of this issue, only to have all of their applications come 
-> crashing down in a beautiful shit show, upon which they would roll everything back and act like nothing had ever
-> happened until some other bright boy decided that he would conquer this white whale.
+One of the great things about Rust is that it is a language designed by control freaks for control freaks. Given that
+we would all be spending a significant amount of time at home, I decided it was time to start working on a project. 
 
-So, me, being a web geek way, who was spending way to much with the David Flanagan's O'Reilly JavaScript books instead
-of dealing with my life, build this API that used [prototypes](https://en.wikipedia.org/wiki/Prototype-based_programming) as like a
-skeleton key instantly rewrite things so that tne other devs could spend more time talking about last night's episode of
-[Lost](https://en.wikipedia.org/wiki/Lost_(TV_series)) instead of doing pointless work. It was cool. 
+I fell in love with poker watching Mike Sexton and Vince Van Patton hosting the World Poker Tour
+TV show... [Chris Moneymaker going up against Sammy Farha](https://www.youtube.com/watch?v=93o3jWcC8-c) at the WSOP Main
+Event Final Table... and [Daniel Negreanu getting crushed by Gus Hansen](https://www.youtube.com/watch?v=vjM60lqRhPg) in
+the most brutal hand I have ever seen on High Stakes Poker.
 
-SQL for SQL shit. SQL is making a comeback baby. I know these data scheisters are all about the Spark data swamps with
-their unstructured composting power, but trust me, organize your data unless you got a really really good reason not to.
-There was this period of time where the latest latest and greatest tech fad was the MEAN stack: MongoDB, Express.js,
-Angular, and Node.js with MongoDB being its NoSQL database backbone, which had the wonderful side-effect of creeting
-one of my favorite developer anti-patterns:
+As soon as Daniel Negreanu started talking about
+[GTO and Modern Poker Theory](https://www.youtube.com/watch?v=iPByaVUKI90&list=PLM-T-kMA6w0zDNy1Xa2x0zUusqKibNYVe),
+I became fascinated with poker solvers, and rather than buy one, why not try to write one? I mean, what could be so
+hard that a three time college dropout with a C average in high school math classes couldn't solve?
 
-> ANTI-PATTERN: _Having your smartest developers solving the stupidest shit_
+Plus, there was a siren song that I'd been hearing for a while. A sweet sweet melody that only someone who has truly 
+slaved in the Node.JS salt mines can truly appreciate: [WebAssembly](https://en.wikipedia.org/wiki/WebAssembly). The
+idea that you could create a library in the brutalist realm of Rust, and then wrap it in some glue and leverage it 
+from the nightmarish hellscape that is the interwebs seemed like a heavenly dream. I had played around with using
+[cffi](https://pypi.org/project/cffi/) to create a Python package that reuses a c library, and thought it was a
+wonderful example of code reuse. Imagine adding to the the ability to create front end JavaScript libraries that were
+calling from the web the same architected code you created for the back end.
 
-See, datastores like MongoDB have this wonderful property that I call Feeding The Beast™. 
+When you get right down to it, Rust is a trauma response from the years and years of defects created by other
+languages. I am a firm believer in making problems impossible instead of traditional creating controls to prevent them.
+Rust can create shit systems with the best of them, but by its very design it makes a whole collection of code crimes simply
+impossible to commit.
 
-The Beast™ is the hunger that sits inside every suit that's trying to get developers to get their brilliant turn blossom
-ideas into polished shit diamonds so that they can become the next sociopathic billionaire to be invited to the 21
-century's version of Epstein Island. _It's in Argentina now, right? I hear it's in Argentina._ 
+Programming languages like JavaScript and Python were never designed to be the source of truth of complex systems.
+Suddenly, the velocity of code change is accelerating exponentially, and languages designed with flexibility in mind
+are seeing that feature being used against them. Anyone maintaining systems now is seeing that effect in real time.
+Security alerts about popular libraries are now a daily occurrence. Agentic coding systems may not be the best at
+constructing architectural beauty, but they can sure as shit act like a million chaos monkeys.
 
-The thing is that if developers don't feed the beast, the beast eats the developers. So, you have to feed the beast. 
-By throwing out all those pesky weeks of actually designing structured data in actually grown up databases, you can
-just projectile vomit JSON into MongoDB, and badabing, you got yourself an application. Yay!!! 
+You see, when I talk about failing as a skill, it's all about controlled failure.
+Minimizing risk. Python, and other scripting languages like it, are so flexible that the variance they introduce,
+compounded by the velocity of the coding agents that produce it, creates a terrifying cocktail. Add on to that the fact
+that many of the people using these systems have no fucking clue what the code they are creating actually does.
 
-Fast forward three months in the future as The Beast™ screams at you about how suddenly everyone's address is 
-suddenly being displayed in Cuneiform, and your [10x Hackerman](https://www.youtube.com/watch?v=1uvr7CJazqE) is
-crouched over a terminal wishing he was back working at his uncle's plumming business. 
+Rust, combined with disciplined design and technologies like web assembly, offer a way to simplify and organize what
+has traditionally been a mess, outside of the exalted chambers of bank mainframe system developers. Not only do I believe that
+but I intend to prove it.
 
-See, decisions made while The Beast™ is breathing down your neck tend to create what I call The Curve™. It's that ever
-growing pile of technical debt that as it compounds, make everyone who doesn't actually do shit more and more
-start yelling at everyone who does do shit that they need to work longer and longer hours so that they can keep their
-Z Zombinator investors from shit canning everyone back to Ohio. My whole career has been Inverting The Curve™. Desinging
-systems architected in a way that enable acceleration of teams as they grow. 
+That doesn't mean that these languages like Python and JavaScript won't play a supporting role
+in this exercise. One of my favorite returns of investment in the way I have been coding, is how easily I can take my
+core library and wrap it in [Python](https://pypi.org/project/pkcore-py/) or [Node.JS](https://www.npmjs.com/package/@imperialbower/pkcore). How I can use that same single library and create not
+just [one](https://github.com/ImperialBower/pkgto-web), but several [web applications](https://github.com/ImperialBower/pkarena0-web), all using a blob of code that's under 5MBs, and
+working with the same, battle tested library functioning as a single source of truth.
 
-## Inverting The Curve™
+TBH, this is a bet. For a long time I've felt like the domain surface of complex software systems is much too wide,
+unorganized, and exposed. It felt like we were building enterprise applications backwards, picking out the tiles for
+the kitchen before we even decided on the architecture. Now that we are living through the era of agentic coding
+solutions, we are seeing that risk manifest in real time. Agentic coding systems may not be the best at constructing
+architectural beauty, but they can sure as shit act like a million chaos monkeys. To be honest, we've been incredibly
+wasteful and lazy with our resources in the enterprise space. Game developers have to squeeze every last ounce out of
+their code, but over here we can just spin up more containers comfortable that we were never going to be a Goodle or
+a Meta, and heck, we're not paying for it anyway. Somebody's got to keep that
+[money hole burning](https://www.youtube.com/watch?v=JnX-D4kkPOQ). Now that the music has stopped playing, and
+[the clankers](https://www.youtube.com/watch?v=zEABqUPoVtk) are everywhere sucking up resoures like me at an all you
+can eat buffet.
 
-Here are the key principals Inverting The Curve™:
+Face it, organizations have no choice but to tighten up everything.
 
-1) **The Beast™ doesn't know what the fuck it wants.** Until it sees it, it will constantly change its mind, and after 
-it seeis it it will change its mind again, so assume that it is a toddler without object permanance and design things
-so that it's easy to change things frequently.
+## SPOILER= ALERT: Fast Foward 6 Years
 
-2) **[Master your domain](https://www.youtube.com/watch?v=oi68hPMinAI).** Define the dimensions and textures of your data like your life depended on it, because
-it does. Kids, this is your business. I can't tell you how little "stakeholders" usually know about their business's
-domain from a data perspective. You would think that given how this data shit is taking over the world, that they'd
-spend some time actually learning it, but people like that are unicorns. 
+The success of the experiment is beyond my wildest dreams. I've proven that the pattern at the core of this work can
+be used as the foundation for a number of different web applications straight from GitHub, without a server required
+at all. In order for this to work, the library had to be under 10mb, which is crazy to me.
 
-3) **Test your shit.** This is a big one. I used to think my shit doesn't stink, but it does, and so does yours, so test that shit.
+- A [Kuhn Poker app](https://imperialbower.github.io/pkkuhn-web/), that is one of the examples used for [teaching game theory](https://en.wikipedia.org/wiki/Kuhn_poker). You don't have to just read about it, you can actually play it.
+- A [GTO style poker ranges](https://imperialbower.github.io/pkgto-web/) ui.
+- A [poker table](https://imperialbower.github.io/pkarena0-web/) that turns GitHub into a mock casino, where you get to play against bots of different playing styles or just watch them battle it out against each other. I turned GitHub into a casino!!! (Pretend casino... no real money is exchanged... just for funsies!)
 
-4) **And its counterpart: learn from your failures.** This is a big one. There are two kind of systems... learning 
-systems and blame systems. Most places run by The Beast™ are blame systems. All they care about is finding out who was
-responsible for when something went wrong, so they can blame them to avoid some bigger The Beast™ blaming them for it.
-All that matters is that they aren't seen holding the bag. 
+The same library is also used for wrappers in
 
-Learning systems treat each failure as an opportunity to learn how to make their system better. As they build, they grow
-and as they grow the accelerate. The Beast™ just wants to go fast. It doesn't care how it gets there, and certainly 
-doesn't give a fuck about safety. Just go fast and don't crash. The problem is, you will always crash, which is why
-you work smart, and not just hard. You go slow and you accelerate. You take the time to learn from your failures.
+- [Python](https://pypi.org/project/pkcore-py/)
+- [Node.JS](https://www.npmjs.com/package/@imperialbower/pkcore)
+- and soon to be Elixir.
 
-## Meanwhile, Back at the Ranch
-
-Python for data shit. If you haven't noticed, Python is taking over the world. As soon as they started rebranding
-machine learning people as Data Scientists and offering them millions in equity, Python has exploded. Now don't get me
-wrong. I love Python... but I also hate what it has become. If there is any programming language that can be linked
-back to all the fucking toxic shit that it currently taking over the world, it's Python. It's problem: it's too fucking
-easy. You don't have to plan shit. Just copy some code, or better yet, have ChatClaudemire farm every webpage and repo
-on the planet, and shove it into a giant water and electricity sucking noise generator sitting behind your Aunt Thelma's
-back yard and via Tokenization, Transformers, and Inference creates the code that tells you how many members of Congress
-spend time staring at Hassan Piker's junk. With great power comes great responsibility, and I'm sorry, but by definition
-if you're in the top 0.000065% or the population, you are by definition not taking responsibility for jack shit.
-
-Still, while Python is good at world ending stupid data problem solving, it's sheit for serving up webpages, or web APIs
-or anything that would be done better and easier by any other fucking language. It's the Minecraft of programming
-languages. Stop trying to get it to be Final Fantasy XIV.
-
-Java or C# for corporate shill shit. Honestly, if you want to kick back and code stupid, these languages are for you. 
-They give corpos warm fuzzy because it's easy to find developers who know how to code in them. Microsoft and Sun 
-Microsystems really did a good job of selling these languages, so if you want to sleep through your career safe in
-a mid salary, these are your goto guys. Honestly, Java is like a warm fuzzy blanket to me. I get great comfort in 
-coding needless getters and setters. 
-
-Go for backend shit. Go is like the anti-rust. Go gets things done, while Rust does everything it can to make sure
-you don't fuck shit up. You can tie yourselves in knots in Rust. Go is some simple shit that knows you need to fan out
-and unleash hell on your backend. Respect. 
-
-C for embedded and core shit. Seriously, Linus is coding in it. Its the foundation of so much. Stop trying to replace
-it.
-
-C++ for game shit (Maybe). When I started programming C++ seemed like the pinacle of programming languages. TBH, the
-fact that I contributed to the [EVerest Linux Foundation project](https://github.com/EVerest) coding in the language
-is one of the highs of my career. Still, I would never choose it as a programming language for a project, as much
-as I love some of its creations. 
-
-Elixir for manic shit. Now I love me some Ruby. I've coded some fun shit in it, and have a special place in my heart
-for the creators of [RSpec](https://en.wikipedia.org/wiki/RSpec), but I think the Pragmatic Programmers crew is right, 
-that [Elixir](https://pragprog.com/) is the future. I know some hard core devs that can make that shit sing, and it
-I was doing a startup, I would seriously consider it. (Seeing Rails on a Startup's stack is a big red flag for me. Talk
-to some people who had to dig themselves out of that hole.)
-
-Rust... Rust for...
-
-Here's the thing. My entire career I've been saying we've been building enterprise software wrong. They joke I've been
-telling for the last 20 years is that we're picking out the tiles in the bathroom before we design the scaffolding. 
-
-When I started this project, I wanted to create something that would embody the ideas that have laid dormant inside my
-head as I go about my professional business cleaning up other people's programmatic shit. 
-
-The big thing that kicked off my interest in Rust was [Web Assembly](https://webassembly.org/). Maybe it was
-I want something that can be used for Web Assemb
-
-unning on lean FreeBSD
-servers it was smoking fast. Given that I was an idiot, I wanted to learn "professional" programming languages used
-by real companies, 
-
-
-At my first job
-
-For most of my programming life, I stumbled across the languages I used. In high school I was
-blessed to have gone to high school in an era where teachers had the freedom to be creative,
-and so our
-Physics and Calculus teaher 
-
-Making $7 an hour 
+Finally, the library is working as the foundation for a
+[server hosting various networked bots](https://github.com/ImperialBower/pkdealer), both programatic and AI driven, as
+well as [human backed clients](https://github.com/ImperialBower/pktui) interfacing with the server through gRPC.
