@@ -177,10 +177,11 @@ sees it, and `bower.lock` cannot move. The word "play" is already taken by
 - The mount is a Markdown image: `![…](play/pkarena/table.png)` with a caption
   that names the live URL. No HTML in the chapter source, so the epub and
   the PDF need nothing new.
-- Exactly one table per page. `print.html` holds every chapter; the script
-  upgrades each mount it finds, and each gets its own engine instance or the
-  second mount stays a picture (the contract's `init` returns an error on a
-  second instance, see § Contract).
+- Any number of tables per page. `print.html` holds every chapter; the
+  script upgrades each mount it finds, and each gets its own engine
+  instance through the query-string import pkarena0-web already uses for
+  Play and Arena (`www/js/main.js:321-322`); the wasm bytes are fetched
+  once (HTTP cache) and instantiated per element.
 - The embed's surface is what a hand needs: felt, seats with stacks and
   bets, community cards, pot, the hero's two cards, Fold / Check / Call / Bet /
   Raise / All-in with a size control, a status line (`aria-live="polite"`),
@@ -225,8 +226,10 @@ sees it, and `bower.lock` cannot move. The word "play" is already taken by
 
 Written here because this repo is the driver; it moves to
 `EPIC-19_Table_spec.md` the day it needs a second consumer. pkarena0-web's
-EPIC for it takes the next number in its own series (`docs/EPICS.md` there
-runs 46–55).
+EPIC for it is `docs/EPIC-56_Embed_Build.md` there (drafted 18 October
+2026, next in its own 46–55 run; note pkcore's `ROADMAP.md:416` gives
+50–59 to `pkgate`, an overlap pkarena0-web already lives with and
+EPIC-56 item 0c registers).
 
 **Files.** A release of tag `vX.Y.Z` attaches `pk-table-vX.Y.Z.tar.gz`
 holding one flat directory:
@@ -265,11 +268,13 @@ Behaviour the contract pins, each with a Playwright test upstream:
 
 1. **Nothing happens until Deal.** Constructing the element fetches nothing.
    The light-DOM `<img>` stays; the element adds one **Deal** button under it.
-2. **Deal loads once.** First Deal imports the glue from `base`, inits the
-   wasm, calls `init_game`, replaces the `<img>` with the table, and keeps
-   the module for the page's lifetime. A second `<pk-table>` on the same page
-   shows its picture and a message, because the engine is a `thread_local!`
-   singleton (`src/lib.rs:69`); the element does not pretend otherwise.
+2. **Each element its own engine.** Deal imports the glue as
+   `pkarena0_web.js?instance=<n>` from `base` — the module cache keys on the
+   full URL, so each element gets its own `thread_local!` state
+   (`src/lib.rs:69`), the trick `main.js:321-322` already plays for Play
+   and Arena — inits the wasm, calls `init_game`, replaces the `<img>` with
+   the table, and keeps the module for the element's lifetime. The wasm
+   bytes come from the HTTP cache the second time.
 3. **Failure keeps the picture.** If the import or the init rejects, the
    `<img>` stays, the Deal button is disabled, and the status line says the
    table needs a served page (`file://`) or that the wasm did not load. No
@@ -391,15 +396,16 @@ upgrade, and one `bower push` clears it. The sample book's `figures.js` and
   two. The vendored directory carries them and a `SOURCE` file naming the
   tag's URL.
 - [ ] **0b.** Agree § Contract; copy it into pkarena0-web as
-  `docs/EPIC-56_Embed_Build.md` (or the next free number there), citing this
-  file. Reserve `bots`.
+  `docs/EPIC-56_Embed_Build.md`, citing this file. Reserve `bots`.
+  (Drafted 18 October 2026 in the pkarena0-web clone, with a row in its
+  `EPICS.md`; checks when that commit lands.)
 - [ ] **0c.** Confirm the two chapters that mount the table:
   `prelude/ch00a-introduction.md` under "SPOILER ALERT" (line 111) and
   `prelude/ch00e-the_plan.md` in place of its line-45 `TODO`, once that
-  chapter is listed. One table per page, so `print.html` holds two mounts
-  and the second stays a picture by contract rule 2 — accept, or mount once.
+  chapter is listed. `print.html` then holds two live tables (rule 2);
+  decide whether the second should instead stay a picture there.
 
-### Phase 1 — The embed build (pkarena0-web)
+### Phase 1 — The embed build (pkarena0-web, as EPIC-56 there)
 
 - [ ] **1a.** `www/js/embed/pk-table.js`: the custom element over
   `createTable` (`www/js/table.js:111`) and `makeCard`; `www/css/pk-table.css`
@@ -505,7 +511,8 @@ upgrade, and one `bower push` clears it. The sample book's `figures.js` and
 
 | File | Role |
 |---|---|
-| pkarena0-web `www/js/embed/pk-table.js`, `www/css/pk-table.css` (new) | The embed |
+| pkarena0-web `docs/EPIC-56_Embed_Build.md` | The upstream EPIC; its phases are Phase 1 here |
+| pkarena0-web `www/js/embed/pk-table.js`, `www/css/pk-table.css`, `www/js/actions.js` (new) | The embed; the action row lifted out of `main.js` |
 | pkarena0-web `tests/embed.spec.ts` (new), `.github/workflows/deploy.yml` | Contract tests; the release tarball |
 | `books/rust4failures/play/{pkarena.lock,fetch.sh,check.sh,shot.mjs}` (new) | Pin, fetch, drift check, the still |
 | `books/rust4failures/play/e2e/table.spec.ts` (new) | The proof |
@@ -613,9 +620,10 @@ Exit criteria:
 
 ## Measured
 
-Filled by Phase 5. Until then the only numbers are pkarena0-web's own: 2.19 MB
-raw wasm and 18 KB glue as served on 8 October 2026 (EPIC-18 § Context);
-478 KB brotli per its 0.1.28 changelog.
+Filled by Phase 5. Until then the numbers are a local release build of
+pkarena0-web in its clone's `www/pkg/` (2 September 2026, v0.1.28 source;
+v0.2.0 changed no code): wasm 2,179,276 raw / 687,744 gzip / 482,903 brotli;
+glue 18,486 / 4,684 / 4,031. Within budget before any work.
 
 | | raw | brotli | note |
 |---|---|---|---|
