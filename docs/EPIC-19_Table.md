@@ -28,7 +28,8 @@
   vendored wasm changes; the epub and the PDF carry the picture and the URL;
   `bower.lock` and every SHA `make build` produces are unchanged.
 - **Status:** Planned. Filed 18 October 2026 on `run-output` at `f4024d9`.
-  Nothing built in any of the three repos.
+  The same day pkarena0-web `v0.2.0` relicensed to `MIT OR Apache-2.0`
+  (decision 0a, done). Nothing else built in any of the three repos.
 
 ---
 
@@ -47,10 +48,13 @@ project plan. What are we building?` (line 45) and is not yet listed in
 table *is* the answer to that question. Today the reader gets a hyperlink and
 leaves the book.
 
-### What pkarena0-web is, as of v0.1.28
+### What pkarena0-web is, as of v0.2.0
 
-`ImperialBower/pkarena0-web` (`Cargo.toml`: version 0.1.28, `cdylib`,
-`GPL-3.0-or-later`, `rust-version = "1.94.1"`) compiles pkcore 0.12.1 with four
+`ImperialBower/pkarena0-web` (`Cargo.toml` at `v0.2.0`: version 0.2.0,
+`cdylib`, `license = "MIT OR Apache-2.0"` since 18 October 2026 — v0.1.28 was
+`GPL-3.0-or-later`; `LICENSE-MIT` and `LICENSE-APACHE` replace `LICENSE`, and
+its changelog says no game logic, wasm export, or bot data changed —
+`rust-version = "1.94.1"`) compiles pkcore 0.12.1 with four
 features (`bot-profiles`, `hand-histories`, `equity`, `player-stats`) to wasm
 with `wasm-bindgen`. All game state lives in `thread_local!` singletons
 (`src/lib.rs:69`); JavaScript calls a small exported surface and gets JSON
@@ -70,8 +74,8 @@ toggles, a hand-log aside, a settings panel, and an experimental voice layer
 76 times; `createTable(rootEl, { replay })` (`www/js/table.js:111`) is the one
 piece that already takes a mount point. `deploy.yml` builds the release wasm
 and uploads `www/` as a GitHub Pages artifact; there is no `gh-pages` branch
-and only one GitHub release (`v0.1.0`, 26 April 2026) though tags run to
-`v0.1.28`. Served on 8 October 2026 the wasm was 2.19 MB raw with 18 KB of
+and two GitHub releases, `v0.1.0` (26 April 2026) and `v0.2.0`
+(18 October 2026), neither with assets, though tags run through `v0.1.28`. Served on 8 October 2026 the wasm was 2.19 MB raw with 18 KB of
 glue (EPIC-18 § Context); the 0.1.28 changelog gives the download as 478 KB
 brotli and warns that enabling `hup-charts` by accident took it to 3.84 MB.
 Choosing the number of bots (`init_game_configured`) is EPIC-54 there, planned
@@ -137,6 +141,7 @@ sees it, and `bower.lock` cannot move. The word "play" is already taken by
 
 | Component | Repo | Status |
 |---|---|---|
+| Decision 0a — license matches the workspace | pkarena0-web | **Complete** — `v0.2.0`, 18 October 2026: `MIT OR Apache-2.0` |
 | § Contract agreed; pkarena0-web EPIC opened, naming this one | pkarena0-web | Planned |
 | Phase 1 — `pk-table.js` embed build: custom element, scoped CSS, no fonts, release tarball on tag | pkarena0-web | Planned |
 | Phase 2 — `play/` tooling in the book: `pkarena.lock`, `fetch.sh`, `check.sh`, `make table-*` | bower repo (book side) | Planned |
@@ -164,8 +169,8 @@ sees it, and `bower.lock` cannot move. The word "play" is already taken by
 - bower's **kernel and grammar are untouched**; `bower.lock` and every SHA
   are unchanged; the only bower change is the fingerprint, proven on
   `hello-playbook`.
-- The GPL build is **carried with its license and its source address**, and
-  the question of the bower repo's own license is decided, not slid past.
+- The build is **carried with its license files and its source address**;
+  its license matches the workspace's (`MIT OR Apache-2.0`, decision 0a).
 
 ## Scope
 
@@ -231,7 +236,8 @@ pk-table.js            ES module; defines <pk-table>; imports ./pkarena0_web.js
 pk-table.css           scoped under pk-table; no @import, no url() to fonts
 pkarena0_web.js        wasm-bindgen glue, `--target web --no-typescript --no-pack`
 pkarena0_web_bg.wasm   release build, the four features of Cargo.toml, no hup-charts
-LICENSE                GPL-3.0-or-later, verbatim
+LICENSE-MIT            verbatim (v0.2.0 and later)
+LICENSE-APACHE         verbatim
 MANIFEST.sha256        one line per file above; `sha256sum -c` clean
 ```
 
@@ -294,7 +300,7 @@ new file, not a trimmed `main.js`.
 
 ```
 play/
-  pkarena.lock      tag = "v0.1.29"\n[files]\n"pk-table.js" = "sha256:…" …
+  pkarena.lock      tag = "v0.2.x"\n[files]\n"pk-table.js" = "sha256:…" …
   fetch.sh          downloads pk-table-<tag>.tar.gz by the lock's tag into src/play/pkarena/, verifies MANIFEST.sha256, rewrites the lock's digests
   check.sh          sha256 of every file under src/play/pkarena/ against the lock; exit 1 on any difference or any extra/missing file
   shot.mjs          Playwright: serve the rendered book, Deal with the lock's seed, screenshot the table at 2× → src/play/pkarena/table.png
@@ -377,12 +383,13 @@ upgrade, and one `bower push` clears it. The sample book's `figures.js` and
 
 ### Phase 0 — Decisions and the contract
 
-- [ ] **0a.** License. pkarena0-web is `GPL-3.0-or-later`; the bower workspace
-  is `MIT OR Apache-2.0` (`Cargo.toml:10`). Decide: (i) the author
-  dual-licenses the embed build upstream, or (ii) the vendored directory
-  carries `LICENSE` and a `SOURCE` file naming the tag's URL, and the
-  rendered site's credits name it. Default to (ii); both are the author's
-  call since both repos are theirs. Record the decision here.
+- [x] **0a.** License. pkarena0-web was `GPL-3.0-or-later` at v0.1.28; the
+  bower workspace is `MIT OR Apache-2.0` (`Cargo.toml:10`). **Done
+  18 October 2026:** pkarena0-web `v0.2.0` is `MIT OR Apache-2.0`
+  (`Cargo.toml:8` at the tag; `LICENSE-MIT`, `LICENSE-APACHE`; CHANGELOG
+  0.2.0). `fetch.sh` refuses a tarball whose license files are not those
+  two. The vendored directory carries them and a `SOURCE` file naming the
+  tag's URL.
 - [ ] **0b.** Agree § Contract; copy it into pkarena0-web as
   `docs/EPIC-56_Embed_Build.md` (or the next free number there), citing this
   file. Reserve `bots`.
@@ -400,10 +407,11 @@ upgrade, and one `bower push` clears it. The sample book's `figures.js` and
 - [ ] **1b.** The eight contract behaviours, each a Playwright test in
   `tests/embed.spec.ts`: no fetch before Deal; one origin; failure keeps the
   picture; second instance degrades; focus kept; version equals tag.
-- [ ] **1c.** `deploy.yml`: on a tag push, tar the six files, write
+- [ ] **1c.** `deploy.yml`: on a tag push, tar the seven files, write
   `MANIFEST.sha256`, `gh release create` with the tarball. Confirm
   `hup-charts` is off by asserting the wasm size in the job.
-- [ ] **1d.** Tag `v0.1.29`; the release carries `pk-table-v0.1.29.tar.gz`.
+- [ ] **1d.** Tag the first release after `v0.2.0`; it carries
+  `pk-table-<tag>.tar.gz`. `v0.2.0` itself has no assets.
 
 ### Phase 2 — The pin and its tools (book side, this repo)
 
@@ -437,8 +445,8 @@ upgrade, and one `bower push` clears it. The sample book's `figures.js` and
 
 ### Phase 4 — The mount (*Rust for Failures*)
 
-- [ ] **4a.** `make table-fetch` at `v0.1.29`; commit `src/play/pkarena/`
-  (six files + `SOURCE`), `play/pkarena.lock`.
+- [ ] **4a.** `make table-fetch` at the relicensed tag; commit
+  `src/play/pkarena/` (seven files + `SOURCE`), `play/pkarena.lock`.
 - [ ] **4b.** `theme/table.js`, `theme/table.css`; `book.toml` gains
   `additional-js = ["theme/table.js"]` and the CSS. Check whether
   `{ data-seed=… }` on the image survives `mdbook-bower`; else a constant.
@@ -456,7 +464,7 @@ upgrade, and one `bower push` clears it. The sample book's `figures.js` and
 - [ ] **5a.** `play/e2e/table.spec.ts`: serve `target/rust4failures/book`
   (or the HTML output dir `make failures` writes) on localhost; open the
   prelude; press Deal; act until `pk-table:hand-over`; assert the badge
-  says `v0.1.29`; assert every request's origin is localhost.
+  says the lock's tag; assert every request's origin is localhost.
 - [ ] **5b.** Script off (Playwright `javaScriptEnabled: false`): the
   picture and the link, no `pk-table` in the DOM. `file://`: same.
 - [ ] **5c.** `make failures-epub failures-pdf`: the picture appears at the
@@ -468,9 +476,9 @@ upgrade, and one `bower push` clears it. The sample book's `figures.js` and
 
 ### Phase 6 — Carriage, docs, backlog
 
-- [ ] **6a.** `src/play/pkarena/LICENSE` and `SOURCE` are in the vendored
-  set (fetch.sh writes `SOURCE`); the book's credits (or the mount's caption)
-  name the license and the tag.
+- [ ] **6a.** `src/play/pkarena/LICENSE-MIT`, `LICENSE-APACHE` and `SOURCE`
+  are in the vendored set (fetch.sh writes `SOURCE`); the book's credits (or
+  the mount's caption) name the tag.
 - [ ] **6b.** Flip the Status table; add the result to `BACKLOG.md`
   § Recently completed; close the EPIC-18 fingerprint bullet in both places.
 
@@ -501,7 +509,7 @@ upgrade, and one `bower push` clears it. The sample book's `figures.js` and
 | pkarena0-web `tests/embed.spec.ts` (new), `.github/workflows/deploy.yml` | Contract tests; the release tarball |
 | `books/rust4failures/play/{pkarena.lock,fetch.sh,check.sh,shot.mjs}` (new) | Pin, fetch, drift check, the still |
 | `books/rust4failures/play/e2e/table.spec.ts` (new) | The proof |
-| `books/rust4failures/src/play/pkarena/` (new, vendored) | Six files + `SOURCE` |
+| `books/rust4failures/src/play/pkarena/` (new, vendored) | Seven files + `SOURCE` |
 | `books/rust4failures/theme/table.js`, `table.css` (new) | The upgrade |
 | `books/rust4failures/book.toml:18` | `additional-js`, `additional-css` |
 | `books/rust4failures/src/prelude/ch00a-introduction.md:111` | First mount |
