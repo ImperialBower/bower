@@ -193,7 +193,9 @@ sees it, and `bower.lock` cannot move. The word "play" is already taken by
   actions, all the v0.1.28 defaults. A `bots` attribute waits for EPIC-54
   upstream and is named in the contract as reserved.
 - Seeded: `seed` attribute → `init_game(seed)`, so an author can pin the
-  opening hand a chapter talks about; absent, a fresh seed per Deal.
+  bot lineup; it cannot pin the cards (pkcore deals from entropy), so a
+  chapter must not promise a particular opening hand. Absent, a fresh seed
+  per Deal.
 - Theme: the element's surround follows mdBook's theme through CSS custom
   properties; its felt and cards are its own. No Google Fonts; the system
   stack.
@@ -262,7 +264,8 @@ wasm are the same files the live site serves, so one build is measured once.
 | Attribute | Meaning | Default |
 |---|---|---|
 | `base` | URL prefix for `pkarena0_web.js` and `_bg.wasm`, resolved against the document | the module's own directory |
-| `seed` | `init_game(seed)`; a number | fresh per Deal |
+| `seed` | `init_game(seed)`: seeds **which bots sit down**, not the cards — pkcore shuffles the deck from entropy, so no seed pins a deal (found building EPIC-56 Phase 2) | fresh per Deal |
+| `css` | where `pk-table.css` is; only needed when it is not beside the module | beside the module |
 | `delay` | ms between bot actions, as `main.js:199` | `1000` |
 | `bots` | **reserved** for EPIC-54's `init_game_configured`; ignored with a console warning until then | `8` |
 
