@@ -868,10 +868,48 @@ devenv is the most faithful way in, never the only one.
 
 ---
 
+## 17. Embedded apps: the picture is the embed
+
+A chapter that wants something *running* in the HTML book — a figure that
+redraws, a table a reader can play — writes an ordinary image:
+
+```markdown
+![A poker table, the hero's cards dealt](play/pkarena/table.png)
+```
+
+That image is the whole of what the epub, the PDF, a reader with script off,
+and a reader opening `file://` ever see, and it is carried to all of them by
+the same rule as any other file under `src/` (§ 13; EPIC-18). A script in
+the book's own `theme/`, loaded by `book.toml`'s `additional-js`, finds the
+image in the browser and upgrades it in place — and gives up silently when
+it cannot. Three consequences:
+
+- **No grammar.** Bower's directives describe steps that change a tree. An
+  embed changes nothing in any repository, so the kernel and the planner
+  never see it, and `bower.lock` cannot move because a figure learned to
+  move.
+- **The book owns the script.** `theme/` is the book's, like `step-meta.css`.
+  Bower injects nothing and knows nothing about what the script does; a repo
+  template may carry a copy.
+- **The fingerprint reaches it.** `bower status` compares the published site
+  with the book through `site_fingerprint`, which hashes the lock, the
+  chapters, the parts, every file under `src/`, and — since EPIC-19 —
+  `book.toml` and every file under `theme/`. An edited upgrade script is a
+  stale site. The cost is one false "stale" the day a book's `theme/` is
+  first hashed.
+
+What the embed *is* — a wasm module, a custom element, a vendored build of
+another project pinned by tag and digest — is the book's decision and the
+book's tooling (`make table-fetch`, `make table-check` in *Rust for
+Failures*). EPIC-18 measured the ways to draw; EPIC-19 is the first embed
+that plays.
+
+---
+
 *Spec drafted against pkcore @ HEAD 2026-08-31 (DIARY.md, docs/deconstruct,
 scripts/build_epub.sh, src/play/game.rs). Draft 0.2: system named Bower;
 added display markers (§ 3.4), publishing roadmap (§ 13), authoring bridges
-(§ 14); notebook target (§ 15); reader environments via devenv (§ 16).
+(§ 14); notebook target (§ 15); reader environments via devenv (§ 16); embedded apps (§ 17).
 **Phase 1 is built**: the `bower` workspace
 ships `bower-core` and `bower-testkit` — 73 tests, clippy-pedantic clean, spec
 § 9's rank saga as an executable fixture, § 15 play cells bound in the plan,

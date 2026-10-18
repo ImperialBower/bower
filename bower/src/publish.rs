@@ -820,6 +820,37 @@ pub fn book_assets(book_root: &Path) -> Vec<RenderAsset> {
     out
 }
 
+/// What the HTML book loads that is not under `src/`: `book.toml` and every
+/// file under `theme/`, sorted, book-root-relative (`theme/table.js`).
+///
+/// These never reach paper — a chapter cannot link them — so they are not
+/// [`book_assets`]. But they decide what the rendered site *is*: `book.toml`
+/// names the scripts and stylesheets, and `theme/` holds them. Until EPIC-19
+/// neither was fingerprinted, so editing the script that upgrades a picture
+/// left `bower status` saying the site was in sync (found by EPIC-18, which
+/// left it for the next EPIC rather than mark every book's site stale as a
+/// side effect of a spike).
+#[must_use]
+pub fn theme_assets(book_root: &Path) -> Vec<RenderAsset> {
+    let mut out = Vec::new();
+    let toml = book_root.join("book.toml");
+    if toml.is_file() {
+        out.push(RenderAsset {
+            rel: "book.toml".to_string(),
+            from: toml,
+        });
+    }
+    let theme = book_root.join("theme");
+    let mut files = Vec::new();
+    collect_assets_into(&theme, &theme, &mut files);
+    out.extend(files.into_iter().map(|a| RenderAsset {
+        rel: format!("theme/{}", a.rel),
+        from: a.from,
+    }));
+    out.sort_by(|a, b| a.rel.cmp(&b.rel));
+    out
+}
+
 /// Walk `dir`, recording every non-markdown file relative to `src`.
 ///
 /// A directory that cannot be read is skipped rather than fatal: a book whose
@@ -1047,13 +1078,17 @@ pub fn read_assets(assets: &[RenderAsset]) -> Result<Vec<AssetBytes>, PublishErr
 }
 
 /// Every asset of the book at `book_root`, read — what [`site_fingerprint`]
-/// needs beside the book and the lock.
+/// needs beside the book and the lock: the `src/` files paper also gets,
+/// then `book.toml` and `theme/**`, which only the HTML book loads
+/// ([`theme_assets`]). A book with neither keeps the fingerprint it had.
 ///
 /// # Errors
 ///
 /// As [`read_assets`].
 pub fn site_assets(book_root: &Path) -> Result<Vec<AssetBytes>, PublishError> {
-    read_assets(&book_assets(book_root))
+    let mut all = book_assets(book_root);
+    all.extend(theme_assets(book_root));
+    read_assets(&all)
 }
 
 /// The contents of `.bower-site`.
@@ -2303,6 +2338,82 @@ mod publish_tests {
         assert_eq!(
             read[0],
             ("figures/m3/gate-ch02.svg".to_string(), b"<svg/>".to_vec())
+        );
+    }
+
+    /// A throwaway book root with a `src/` chapter and a figure, for the
+    /// theme tests to add to.
+    fn theme_fixture(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("bower-theme-{name}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src/figures")).unwrap();
+        std::fs::write(dir.join("src/ch01.md"), "# One\n").unwrap();
+        std::fs::write(dir.join("src/figures/x.svg"), "<svg/>").unwrap();
+        dir
+    }
+
+    #[test]
+    fn theme_assets__lists_theme_files_and_book_toml_in_order() {
+        // EPIC-19 Phase 3: the script that upgrades a picture to a table lives
+        // in theme/, and book.toml is what loads it. Neither is under src/, so
+        // neither reached the fingerprint — editing them left `bower status`
+        // saying the site was in sync (EPIC-18 § Where each piece belongs).
+        let dir = theme_fixture("lists");
+        std::fs::create_dir_all(dir.join("theme/sub")).unwrap();
+        std::fs::write(dir.join("theme/b.js"), "b").unwrap();
+        std::fs::write(dir.join("theme/a.css"), "a").unwrap();
+        std::fs::write(dir.join("theme/sub/c.js"), "c").unwrap();
+        std::fs::write(dir.join("theme/.DS_Store"), "junk").unwrap();
+        std::fs::write(dir.join("book.toml"), "[book]\n").unwrap();
+        let rels: Vec<String> = theme_assets(&dir).into_iter().map(|a| a.rel).collect();
+        assert_eq!(
+            rels,
+            ["book.toml", "theme/a.css", "theme/b.js", "theme/sub/c.js"]
+        );
+        // The paper copy is untouched: a theme file is HTML-only and never
+        // something a chapter links.
+        let paper: Vec<String> = book_assets(&dir).into_iter().map(|a| a.rel).collect();
+        assert_eq!(paper, ["figures/x.svg"]);
+    }
+
+    #[test]
+    fn site_assets__a_theme_edit_changes_the_fingerprint() {
+        let (book, _) = sample_plan();
+        let dir = theme_fixture("edit");
+        std::fs::create_dir_all(dir.join("theme")).unwrap();
+        std::fs::write(dir.join("theme/table.js"), "// one").unwrap();
+        let before = site_fingerprint(&book, "lock", &site_assets(&dir).unwrap());
+        std::fs::write(dir.join("theme/table.js"), "// two").unwrap();
+        let after = site_fingerprint(&book, "lock", &site_assets(&dir).unwrap());
+        assert_ne!(before, after, "a theme script changes the rendered site");
+    }
+
+    #[test]
+    fn site_assets__a_book_toml_edit_changes_the_fingerprint() {
+        let (book, _) = sample_plan();
+        let dir = theme_fixture("toml");
+        std::fs::write(dir.join("book.toml"), "[output.html]\n").unwrap();
+        let before = site_fingerprint(&book, "lock", &site_assets(&dir).unwrap());
+        std::fs::write(
+            dir.join("book.toml"),
+            "[output.html]\nadditional-js = [\"theme/table.js\"]\n",
+        )
+        .unwrap();
+        let after = site_fingerprint(&book, "lock", &site_assets(&dir).unwrap());
+        assert_ne!(before, after, "book.toml decides what the HTML loads");
+    }
+
+    #[test]
+    fn site_assets__a_book_without_theme_or_book_toml_is_unchanged() {
+        // A site published before this landed, by a book with no theme/ and
+        // no book.toml, must not turn stale: only src/ assets, as before.
+        let (book, _) = sample_plan();
+        let dir = theme_fixture("plain");
+        let src_only = read_assets(&book_assets(&dir)).unwrap();
+        assert_eq!(site_assets(&dir).unwrap(), src_only);
+        assert_eq!(
+            site_fingerprint(&book, "lock", &site_assets(&dir).unwrap()),
+            site_fingerprint(&book, "lock", &src_only)
         );
     }
 

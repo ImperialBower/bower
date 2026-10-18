@@ -29,7 +29,9 @@
   `bower.lock` and every SHA `make build` produces are unchanged.
 - **Status:** Planned. Filed 18 October 2026 on `run-output` at `f4024d9`.
   The same day pkarena0-web `v0.2.0` relicensed to `MIT OR Apache-2.0`
-  (decision 0a, done). Nothing else built in any of the three repos.
+  (decision 0a, done) and Phase 3 — the fingerprint — was built on
+  `run-output` (commit pending). Nothing else built in any of the three
+  repos.
 
 ---
 
@@ -145,7 +147,7 @@ sees it, and `bower.lock` cannot move. The word "play" is already taken by
 | § Contract agreed; pkarena0-web EPIC opened, naming this one | pkarena0-web | Planned |
 | Phase 1 — `pk-table.js` embed build: custom element, scoped CSS, no fonts, release tarball on tag | pkarena0-web | Planned |
 | Phase 2 — `play/` tooling in the book: `pkarena.lock`, `fetch.sh`, `check.sh`, `make table-*` | bower repo (book side) | Planned |
-| Phase 3 — `site_fingerprint` hashes `theme/**` and `book.toml` | bower | Planned |
+| Phase 3 — `site_fingerprint` hashes `theme/**` and `book.toml` | bower | **Complete** — built 18 October 2026 on `run-output`, commit pending; `make` green (680 tests) |
 | Phase 4 — the mount: `theme/table.js`, `theme/table.css`, the picture, the prelude edit | *Rust for Failures* | Planned |
 | Phase 5 — the proof: Playwright hand to showdown, off-origin request count zero, paper check | bower repo | Planned |
 | Phase 6 — license carriage, docs, backlog | all three | Planned |
@@ -434,20 +436,26 @@ upgrade, and one `bower push` clears it. The sample book's `figures.js` and
 
 ### Phase 3 — The fingerprint (bower, proven on hello-playbook)
 
-- [ ] **3a.** `theme_assets(book_root)` beside `book_assets`
-  (`publish.rs:815`); `site_fingerprint` (`:996`) folds `theme/**` and
-  `book.toml` bytes after `src/` assets. Tests:
-  `fingerprint__a_theme_edit_changes_it`,
-  `fingerprint__book_toml_changes_it`,
-  `fingerprint__theme_order_is_path_order`,
-  and `fingerprint__a_book_without_theme_is_unchanged` pinned to today's
-  value for a theme-less fixture.
-- [ ] **3b.** `bower status` on `books/hello-playbook` reports the site stale
-  exactly once; note it in BACKLOG and `docs/TECHNICAL_DEBT.md:236`'s
-  neighbour, then close EPIC-18's deferred bullet.
-- [ ] **3c.** `bower-spec.md` gains a short section after § 16: "An embedded
-  app is a picture with a script behind it" — the M3 rule, the `theme/`
-  ownership, and the fingerprint's reach. One screen, no new grammar.
+- [x] **3a.** `theme_assets(book_root)` beside `book_assets`
+  (`publish.rs:815`); `site_assets` folds `book.toml` and `theme/**` after
+  the `src/` assets, so `site_fingerprint` (`:996`) and its callers are
+  unchanged. Tests, as built:
+  `theme_assets__lists_theme_files_and_book_toml_in_order` (order, dotfiles
+  skipped, `book_assets` untouched),
+  `site_assets__a_theme_edit_changes_the_fingerprint`,
+  `site_assets__a_book_toml_edit_changes_the_fingerprint`,
+  `site_assets__a_book_without_theme_or_book_toml_is_unchanged`.
+- [x] **3b.** Noted in `BACKLOG.md` (header, 18 October 2026) and
+  `docs/TECHNICAL_DEBT.md` (a checked item beside the cover-drift one);
+  EPIC-18's deferred bullet carries a closing pointer. Proven against the
+  binary on 18 October 2026: `make book`, then `bower status` said
+  `site in sync — 86 files`; one appended comment in
+  `theme/figures.js` → `site STALE — rendered from 262dc04f…, book is now
+  dddc722a…`; file restored → in sync. The one-time "stale" on each *live*
+  site will show at the next `bower status` against it.
+- [x] **3c.** `bower-spec.md` § 17 "Embedded apps: the picture is the
+  embed" — the M3 rule, the `theme/` ownership, the fingerprint's reach, no
+  new grammar.
 
 ### Phase 4 — The mount (*Rust for Failures*)
 
@@ -492,12 +500,15 @@ upgrade, and one `bower push` clears it. The sample book's `figures.js` and
 
 ## Test Plan
 
-- `fingerprint__a_theme_edit_changes_it` — one byte in `theme/x.js` changes
-  `site_fingerprint`; `bower status` then reports `SiteDrift`.
-- `fingerprint__book_toml_changes_it` — an `additional-js` edit is a stale
-  site.
-- `fingerprint__a_book_without_theme_is_unchanged` — a theme-less fixture
-  keeps its fingerprint from `f4024d9`.
+- `site_assets__a_theme_edit_changes_the_fingerprint` — one edit to
+  `theme/table.js` changes `site_fingerprint`; `bower status` then reports
+  `SiteDrift`.
+- `site_assets__a_book_toml_edit_changes_the_fingerprint` — an
+  `additional-js` edit is a stale site.
+- `site_assets__a_book_without_theme_or_book_toml_is_unchanged` — a
+  theme-less book keeps the fingerprint it had at `f4024d9`.
+- `theme_assets__lists_theme_files_and_book_toml_in_order` — path order,
+  dotfiles skipped, and `book_assets` (what paper copies) untouched.
 - `embed.spec.ts` (upstream) — the eight contract rules, one `test` each.
 - `table.spec.ts` (Phase 5) — a hand to showdown in the rendered book; one
   origin; the badge equals the lock's tag.
@@ -521,7 +532,7 @@ upgrade, and one `bower push` clears it. The sample book's `figures.js` and
 | `books/rust4failures/book.toml:18` | `additional-js`, `additional-css` |
 | `books/rust4failures/src/prelude/ch00a-introduction.md:111` | First mount |
 | `books/rust4failures/src/prelude/ch00e-the_plan.md:45` | Second mount or cross-reference |
-| `bower/src/publish.rs:815`, `:996` | `theme_assets`; the fingerprint |
+| `bower/src/publish.rs:815`, `:1049` | `theme_assets`; `site_assets` folds it in |
 | `Makefile:127-147` | `table-fetch`, `table-check`, `table-shot` |
 | `bin/check-dependencies:21` | Playwright, optional |
 | `bower-spec.md` | The one-screen section |
@@ -574,7 +585,7 @@ upgrade, and one `bower push` clears it. The sample book's `figures.js` and
 
 ```bash
 # bower: the fingerprint
-cargo test -p bower --lib -- fingerprint__
+cargo test -p bower --lib -- fingerprint__ theme_assets__ site_assets__
 make                                   # the gate: fmt, build, test, lint, docs
 
 # the pin
@@ -608,9 +619,9 @@ Exit criteria:
 3. The epub packs `table.png` and shows it at the mount; the PDF shows it.
 4. `make table-check` is green on a clean tree and red after one byte of
    the vendored wasm changes.
-5. `cargo test -p bower --lib -- fingerprint__` is green; editing
-   `books/hello-playbook/theme/figures.js` makes `bower status` report the
-   site stale.
+5. `cargo test -p bower --lib -- fingerprint__ theme_assets__ site_assets__`
+   is green; editing `books/hello-playbook/theme/figures.js` makes
+   `bower status` report the site stale.
 6. `bower.lock` of *Rust for Failures*, and every SHA `make build` produces
    for both books, are unchanged. `make` is green.
 7. § Measured holds the wasm's raw and brotli sizes, the script's bytes,
