@@ -144,8 +144,8 @@ sees it, and `bower.lock` cannot move. The word "play" is already taken by
 | Component | Repo | Status |
 |---|---|---|
 | Decision 0a — license matches the workspace | pkarena0-web | **Complete** — `v0.2.0`, 18 October 2026: `MIT OR Apache-2.0` |
-| § Contract agreed; pkarena0-web EPIC opened, naming this one | pkarena0-web | Planned |
-| Phase 1 — `pk-table.js` embed build: custom element, scoped CSS, no fonts, release tarball on tag | pkarena0-web | Planned |
+| § Contract agreed; pkarena0-web EPIC opened, naming this one | pkarena0-web | **Complete** — `EPIC-56_Embed_Build.md` at `ccb874e`, 18 October 2026 |
+| Phase 1 — `pk-table.js` embed build: custom element, scoped CSS, no fonts, release tarball on tag | pkarena0-web | **Complete** — v0.2.1 at `f90337c` (PR #39), 18 October 2026; `pk-table-v0.2.1.tar.gz` on the release, manifest verified |
 | Phase 2 — `play/` tooling in the book: `pkarena.lock`, `fetch.sh`, `check.sh`, `make table-*` | bower repo (book side) | Planned |
 | Phase 3 — `site_fingerprint` hashes `theme/**` and `book.toml` | bower | **Complete** — built 18 October 2026 on `run-output`, commit pending; `make` green (680 tests) |
 | Phase 4 — the mount: `theme/table.js`, `theme/table.css`, the picture, the prelude edit | *Rust for Failures* | Planned |
@@ -400,10 +400,9 @@ upgrade, and one `bower push` clears it. The sample book's `figures.js` and
   0.2.0). `fetch.sh` refuses a tarball whose license files are not those
   two. The vendored directory carries them and a `SOURCE` file naming the
   tag's URL.
-- [ ] **0b.** Agree § Contract; copy it into pkarena0-web as
-  `docs/EPIC-56_Embed_Build.md`, citing this file. Reserve `bots`.
-  (Drafted 18 October 2026 in the pkarena0-web clone, with a row in its
-  `EPICS.md`; checks when that commit lands.)
+- [x] **0b.** § Contract copied into pkarena0-web as
+  `docs/EPIC-56_Embed_Build.md` (`ccb874e`, 18 October 2026), citing this
+  file; `bots` reserved there and in its README.
 - [ ] **0c.** Confirm the two chapters that mount the table:
   `prelude/ch00a-introduction.md` under "SPOILER ALERT" (line 111) and
   `prelude/ch00e-the_plan.md` in place of its line-45 `TODO`, once that
@@ -412,17 +411,18 @@ upgrade, and one `bower push` clears it. The sample book's `figures.js` and
 
 ### Phase 1 — The embed build (pkarena0-web, as EPIC-56 there)
 
-- [ ] **1a.** `www/js/embed/pk-table.js`: the custom element over
-  `createTable` (`www/js/table.js:111`) and `makeCard`; `www/css/pk-table.css`
-  scoped under `pk-table`, no `@import`, system font stack.
-- [ ] **1b.** The eight contract behaviours, each a Playwright test in
-  `tests/embed.spec.ts`: no fetch before Deal; one origin; failure keeps the
-  picture; second instance degrades; focus kept; version equals tag.
-- [ ] **1c.** `deploy.yml`: on a tag push, tar the seven files, write
-  `MANIFEST.sha256`, `gh release create` with the tarball. Confirm
-  `hup-charts` is off by asserting the wasm size in the job.
-- [ ] **1d.** Tag the first release after `v0.2.0`; it carries
-  `pk-table-<tag>.tar.gz`. `v0.2.0` itself has no assets.
+- [x] **1a.** `www/js/embed/pk-table.js` (Shadow DOM, over `createTable`
+  and `makeCard`, with `buttonsFor` lifted from `main.js` into
+  `www/js/actions.js`); `www/css/pk-table.css`, no `@import`, no `url()`,
+  system font stack. Shipped in v0.2.1 (`f90337c`).
+- [x] **1b.** `tests/embed.spec.ts`: the eight rules plus a seed rule and a
+  script-off run, ten green; `tests/bundle.spec.ts` five more on the
+  artefact. The full pkarena0-web suite is 85.
+- [x] **1c.** A separate `release.yml` (not `deploy.yml`): release build,
+  `scripts/embed-bundle.mjs` (refuses tag ≠ crate version and wasm ≥
+  2.3 MB), tarball, `gh release upload --clobber`.
+- [x] **1d.** v0.2.1, 18 October 2026: `pk-table-v0.2.1.tar.gz`
+  (714,101 bytes; wasm 2,164,759) on the release; run 39172102196.
 
 ### Phase 2 — The pin and its tools (book side, this repo)
 
@@ -634,10 +634,11 @@ Exit criteria:
 
 ## Measured
 
-Filled by Phase 5. Until then the numbers are a local release build of
-pkarena0-web in its clone's `www/pkg/` (2 September 2026, v0.1.28 source;
-v0.2.0 changed no code): wasm 2,179,276 raw / 687,744 gzip / 482,903 brotli;
-glue 18,486 / 4,684 / 4,031. Within budget before any work.
+Filled by Phase 5. Until then, the release itself: `pk-table-v0.2.1.tar.gz`
+holds a 2,164,759-byte wasm (484 KB brotli measured on the equivalent local
+build), 18,442 bytes of glue, `pk-table.js` 33,422 and `pk-table.css`
+13,418 — 46.8 KB for the pair against the 60 KB budget. Within budget before
+the book's own work starts.
 
 | | raw | brotli | note |
 |---|---|---|---|
