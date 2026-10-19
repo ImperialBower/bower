@@ -71,9 +71,21 @@ fn captured_outputs_bind_every_legal_pair() {
     };
 
     // `green`'s verify block sits last in the book and reaches back by name.
-    assert_eq!(captures("green"), vec![Capture::Check, Capture::Verify]);
+    assert_eq!(
+        captures("green"),
+        vec![Capture::Check, Capture::Run, Capture::Verify]
+    );
     assert_eq!(captures("broken"), vec![Capture::Check]);
-    assert_eq!(captures("red"), vec![Capture::Check, Capture::Verify]);
+    assert_eq!(
+        captures("red"),
+        vec![Capture::Check, Capture::Run, Capture::Verify]
+    );
+
+    let green = steps.iter().find(|s| s.id.0 == "green").unwrap();
+    assert_eq!(
+        green.outputs[1].run.as_deref(),
+        Some("cargo run -q --example answer")
+    );
 
     assert_eq!(
         steps[1].outputs[0].lines,

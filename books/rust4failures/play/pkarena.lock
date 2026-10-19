@@ -1,0 +1,15 @@
+# pkarena.lock — which build of pkarena0-web's <pk-table> this book carries
+# (EPIC-19). `make table-fetch` downloads the tag's release tarball into
+# src/play/pkarena/ and rewrites [files]; `make table-check` proves the
+# committed bytes are still these. Edit `tag`, run fetch, commit both.
+tag = "v0.2.2"
+
+[files]
+"LICENSE-APACHE" = "sha256:0581c6f3ef78eaa2661f52320e10a5245252085276c3fc63d995fdbc3aeb542a"
+"LICENSE-MIT" = "sha256:c610d08b2ee0c4bb17a14bd7f546d03737830e0b230da2addf44759a4297c0b3"
+"MANIFEST.sha256" = "sha256:672279dad5ca33df39fc2cf23a80a18898ad0d1947cc1e9e57e2b7446ce83bec"
+"SOURCE" = "sha256:ea1a8f250f6276de0072c309c2a538381c23986894fc9a1d4affb35c5fbbb604"
+"pk-table.css" = "sha256:906db262df9ab3958c57b09681cbdb23bb5ca519afaab247e26a3bc6f9296c32"
+"pk-table.js" = "sha256:dbbfc7bd9bbf2ff605cded3569d1409f76d7b6259948df437b8fdb56318705bd"
+"pkarena0_web.js" = "sha256:aa34b6f11cfaf35130f27da8a58e264018ad0b6a49c5ab25ce0eea964242e162"
+"pkarena0_web_bg.wasm" = "sha256:fc2b8d33900660501b3c697d1e63de98f41eb42ce22ea6deabb12184803e3cd7"

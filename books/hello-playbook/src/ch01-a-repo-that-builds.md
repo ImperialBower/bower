@@ -43,12 +43,17 @@ would want to check out.
 
 This step writes no files. `op="none"` declares a commit that exists only to
 mark a moment in the narrative — here, the moment you can first run the thing.
-The command is:
+Run it, and this is what it prints:
 
-```console
-$ cargo run
+<!-- bower repo="hello-playbook" output="run" run="cargo run -q" -->
+
+```text
 Hello, world!
 ```
 
-That fence has no directive above it, so Bower ignores it. Only fenced blocks
-introduced by a `<!-- bower … -->` comment become code in the repository.
+That fence is not code in the repository. Its directive says `output="run"`:
+the fence holds what `cargo run -q` printed at this step, and `bower verify`
+runs the program again and fails the day the two disagree. The caption above
+the fence, with the command in it, comes from the same directive. A fence with
+no `<!-- bower … -->` comment above it is ignored entirely; only directives
+make code, or claims about it.

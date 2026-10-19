@@ -215,6 +215,14 @@
   a raster cover is wanted — needs either a rasterizer dependency or a shell out
   to one, which is why it was not done.
 
+- [x] **`theme/` and `book.toml` were outside the site fingerprint.**
+  Found by EPIC-18 (its "Where each piece belongs"), closed by EPIC-19
+  Phase 3 on 18 October 2026: `publish::theme_assets` lists `book.toml` and
+  every file under `theme/`, and `site_assets` folds them in after the `src/`
+  assets. Four tests under `theme_assets__` / `site_assets__`. Consequence:
+  every book with a `theme/` reports its site stale exactly once after this
+  lands; one `bower push` clears it.
+
 - [ ] **A book's cover is outside every drift check.**
   Editing `cover.svg` or `cover.png` changes the epub and the PDF and nothing
   else. `site_fingerprint` covers the HTML render only, and correctly so — but

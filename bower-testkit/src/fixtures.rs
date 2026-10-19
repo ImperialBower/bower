@@ -401,7 +401,8 @@ pub fn exercise_forms() -> Fixture {
 
 /// Every legal `capture × expect` pair, bound both ways: `check` on a green
 /// step and its `verify` reaching back by `step=` from the end of the chapter,
-/// `check` on a `compile_fail` step, and both on a `test_fail` step. Two fences
+/// a `run` on the green step, `check` on a `compile_fail` step, and `check`,
+/// `run` and `verify` on a `test_fail` step. Two fences
 /// are empty: recorded and not-yet-recorded outputs plan alike.
 #[must_use]
 pub fn captured_outputs() -> Fixture {
@@ -415,6 +416,8 @@ pub fn captured_outputs() -> Fixture {
                 "```rust\npub fn answer() -> u32 { 42 }\n```\n\n",
                 "<!-- bower repo=\"failers\" output=\"check\" -->\n",
                 "```text\n```\n\n",
+                "<!-- bower repo=\"failers\" output=\"run\" run=\"cargo run -q --example answer\" -->\n",
+                "```text\n42\n```\n\n",
                 "<!-- bower repo=\"failers\" file=\"src/lib.rs\" op=\"replace\" step=\"broken\" expect=\"compile_fail\" -->\n",
                 "```rust\npub fn answer() -> u32 { \"42\" }\n```\n\n",
                 "<!-- bower repo=\"failers\" output=\"check\" -->\n",
@@ -423,6 +426,8 @@ pub fn captured_outputs() -> Fixture {
                 "```rust\npub fn answer() -> u32 { 41 }\n#[test]\nfn answers() { assert_eq!(answer(), 42); }\n```\n\n",
                 "<!-- bower repo=\"failers\" output=\"check\" -->\n",
                 "```text\n```\n\n",
+                "<!-- bower repo=\"failers\" output=\"run\" run=\"cargo run -q --example answer\" -->\n",
+                "```text\n41\n```\n\n",
                 "<!-- bower repo=\"failers\" output=\"verify\" -->\n",
                 "```text\n[...]\ntest answers ... FAILED\n[...]\n```\n\n",
                 "Back to the green step, by name:\n\n",
@@ -681,7 +686,8 @@ fn broken_exercises() -> Vec<(&'static str, Fixture)> {
 }
 
 /// Errors raised by output blocks: binding, a key of another kind of block, a
-/// second block for one capture, and a capture the verifier never runs.
+/// second block for one capture (for `run`, one command), a capture the
+/// verifier never runs, and a `run=` command missing or misplaced.
 fn broken_outputs() -> Vec<(&'static str, Fixture)> {
     vec![
         single(
@@ -703,6 +709,14 @@ fn broken_outputs() -> Vec<(&'static str, Fixture)> {
         single(
             "OutputNeverRuns",
             "<!-- bower repo=\"failers\" file=\"a.rs\" expect=\"compile_fail\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" output=\"verify\" -->\n```text\n```\n",
+        ),
+        single(
+            "RunCommandMissing",
+            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" output=\"run\" -->\n```text\n```\n",
+        ),
+        single(
+            "RunCommandMisplaced",
+            "<!-- bower repo=\"failers\" file=\"a.rs\" run=\"cargo run -q\" -->\n```rust\nx\n```\n",
         ),
     ]
 }

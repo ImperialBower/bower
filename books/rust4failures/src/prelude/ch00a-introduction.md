@@ -101,40 +101,6 @@ like to plunk down a few hundreds every now and then on a tournament. More often
 watching WSOP tournaments and shows on Poker Go. Please be careful. This code is not designed
 to encourage you to gamble.
 
-## Why Rust?
-
-TBH, this is a bet. For a long time I've felt like the domain surface of complex software systems is much too wide,
-unorganized, and exposed. Now that we are living through the era of agentic coding solutions, we are seeing
-that risk manifest in real time. Agentic coding systems may not be the best at constructing architectural beauty, but
-they can sure as shit act like a million chaos monkeys. Organizations will have no choice but to tighten up everything.
-
-When you get right down to it, Rust is a trauma response from the years and years of defects created by other
-languages. I am a firm believer in making problems impossible instead of traditional creating controls to prevent them.
-Rust can create shit systems with the best of them, but by its very design it makes a whole collection of code crimes simply
-impossible to commit.
-
-Programming languages like JavaScript and Python were never designed to be the source of truth of complex systems.
-Suddenly, the velocity of code change is accelerating exponentially, and languages designed with flexibility in mind
-are seeing that feature being used against them. Anyone maintaining systems now is seeing that effect in real time.
-Security alerts about popular libraries are now a daily occurrence. Agentic coding systems may not be the best at
-constructing architectural beauty, but they can sure as shit act like a million chaos monkeys.
-
-You see, when I talk about failing as a skill, it's all about controlled failure.
-Minimizing risk. Python, and other scripting languages like it, are so flexible that the variance they introduce,
-compounded by the velocity of the coding agents that produce it, creates a terrifying cocktail. Add on to that the fact
-that many of the people using these systems have no fucking clue what the code they are creating actually does.
-
-Rust, combined with disciplined design and technologies like web assembly, offer a way to simplify and organize what
-has traditionally been a mess, outside of the exalted chambers of bank mainframe system developers. Not only do I believe that
-but I intend to prove it.
-
-That doesn't mean that these languages like Python and JavaScript won't play a supporting role
-in this exercise. One of my favorite returns of investment in the way I have been coding, is how easily I can take my
-core library and wrap it in [Python](https://pypi.org/project/pkcore-py/) or
-[Node.JS](https://www.npmjs.com/package/@imperialbower/pkcore). How I can use that same single library and create not
-just [one](https://github.com/ImperialBower/pkgto-web), but several
-[web applications](https://github.com/ImperialBower/pkarena0-web), all using a blob of code that's under 5MBs, and
-working with the same, battle tested library functioning as a single source of truth.
 
 ## SPOILER ALERT
 
@@ -148,6 +114,14 @@ as well as binding it to a [Python](https://pypi.org/project/pkcore-py/) or
 the same foundational codebase. There are many other examples that I have been playing with, including
 a client/server architecture where you can play against various AI bots, and a command line
 terminal client for those old school like me.
+
+Here is that table. Press **Deal** and play a hand against the eight bots, right here in the page.
+
+![The pkarena0-web table: eight bots, and you in the hero seat](../play/table.png)
+
+*The table is pkarena0-web v0.2.2 (MIT OR Apache-2.0), carried in this book unchanged; the
+[full table](https://imperialbower.github.io/pkarena0-web/) has an arena, replays and settings.
+In print you get the picture. Either way, it is built from the code you are about to build.*
 
 So, come along, as I show you how to turn failing into your superpower. Or don't.
 You're still going to fail. The question is, will you see it as the gift it really is?

@@ -201,12 +201,13 @@ pub enum BowerError {
     /// An `output` block carries a key that belongs to another kind of block:
     /// a tree key, `notebook`, `exercise`, `expect`, `include`, or a line key.
     OutputConflictingKeys { loc: Location },
-    /// A step already has an output block for this capture; reported at the
-    /// second one.
+    /// A step already has an output block for this capture — for `run`, for
+    /// this command; reported at the second one.
     OutputDuplicate {
         loc: Location,
         step: String,
         capture: Capture,
+        run: Option<String>,
     },
     /// The bound step never runs this capture's command: `verify` on a
     /// `compile_fail` step, or anything on a `none` step.
@@ -216,6 +217,11 @@ pub enum BowerError {
         capture: Capture,
         expect: Expect,
     },
+    /// `output="run"` without a `run="…"` command, or with a blank one.
+    RunCommandMissing { loc: Location },
+    /// `run="…"` on a block that is not `output="run"`: the command has no
+    /// fence to record into.
+    RunCommandMisplaced { loc: Location },
     /// A `branch=` or `merge=` value cannot name a branch (EPIC-09).
     InvalidBranchName {
         loc: Location,
@@ -319,6 +325,8 @@ impl BowerError {
             | Self::OutputConflictingKeys { loc }
             | Self::OutputDuplicate { loc, .. }
             | Self::OutputNeverRuns { loc, .. }
+            | Self::RunCommandMissing { loc }
+            | Self::RunCommandMisplaced { loc }
             | Self::InvalidBranchName { loc, .. }
             | Self::ConflictingLineInStep { loc, .. }
             | Self::MergeUnknownBranch { loc, .. }
@@ -489,7 +497,21 @@ impl std::fmt::Display for BowerError {
                 f,
                 "{loc}: output block carries keys of another kind of block; it names only its repo, step, and capture"
             ),
-            Self::OutputDuplicate { loc, step, capture } => write!(
+            Self::OutputDuplicate {
+                loc,
+                step,
+                capture,
+                run: Some(command),
+            } => write!(
+                f,
+                "{loc}: step `{step}` already has an output=\"{capture}\" block for `{command}`"
+            ),
+            Self::OutputDuplicate {
+                loc,
+                step,
+                capture,
+                run: None,
+            } => write!(
                 f,
                 "{loc}: step `{step}` already has an output=\"{capture}\" block"
             ),
@@ -501,6 +523,14 @@ impl std::fmt::Display for BowerError {
             } => write!(
                 f,
                 "{loc}: step `{step}` declares expect=\"{expect}\", so its `{capture}` command never runs"
+            ),
+            Self::RunCommandMissing { loc } => write!(
+                f,
+                "{loc}: output=\"run\" needs run=\"<command>\": the program whose output the fence records"
+            ),
+            Self::RunCommandMisplaced { loc } => write!(
+                f,
+                "{loc}: run=\"…\" belongs only on an output=\"run\" block"
             ),
             Self::InvalidBranchName { loc, name, reason } => {
                 write!(f, "{loc}: `{name}` cannot name a branch: {reason}")

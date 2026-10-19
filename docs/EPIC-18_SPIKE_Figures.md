@@ -732,6 +732,7 @@ engine call). M1 is out for any book: an offline reader gets an empty frame
 **Where each piece belongs.**
 
 - **bower** — the fingerprint over asset bytes (done in Phase 1, `e090537`).
+  *(Closed 18 October 2026 by EPIC-19 Phase 3: `theme_assets`.)*
   It still misses `theme/` and `book.toml`: editing `theme/pk-elements.js`,
   which draws M2 on screen, or `figures.js` leaves `bower status` saying the
   site is in sync. Hashing `theme/**` would mark every book's site stale once

@@ -43,6 +43,10 @@
 > a per-command `timeout` (default ten minutes), `--jobs N`, and a stop on the
 > first error. That closed the timeout finding and two of the three notes.
 
+> 18 October 2026: EPIC-19 Phase 3 — `site_fingerprint` now covers
+> `book.toml` and `theme/**` (`publish::theme_assets`), the gap EPIC-18
+> deferred. Every book's site will report stale once; a push clears it.
+
 ## In flight
 
 - **Migration — *Rust for Failures*** (spec § 11 Phase 5). The book lives in
@@ -60,7 +64,11 @@
   index (was EPIC-12 5b), and a hidden solution if the chapter map wants one
   (dropped from EPIC-13 5b). Next is the chapter map — the teaching order over
   `pkcore`'s `DIARY.md`, which is deliberately not the order the work was done
-  in.
+  in. Ch02 (`1stPerspective/ch02-cards.md`) is next: Gemini's `card_gemini.rs`
+  as a `compile_fail` Cargo example, the `::` fix, and its dealt hand as an
+  `output="run"` with the cards elided — set `check = "cargo check
+  --all-targets"` first (`docs/superpowers/specs/2026-10-12-run-output-design.md`
+  § 7.3).
   🤖 *Check before a push:* two `REJECTED_` drafts are listed in `SUMMARY.md`,
   so they would render into the published site.
 
@@ -75,7 +83,7 @@
 | **The scrubber** | [`docs/EPIC-15_Scrubber.md`](docs/EPIC-15_Scrubber.md) | Idea A3. About 11 KB of JSON per repo, and a widget under 16 KB with no dependencies, in the HTML book only. It is the project's first JavaScript. The reverse line map the idea assumed does not exist, so the kernel gains a line diff. Shares EPIC-12's file history. Eight phases; six open questions. |
 | **Editions** | [`docs/EPIC-16_Editions.md`](docs/EPIC-16_Editions.md) | Spec § 13 M2 with ideas B1, B3, B4 and C4. `bower edition cut` writes one file that is both the pin and the verification receipt. Adds `edition-<id>/…` step tags that never move, and releases that only ever gain files. Owns `[book] version`. Found that today's `--clobber` and `push --force --tags` would overwrite a frozen edition. B4's toolchain board and B1's DOIs are deferred. Six phases; eight open questions. |
 | **Figures (spike)** | [`docs/EPIC-18_SPIKE_Figures.md`](docs/EPIC-18_SPIKE_Figures.md) | ✅ Built 10 October 2026 on `epic-18-figures`; PR #14. An "Appendix: figures" in the sample book draws the gate and a hand-range grid five ways (M2, M3, M4, M5, M7) in HTML, epub and PDF, with a twelve-criterion scorecard. M1 (iframe) and M6 (pkcore in wasm) were measured off-book. `site_fingerprint` now covers asset bytes. `make figures` / `make figures-check` plus a path-filtered `figures.yml`, green on the PR. Recommends M3 for the sample book and M7, fed by pkcore at build time, for the poker books. Found pkcore 0.15 counting 0 combos for 42s/42o. |
-| **Figures** | EPIC-18 § Recommendation | Not yet written. Promote M3's SVG contract and `figures.js` to the documented way a bower book draws; hash `theme/` into the site fingerprint (it draws M2 and upgrades M3/M7, unseen by `bower status` today); one tab stop per figure, arrow keys inside (717 stops on the appendix page now); decide whether M4's per-target embed is worth building; start the poker drawing crate beside pkcore. |
+| **Figures** | EPIC-18 § Recommendation | Not yet written. Promote M3's SVG contract and `figures.js` to the documented way a bower book draws; ~~hash `theme/` into the site fingerprint~~ (done, EPIC-19 Phase 3, 18 October 2026); one tab stop per figure, arrow keys inside (717 stops on the appendix page now); decide whether M4's per-target embed is worth building; start the poker drawing crate beside pkcore. |
 | **Parts** | [`docs/EPIC-17_Chapter_Grouping.md`](docs/EPIC-17_Chapter_Grouping.md) | ✅ Built 19 September 2026 on `epic-17-parts`, awaiting its PR. `# Part` titles in `SUMMARY.md` now reach the epub's table of contents and the PDF as a page each, beside the HTML mdBook already drew. A `PartMark` sits beside the flat chapter list; an empty part is a load error; `site_fingerprint` covers marks. The sample book has three parts. No plan, lock, tag, or SHA moved. Open questions 2, 3 and 5 stay open, none blocking. |
 | **Authoring bridges** | spec § 14 | Obsidian and Scrivener. Explicitly scoped only after Phase 5. |
 | **Forges** | [`docs/DESIGN_Forges.md`](docs/DESIGN_Forges.md) | A `forgejo` `Forge` kind, named forges in `bower.toml`, per-forge link templates and rendering, and `bower forge up/down/status` over a three-service compose file. Also the first way to test the `Forge` trait end to end — the known gap below. Design written, not scheduled; five open questions of its own (§ 11), one of them EPIC-09's: whether Forgejo marks a PR merged when main is pushed past it. |
@@ -268,6 +276,16 @@ repository. See `bower-spec.md` § 12.
 
 ## Recently completed
 
+- **[EPIC-19 — the table in the page](docs/EPIC-19_Table.md)** (18–19
+  October 2026, `547bac1`, `a863dda`, `2ee38da` + the v0.2.2 bump) — a reader
+  of the HTML *Rust for Failures* presses Deal in the prelude and plays a hand
+  against pkcore's eight bots, from the book's own origin and nothing else;
+  the epub and PDF carry a 2× still of the same table. Upstream, pkarena0-web
+  grew `<pk-table>` (v0.2.1) and fixed its seats for a narrow host (v0.2.2);
+  the book vendors the release by tag and digest (`play/pkarena.lock`,
+  `make table-fetch`, `table-check`, `table-shot`, `table-e2e`), and
+  `theme/table.js` upgrades an ordinary picture in HTML only. The one bower
+  change: `site_fingerprint` hashes `theme/**` and `book.toml`.
 - **Parallel verification** (18 September 2026, `1715314` + `d2f04c6`) —
   four workers, each with its own target directory, results in document
   order, and the toolchain probe run one at a time. About 2× on the sample

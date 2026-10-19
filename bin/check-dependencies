@@ -21,6 +21,7 @@ optional=(
 	"node|asdf install nodejs 24.14.1|make figures, make figures-check"
 	"mmdc|npm install -g @mermaid-js/mermaid-cli|make figures: the M5 Mermaid figures"
 	"wasm-pack|cargo install wasm-pack (and: rustup target add wasm32-unknown-unknown)|make figures: the M7 wasm"
+	"npm|asdf install nodejs 24.14.1|make table-shot, make table-e2e: Playwright under books/rust4failures/play/"
 )
 
 missing=0

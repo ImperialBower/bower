@@ -57,6 +57,9 @@ pub struct Block {
     /// step. Like a play cell it never joins a step or touches a tree;
     /// [`crate::plan`] binds it (EPIC-11).
     pub output: Option<Capture>,
+    /// `run="…"` on an `output="run"` block, whitespace-normalized: one space
+    /// between words, none at the ends.
+    pub run: Option<String>,
     /// `branch="…"`: the line this block's step sits on (EPIC-09). `None` is
     /// main.
     pub branch: Option<String>,
@@ -335,6 +338,15 @@ fn resolve(
         }
     }
 
+    // `run=` is the command an `output="run"` fence records, and nothing else.
+    if output == Some(Capture::Run) {
+        if directive.run.as_deref().is_none_or(|r| r.trim().is_empty()) {
+            errors.push(BowerError::RunCommandMissing { loc: loc.clone() });
+        }
+    } else if directive.run.is_some() {
+        errors.push(BowerError::RunCommandMisplaced { loc: loc.clone() });
+    }
+
     if output.is_some() {
         // An output block quotes what a command printed at a step. It names
         // its step and nothing else: not a tree, a cell, an exercise, or a
@@ -412,6 +424,9 @@ fn resolve(
         exercise: directive.exercise,
         exercise_block,
         output,
+        run: directive
+            .run
+            .map(|r| r.split_whitespace().collect::<Vec<_>>().join(" ")),
         branch: directive.branch,
         from: directive.from,
         merge: directive.merge,
@@ -691,6 +706,68 @@ mod block_tests {
             matches!(errors.0[0], BowerError::OutputConflictingKeys { .. }),
             "{errors}"
         );
+    }
+
+    #[test]
+    fn extract__run_output_keeps_its_command() {
+        let src = book(
+            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" output=\"run\" run=\"cargo run -q --example deal\" -->\n```text\nhi\n```\n",
+        );
+        let (blocks, errors) = extract(&src, &catalog());
+        assert!(errors.is_empty(), "{errors}");
+        let b = &blocks[1];
+        assert_eq!(b.output, Some(Capture::Run));
+        assert_eq!(b.run.as_deref(), Some("cargo run -q --example deal"));
+        assert_eq!(b.op, Op::Prose);
+    }
+
+    #[test]
+    fn extract__run_command_is_whitespace_normalized() {
+        // `run()` splits on whitespace anyway; one spelling means duplicates
+        // compare equal and the caption shows what a reader would type.
+        let src = book(
+            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" output=\"run\" run=\"  cargo   run  -q \" -->\n```text\n```\n",
+        );
+        let (blocks, errors) = extract(&src, &catalog());
+        assert!(errors.is_empty(), "{errors}");
+        assert_eq!(blocks[1].run.as_deref(), Some("cargo run -q"));
+    }
+
+    #[test]
+    fn extract__run_output_without_a_command_is_refused() {
+        for keys in ["", "run=\"\"", "run=\"   \""] {
+            let src = book(&format!(
+                "<!-- bower repo=\"failers\" output=\"run\" {keys} -->\n```text\nx\n```\n"
+            ));
+            let (blocks, errors) = extract(&src, &catalog());
+            assert!(blocks.is_empty(), "{keys}");
+            assert!(
+                errors
+                    .0
+                    .iter()
+                    .any(|e| matches!(e, BowerError::RunCommandMissing { .. })),
+                "{keys}: {errors}"
+            );
+        }
+    }
+
+    #[test]
+    fn extract__run_key_anywhere_else_is_refused() {
+        for directive in [
+            "<!-- bower repo=\"failers\" file=\"a.rs\" run=\"x\" -->",
+            "<!-- bower repo=\"failers\" output=\"check\" run=\"x\" -->",
+            "<!-- bower repo=\"failers\" exercise=\"Try\" run=\"x\" -->",
+        ] {
+            let src = book(&format!("{directive}\n```text\nx\n```\n"));
+            let (_, errors) = extract(&src, &catalog());
+            assert!(
+                errors
+                    .0
+                    .iter()
+                    .any(|e| matches!(e, BowerError::RunCommandMisplaced { .. })),
+                "{directive}: {errors}"
+            );
+        }
     }
 
     #[test]

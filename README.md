@@ -269,6 +269,28 @@ left out, so a fence can quote only what matters; `--record` keeps that trim
 while it still matches. The rendered page gets a caption with the command and a
 link for each error code.
 
+A step can also show what a *program* prints. `output="run"` names the command
+on the block itself:
+
+````markdown
+<!-- bower repo="hello-playbook" output="run" run="cargo run -q" -->
+```text
+Hello, world!
+```
+````
+
+`bower verify` runs it in the step's tree after `check` and `verify`, where
+the step's claim holds, and compares exactly as above: `[...]` elides lines
+that change between runs, such as a shuffled hand. The exit status is not part
+of the claim, so a program that panics on purpose can be quoted. The command is
+split on spaces and run without a shell. A program still running at the
+`timeout` fails `verify` and is never recorded.
+
+`cargo check` does not build `examples/`. A book that writes Cargo examples
+sets `check = "cargo check --all-targets"`, so an example that is meant not to
+compile is caught by `check` and not, later and for the wrong reason, by
+`cargo test`. Design: `docs/superpowers/specs/2026-10-12-run-output-design.md`.
+
 Which compiler says it matters, so a step runs on its tree's own
 `rust-toolchain.toml`, or else on the repo's `toolchain` key in `bower.toml`.
 Design: `docs/EPIC-11_Diagnostics.md`.

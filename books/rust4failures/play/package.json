@@ -1,0 +1,13 @@
+{
+  "name": "rust4failures-play",
+  "private": true,
+  "description": "EPIC-19: the proof and the still for the table in the page. Not a dependency of bower.",
+  "type": "module",
+  "scripts": {
+    "e2e": "playwright test",
+    "shot": "node shot.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.48.0"
+  }
+}

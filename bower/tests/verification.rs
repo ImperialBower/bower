@@ -332,6 +332,7 @@ fn upholds_every_step() {
     // Step rows start two spaces in; output rows start seven.
     let steps_ok = stdout.lines().filter(|l| l.starts_with("  ok ")).count();
     assert_eq!(steps_ok, 25, "{stdout}");
-    assert_eq!(stdout.matches("       ok   output=").count(), 2, "{stdout}");
+    // ch01's `cargo run -q`, ch04's `verify` and `check`.
+    assert_eq!(stdout.matches("       ok   output=").count(), 3, "{stdout}");
     assert!(stdout.contains("every claim holds"), "{stdout}");
 }

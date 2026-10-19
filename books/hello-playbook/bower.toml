@@ -31,6 +31,11 @@ keep_region_markers = false
 # "compiles, tests fail". `bower verify` needs both to tell them apart.
 check = "cargo check"
 verify = "cargo test"
+# The compiler for every step whose tree has no rust-toolchain.toml of its
+# own — the steps before chapter 3 writes one. Chapter 1 records what
+# `cargo run` prints, so which compiler builds it is part of the book. The
+# same pin the `toolchain` step writes.
+toolchain = "1.95.0"
 
 [repos.hello-playbook.links]
 # Three templates, three questions a reader might have about a block: which

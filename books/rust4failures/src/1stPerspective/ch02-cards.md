@@ -1,6 +1,7 @@
 # Cards
 
-The game is No Limit Texas Hold'em. 
+The game is No Limit Texas Hold'em, specifically an exploration of playing cards, and how they can be digitally programmed to reflect the different perspectives
+games of poker.
 
 At first I thought that I would try to organize this, weaving in theory into the code as we code together, demonstrating
 a planned, rational journey together. I find it extremely inspiring how developers can plan out what they want to 
@@ -8,13 +9,7 @@ accomplish with clear design documents for
 [games](https://gamedevbeginner.com/how-to-write-a-game-design-document-with-examples/) or
 [complex systems](https://dzone.com/articles/guide-to-write-a-system-design-document), and I've certainly written
 many of the latter in a professional capacity, except that's not how I approached the work that is the foundation of
-this book, and it's not how I want to write about it. 
-
-This is an exploration of playing cards, and how they can be digitally programmed to reflect the different perspectives
-games of poker, the game I fell in love with watching Mike Sexton and Vince Van Patton hosting the World Poker Tour
-TV show... [Chris Moneymaker going up against Sammy Farha](https://www.youtube.com/watch?v=93o3jWcC8-c) at the WSOP Main
-Event Final Table... and [Daniel Negreanu getting crushed by Gus Hansen](https://www.youtube.com/watch?v=vjM60lqRhPg) in
-the most brutal hand I have evern seen on High Stakes Poker.
+this book, and it's not how I want to write about it.
 
 I guess the formal definition of the area of exploration is called 
 [Domain-driven design](https://en.wikipedia.org/wiki/Domain-driven_design), a term coined by Eric Evans in 2003 in a
@@ -48,10 +43,6 @@ I started this because I like watching poker shows, and I was curious about all 
 show, and about the poker solvers that they talk about. I wanted to take the game, and try to distill it down to
 it's essence, and then see how the types that make it up can be shaped into more complex things. 
 
-As soon as Daniel Negreanu started talking about 
-[GTO and Modern Poker Theory](https://www.youtube.com/watch?v=iPByaVUKI90&list=PLM-T-kMA6w0zDNy1Xa2x0zUusqKibNYVe),
-I became fascinated about poker solvers, and rather than buy one, why not try to write one. I mean, what could be so
-hard that a three time college dropout with a C average in high school math classes couldn't solve?
 
 -------
 -------

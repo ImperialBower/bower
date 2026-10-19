@@ -113,6 +113,7 @@ mod record_tests {
                     .map(|(line, result, live)| OutputVerdict {
                         loc: Location::new("src/ch.md", line),
                         capture: Capture::Check,
+                        run: None,
                         live: v(live),
                         result,
                     })

@@ -29,7 +29,7 @@ use bower::replay::{Replayer, book_name, final_blobs, scaffolding};
 use bower::status::{
     LockDrift, RepoDrift, SiteDrift, StatusReport, lock_drift, repo_drift, site_drift,
 };
-use bower::verify::{OutputResult, Verdict, Verifier, VerifyReport};
+use bower::verify::{OutputResult, OutputVerdict, Verdict, Verifier, VerifyReport};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -447,7 +447,8 @@ fn run_verify(
     } else {
         print_output_problems(&reports)
     };
-    if broken_total + drifted + unrecorded == 0 {
+    let (unstarted, timed_out) = print_run_failures(&reports);
+    if broken_total + drifted + unrecorded + unstarted + timed_out == 0 {
         println!("\nevery claim holds");
         return ExitCode::SUCCESS;
     }
@@ -459,6 +460,12 @@ fn run_verify(
     }
     if unrecorded > 0 {
         eprintln!("{unrecorded} output(s) are not recorded yet");
+    }
+    if unstarted > 0 {
+        eprintln!("{unstarted} program(s) could not start");
+    }
+    if timed_out > 0 {
+        eprintln!("{timed_out} program(s) ran past the timeout");
     }
     ExitCode::FAILURE
 }
@@ -479,8 +486,15 @@ fn print_rows(report: &VerifyReport) {
                 OutputResult::Drifted(_) => "drft",
                 OutputResult::NotRecorded => "todo",
                 OutputResult::Unjudged => "skip",
+                OutputResult::TimedOut => "time",
+                OutputResult::CouldNotRun(_) => "err ",
             };
-            println!("       {mark} output={:<6} {}", o.capture, o.loc);
+            let command = o
+                .run
+                .as_deref()
+                .map(|c| format!(" $ {c}"))
+                .unwrap_or_default();
+            println!("       {mark} output={:<6} {}{command}", o.capture, o.loc);
         }
     }
 }
@@ -534,8 +548,11 @@ fn print_output_problems(reports: &[VerifyReport]) -> (usize, usize) {
             OutputResult::Drifted(d) => {
                 drifted += 1;
                 eprintln!(
-                    "\n{}: the `{}` output of step `{}` has drifted, at line {} of the recording.",
-                    o.loc, o.capture, v.id, d.line
+                    "\n{}: the {} output of step `{}` has drifted, at line {} of the recording.",
+                    o.loc,
+                    label(o),
+                    v.id,
+                    d.line
                 );
                 eprintln!(
                     "    recorded: {}",
@@ -549,20 +566,79 @@ fn print_output_problems(reports: &[VerifyReport]) -> (usize, usize) {
                         .as_deref()
                         .unwrap_or("(nothing: not in the live output)")
                 );
-                eprintln!("    if the compiler is right, run: {record}");
+                let who = if o.run.is_some() {
+                    "program"
+                } else {
+                    "compiler"
+                };
+                eprintln!("    if the {who} is right, run: {record}");
             }
             OutputResult::NotRecorded => {
                 unrecorded += 1;
                 eprintln!(
-                    "\n{}: the `{}` output of step `{}` is not recorded yet.",
-                    o.loc, o.capture, v.id
+                    "\n{}: the {} output of step `{}` is not recorded yet.",
+                    o.loc,
+                    label(o),
+                    v.id
                 );
                 eprintln!("    run: {record}");
             }
-            OutputResult::Matches | OutputResult::Unjudged => {}
+            OutputResult::Matches
+            | OutputResult::Unjudged
+            | OutputResult::TimedOut
+            | OutputResult::CouldNotRun(_) => {}
         }
     }
     (drifted, unrecorded)
+}
+
+/// How a report names an output: its capture, or a run output's command.
+fn label(o: &OutputVerdict) -> String {
+    match &o.run {
+        Some(command) => format!("`{command}`"),
+        None => format!("`{}`", o.capture),
+    }
+}
+
+/// Every run output whose program could not start or ran past the timeout;
+/// returns (could not start, timed out). Reported with or without
+/// `--record`: there is nothing to record.
+fn print_run_failures(reports: &[VerifyReport]) -> (usize, usize) {
+    let (mut unstarted, mut timed_out) = (0, 0);
+    for report in reports {
+        for (v, o) in report.outputs() {
+            match &o.result {
+                OutputResult::CouldNotRun(reason) => {
+                    unstarted += 1;
+                    eprintln!(
+                        "\n{}: the {} output of step `{}` could not start: {reason}.",
+                        o.loc,
+                        label(o),
+                        v.id
+                    );
+                    eprintln!(
+                        "    run=\"…\" is split on spaces and started without a shell; \
+                         run a script as `sh script.sh`, or give it a shebang"
+                    );
+                }
+                OutputResult::TimedOut => {
+                    timed_out += 1;
+                    eprintln!(
+                        "\n{}: the {} output of step `{}` ran past the timeout and was killed.",
+                        o.loc,
+                        label(o),
+                        v.id
+                    );
+                    eprintln!(
+                        "    make the program finish, or raise `timeout` under [repos.{}] in bower.toml",
+                        report.repo
+                    );
+                }
+                _ => {}
+            }
+        }
+    }
+    (unstarted, timed_out)
 }
 
 fn run_status(

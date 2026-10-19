@@ -486,6 +486,8 @@ pub fn output_caption(
         Capture::Verify => links
             .and_then(|l| l.verify.as_deref())
             .unwrap_or(DEFAULT_VERIFY),
+        // `plan` refuses an `output="run"` block without its command.
+        Capture::Run => output.run.as_deref().unwrap_or_default(),
     };
     let mut parts = vec![
         format!("$ {command}"),
@@ -921,6 +923,21 @@ mod render_tests {
     fn tiny_plan(text: &str) -> BookPlan {
         let book = BookSource::from_chapters(vec![Chapter::new("src/ch01.md", text)]);
         plan(&book, &RepoCatalog::from_names(&["r"])).unwrap()
+    }
+
+    #[test]
+    fn output_caption__shows_a_run_outputs_own_command() {
+        let text = concat!(
+            "<!-- bower repo=\"r\" step=\"first\" file=\"src/lib.rs\" -->\n```rust\nx\n```\n",
+            "<!-- bower repo=\"r\" output=\"run\" run=\"cargo run -q --example card_gemini\" -->\n```text\nhi\n```\n",
+        );
+        let p = tiny_plan(text);
+        let step = &p.repo("r").unwrap().steps[0];
+        let caption = output_caption(step, &step.outputs[0], "r", None);
+        assert!(
+            caption.contains("$ cargo run -q --example card_gemini · step 001 of r"),
+            "{caption}"
+        );
     }
 
     const CH: &str = concat!(
