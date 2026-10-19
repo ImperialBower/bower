@@ -29,9 +29,10 @@
   `bower.lock` and every SHA `make build` produces are unchanged.
 - **Status:** Planned. Filed 18 October 2026 on `run-output` at `f4024d9`.
   The same day pkarena0-web `v0.2.0` relicensed to `MIT OR Apache-2.0`
-  (decision 0a, done) and Phase 3 — the fingerprint — was built on
-  `run-output` (commit pending). Nothing else built in any of the three
-  repos.
+  (decision 0a, done), Phase 3 — the fingerprint — shipped at `547bac1`,
+  Phase 1 shipped upstream as pkarena0-web v0.2.1 (`f90337c`), and Phase 2
+  — the pin and its tools — was built on `run-output` (commit pending).
+  Next: Phase 4, the mount.
 
 ---
 
@@ -146,7 +147,7 @@ sees it, and `bower.lock` cannot move. The word "play" is already taken by
 | Decision 0a — license matches the workspace | pkarena0-web | **Complete** — `v0.2.0`, 18 October 2026: `MIT OR Apache-2.0` |
 | § Contract agreed; pkarena0-web EPIC opened, naming this one | pkarena0-web | **Complete** — `EPIC-56_Embed_Build.md` at `ccb874e`, 18 October 2026 |
 | Phase 1 — `pk-table.js` embed build: custom element, scoped CSS, no fonts, release tarball on tag | pkarena0-web | **Complete** — v0.2.1 at `f90337c` (PR #39), 18 October 2026; `pk-table-v0.2.1.tar.gz` on the release, manifest verified |
-| Phase 2 — `play/` tooling in the book: `pkarena.lock`, `fetch.sh`, `check.sh`, `make table-*` | bower repo (book side) | Planned |
+| Phase 2 — `play/` tooling in the book: `pkarena.lock`, `fetch.sh`, `check.sh`, `make table-*` | bower repo (book side) | **Complete** — built 18 October 2026 on `run-output`, commit pending; v0.2.1 fetched, check green/red/green, `make failures` green |
 | Phase 3 — `site_fingerprint` hashes `theme/**` and `book.toml` | bower | **Complete** — built 18 October 2026 on `run-output`, commit pending; `make` green (680 tests) |
 | Phase 4 — the mount: `theme/table.js`, `theme/table.css`, the picture, the prelude edit | *Rust for Failures* | Planned |
 | Phase 5 — the proof: Playwright hand to showdown, off-origin request count zero, paper check | bower repo | Planned |
@@ -426,16 +427,30 @@ upgrade, and one `bower push` clears it. The sample book's `figures.js` and
 
 ### Phase 2 — The pin and its tools (book side, this repo)
 
-- [ ] **2a.** `books/rust4failures/play/pkarena.lock`, `fetch.sh`, `check.sh`
-  as § Design. `fetch.sh` refuses a tarball whose `MANIFEST.sha256` does not
-  verify.
-- [ ] **2b.** Root `Makefile`: `table-fetch`, `table-check`, `table-shot`
-  beside `failures:` (`Makefile:141`), using `R4F` (`:127`).
-  `make failures` runs `table-check` first.
+- [x] **2a.** `books/rust4failures/play/pkarena.lock`, `fetch.sh`, `check.sh`
+  as § Design. `fetch.sh` reads only the tag from the lock, downloads the
+  release asset over plain https (no `gh`), verifies the tarball's own
+  `MANIFEST.sha256` before a byte lands, refuses an unexpected file set or
+  licenses other than MIT and Apache-2.0, replaces `src/play/pkarena/`
+  wholesale, writes `SOURCE`, and rewrites `[files]` (eight entries; sorted
+  with `LC_ALL=C` — the macOS locale sorts `_bg.wasm` before `.js`, which
+  cost one refused run). `check.sh` compares every locked digest and flags
+  a file in the directory the lock does not name. The `table.png` check
+  joins it in Phase 4 with the picture.
+- [x] **2b.** Root `Makefile`: `table-fetch` and `table-check` beside
+  `failures:`, which now depends on `table-check` first. `table-shot`
+  comes with the picture in Phase 4.
 - [ ] **2c.** `bin/check-dependencies`: `node` already listed (`:21`);
-  add Playwright as optional for `table-shot` and the Phase 5 proof.
-- [ ] **2d.** `check.sh` red after `printf '\0' >> src/play/pkarena/pkarena0_web_bg.wasm`,
-  green after `git checkout -- …` (the user runs it). Record.
+  Playwright as optional joins it with `table-shot` (Phase 4), when there
+  is a target that needs it. Phase 2's tools are `curl`, `tar`, `shasum`.
+- [x] **2d.** Recorded 18 October 2026: `make table-fetch` → v0.2.1, eight
+  files, lock rewritten. `make table-check` → `byte for byte (8 files)`,
+  exit 0. One byte appended to the wasm → `pkarena0_web_bg.wasm differs
+  from the lock (v0.2.1)`, exit 2. A stray file → named as not in the lock.
+  `make table-fetch` again → green. Then `make failures` green with the
+  check first: 10 chapters rendered, the eight files under
+  `book/play/pkarena/`, 8 steps verified, `bower.lock` unchanged, status
+  in sync.
 
 ### Phase 3 — The fingerprint (bower, proven on hello-playbook)
 

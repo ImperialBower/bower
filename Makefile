@@ -138,7 +138,16 @@ failures-epub: ## render Rust for Failures as an epub (needs pandoc)
 failures-pdf: ## render Rust for Failures as a PDF (needs pandoc and typst)
 	cargo run -q -p bower -- --book $(R4F) publish --target pdf -o $(R4F)/published
 
-failures: failures-book ## build, verify and render Rust for Failures, then report drift
+# The table in the page (EPIC-19): a pinned pkarena0-web embed build under
+# src/play/pkarena/, fetched by tag and checked by digest. `failures` runs the
+# check first, so a drifted or hand-edited bundle is caught before a render.
+table-fetch: ## download the pkarena0-web build play/pkarena.lock names into src/play/pkarena/ and rewrite the lock
+	$(R4F)/play/fetch.sh
+
+table-check: ## prove src/play/pkarena/ is byte for byte what play/pkarena.lock names
+	$(R4F)/play/check.sh
+
+failures: table-check failures-book ## build, verify and render Rust for Failures, then report drift
 	cargo run -q -p bower -- --book $(R4F) build -o $(R4F_OUT)
 	cargo run -q -p bower -- --book $(R4F) verify
 	cargo run -q -p bower -- --book $(R4F) status -o $(R4F_OUT)
