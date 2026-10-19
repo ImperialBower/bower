@@ -32,3 +32,8 @@ published/
 # re-include a file whose parent directory is excluded, hence both lines.
 !/bin/
 !/bin/*
+
+# Rust for Failures' table (EPIC-19): Playwright under play/, and its runs
+books/*/play/node_modules/
+books/*/play/test-results/
+books/*/play/playwright-report/

@@ -17,22 +17,25 @@
   `pk-table.js` + its wasm + one stylesheet, mounted as a `<pk-table>` custom
   element with no fonts, no top bar, no log, no audio, pinned by tag and
   released as a tarball. The book vendors that build under `src/play/pkarena/`
-  with a lock of its tag and digests, places an ordinary `![…](play/pkarena/table.png)`
-  in the prelude, and a `theme/play.js` upgrades the picture to the live table
+  with a lock of its tag and digests, places an ordinary `![…](play/table.png)`
+  in the prelude, and a `theme/table.js` upgrades the picture to the live table
   in HTML only, the M3 move from EPIC-18 ("the image is the figure; the script
   only adds to it"). bower itself changes in one place: `site_fingerprint`
   learns to hash `theme/**` and `book.toml`, the gap EPIC-18 deferred.
 - **Proves it:** a Playwright run against the rendered book plays one hand to
   showdown and records that the page fetched nothing off its own origin;
-  `make play-check` is green on a clean tree and red after one byte of the
+  `make table-check` is green on a clean tree and red after one byte of the
   vendored wasm changes; the epub and the PDF carry the picture and the URL;
   `bower.lock` and every SHA `make build` produces are unchanged.
-- **Status:** Planned. Filed 18 October 2026 on `run-output` at `f4024d9`.
-  The same day pkarena0-web `v0.2.0` relicensed to `MIT OR Apache-2.0`
-  (decision 0a, done), Phase 3 — the fingerprint — shipped at `547bac1`,
-  Phase 1 shipped upstream as pkarena0-web v0.2.1 (`f90337c`), and Phase 2
-  — the pin and its tools — was built on `run-output` (commit pending).
-  Next: Phase 4, the mount.
+- **Status:** Built, commit pending. Filed 18 October 2026 on `run-output`
+  at `f4024d9`. The same day: pkarena0-web `v0.2.0` relicensed (0a); the
+  fingerprint shipped at `547bac1` (Phase 3); the embed shipped upstream as
+  pkarena0-web v0.2.1 (`f90337c`, Phase 1); the pin and its tools at
+  `a863dda` (Phase 2); the mount, the still and the proof built on
+  `run-output` (Phases 4 and 5, commit pending): three Playwright tests
+  green, epub and PDF carry the picture, `bower.lock` unchanged. Open: the
+  seat plates clip at the chapter's column width (corrigendum 4, upstream),
+  and 6b after the commit.
 
 ---
 
@@ -147,11 +150,11 @@ sees it, and `bower.lock` cannot move. The word "play" is already taken by
 | Decision 0a — license matches the workspace | pkarena0-web | **Complete** — `v0.2.0`, 18 October 2026: `MIT OR Apache-2.0` |
 | § Contract agreed; pkarena0-web EPIC opened, naming this one | pkarena0-web | **Complete** — `EPIC-56_Embed_Build.md` at `ccb874e`, 18 October 2026 |
 | Phase 1 — `pk-table.js` embed build: custom element, scoped CSS, no fonts, release tarball on tag | pkarena0-web | **Complete** — v0.2.1 at `f90337c` (PR #39), 18 October 2026; `pk-table-v0.2.1.tar.gz` on the release, manifest verified |
-| Phase 2 — `play/` tooling in the book: `pkarena.lock`, `fetch.sh`, `check.sh`, `make table-*` | bower repo (book side) | **Complete** — built 18 October 2026 on `run-output`, commit pending; v0.2.1 fetched, check green/red/green, `make failures` green |
-| Phase 3 — `site_fingerprint` hashes `theme/**` and `book.toml` | bower | **Complete** — built 18 October 2026 on `run-output`, commit pending; `make` green (680 tests) |
-| Phase 4 — the mount: `theme/table.js`, `theme/table.css`, the picture, the prelude edit | *Rust for Failures* | Planned |
-| Phase 5 — the proof: Playwright hand to showdown, off-origin request count zero, paper check | bower repo | Planned |
-| Phase 6 — license carriage, docs, backlog | all three | Planned |
+| Phase 2 — `play/` tooling in the book: `pkarena.lock`, `fetch.sh`, `check.sh`, `make table-*` | bower repo (book side) | **Complete** — `a863dda`, 18 October 2026; v0.2.1 fetched, check green/red/green, `make failures` green |
+| Phase 3 — `site_fingerprint` hashes `theme/**` and `book.toml` | bower | **Complete** — `547bac1`, 18 October 2026; `make` green (680 tests) |
+| Phase 4 — the mount: `theme/table.js`, `theme/table.css`, the picture, the prelude edit | *Rust for Failures* | **Complete** — built 18 October 2026 on `run-output`, commit pending; `src/play/table.png` 1500×1248 from `make table-shot`; `make failures` green, `bower.lock` unchanged |
+| Phase 5 — the proof: Playwright hand to showdown, off-origin request count zero, paper check | bower repo | **Complete** — 18 October 2026: `make table-e2e` 3 passed (served, script off, `file://`); epub packs the still, PDF page 8 shows it at 238 ppi; § Measured filled |
+| Phase 6 — license carriage, docs, backlog | all three | Partly — 6a done (licenses and `SOURCE` vendored, the caption names the tag and `check.sh` holds it to the lock); 6b after the Phase 4/5 commit |
 
 ---
 
@@ -177,7 +180,7 @@ sees it, and `bower.lock` cannot move. The word "play" is already taken by
 
 ## Scope
 
-- The mount is a Markdown image: `![…](play/pkarena/table.png)` with a caption
+- The mount is a Markdown image: `![…](play/table.png)` with a caption
   that names the live URL. No HTML in the chapter source, so the epub and
   the PDF need nothing new.
 - Any number of tables per page. `print.html` holds every chapter; the
@@ -213,15 +216,15 @@ sees it, and `bower.lock` cannot move. The word "play" is already taken by
 | Domain concept | Code construct | Status |
 |---|---|---|
 | **The Table** — one hand of NLHE, hero vs. bots | pkarena0-web `src/lib.rs` exports (`init_game`, `step_bot`, `human_action`, `next_hand`, `get_state`) | ✅ exists |
-| **The Embed** — a table that mounts into any element | `<pk-table>` in `www/js/embed/pk-table.js` + `pk-table.css` (new, upstream) | ❌ absent |
-| **The Release** — the embed as a versioned tarball | `pk-table-<tag>.tar.gz` on the GitHub release of each tag (new, upstream) | ❌ absent |
-| **The Pin** — which build the book carries | `books/rust4failures/play/pkarena.lock` (new) | ❌ absent |
+| **The Embed** — a table that mounts into any element | `<pk-table>` in `www/js/embed/pk-table.js` + `pk-table.css` (new, upstream) | ✅ done |
+| **The Release** — the embed as a versioned tarball | `pk-table-<tag>.tar.gz` on the GitHub release of each tag (new, upstream) | ✅ done |
+| **The Pin** — which build the book carries | `books/rust4failures/play/pkarena.lock` (new) | ✅ done |
 | **The Carriage** — vendored bytes reach all three targets | `book_assets` / `copy_assets` / `rebase_asset_links` (`publish.rs:815`, `:871`, `:569`) | ✅ exists |
-| **The Mount** — the picture that becomes the table | `![…](play/pkarena/table.png)` + `theme/table.js` (new) | ❌ absent |
-| **The Still** — what paper and the offline reader see | `src/play/pkarena/table.png` (new) | ❌ absent |
-| **The Fingerprint** — a theme edit makes the site stale | `site_fingerprint` (`publish.rs:996`) over `theme/**` + `book.toml` | 🟡 assets only |
-| **The Check** — vendored bytes = the pinned tag's bytes | `play/check.sh`, `make table-check` (new) | ❌ absent |
-| **The Proof** — a hand played in the rendered book | `play/e2e/table.spec.ts` (new) | ❌ absent |
+| **The Mount** — the picture that becomes the table | `![…](play/table.png)` + `theme/table.js` (new) | ✅ done |
+| **The Still** — what paper and the offline reader see | `src/play/table.png` (new) | ✅ done |
+| **The Fingerprint** — a theme edit makes the site stale | `site_fingerprint` (`publish.rs:996`) over `theme/**` + `book.toml` | ✅ done (`547bac1`) |
+| **The Check** — vendored bytes = the pinned tag's bytes | `play/check.sh`, `make table-check` (new) | ✅ done |
+| **The Proof** — a hand played in the rendered book | `play/e2e/table.spec.ts` (new) | ✅ done |
 
 ---
 
@@ -258,7 +261,7 @@ wasm are the same files the live site serves, so one build is measured once.
 ```html
 <script type="module" src="play/pkarena/pk-table.js"></script>
 <pk-table seed="42" delay="1000" base="play/pkarena/">
-  <img src="play/pkarena/table.png" alt="…">   <!-- kept until Deal; shown forever if wasm fails -->
+  <img src="play/table.png" alt="…">   <!-- kept until Deal; shown forever if wasm fails -->
 </pk-table>
 ```
 
@@ -314,8 +317,10 @@ play/
   pkarena.lock      tag = "v0.2.x"\n[files]\n"pk-table.js" = "sha256:…" …
   fetch.sh          downloads pk-table-<tag>.tar.gz by the lock's tag into src/play/pkarena/, verifies MANIFEST.sha256, rewrites the lock's digests
   check.sh          sha256 of every file under src/play/pkarena/ against the lock; exit 1 on any difference or any extra/missing file
-  shot.mjs          Playwright: serve the rendered book, Deal with the lock's seed, screenshot the table at 2× → src/play/pkarena/table.png
+  shot.mjs          Playwright: serve the rendered book, Deal with the theme's seed, screenshot the table at 2× → src/play/table.png
+  serve.mjs         a dependency-free static server for ../book, used by shot.mjs and the proof
   e2e/table.spec.ts the proof (Phase 5)
+  playwright.config.ts, package.json, package-lock.json — Playwright lives here only, never in bower
 ```
 
 `fetch.sh` is the only thing that writes under `src/play/pkarena/`; a reader
@@ -341,7 +346,7 @@ asserts it exists and is a PNG.
   "use strict";
   const root = typeof path_to_root === "string" ? path_to_root : "";
   const abs = (p) => new URL(root + p, document.baseURI).href;
-  for (const img of document.querySelectorAll('img[src*="play/pkarena/table.png"]')) {
+  for (const img of document.querySelectorAll('img[src*="play/table.png"]')) {
     const el = document.createElement("pk-table");
     el.setAttribute("base", abs("play/pkarena/"));
     if (img.dataset.seed) el.setAttribute("seed", img.dataset.seed);
@@ -404,11 +409,10 @@ upgrade, and one `bower push` clears it. The sample book's `figures.js` and
 - [x] **0b.** § Contract copied into pkarena0-web as
   `docs/EPIC-56_Embed_Build.md` (`ccb874e`, 18 October 2026), citing this
   file; `bots` reserved there and in its README.
-- [ ] **0c.** Confirm the two chapters that mount the table:
-  `prelude/ch00a-introduction.md` under "SPOILER ALERT" (line 111) and
-  `prelude/ch00e-the_plan.md` in place of its line-45 `TODO`, once that
-  chapter is listed. `print.html` then holds two live tables (rule 2);
-  decide whether the second should instead stay a picture there.
+- [x] **0c.** Decided 18 October 2026: one mount, under "SPOILER ALERT"
+  (`ch00a-introduction.md:117-123`). `ch00e-the_plan.md` is still not in
+  `SUMMARY.md`; when it is, its `TODO` becomes a cross-reference to the
+  prelude's table, not a second live one, so `print.html` holds one engine.
 
 ### Phase 1 — The embed build (pkarena0-web, as EPIC-56 there)
 
@@ -440,9 +444,11 @@ upgrade, and one `bower push` clears it. The sample book's `figures.js` and
 - [x] **2b.** Root `Makefile`: `table-fetch` and `table-check` beside
   `failures:`, which now depends on `table-check` first. `table-shot`
   comes with the picture in Phase 4.
-- [ ] **2c.** `bin/check-dependencies`: `node` already listed (`:21`);
-  Playwright as optional joins it with `table-shot` (Phase 4), when there
-  is a target that needs it. Phase 2's tools are `curl`, `tar`, `shasum`.
+- [x] **2c.** `bin/check-dependencies:24`: `npm` as optional, naming
+  `make table-shot` and `make table-e2e`. Playwright itself is pinned by
+  `play/package.json` + `package-lock.json` (`@playwright/test` 1.64.1) and
+  installed under `play/node_modules/` (gitignored) by a Makefile stamp
+  rule, once per lockfile change; it is not a dependency of bower.
 - [x] **2d.** Recorded 18 October 2026: `make table-fetch` → v0.2.1, eight
   files, lock rewritten. `make table-check` → `byte for byte (8 files)`,
   exit 0. One byte appended to the wasm → `pkarena0_web_bg.wasm differs
@@ -477,40 +483,58 @@ upgrade, and one `bower push` clears it. The sample book's `figures.js` and
 
 ### Phase 4 — The mount (*Rust for Failures*)
 
-- [ ] **4a.** `make table-fetch` at the relicensed tag; commit
-  `src/play/pkarena/` (seven files + `SOURCE`), `play/pkarena.lock`.
-- [ ] **4b.** `theme/table.js`, `theme/table.css`; `book.toml` gains
-  `additional-js = ["theme/table.js"]` and the CSS. Check whether
-  `{ data-seed=… }` on the image survives `mdbook-bower`; else a constant.
-- [ ] **4c.** `ch00a-introduction.md:111`: the sentence keeps its link and
-  gains the mount below it with a caption naming
-  `https://imperialbower.github.io/pkarena0-web/`. `ch00e-the_plan.md`:
-  the `TODO` becomes the second mount or a cross-reference, per 0c.
-- [ ] **4d.** `make table-shot` → `src/play/pkarena/table.png` at 2×, the
-  lock's seed, hero cards visible.
-- [ ] **4e.** `make failures`; `git diff --exit-code books/rust4failures/bower.lock`
-  (the user runs it) — nothing reached the plan.
+- [x] **4a.** Done in Phase 2 (`a863dda`): v0.2.1 vendored, lock written.
+- [x] **4b.** `theme/table.js` (27 lines: one `import()` of
+  `play/pkarena/pk-table.js`, every `img[src*="play/table.png"]` wrapped in
+  a `<pk-table base seed>`, the `catch` puts the `<img>` back),
+  `theme/table.css` (two rules for the host and its picture); `book.toml:18-21`
+  carries both. Checked: mdBook renders `![…](x.png){ data-seed=42 }` as the
+  image followed by the literal text `{ data-seed=42 }`, so the seed is the
+  constant `SEED = "42"` in the script (it seeds the lineup; see 4c in the
+  pkarena0-web EPIC-56 corrigendum).
+- [x] **4c.** `ch00a-introduction.md:117-123`: the sentence at `:111` keeps
+  its link; below it "Here is that table. Press **Deal** …", the image
+  `![…](../play/table.png)`, and an italic caption naming
+  `pkarena0-web v0.2.1 (MIT OR Apache-2.0)` and the live site. `ch00e`
+  untouched, per 0c.
+- [x] **4d.** `play/shot.mjs` + `make table-shot` (`Makefile:156`): serves
+  `book/`, presses Deal with `delay=0`, waits for the hero's turn,
+  `locator.screenshot()` at `deviceScaleFactor: 2` → `src/play/table.png`,
+  1500×1248, 403,559 bytes, badge `pkarena0-web v0.2.1`, A♠ K♣ in the hero
+  seat. `check.sh` now also requires the file to exist and start with the
+  PNG signature, and holds every `pkarena0-web vX.Y.Z` in a chapter to the
+  lock's tag (red first: "src/play/table.png is missing", exit 1).
+- [x] **4e.** `make failures` green 18 October 2026: 10 chapters → html,
+  8 steps verified, lock/repo/site in sync; `git diff --exit-code
+  books/rust4failures/bower.lock` clean.
 
 ### Phase 5 — The proof
 
-- [ ] **5a.** `play/e2e/table.spec.ts`: serve `target/rust4failures/book`
-  (or the HTML output dir `make failures` writes) on localhost; open the
-  prelude; press Deal; act until `pk-table:hand-over`; assert the badge
-  says the lock's tag; assert every request's origin is localhost.
-- [ ] **5b.** Script off (Playwright `javaScriptEnabled: false`): the
-  picture and the link, no `pk-table` in the DOM. `file://`: same.
-- [ ] **5c.** `make failures-epub failures-pdf`: the picture appears at the
-  mount in both; `unzip -l` the epub shows `table.png` packed; the PDF page
-  shows it (`pdftoppm` one page, eyeball, note the ppi).
-- [ ] **5d.** § Measured: wasm raw and brotli, `pk-table.js` + CSS bytes,
-  first-paint request count (must be zero for `play/`), time from Deal to
-  the first bot action on the laptop.
+- [x] **5a.** `play/e2e/table.spec.ts` + `playwright.config.ts`
+  (`webServer` = `serve.mjs` on `../book`, port 8719); `make table-e2e`
+  (`Makefile:159`). The served test: one `pk-table` holding the `<img>`,
+  `data-phase="idle"` before Deal, badge = the lock's tag, check/call until
+  `pk-table:hand-over`, and the set of request origins is exactly the
+  server's. Watched red first (no picture, no table), green after the
+  mount: 3 passed in 3.9 s.
+- [x] **5b.** Script off: no `pk-table`, one `img[src*="play/table.png"]`,
+  the live link visible. `file://`: the `import()` is refused, the `catch`
+  restores the image, `pk-table` count goes to 0. Both in the same spec.
+- [x] **5c.** 18 October 2026: the epub packs the still as
+  `EPUB/media/file4.png` (403,559 bytes, the same file); the PDF shows it on
+  page 8 as "Figure 5: The pkarena0-web table: eight bots, and you in the
+  hero seat" at 238 ppi (`pdfimages -list`).
+- [x] **5d.** § Measured filled. The pre-Deal count under `play/` is two,
+  not zero: the picture itself and `pk-table.js` (33 KB), which defines the
+  Deal button; the engine, its glue and its stylesheet are fetched on Deal
+  only. See corrigendum 2.
 
 ### Phase 6 — Carriage, docs, backlog
 
-- [ ] **6a.** `src/play/pkarena/LICENSE-MIT`, `LICENSE-APACHE` and `SOURCE`
-  are in the vendored set (fetch.sh writes `SOURCE`); the book's credits (or
-  the mount's caption) name the tag.
+- [x] **6a.** `src/play/pkarena/LICENSE-MIT`, `LICENSE-APACHE` and `SOURCE`
+  are in the vendored set and reach every target with the bundle; the
+  caption names `pkarena0-web v0.2.1 (MIT OR Apache-2.0)`, and `check.sh`
+  fails if a chapter's version and the lock's tag ever differ.
 - [ ] **6b.** Flip the Status table; add the result to `BACKLOG.md`
   § Recently completed; close the EPIC-18 fingerprint bullet in both places.
 
@@ -543,16 +567,18 @@ upgrade, and one `bower push` clears it. The sample book's `figures.js` and
 | pkarena0-web `docs/EPIC-56_Embed_Build.md` | The upstream EPIC; its phases are Phase 1 here |
 | pkarena0-web `www/js/embed/pk-table.js`, `www/css/pk-table.css`, `www/js/actions.js` (new) | The embed; the action row lifted out of `main.js` |
 | pkarena0-web `tests/embed.spec.ts` (new), `.github/workflows/deploy.yml` | Contract tests; the release tarball |
-| `books/rust4failures/play/{pkarena.lock,fetch.sh,check.sh,shot.mjs}` (new) | Pin, fetch, drift check, the still |
-| `books/rust4failures/play/e2e/table.spec.ts` (new) | The proof |
+| `books/rust4failures/play/{pkarena.lock,fetch.sh,check.sh,shot.mjs,serve.mjs}` (new) | Pin, fetch, drift check, the still, the server |
+| `books/rust4failures/play/{e2e/table.spec.ts,playwright.config.ts,package.json,package-lock.json}` (new) | The proof, and Playwright pinned beside it |
+| `books/rust4failures/src/play/table.png` (new) | The still, 2× |
 | `books/rust4failures/src/play/pkarena/` (new, vendored) | Seven files + `SOURCE` |
 | `books/rust4failures/theme/table.js`, `table.css` (new) | The upgrade |
-| `books/rust4failures/book.toml:18` | `additional-js`, `additional-css` |
-| `books/rust4failures/src/prelude/ch00a-introduction.md:111` | First mount |
-| `books/rust4failures/src/prelude/ch00e-the_plan.md:45` | Second mount or cross-reference |
+| `books/rust4failures/book.toml:18-21` | `additional-css`, `additional-js` |
+| `books/rust4failures/src/prelude/ch00a-introduction.md:117-123` | The mount |
+| `books/rust4failures/src/prelude/ch00e-the_plan.md:45` | A cross-reference once listed (0c) |
 | `bower/src/publish.rs:815`, `:1049` | `theme_assets`; `site_assets` folds it in |
-| `Makefile:127-147` | `table-fetch`, `table-check`, `table-shot` |
-| `bin/check-dependencies:21` | Playwright, optional |
+| `Makefile:141-160` | `table-fetch`, `table-check`, `table-shot`, `table-e2e`, the npm stamp |
+| `bin/check-dependencies:24` | `npm`, optional |
+| `.gitignore` | `books/*/play/node_modules/`, `test-results/`, `playwright-report/` |
 | `bower-spec.md` | The one-screen section |
 
 ## Reuse (do NOT recreate)
@@ -560,7 +586,7 @@ upgrade, and one `bower push` clears it. The sample book's `figures.js` and
 - `bower/src/publish.rs:815-887` — `book_assets`, `copy_assets`: the
   vendored files reach every target through these. No asset list anywhere.
 - `bower/src/publish.rs:569` — `rebase_asset_links` already fixes
-  `play/pkarena/table.png` for the single-file targets.
+  `play/table.png` for the single-file targets.
 - `books/hello-playbook/theme/figures.js:7-12`, `:33-34` — the page-relative
   `abs()` and the lazy `import()`; `table.js` is that shape.
 - `books/hello-playbook/figures/build.sh`, `compare.sh`, `check-m7.mjs` —
@@ -620,8 +646,8 @@ grep -rlE "https?://" books/rust4failures/src/play/pkarena/ || echo "no URLs in 
 ls -l books/rust4failures/src/play/pkarena/*.wasm
 brotli -c -q 11 books/rust4failures/src/play/pkarena/pkarena0_web_bg.wasm | wc -c
 
-# the proof
-npx playwright test books/rust4failures/play/e2e/table.spec.ts
+# the proof (installs Playwright under books/rust4failures/play/ once)
+make table-e2e
 
 # nothing else moved
 make build && git status --short books/   # empty
@@ -643,23 +669,86 @@ Exit criteria:
 6. `bower.lock` of *Rust for Failures*, and every SHA `make build` produces
    for both books, are unchanged. `make` is green.
 7. § Measured holds the wasm's raw and brotli sizes, the script's bytes,
-   and the first-paint request count for `play/` (zero).
+   and the first-paint request count for `play/` (the picture and the
+   element's module; none of the engine).
 
 ---
 
 ## Measured
 
-Filled by Phase 5. Until then, the release itself: `pk-table-v0.2.1.tar.gz`
-holds a 2,164,759-byte wasm (484 KB brotli measured on the equivalent local
-build), 18,442 bytes of glue, `pk-table.js` 33,422 and `pk-table.css`
-13,418 — 46.8 KB for the pair against the 60 KB budget. Within budget before
-the book's own work starts.
+18 October 2026, the vendored v0.2.1 in the rendered book, served by
+`play/serve.mjs` on the laptop (headless Chromium 156, warm cache).
 
 | | raw | brotli | note |
 |---|---|---|---|
-| `pkarena0_web_bg.wasm` | | | budget ≤ 2.3 MB / ≤ 600 KB |
-| `pkarena0_web.js` | | | |
-| `pk-table.js` + `pk-table.css` | | | budget ≤ 60 KB |
-| `table.png` | | | 2×, the lock's seed |
-| requests to `play/` before Deal | 0 | | the picture is an ordinary `<img>` |
-| Deal → first bot action | | | laptop, warm cache |
+| `pkarena0_web_bg.wasm` | 2,164,759 | 482,623 | budget ≤ 2.3 MB / ≤ 600 KB |
+| `pkarena0_web.js` | 18,442 | | |
+| `pk-table.js` + `pk-table.css` | 33,422 + 13,418 = 46,840 | | budget ≤ 60 KB |
+| `table.png` | 403,559 | | 1500×1248, 2×, seed 42 |
+| requests to `play/` before Deal | 2 | | `table.png` (the `<img>`) and `pk-table.js` (the element); page total 27 |
+| requests to `play/` after one Deal | 5 | | + `pkarena0_web.js`, `pk-table.css`, `pkarena0_web_bg.wasm`; no other origin |
+| Deal → `pk-table:ready` | 52 ms | | wasm fetched, instantiated, `version()` read |
+| Deal → `BotsActing` | 127 ms | | the first bot's turn; the hand then runs at `delay` (1 s) per action |
+
+---
+
+## Implementation corrigendum
+
+### 1. The still lives beside the vendored directory, not in it
+
+The design put `table.png` under `src/play/pkarena/`. Built, it is
+`src/play/table.png`: `fetch.sh` replaces `src/play/pkarena/` wholesale and
+the lock names everything in it, so a screenshot inside would be deleted by
+every fetch and flagged by every check. One level up, the directory stays
+"exactly the release, plus `SOURCE`", `fetch.sh` is untouched, and `check.sh`
+adds two assertions (exists, PNG signature). `theme/table.js` selects
+`img[src*="play/table.png"]`.
+
+### 2. Two requests before Deal, not zero
+
+The design counted the pre-Deal requests under `play/` as zero. The picture
+is itself a request, and `pk-table.js` must load before Deal because the
+element draws the Deal button — the contract gives the button to the
+element, not to the page. What rule 2 protects is the engine: glue, wasm and
+stylesheet are fetched on Deal only, measured above. Exit criterion 7
+reworded.
+
+### 3. `{ data-seed }` does not survive mdBook
+
+Verified with a one-chapter scratch book: the attribute block renders as
+literal text after the image. The seed is a constant in `theme/table.js`.
+Since the seed pins the lineup and not the cards, a constant is the right
+thing anyway: the eight bots in the picture are the eight the reader plays.
+
+### 4. The seat plates clip at the chapter's column width — upstream
+
+`src/play/table.png` shows `loose_aggressive` (UTG) and `loose_passive` (CO)
+cut at the frame's edges, and the live table in the page does the same.
+`pk-table.css:243` switches to compact seats on
+`@media (max-width: 759px)` — a *viewport* query — but the embed lives in
+mdBook's 750 px content column inside a 1280 px viewport, so the desktop
+plates (`.seat-plate { min-width: 120px }`, `:132`) run in a 750 px zone.
+The fix is a container query on `.pk-zone` (`container-type: inline-size`,
+`@container (max-width: 759px)`) in pkarena0-web, then a tag bump here and
+`make table-fetch && make table-shot`. Nothing in the mount can reach into
+the shadow root to do it. Open, for pkarena0-web EPIC-56's corrigendum.
+
+### 5. Playwright is pinned beside the proof
+
+EPIC-18 ran Playwright from a scratch directory. The proof and the still are
+Makefile targets now, so `play/package.json` pins `@playwright/test` and a
+stamp rule installs it under `play/node_modules/` once per lockfile change.
+bower's own `make` never touches it; `check-dependencies` lists `npm` as
+optional.
+
+### Phase status summary
+
+| Phase | Status | Notes |
+|---|---|---|
+| 0 (decisions, contract) | Shipped | 0a v0.2.0; 0b `ccb874e` upstream; 0c one mount |
+| 1 (embed build, upstream) | Shipped | pkarena0-web v0.2.1, `f90337c` |
+| 2 (pin and tools) | Shipped | `a863dda` |
+| 3 (fingerprint) | Shipped | `547bac1` |
+| 4 (mount, still) | Built | commit pending; corrigendum 1, 3, 4 |
+| 5 (proof) | Built | commit pending; `make table-e2e` 3 passed; corrigendum 2, 5 |
+| 6 (carriage, docs, backlog) | Partly | 6a done; 6b after the commit |

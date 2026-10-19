@@ -15,7 +15,10 @@ command = "mdbook-bower"
 
 [output.html]
 default-theme = "ayu"
-additional-css = ["theme/step-meta.css"]
+additional-css = ["theme/step-meta.css", "theme/table.css"]
+# The table in the prelude (EPIC-19): upgrades the picture to <pk-table> in
+# the browser; script off, file:// or a refused import keeps the picture.
+additional-js = ["theme/table.js"]
 
 # No "Run this code" button. mdBook offers one on every Rust block, which
 # sends the snippet to play.rust-lang.org wrapped in its own `fn main()`.

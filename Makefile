@@ -1,4 +1,4 @@
-.PHONY: default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity minimal plan slow book epub pdf figures figures-check ship-hello ship-hello-execute failures-book failures-epub failures-pdf failures ship-failures ship-failures-execute hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute
+.PHONY: table-fetch table-check table-shot table-e2e default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity minimal plan slow book epub pdf figures figures-check ship-hello ship-hello-execute failures-book failures-epub failures-pdf failures ship-failures ship-failures-execute hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute
 default: ayce
 
 help:  ## self-documenting: every target has a '## comment' printed here
@@ -146,6 +146,18 @@ table-fetch: ## download the pkarena0-web build play/pkarena.lock names into src
 
 table-check: ## prove src/play/pkarena/ is byte for byte what play/pkarena.lock names
 	$(R4F)/play/check.sh
+
+# The still and the proof need Playwright, which lives under play/ only (not a
+# dependency of bower); `npm ci` runs once per lockfile change.
+PLAY := $(R4F)/play
+$(PLAY)/node_modules/.package-lock.json: $(PLAY)/package-lock.json
+	cd $(PLAY) && npm ci --no-fund --no-audit
+
+table-shot: failures-book $(PLAY)/node_modules/.package-lock.json ## screenshot the table in the rendered book at 2× into src/play/table.png
+	cd $(PLAY) && node shot.mjs
+
+table-e2e: failures-book $(PLAY)/node_modules/.package-lock.json ## the proof: a hand in the rendered book from one origin; script off and file:// keep the picture
+	cd $(PLAY) && npx playwright test
 
 failures: table-check failures-book ## build, verify and render Rust for Failures, then report drift
 	cargo run -q -p bower -- --book $(R4F) build -o $(R4F_OUT)

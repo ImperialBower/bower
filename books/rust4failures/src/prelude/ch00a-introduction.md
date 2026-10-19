@@ -115,5 +115,13 @@ the same foundational codebase. There are many other examples that I have been p
 a client/server architecture where you can play against various AI bots, and a command line
 terminal client for those old school like me.
 
+Here is that table. Press **Deal** and play a hand against the eight bots, right here in the page.
+
+![The pkarena0-web table: eight bots, and you in the hero seat](../play/table.png)
+
+*The table is pkarena0-web v0.2.1 (MIT OR Apache-2.0), carried in this book unchanged; the
+[full table](https://imperialbower.github.io/pkarena0-web/) has an arena, replays and settings.
+In print you get the picture. Either way, it is built from the code you are about to build.*
+
 So, come along, as I show you how to turn failing into your superpower. Or don't.
 You're still going to fail. The question is, will you see it as the gift it really is?

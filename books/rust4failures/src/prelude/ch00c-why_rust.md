@@ -94,5 +94,53 @@ The same library is also used for wrappers in
 - and soon to be Elixir.
 
 Finally, the library is working as the foundation for a
-[server hosting various networked bots](https://github.com/ImperialBower/pkdealer), both programatic and AI driven, as
+[server hosting various networked bots](https://github.com/ImperialBower/pkdealer), both programmatic and AI driven, as
 well as [human backed clients](https://github.com/ImperialBower/pktui) interfacing with the server through gRPC.
+
+### A Revelation
+
+It was the introduction of agentic style of coding through such tools as CoPilot, OpenAI, and Claude Code that really
+brought clarity to what I was doing. When it first got pushed to be through GitHub's CoPilot, I figured sure, why not?
+Let's see what they got. 
+
+At first it was like an over-eager text completion. I found it very useful for things like the macros that make up the
+domain-specific language that is used for card ranges like `66+,AJs+,KQs,AJo+,KQo`, use in my
+[range tool](https://imperialbower.github.io/pkgto-web/) (_Which is still very much a WIP_). 
+
+I was really glad I didn't have to manually type code like: 
+
+```rust
+(22+) => {
+    Twos::from($crate::analysis::gto::DEUCES.to_vec()).extend(
+        &Twos::from($crate::analysis::gto::TREYS.to_vec()).extend(
+            &Twos::from($crate::analysis::gto::FOURS.to_vec()).extend(
+                &Twos::from($crate::analysis::gto::FIVES.to_vec()).extend(
+                    &Twos::from($crate::analysis::gto::SIXES.to_vec()).extend(
+                        &Twos::from($crate::analysis::gto::SEVENS.to_vec()).extend(
+                            &Twos::from($crate::analysis::gto::EIGHTS.to_vec()).extend(
+                                &Twos::from($crate::analysis::gto::NINES.to_vec()).extend(
+                                    &Twos::from($crate::analysis::gto::TENS.to_vec()).extend(
+                                        &Twos::from($crate::analysis::gto::JJ.to_vec()).extend(
+                                            &Twos::from($crate::analysis::gto::QQ.to_vec()).extend(
+                                                &Twos::from($crate::analysis::gto::KK.to_vec()).extend(
+                                                    &Twos::from($crate::analysis::gto::AA.to_vec())
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+};
+```
+
+I found that beyond that, the suggestions were often subpar, and creating linting issues that were easily caught by
+how strict my settings were and how good Rust's linting system was. 
+
+But then Anthropic's Claude Code entered the scene. At this point a had a mature library that had serialized the exact
+odds for every possible heads up 

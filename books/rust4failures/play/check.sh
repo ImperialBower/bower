@@ -39,8 +39,30 @@ for f in "$dir"/*; do
 	}
 done
 
+# The still (EPIC-19 Phase 4): src/play/table.png is what paper gets and what
+# the page shows before Deal. A screenshot is not byte-stable, so it is not
+# in the lock; it must exist and be a PNG. `make table-shot` regenerates it.
+png="$book/src/play/table.png"
+if [ ! -f "$png" ]; then
+	echo "table-check: src/play/table.png is missing — run \`make table-shot\`" >&2
+	status=1
+elif [ "$(head -c 8 "$png" | xxd -p)" != "89504e470d0a1a0a" ]; then
+	echo "table-check: src/play/table.png is not a PNG — run \`make table-shot\`" >&2
+	status=1
+fi
+
+# A chapter that names the build names this build: every "pkarena0-web vX.Y.Z"
+# in the prose must be the lock's tag, so a bump cannot leave a stale caption.
+while read -r said; do
+	[ -z "$said" ] && continue
+	[ "$said" = "pkarena0-web $tag" ] || {
+		echo "table-check: a chapter says \"$said\" but the lock is $tag" >&2
+		status=1
+	}
+done <<< "$(grep -rho 'pkarena0-web v[0-9][0-9.]*' "$book/src" --include='*.md' | sort -u)"
+
 if [ "$status" -eq 0 ]; then
-	echo "table-check: src/play/pkarena is pkarena0-web $tag, byte for byte ($(echo "$locked" | wc -l | tr -d ' ') files)"
+	echo "table-check: src/play/pkarena is pkarena0-web $tag, byte for byte ($(echo "$locked" | wc -l | tr -d ' ') files); the still and the caption agree"
 else
 	echo "table-check: run \`make table-fetch\` to restore the pinned build, or change the tag and fetch" >&2
 fi
