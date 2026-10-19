@@ -27,15 +27,16 @@
   `make table-check` is green on a clean tree and red after one byte of the
   vendored wasm changes; the epub and the PDF carry the picture and the URL;
   `bower.lock` and every SHA `make build` produces are unchanged.
-- **Status:** Built, commit pending. Filed 18 October 2026 on `run-output`
-  at `f4024d9`. The same day: pkarena0-web `v0.2.0` relicensed (0a); the
-  fingerprint shipped at `547bac1` (Phase 3); the embed shipped upstream as
+- **Status:** Shipped, last commit pending. Filed 18 October 2026 on
+  `run-output` at `f4024d9`. That day: pkarena0-web `v0.2.0` relicensed
+  (0a); the fingerprint at `547bac1` (Phase 3); the embed upstream as
   pkarena0-web v0.2.1 (`f90337c`, Phase 1); the pin and its tools at
-  `a863dda` (Phase 2); the mount, the still and the proof built on
-  `run-output` (Phases 4 and 5, commit pending): three Playwright tests
-  green, epub and PDF carry the picture, `bower.lock` unchanged. Open: the
-  seat plates clip at the chapter's column width (corrigendum 4, upstream),
-  and 6b after the commit.
+  `a863dda` (Phase 2); the mount, the still and the proof at `2ee38da`
+  (Phases 4 and 5). 19 October 2026: the seat plates clipped at the
+  chapter's column width, fixed upstream as pkarena0-web v0.2.2 (a container
+  query, corrigendum 4) and vendored here — the bump is one tag in the lock,
+  one version in the caption, `make table-fetch table-shot`; check, the three
+  Playwright tests and `make failures` green, `bower.lock` unchanged.
 
 ---
 
@@ -149,12 +150,12 @@ sees it, and `bower.lock` cannot move. The word "play" is already taken by
 |---|---|---|
 | Decision 0a — license matches the workspace | pkarena0-web | **Complete** — `v0.2.0`, 18 October 2026: `MIT OR Apache-2.0` |
 | § Contract agreed; pkarena0-web EPIC opened, naming this one | pkarena0-web | **Complete** — `EPIC-56_Embed_Build.md` at `ccb874e`, 18 October 2026 |
-| Phase 1 — `pk-table.js` embed build: custom element, scoped CSS, no fonts, release tarball on tag | pkarena0-web | **Complete** — v0.2.1 at `f90337c` (PR #39), 18 October 2026; `pk-table-v0.2.1.tar.gz` on the release, manifest verified |
+| Phase 1 — `pk-table.js` embed build: custom element, scoped CSS, no fonts, release tarball on tag | pkarena0-web | **Complete** — v0.2.1 at `f90337c` (PR #39), 18 October 2026; v0.2.2 on 19 October 2026 (compact seats by container query, EPIC-56 corrigendum 1); the book pins v0.2.2 |
 | Phase 2 — `play/` tooling in the book: `pkarena.lock`, `fetch.sh`, `check.sh`, `make table-*` | bower repo (book side) | **Complete** — `a863dda`, 18 October 2026; v0.2.1 fetched, check green/red/green, `make failures` green |
 | Phase 3 — `site_fingerprint` hashes `theme/**` and `book.toml` | bower | **Complete** — `547bac1`, 18 October 2026; `make` green (680 tests) |
-| Phase 4 — the mount: `theme/table.js`, `theme/table.css`, the picture, the prelude edit | *Rust for Failures* | **Complete** — built 18 October 2026 on `run-output`, commit pending; `src/play/table.png` 1500×1248 from `make table-shot`; `make failures` green, `bower.lock` unchanged |
-| Phase 5 — the proof: Playwright hand to showdown, off-origin request count zero, paper check | bower repo | **Complete** — 18 October 2026: `make table-e2e` 3 passed (served, script off, `file://`); epub packs the still, PDF page 8 shows it at 238 ppi; § Measured filled |
-| Phase 6 — license carriage, docs, backlog | all three | Partly — 6a done (licenses and `SOURCE` vendored, the caption names the tag and `check.sh` holds it to the lock); 6b after the Phase 4/5 commit |
+| Phase 4 — the mount: `theme/table.js`, `theme/table.css`, the picture, the prelude edit | *Rust for Failures* | **Complete** — `2ee38da`, 18 October 2026; still retaken at v0.2.2 on 19 October 2026 (1500×1248, every plate inside the frame); `make failures` green, `bower.lock` unchanged |
+| Phase 5 — the proof: Playwright hand to showdown, off-origin request count zero, paper check | bower repo | **Complete** — `2ee38da`, 18 October 2026: `make table-e2e` 3 passed (served, script off, `file://`); epub packs the still, PDF page 8 shows it at 238 ppi; § Measured filled. Green again at v0.2.2, 19 October 2026 |
+| Phase 6 — license carriage, docs, backlog | all three | **Complete** — 6a at `2ee38da`; 6b 19 October 2026 with the v0.2.2 bump (this table, `BACKLOG.md` § Recently completed) |
 
 ---
 
@@ -535,8 +536,9 @@ upgrade, and one `bower push` clears it. The sample book's `figures.js` and
   are in the vendored set and reach every target with the bundle; the
   caption names `pkarena0-web v0.2.1 (MIT OR Apache-2.0)`, and `check.sh`
   fails if a chapter's version and the lock's tag ever differ.
-- [ ] **6b.** Flip the Status table; add the result to `BACKLOG.md`
-  § Recently completed; close the EPIC-18 fingerprint bullet in both places.
+- [x] **6b.** 19 October 2026: Status table flipped; `BACKLOG.md`
+  § Recently completed carries the result and the EPIC-19 row moved out of
+  the open list; the EPIC-18 fingerprint bullet was closed in Phase 3b.
 
 ---
 
@@ -677,14 +679,16 @@ Exit criteria:
 ## Measured
 
 18 October 2026, the vendored v0.2.1 in the rendered book, served by
-`play/serve.mjs` on the laptop (headless Chromium 156, warm cache).
+`play/serve.mjs` on the laptop (headless Chromium 156, warm cache). At
+v0.2.2 (19 October 2026) the wasm is 2,164,758 raw / 482,884 brotli and
+`pk-table.css` 13,782; the rest is byte-identical but for the header.
 
 | | raw | brotli | note |
 |---|---|---|---|
 | `pkarena0_web_bg.wasm` | 2,164,759 | 482,623 | budget ≤ 2.3 MB / ≤ 600 KB |
 | `pkarena0_web.js` | 18,442 | | |
 | `pk-table.js` + `pk-table.css` | 33,422 + 13,418 = 46,840 | | budget ≤ 60 KB |
-| `table.png` | 403,559 | | 1500×1248, 2×, seed 42 |
+| `table.png` | 403,559 | | 1500×1248, 2×, seed 42 (v0.2.1 still; 432,885 at v0.2.2) |
 | requests to `play/` before Deal | 2 | | `table.png` (the `<img>`) and `pk-table.js` (the element); page total 27 |
 | requests to `play/` after one Deal | 5 | | + `pkarena0_web.js`, `pk-table.css`, `pkarena0_web_bg.wasm`; no other origin |
 | Deal → `pk-table:ready` | 52 ms | | wasm fetched, instantiated, `version()` read |
@@ -728,10 +732,25 @@ cut at the frame's edges, and the live table in the page does the same.
 `@media (max-width: 759px)` — a *viewport* query — but the embed lives in
 mdBook's 750 px content column inside a 1280 px viewport, so the desktop
 plates (`.seat-plate { min-width: 120px }`, `:132`) run in a 750 px zone.
-The fix is a container query on `.pk-zone` (`container-type: inline-size`,
-`@container (max-width: 759px)`) in pkarena0-web, then a tag bump here and
-`make table-fetch && make table-shot`. Nothing in the mount can reach into
-the shadow root to do it. Open, for pkarena0-web EPIC-56's corrigendum.
+Nothing in the mount can reach into the shadow root, so the fix went
+upstream: pkarena0-web v0.2.2 (19 October 2026) keys the block on
+`@container (max-width: 759px)` with `#table-zone, .pk-zone
+{ container-type: inline-size; }`, pinned by its `tests/embed.spec.ts` 6b (a
+750px host, every plate inside the zone — red at v0.2.1, four plates out by
+15px). Here the bump was `tag = "v0.2.2"` in the lock, `v0.2.2` in the
+caption, `make table-fetch table-shot`; `table-check` was red between the
+fetch and the caption edit, as designed. In the column the embed now draws
+the phone layout — no position tags, no big-blind counts — the user's call.
+One cosmetic remains in that layout: the CO seat's bet chip sits over its
+plate's name. Not chased.
+
+### 6. The still scrolled under mdBook's menu bar
+
+At v0.2.2 the compact table is shorter, the element screenshot scrolled it
+to the top of the viewport, and mdBook's sticky `#menu-bar` painted "Rust
+for Failures" and the search icon over the top seat. `shot.mjs` hides the
+bar with one `addStyleTag` before the shot; the bar is page chrome, not the
+figure.
 
 ### 5. Playwright is pinned beside the proof
 
@@ -749,6 +768,6 @@ optional.
 | 1 (embed build, upstream) | Shipped | pkarena0-web v0.2.1, `f90337c` |
 | 2 (pin and tools) | Shipped | `a863dda` |
 | 3 (fingerprint) | Shipped | `547bac1` |
-| 4 (mount, still) | Built | commit pending; corrigendum 1, 3, 4 |
-| 5 (proof) | Built | commit pending; `make table-e2e` 3 passed; corrigendum 2, 5 |
-| 6 (carriage, docs, backlog) | Partly | 6a done; 6b after the commit |
+| 4 (mount, still) | Shipped | `2ee38da`; corrigendum 1, 3, 4, 6 |
+| 5 (proof) | Shipped | `2ee38da`; `make table-e2e` 3 passed at v0.2.1 and v0.2.2; corrigendum 2, 5 |
+| 6 (carriage, docs, backlog) | Shipped | 6a `2ee38da`; 6b with the v0.2.2 bump, 19 October 2026 |

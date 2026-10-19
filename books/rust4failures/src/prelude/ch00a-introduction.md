@@ -119,7 +119,7 @@ Here is that table. Press **Deal** and play a hand against the eight bots, right
 
 ![The pkarena0-web table: eight bots, and you in the hero seat](../play/table.png)
 
-*The table is pkarena0-web v0.2.1 (MIT OR Apache-2.0), carried in this book unchanged; the
+*The table is pkarena0-web v0.2.2 (MIT OR Apache-2.0), carried in this book unchanged; the
 [full table](https://imperialbower.github.io/pkarena0-web/) has an arena, replays and settings.
 In print you get the picture. Either way, it is built from the code you are about to build.*
 

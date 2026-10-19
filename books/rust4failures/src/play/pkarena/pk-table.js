@@ -1,7 +1,7 @@
-// pk-table.js — pkarena0-web v0.2.1, the embed build (EPIC-56).
+// pk-table.js — pkarena0-web v0.2.2, the embed build (EPIC-56).
 // One file: www/js/cards.js, table.js, actions.js and embed/pk-table.js,
 // inlined by scripts/embed-bundle.mjs. Source and license:
-// https://github.com/ImperialBower/pkarena0-web/tree/v0.2.1
+// https://github.com/ImperialBower/pkarena0-web/tree/v0.2.2
 // ── www/js/cards.js ──
 const __m_cards = (() => {
 // Card element factory. cardStr is 2-char ("Kh") or "__" for face-down.

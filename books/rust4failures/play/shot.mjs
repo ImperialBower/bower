@@ -22,6 +22,9 @@ const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 1000 }, deviceScaleFactor: 2 });
   await page.goto(PAGE, { waitUntil: 'networkidle' });
+  // mdBook's menu bar is sticky and an element screenshot scrolls the element
+  // under it; the bar is page chrome, not the figure.
+  await page.addStyleTag({ content: '#menu-bar { display: none !important; }' });
   const table = page.locator('pk-table');
   await table.waitFor({ timeout: 10_000 });
   await table.evaluate(el => el.setAttribute('delay', '0'));
