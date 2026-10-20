@@ -266,7 +266,7 @@ layout: ring
 mode: interactive
 hand: ../hands/the_hand.yaml
 view: all
-seat: 4          # "Take Daniel's seat": his 0-based seat in the settled record (pkcore EPIC-93 Open decisions)
+seat: 4          # "Take Daniel's seat" (0-based; pkcore TestData::the_hand_seats)
 layout: spotlight
 start: flop
 still: river

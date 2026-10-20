@@ -99,11 +99,16 @@ not re-implement any of them.
 
 pkcore's own showcase copy of the hand is wrong in seven ways, with the cards
 swapped and the wrong winner among them. Its fixture copies are wrong in two
-more (pkcore `docs/defects/DEFECT_040_the_hand_yaml.md`). EPIC-93 fixes it,
-once the true record has been settled from the broadcast. bowery's first
-fixture is the fixed file. Until then, any test pinned to The Hand's seats,
-stacks or line (2b, the 3c golden SVGs) waits on it. The board,
-9♣ 6♦ 5♥ 5♠ 8♠, is not in dispute.
+more (pkcore `docs/defects/DEFECT_040_the_hand_yaml.md`). EPIC-93 fixes it
+by recording the hand pkcore already plays correctly in
+`examples/the_hand.rs:107-245`: eight players from `TestData`, button on
+Brunson (seat 0), Hansen seat 3, Negreanu seat 4, with the full line from
+Hansen's 2,100 open to Negreanu's river call. bowery's first fixture is that
+file, at the broadcast's $300/$600/$100 with Hansen on 287,100 (pkcore
+DEFECT_040 § The broadcast's numbers). Negreanu's and the other six stacks
+were never published. The file carries labelled estimates (387,100, and
+100,000 for each folder). Replacing them later changes only the stack
+labels in the 3c golden SVGs, not the pot, the line or the result.
 
 ### Prior art in the family
 
@@ -284,9 +289,8 @@ possible later addition, not v0.1.0.
 
 Seat numbers in `seat` and `players[].seat` are the hand-history format's,
 which are **0-based** (pkcore EPIC-93 Open decision 1, 19 October 2026,
-recorded there as technical debt). Readers see names, not numbers. The
-examples in these docs predate the settled record of The Hand, and their seat
-numbers change with it.
+recorded there as technical debt). Readers see names, not numbers. In The
+Hand, Negreanu is seat 4 and Hansen seat 3 (`TestData::the_hand_seats`).
 
 `seed` defaults to a hash of the config, not to entropy, so a page always
 plays the same way twice. A reader who wants a new game presses **Shuffle**
