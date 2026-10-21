@@ -58,8 +58,8 @@ and `book.toml` (`bower/src/publish.rs:823-851`, `:1027-1056`, `:1088-1092`,
 `books/rust4failures/src/prelude/ch00c-why_rust.md:24-25`: "*Daniel Negreanu
 getting crushed by Gus Hansen* in the most brutal hand I have ever seen on High
 Stakes Poker", as a YouTube link. pkcore has the hand as data
-(`data/hands/the_hand.yaml`), wrong in seven ways until pkcore EPIC-93 fixes
-it (DEFECT_040).
+(`data/hands/the_hand.yaml`). It was wrong in seven ways until pkcore EPIC-93
+fixed it in 0.17.1 (DEFECT_040); the file is now recorded from the engine.
 
 ### How bower renders a fence today
 
@@ -331,14 +331,14 @@ still: river
 ### Phase 4 — The proof
 
 - [ ] **4a.** Playwright against the rendered book: the prelude plays a hand
-  to Award; "Why Rust" steps from flop to river, takes seat 4, calls, and
+  to its last frame; "Why Rust" steps from flop to river, takes seat 4, calls, and
   sees 8♠ on the river; every request is same-origin.
 - [ ] **4b.** Paper: the epub packs both SVGs, and the PDF shows The Hand's
   river still. Record the page number and check it by eye, as EPIC-19 § Measured
   did.
 - [ ] **4c.** The red/green config. Put pkcore's pre-fix file in
-  `src/hands/`: `make failures` fails with every machine-detectable
-  DEFECT_040 item reported. Restore the fixed
+  `src/hands/`: `make failures` fails with the findings pkcore reports for it
+  (rules {Seats, Result, Money}; EPIC-20 1c). Restore the fixed
   file: green. Record both runs in the Phase 4 commit message.
 
 ### Phase 5 — Docs
@@ -404,8 +404,8 @@ still: river
 
 ## Dependencies
 
-- **Blocked by:** EPIC-20 `v0.1.0` (bowery); pkcore EPIC-93 and DEFECT_040,
-  through it.
+- **Blocked by:** EPIC-20 `v0.1.0` (bowery). pkcore EPIC-93 and DEFECT_040,
+  which it needed through EPIC-20, shipped in pkcore 0.17.1.
 - **Built on:** EPIC-19 (vendoring shape, harness, fingerprint); EPIC-18 (the
   SVG contract, M3/M7); EPIC-03 (the preprocessor).
 - **Related:** the unwritten Figures EPIC (`BACKLOG.md:86`).

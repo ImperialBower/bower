@@ -97,6 +97,24 @@ start a hand from a chosen deck. pkcore **EPIC-93 Faithful Replay** adds
 `stacked_deck` and `start_hand_with_deck`. bowery is built on those and does
 not re-implement any of them.
 
+EPIC-93 shipped in pkcore **0.17.1** (PR #147, 21 October 2026), and bowery
+depends on `pkcore = "0.17.1"` or later. What shipped differs from this
+EPIC's first draft in four ways (pkcore `docs/epics/EPIC-93_Faithful_Replay.md`
+§ Implementation corrigendum):
+
+- **`Return` is an event.** `ReplayEvent::Return { seat, amount }` hands an
+  uncalled excess back before `Showdown`, and `Award` is only chips won. A
+  hand nobody contests ends on `Return` with no `Award` (everyone folds to a
+  lone big blind). `ReplayEvent` is `#[non_exhaustive]`.
+- **The cursor's table holds the hand's remaining deck.** `Replay::table()` at
+  any event deals the record's next cards, so a takeover can start from it.
+- **Clean means playable.** `validate()` with no findings implies `cursor()`
+  succeeds. A record that stops before the hand ends gets a
+  `Rule::Incomplete` finding and has no cursor. A chapter that pauses a hand
+  at "hero to act" needs a pkcore change first (pkcore `docs/TECHNICAL_DEBT.md`).
+- **Omaha results are not checked,** and fixed-limit Hold'em replays without
+  the ante. Neither matters to The Hand.
+
 pkcore's own showcase copy of the hand is wrong in seven ways, with the cards
 swapped and the wrong winner among them. Its fixture copies are wrong in two
 more (pkcore `docs/defects/DEFECT_040_the_hand_yaml.md`). EPIC-93 fixes it
@@ -162,7 +180,9 @@ labels in the 3c golden SVGs, not the pot, the line or the result.
 | Phase 5 — Playwright: D1–D8, multi-instance, off-origin zero | bowery | Planned |
 | Phase 6 — release `v0.1.0`: crates.io, npm, tarball; EPIC-56 retired upstream | bowery, pkarena0-web | Planned |
 
-Blocked on pkcore EPIC-93 for Phases 1–2.
+pkcore EPIC-93 shipped in 0.17.1 (PR #147, 21 October 2026); Phases 1–2
+are unblocked. Phase 0's pkcore half (ROADMAP EPIC-110–119) landed in pkcore
+`38a58bc1`; the bowery repo does not exist yet.
 
 ---
 
@@ -201,9 +221,12 @@ Rules the control obeys:
 4. In **play**, hands continue. Stacks carry over, and the button moves. Hand
    1 is dealt from `deck` if the config gives one; later hands come from a
    seeded shuffle.
-5. A hand always ends **Deal → … → Showdown → Award → (Next hand)**. The
-   **Award** frame has an empty pot and paid stacks, and no live bets remain on
-   the felt.
+5. A hand ends **… → Return → Showdown → Award → (Next hand)**, each step
+   present only when it happens: **Return** when a bet went uncalled,
+   **Showdown** when two or more seats reach the end, **Award** once per pot
+   share won. A hand nobody contests ends on **Return**. The last frame has an
+   empty pot and paid stacks, and no live bets remain on the felt. A
+   **Return** is captioned as chips taken back, never as a win.
 6. The **pot** shown is the pot plus all live bets, labelled `POT`. The chips
    in front of each seat are shown at that seat (fixes D8 by definition).
 7. Nothing overlaps anything, at any seat count from 2 to 10, at any width
@@ -219,9 +242,9 @@ Rules the control obeys:
 | Domain concept | Code construct | Status |
 |---|---|---|
 | A recorded hand | pkcore `HandHistory` | ✅ pkcore |
-| Is the record true? | pkcore `HandHistory::validate` | ❌ pkcore EPIC-93 |
-| A moment in a recorded hand | pkcore `Replay` / `ReplayEvent` | ❌ pkcore EPIC-93 |
-| The deck that dealt it | pkcore `HandHistory::stacked_deck` | ❌ pkcore EPIC-93 |
+| Is the record true? | pkcore `HandHistory::validate` | ✅ pkcore 0.17.1 |
+| A moment in a recorded hand | pkcore `Replay` / `ReplayEvent` | ✅ pkcore 0.17.1 |
+| The deck that dealt it | pkcore `HandHistory::stacked_deck` | ✅ pkcore 0.17.1 |
 | A bot's decision | pkcore `BotProfile::decide` | ✅ pkcore |
 | What the author asked for | `bowery::Config` | ❌ |
 | One table's game | `bowery::Game` | ❌ |
@@ -248,8 +271,9 @@ bowery/                       ImperialBower/bowery, MIT OR Apache-2.0
   fixtures/the_hand.yaml      pkcore's, after DEFECT_040, byte for byte
 ```
 
-pkcore enters as `default-features = false, features = ["hand-histories",
-"bot-profiles", "equity"]`. That leaves out `hup-charts` (15.8 MB),
+pkcore enters as `version = "0.17.1", default-features = false, features =
+["hand-histories", "bot-profiles", "equity"]` (pkcore's `make check-wasm`
+builds exactly this set). That leaves out `hup-charts` (15.8 MB),
 `parallel`, `store`, `persistence` and `terminal`. `equity` stays in.
 Without it `BotProfile::decide` falls back to proxy and frequency rolls
 (pkcore `src/bot/decider.rs:664`, `src/bot/preflop_equity.rs:259`), and the
@@ -329,19 +353,21 @@ impl Game {
     pub fn legal(&self) -> Vec<PlayerAction>;     // for the reader's seat, when it is their turn
     pub fn act(&mut self, a: PlayerAction) -> Result<(), GameError>;
     pub fn advance(&mut self) -> Advance;         // one bot action or one deal; Waiting when it is the reader's turn
-    pub fn next_hand(&mut self) -> Result<(), GameError>;   // play mode only, only after Award
+    pub fn next_hand(&mut self) -> Result<(), GameError>;   // play mode only, only after the hand's last frame
 }
 ```
 
 Replay and interactive wrap pkcore's `Replay` cursor. Going **off the
-record** turns the cursor's table at that event into a `PokerSession` with
-`start_hand_with_deck(hand.stacked_deck())` and the moves so far. Bots decide
+record** continues from the cursor's table at that event: since pkcore
+0.17.1 its deck is the hand's remaining deck, so the next street is the
+record's. `start_hand_with_deck(hand.stacked_deck())` is the same deal from
+the start, for a `PokerSession` that plays the hand from preflop. Bots decide
 with `BotProfile::decide` (pkcore `src/bot/profile.rs:967`) on the game's own
 `SmallRng`. Each `Game` owns all of its state. There are no globals. That is
 the whole of the multi-instance design.
 
 `advance` returns one event at a time, never a street run-out, and returns
-`Showdown` and `Award` as their own steps (pkcore EPIC-93's events, mirrored
+`Return`, `Showdown` and `Award` as their own steps (pkcore EPIC-93's events, mirrored
 off the record). D1–D5 are fixed here, in the kernel, and unit-tested
 without a browser.
 
@@ -355,7 +381,7 @@ pub struct Frame {
     pub to_act: Option<u8>,
     pub caption: String,           // "River · Hansen bets 205,000"
     pub moment: (usize, usize),    // i of n, for the step bar
-    pub result: Option<Vec<Award>>,
+    pub result: Option<Vec<Award>>, // won shares only; returned chips are not a result
     pub record: RecordState,       // OnRecord | OffRecord { since } | NotAReplay
 }
 ```
@@ -504,7 +530,7 @@ recorded in the corrigendum.
 - [ ] **0a.** Create `ImperialBower/bowery` from `/dev-playbook rust`
   (MIT OR Apache-2.0, edition 2024, `rust-version` = pkcore's 1.99.0).
 - [ ] **0b.** pkcore `ROADMAP.md` registers EPIC-110–119 for bowery (pkcore
-  EPIC-93 item 0a). bowery's own EPIC for this work is
+  EPIC-93 item 0a; landed in pkcore `38a58bc1`). bowery's own EPIC for this work is
   `docs/EPIC-110_Bowery.md` there, a pointer to this one, as pkarena0-web's
   EPIC-56 was to EPIC-19.
 - [ ] **0c.** Reserve the names: publish `bowery` 0.0.0 to crates.io and
@@ -513,16 +539,19 @@ recorded in the corrigendum.
   wasm32-unknown-unknown --features wasm`, `cargo tree -e normal` with no
   wasm-bindgen when `wasm` is off.
 
-### Phase 1 — Config and check (needs pkcore EPIC-93 Phase 2)
+### Phase 1 — Config and check (pkcore EPIC-93 Phase 2, shipped in 0.17.1)
 
 - [ ] **1a.** `Config` with serde and `deny_unknown_fields`; round-trip test.
 - [ ] **1b.** `check`: every config rule, each with a failing fixture under
   `tests/config/`.
 - [ ] **1c.** `fixtures/the_hand.yaml` checks clean. The pre-DEFECT_040 copy
-  fails with a `Problem::Hand` for each machine-detectable DEFECT_040 item,
-  asserted as a set of rules, as pkcore EPIC-93 2c does.
+  (pkcore `tests/defects/validate/DEFECT_040_the_hand_before.yaml`) fails
+  with `Problem::Hand` findings whose rules are exactly {Seats, Result,
+  Money}, as pkcore's own test asserts. The walk stops at that file's first,
+  out-of-order action, so its amount, pot and legality faults are not
+  reported there (pkcore EPIC-93 corrigendum).
 
-### Phase 2 — Game (needs pkcore EPIC-93 Phase 4)
+### Phase 2 — Game (pkcore EPIC-93 Phase 4, shipped in 0.17.1)
 
 - [ ] **2a.** Replay mode over the cursor; `frame()` per event.
 - [ ] **2b.** Interactive: `take_seat`, on- and off-record, `back_to_record`,
@@ -531,8 +560,9 @@ recorded in the corrigendum.
 - [ ] **2c.** Play: seats, stacks, blinds, ante, deck, bots, `next_hand`,
   button moves, stacks carry over.
 - [ ] **2d.** D1–D5 as kernel tests, one per defect (all-in preflop: Deal ×3,
-  Showdown, Award as separate frames; Award frame pot 0; no live bets after
-  Award; no `to_act` after Award).
+  Showdown, Award as separate frames; last frame pot 0; no live bets and no
+  `to_act` on the last frame; an all-in the bigger stack loses shows its
+  excess as a `Return`, never as a win).
 
 ### Phase 3 — Frame and draw
 
@@ -627,7 +657,8 @@ recorded in the corrigendum.
 ## Dependencies
 
 - **Blocks:** EPIC-21 (the ```` ```bowery ```` block in bower).
-- **Built on:** pkcore EPIC-93 Faithful Replay and DEFECT_040; EPIC-19 (the
+- **Built on:** pkcore EPIC-93 Faithful Replay and DEFECT_040 (shipped in
+  pkcore 0.17.1); EPIC-19 (the
   element contract); EPIC-18 (the SVG contract, M7).
 - **Related:** pkarena0-web EPIC-56 (retired by this); pkcore EPIC-86 Browser
   Bindings.
