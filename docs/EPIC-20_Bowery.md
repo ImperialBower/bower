@@ -28,9 +28,9 @@
   to 10 and every widest stack. A page with three tables runs three
   independent games. `bower` links the same crate version and draws the
   epub/PDF still with it (EPIC-21).
-- **Status:** In progress — Phases 0–5 complete (bowery `19e2a65`, 22
-  October 2026, CI green); Phase 6 (release `v0.1.0`) prepared, not yet
-  published. Filed 19 October 2026 on `main` at `c872f7a`, from a
+- **Status:** Shipped — bowery v0.1.0 on 22 October 2026 (crates.io,
+  npm `@imperialbower/bowery` with provenance, GitHub release tarball).
+  Phases 0–6 complete. Filed 19 October 2026 on `main` at `c872f7a`, from a
   design conversation the same day.
 
 ---
@@ -180,7 +180,7 @@ labels in the 3c golden SVGs, not the pot, the line or the result.
 | Phase 3 — `Frame` and `draw::svg`, three layouts, no-overlap proptest | bowery | **Complete** — `59b5859`, 22 October 2026: `Frame` with the view applied at build time; `geometry::plan` and `geometry__boxes_disjoint`; one renderer for the three layouts; 24 golden SVGs; `bowery-still` |
 | Phase 4 — wasm surface and `<bowery-table>` | bowery | **Complete** — `44054c5`, 22 October 2026: `BoweryTable`, `js/bowery.js`, `js/bowery.css`, the demo; wasm 1,295,901 bytes, gate 1,425,491 |
 | Phase 5 — Playwright: D1–D8, multi-instance, off-origin zero | bowery | **Complete** — `687574f`, 22 October 2026: 16 tests (D1–D8, three tables, one origin, script off and `file://`); found and fixed a first-frame width bug |
-| Phase 6 — release `v0.1.0`: crates.io, npm, tarball; EPIC-56 retired upstream | bowery, pkarena0-web | In progress — 6a prepared (`release.yml`, `scripts/dist.sh`, versions at 0.1.0); 6b and 6c wait for the tag |
+| Phase 6 — release `v0.1.0`: crates.io, npm, tarball; EPIC-56 retired upstream | bowery, pkarena0-web | **Complete** — 22 October 2026: `release.yml` and `scripts/dist.sh` (6a); v0.1.0 on crates.io, npm and GitHub (6b); pkarena0-web EPIC-56 superseded and its embed release removed (6c) |
 
 pkcore EPIC-93 shipped in 0.17.1 (PR #147, 21 October 2026); Phases 1–2
 are unblocked. Phase 0's pkcore half (ROADMAP EPIC-110–119) landed in pkcore
@@ -616,10 +616,10 @@ recorded in the corrigendum.
 
 ### Phase 6 — Release
 
-- [ ] **6a.** `release.yml`: tag → crates.io, npm, tarball with
+- [x] **6a.** `release.yml`: tag → crates.io, npm, tarball with
   `MANIFEST.sha256`; the tag must equal `Cargo.toml` and `package.json`.
-- [ ] **6b.** `v0.1.0`.
-- [ ] **6c.** pkarena0-web: mark EPIC-56 superseded by bowery and stop
+- [x] **6b.** `v0.1.0`.
+- [x] **6c.** pkarena0-web: mark EPIC-56 superseded by bowery and stop
   attaching `pk-table-*.tar.gz` to releases. Old tags stay.
 
 ---
