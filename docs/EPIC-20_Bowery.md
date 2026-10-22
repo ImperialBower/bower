@@ -28,8 +28,9 @@
   to 10 and every widest stack. A page with three tables runs three
   independent games. `bower` links the same crate version and draws the
   epub/PDF still with it (EPIC-21).
-- **Status:** In progress — Phases 0 and 1 complete (bowery `70a4716`, 22
-  October 2026). Filed 19 October 2026 on `main` at `c872f7a`, from a
+- **Status:** In progress — Phases 0–5 complete (bowery `19e2a65`, 22
+  October 2026, CI green); Phase 6 (release `v0.1.0`) prepared, not yet
+  published. Filed 19 October 2026 on `main` at `c872f7a`, from a
   design conversation the same day.
 
 ---
@@ -175,11 +176,11 @@ labels in the 3c golden SVGs, not the pot, the line or the result.
 |---|---|---|
 | Phase 0 — repo, numbering, licence, toolchain, release skeleton | bowery, pkcore | **Complete** — bowery `2d23b08`, 21 October 2026: repo `8c9b9e2`; pkcore ROADMAP `38a58bc1` and bowery `docs/EPIC-110_Bowery.md`; `bowery` 0.0.0 on crates.io and `@imperialbower/bowery` 0.0.0 on npm; `make wasm` in `make ayce` and CI |
 | Phase 1 — `Config` and `check` | bowery | **Complete** — `70a4716`, 22 October 2026: 20 failing fixtures under `tests/config/`, one rule each; The Hand checks clean; the pre-DEFECT_040 copy fails with exactly {Seats, Result, Money}; CI green on stable, beta and 1.99.0 |
-| Phase 2 — `Game`: replay, takeover, bots, next hand | bowery | Planned |
-| Phase 3 — `Frame` and `draw::svg`, three layouts, no-overlap proptest | bowery | Planned |
-| Phase 4 — wasm surface and `<bowery-table>` | bowery | Planned |
-| Phase 5 — Playwright: D1–D8, multi-instance, off-origin zero | bowery | Planned |
-| Phase 6 — release `v0.1.0`: crates.io, npm, tarball; EPIC-56 retired upstream | bowery, pkarena0-web | Planned |
+| Phase 2 — `Game`: replay, takeover, bots, next hand | bowery | **Complete** — `6464e67`, 22 October 2026: replay over the cursor, takeover on and off the record, play with seeded bots and `next_hand`; D1–D5 as kernel tests on and off the record. Needed pkcore 0.17.3 (DEFECT_041, found here) |
+| Phase 3 — `Frame` and `draw::svg`, three layouts, no-overlap proptest | bowery | **Complete** — `59b5859`, 22 October 2026: `Frame` with the view applied at build time; `geometry::plan` and `geometry__boxes_disjoint`; one renderer for the three layouts; 24 golden SVGs; `bowery-still` |
+| Phase 4 — wasm surface and `<bowery-table>` | bowery | **Complete** — `44054c5`, 22 October 2026: `BoweryTable`, `js/bowery.js`, `js/bowery.css`, the demo; wasm 1,295,901 bytes, gate 1,425,491 |
+| Phase 5 — Playwright: D1–D8, multi-instance, off-origin zero | bowery | **Complete** — `687574f`, 22 October 2026: 16 tests (D1–D8, three tables, one origin, script off and `file://`); found and fixed a first-frame width bug |
+| Phase 6 — release `v0.1.0`: crates.io, npm, tarball; EPIC-56 retired upstream | bowery, pkarena0-web | In progress — 6a prepared (`release.yml`, `scripts/dist.sh`, versions at 0.1.0); 6b and 6c wait for the tag |
 
 pkcore EPIC-93 shipped in 0.17.1 (PR #147, 21 October 2026); Phases 1–2
 are unblocked. Phase 0's pkcore half (ROADMAP EPIC-110–119) landed in pkcore
@@ -191,6 +192,17 @@ start without them: play needs `table.stakes`; every player in play needs a
 `stack`; no seat is taken twice; every seat is inside `table.seats`. The
 shapes of `Moment`, `TableSetup`, `PlayerSetup` and `Controls`, which the
 § `Config` sketch leaves open, are in bowery's rustdoc (`src/config.rs`).
+
+Phases 2–5 changed this EPIC's sketch in places, each recorded with its
+reason in bowery's `docs/EPIC-110_Bowery.md` § Phase notes. The main ones:
+`Game::frame` takes the view; `new`, `seek` and `advance` return `Result`;
+ring also falls back to ledger where its seats do not fit (9–10 seats below
+574 px); one renderer instead of `ring.rs`, `spotlight.rs` and `ledger.rs`;
+the glue is `bowery_wasm.js` and `bowery_wasm_bg.wasm`, since the element is
+`bowery.js`; `BoweryTable` adds `shuffle(seed)`. Hands that go off the
+record are settled by rebuilding them as hand histories for pkcore's cursor,
+which needed pkcore 0.17.3 (DEFECT_041: a replayed table now logs the
+streets it lays).
 
 ---
 
@@ -561,46 +573,46 @@ recorded in the corrigendum.
 
 ### Phase 2 — Game (pkcore EPIC-93 Phase 4, shipped in 0.17.1)
 
-- [ ] **2a.** Replay mode over the cursor; `frame()` per event.
-- [ ] **2b.** Interactive: `take_seat`, on- and off-record, `back_to_record`,
+- [x] **2a.** Replay mode over the cursor; `frame()` per event.
+- [x] **2b.** Interactive: `take_seat`, on- and off-record, `back_to_record`,
   stacked deck. Test: take Negreanu at the flop, call everything, and the
   river is 8♠.
-- [ ] **2c.** Play: seats, stacks, blinds, ante, deck, bots, `next_hand`,
+- [x] **2c.** Play: seats, stacks, blinds, ante, deck, bots, `next_hand`,
   button moves, stacks carry over.
-- [ ] **2d.** D1–D5 as kernel tests, one per defect (all-in preflop: Deal ×3,
+- [x] **2d.** D1–D5 as kernel tests, one per defect (all-in preflop: Deal ×3,
   Showdown, Award as separate frames; last frame pot 0; no live bets and no
   `to_act` on the last frame; an all-in the bigger stack loses shows its
   excess as a `Return`, never as a win).
 
 ### Phase 3 — Frame and draw
 
-- [ ] **3a.** `Frame`, with `View` applied at build time; test: a `seat` view
+- [x] **3a.** `Frame`, with `View` applied at build time; test: a `seat` view
   frame holds no other seat's cards before showdown.
-- [ ] **3b.** `geometry.rs` per layout per seat count; the disjoint-boxes
+- [x] **3b.** `geometry.rs` per layout per seat count; the disjoint-boxes
   proptest (D6, D7 at the geometry level).
-- [ ] **3c.** `draw::svg` for ring, spotlight, ledger; golden SVGs for The
+- [x] **3c.** `draw::svg` for ring, spotlight, ledger; golden SVGs for The
   Hand at preflop, flop, river and award in each layout, light and dark (24
   files), compared byte for byte.
-- [ ] **3d.** A `bowery-still` example binary: config in, SVG out, for eyeballing.
+- [x] **3d.** A `bowery-still` example binary: config in, SVG out, for eyeballing.
 
 ### Phase 4 — wasm and the element
 
-- [ ] **4a.** `BoweryTable` (`src/wasm.rs`); the size profile; measure the
+- [x] **4a.** `BoweryTable` (`src/wasm.rs`); the size profile; measure the
   wasm and set the gate.
-- [ ] **4b.** `js/bowery.js` and `js/bowery.css` per § `<bowery-table>`.
-- [ ] **4c.** `demo/index.html`: The Hand in all three modes, a 9-seat play
+- [x] **4b.** `js/bowery.js` and `js/bowery.css` per § `<bowery-table>`.
+- [x] **4c.** `demo/index.html`: The Hand in all three modes, a 9-seat play
   table, three tables on one page.
 
 ### Phase 5 — The proof
 
-- [ ] **5a.** Playwright, one test per D1–D8, each driving a scripted config
+- [x] **5a.** Playwright, one test per D1–D8, each driving a scripted config
   (an all-in preflop for D1–D5; a 9-seat table at 680 px and 360 px, checking
   that no two bounding boxes in the shadow DOM intersect, for D6–D7; a raise
   in front of the pot for D8).
-- [ ] **5b.** Three tables on one page: act in one, and the other two do not
+- [x] **5b.** Three tables on one page: act in one, and the other two do not
   change.
-- [ ] **5c.** Request log: every request's origin is the page's own.
-- [ ] **5d.** Script off and `file://`: the fallback picture, no errors.
+- [x] **5c.** Request log: every request's origin is the page's own.
+- [x] **5d.** Script off and `file://`: the fallback picture, no errors.
 
 ### Phase 6 — Release
 
