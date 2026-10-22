@@ -28,7 +28,8 @@
   to 10 and every widest stack. A page with three tables runs three
   independent games. `bower` links the same crate version and draws the
   epub/PDF still with it (EPIC-21).
-- **Status:** Planned. Filed 19 October 2026 on `main` at `c872f7a`, from a
+- **Status:** In progress — Phases 0 and 1 complete (bowery `70a4716`, 22
+  October 2026). Filed 19 October 2026 on `main` at `c872f7a`, from a
   design conversation the same day.
 
 ---
@@ -172,8 +173,8 @@ labels in the 3c golden SVGs, not the pot, the line or the result.
 
 | Component | Repo | Status |
 |---|---|---|
-| Phase 0 — repo, numbering, licence, toolchain, release skeleton | bowery, pkcore | Planned |
-| Phase 1 — `Config` and `check` | bowery | Planned |
+| Phase 0 — repo, numbering, licence, toolchain, release skeleton | bowery, pkcore | **Complete** — bowery `2d23b08`, 21 October 2026: repo `8c9b9e2`; pkcore ROADMAP `38a58bc1` and bowery `docs/EPIC-110_Bowery.md`; `bowery` 0.0.0 on crates.io and `@imperialbower/bowery` 0.0.0 on npm; `make wasm` in `make ayce` and CI |
+| Phase 1 — `Config` and `check` | bowery | **Complete** — `70a4716`, 22 October 2026: 20 failing fixtures under `tests/config/`, one rule each; The Hand checks clean; the pre-DEFECT_040 copy fails with exactly {Seats, Result, Money}; CI green on stable, beta and 1.99.0 |
 | Phase 2 — `Game`: replay, takeover, bots, next hand | bowery | Planned |
 | Phase 3 — `Frame` and `draw::svg`, three layouts, no-overlap proptest | bowery | Planned |
 | Phase 4 — wasm surface and `<bowery-table>` | bowery | Planned |
@@ -182,7 +183,14 @@ labels in the 3c golden SVGs, not the pot, the line or the result.
 
 pkcore EPIC-93 shipped in 0.17.1 (PR #147, 21 October 2026); Phases 1–2
 are unblocked. Phase 0's pkcore half (ROADMAP EPIC-110–119) landed in pkcore
-`38a58bc1`; the bowery repo does not exist yet.
+`38a58bc1`. bowery takes pkcore 0.17.2, the current release; Phase 1 uses
+nothing that changed since 0.17.1.
+
+Phase 1 added four `check` rules this EPIC did not list, because play cannot
+start without them: play needs `table.stakes`; every player in play needs a
+`stack`; no seat is taken twice; every seat is inside `table.seats`. The
+shapes of `Moment`, `TableSetup`, `PlayerSetup` and `Controls`, which the
+§ `Config` sketch leaves open, are in bowery's rustdoc (`src/config.rs`).
 
 ---
 
@@ -527,24 +535,24 @@ recorded in the corrigendum.
 
 ### Phase 0 — Repo, numbering, toolchain
 
-- [ ] **0a.** Create `ImperialBower/bowery` from `/dev-playbook rust`
+- [x] **0a.** Create `ImperialBower/bowery` from `/dev-playbook rust`
   (MIT OR Apache-2.0, edition 2024, `rust-version` = pkcore's 1.99.0).
-- [ ] **0b.** pkcore `ROADMAP.md` registers EPIC-110–119 for bowery (pkcore
+- [x] **0b.** pkcore `ROADMAP.md` registers EPIC-110–119 for bowery (pkcore
   EPIC-93 item 0a; landed in pkcore `38a58bc1`). bowery's own EPIC for this work is
   `docs/EPIC-110_Bowery.md` there, a pointer to this one, as pkarena0-web's
   EPIC-56 was to EPIC-19.
-- [ ] **0c.** Reserve the names: publish `bowery` 0.0.0 to crates.io and
+- [x] **0c.** Reserve the names: publish `bowery` 0.0.0 to crates.io and
   `@imperialbower/bowery` 0.0.0 to npm, each a placeholder with the README.
-- [ ] **0d.** CI: `cargo test`, clippy `-D warnings`, `cargo build --target
+- [x] **0d.** CI: `cargo test`, clippy `-D warnings`, `cargo build --target
   wasm32-unknown-unknown --features wasm`, `cargo tree -e normal` with no
   wasm-bindgen when `wasm` is off.
 
 ### Phase 1 — Config and check (pkcore EPIC-93 Phase 2, shipped in 0.17.1)
 
-- [ ] **1a.** `Config` with serde and `deny_unknown_fields`; round-trip test.
-- [ ] **1b.** `check`: every config rule, each with a failing fixture under
+- [x] **1a.** `Config` with serde and `deny_unknown_fields`; round-trip test.
+- [x] **1b.** `check`: every config rule, each with a failing fixture under
   `tests/config/`.
-- [ ] **1c.** `fixtures/the_hand.yaml` checks clean. The pre-DEFECT_040 copy
+- [x] **1c.** `fixtures/the_hand.yaml` checks clean. The pre-DEFECT_040 copy
   (pkcore `tests/defects/validate/DEFECT_040_the_hand_before.yaml`) fails
   with `Problem::Hand` findings whose rules are exactly {Seats, Result,
   Money}, as pkcore's own test asserts. The walk stops at that file's first,
