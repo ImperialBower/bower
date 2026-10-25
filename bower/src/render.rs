@@ -27,138 +27,173 @@ pub fn chapter(
     forge: &BTreeMap<String, LinkTemplates>,
     target: Target,
 ) -> String {
-    let anchors = anchors_by_line(plan, chapter_path);
-    let merges = merges_by_line(plan, chapter_path);
-    let blocks = blocks_by_line(plan, chapter_path);
-    let exercises = exercises_by_line(plan, chapter_path);
-    let folds = folds_by_line(plan, chapter_path);
-    let outputs = outputs_by_line(plan, chapter_path);
-    let lines: Vec<&str> = text.lines().collect();
-    let mut out: Vec<String> = Vec::with_capacity(lines.len());
-    let mut i = 0;
+    Renders::default().chapter(text, chapter_path, plan, forge, target)
+}
 
-    while i < lines.len() {
-        let line = lines[i];
+impl Renders {
+    /// Rewrite one chapter's markdown, putting each render this holds in place
+    /// of its bare fence. Infallible: whatever a render says was checked before.
+    #[must_use]
+    pub fn chapter(
+        &self,
+        text: &str,
+        chapter_path: &str,
+        plan: &BookPlan,
+        forge: &BTreeMap<String, LinkTemplates>,
+        target: Target,
+    ) -> String {
+        let anchors = anchors_by_line(plan, chapter_path);
+        let merges = merges_by_line(plan, chapter_path);
+        let blocks = blocks_by_line(plan, chapter_path);
+        let exercises = exercises_by_line(plan, chapter_path);
+        let folds = folds_by_line(plan, chapter_path);
+        let outputs = outputs_by_line(plan, chapter_path);
+        let lines: Vec<&str> = text.lines().collect();
+        let mut out: Vec<String> = Vec::with_capacity(lines.len());
+        let mut i = 0;
 
-        // A fence not opened by a directive is ordinary content — including a
-        // fence whose body *shows* a directive, which a book about Bower is
-        // full of. Copy it through untouched.
-        if let Some(width) = fence_width(line) {
-            out.push((*line).to_string());
-            i += 1;
-            while i < lines.len() {
-                let inner = lines[i];
-                out.push((*inner).to_string());
+        while i < lines.len() {
+            let line = lines[i];
+
+            // A fence not opened by a directive is ordinary content — including a
+            // fence whose body *shows* a directive, which a book about Bower is
+            // full of. Copy it through untouched, unless it is a table.
+            if fence_width(line).is_some() {
+                i = self.push_bare_fence(&mut out, &lines, i, chapter_path);
+                continue;
+            }
+
+            if !Directive::is_directive_line(line) {
+                out.push((*line).to_string());
                 i += 1;
-                if fence_width(inner).is_some_and(|w| w >= width) {
-                    break;
+                continue;
+            }
+
+            // An anchor for the step this directive opens, so `#step-<id>` in a
+            // commit trailer resolves on the rendered page. Steps whose anchor is
+            // some other block get none — one step, one anchor.
+            // Fixed before `i` moves: every later lookup uses this, not arithmetic
+            // on a cursor that has since advanced.
+            let directive_line = i + 1;
+
+            if let Some(id) = anchors.get(&directive_line) {
+                out.push(format!("<a id=\"step-{id}\"></a>"));
+                // Only add a separator if the book has not already left one.
+                if !lines.get(i + 1).is_some_and(|l| l.trim().is_empty()) {
+                    out.push(String::new());
                 }
             }
-            continue;
-        }
 
-        if !Directive::is_directive_line(line) {
-            out.push((*line).to_string());
-            i += 1;
-            continue;
-        }
+            push_merge_line(&mut out, merges.get(&directive_line), forge);
+            i += 1; // the directive itself never reaches the page
 
-        // An anchor for the step this directive opens, so `#step-<id>` in a
-        // commit trailer resolves on the rendered page. Steps whose anchor is
-        // some other block get none — one step, one anchor.
-        // Fixed before `i` moves: every later lookup uses this, not arithmetic
-        // on a cursor that has since advanced.
-        let directive_line = i + 1;
-
-        if let Some(id) = anchors.get(&directive_line) {
-            out.push(format!("<a id=\"step-{id}\"></a>"));
-            // Only add a separator if the book has not already left one.
-            if !lines.get(i + 1).is_some_and(|l| l.trim().is_empty()) {
-                out.push(String::new());
+            let entry = exercises.get(&directive_line);
+            if let Some(next) = push_block_box(&mut out, entry, forge, target, &lines, i) {
+                i = next;
+                continue;
             }
-        }
 
-        push_merge_line(&mut out, merges.get(&directive_line), forge);
-        i += 1; // the directive itself never reaches the page
+            // A fence may follow, after blank lines. `op="none"` and `op="delete"`
+            // directives have none, and prose simply resumes.
+            let mut j = i;
+            while j < lines.len() && lines[j].trim().is_empty() {
+                j += 1;
+            }
+            let Some(width) = fence_width(lines.get(j).copied().unwrap_or_default()) else {
+                push_key_box(&mut out, entry, forge, target);
+                continue;
+            };
 
-        let entry = exercises.get(&directive_line);
-        if let Some(next) = push_block_box(&mut out, entry, forge, target, &lines, i) {
-            i = next;
-            continue;
-        }
+            let fold = fold_label(&folds, directive_line, target);
+            open_fold(&mut out, fold);
 
-        // A fence may follow, after blank lines. `op="none"` and `op="delete"`
-        // directives have none, and prose simply resumes.
-        let mut j = i;
-        while j < lines.len() && lines[j].trim().is_empty() {
-            j += 1;
-        }
-        let Some(width) = fence_width(lines.get(j).copied().unwrap_or_default()) else {
+            // The header belongs right above the fence: a reader deciding whether
+            // a block is worth reading wants the file and step before the code,
+            // not after it.
+            push_header(
+                &mut out,
+                blocks.get(&directive_line),
+                outputs.get(&directive_line),
+                forge,
+                j > i,
+            );
+
+            for line in lines.iter().take(j).skip(i) {
+                out.push((*line).to_string());
+            }
+            let info = fence_info(lines[j]);
+            out.push(lines[j].to_string());
+
+            let mut k = j + 1;
+            let mut body: Vec<String> = Vec::new();
+            while k < lines.len() && fence_width(lines[k]).is_none_or(|w| w < width) {
+                body.push(lines[k].to_string());
+                k += 1;
+            }
+            let block = blocks.get(&directive_line);
+            // The link spec § 3.4 wants beside an elision: the whole file, not the
+            // span. Built here because only `chapter` knows the block's step and
+            // its repo's templates.
+            let full_file = block.and_then(|(repo, step, display)| {
+                let template = forge.get(repo)?.blob.as_deref()?;
+                let file = display.file.as_deref()?;
+                Some(full_file_url(template, &step.tag(), file))
+            });
+            out.extend(body_lines(
+                &info,
+                &body,
+                block.map(|(_, _, d)| *d),
+                target,
+                full_file.as_deref(),
+            ));
+            if k < lines.len() {
+                out.push(lines[k].to_string());
+            }
+            // Below the block, not above it: the reader who has just read the code
+            // is the one who wants it in front of them locally.
+            if let Some((repo, step, _)) = block
+                && let Some(line) = checkout_line(step, forge.get(repo))
+            {
+                out.push(String::new());
+                out.push(line);
+            }
+            close_fold(&mut out, fold);
             push_key_box(&mut out, entry, forge, target);
-            continue;
-        };
-
-        let fold = fold_label(&folds, directive_line, target);
-        open_fold(&mut out, fold);
-
-        // The header belongs right above the fence: a reader deciding whether
-        // a block is worth reading wants the file and step before the code,
-        // not after it.
-        push_header(
-            &mut out,
-            blocks.get(&directive_line),
-            outputs.get(&directive_line),
-            forge,
-            j > i,
-        );
-
-        for line in lines.iter().take(j).skip(i) {
-            out.push((*line).to_string());
+            i = k + 1;
         }
-        let info = fence_info(lines[j]);
-        out.push(lines[j].to_string());
 
-        let mut k = j + 1;
-        let mut body: Vec<String> = Vec::new();
-        while k < lines.len() && fence_width(lines[k]).is_none_or(|w| w < width) {
-            body.push(lines[k].to_string());
-            k += 1;
-        }
-        let block = blocks.get(&directive_line);
-        // The link spec § 3.4 wants beside an elision: the whole file, not the
-        // span. Built here because only `chapter` knows the block's step and
-        // its repo's templates.
-        let full_file = block.and_then(|(repo, step, display)| {
-            let template = forge.get(repo)?.blob.as_deref()?;
-            let file = display.file.as_deref()?;
-            Some(full_file_url(template, &step.tag(), file))
-        });
-        out.extend(body_lines(
-            &info,
-            &body,
-            block.map(|(_, _, d)| *d),
-            target,
-            full_file.as_deref(),
-        ));
-        if k < lines.len() {
-            out.push(lines[k].to_string());
-        }
-        // Below the block, not above it: the reader who has just read the code
-        // is the one who wants it in front of them locally.
-        if let Some((repo, step, _)) = block
-            && let Some(line) = checkout_line(step, forge.get(repo))
-        {
-            out.push(String::new());
-            out.push(line);
-        }
-        close_fold(&mut out, fold);
-        push_key_box(&mut out, entry, forge, target);
-        i = k + 1;
+        let mut rendered = out.join("\n");
+        rendered.push('\n');
+        rendered
     }
 
-    let mut rendered = out.join("\n");
-    rendered.push('\n');
-    rendered
+    /// Copy the fence opening at `lines[i]` through untouched, or put this
+    /// chapter's render for it in its place (a table, EPIC-21). Returns the
+    /// index just past the fence's closer.
+    fn push_bare_fence(
+        &self,
+        out: &mut Vec<String>,
+        lines: &[&str],
+        mut i: usize,
+        chapter_path: &str,
+    ) -> usize {
+        let line = lines[i];
+        let width = fence_width(line).unwrap_or(3);
+        let render = self.get(chapter_path, i + 1);
+        out.push(render.unwrap_or(line).to_string());
+        i += 1;
+        while i < lines.len() {
+            let inner = lines[i];
+            if render.is_none() {
+                out.push(inner.to_string());
+            }
+            i += 1;
+            if fence_width(inner).is_some_and(|w| w >= width) {
+                break;
+            }
+        }
+        i
+    }
 }
 
 /// The line above a directive's fence: a code block's header, or a recorded
@@ -296,6 +331,80 @@ fn comment_token(info: &str) -> &'static str {
         "rust" | "c" | "cpp" | "go" | "java" | "js" | "ts" | "json5" => "//",
         "sql" | "lua" | "haskell" => "--",
         _ => "#",
+    }
+}
+
+/// A fence no directive opens: ordinary content to the kernel, and what
+/// [`chapter`] copies through untouched unless a [`Renders`] replaces it.
+///
+/// The one answer to "which fences are the book's own": `chapter` walks the
+/// same way, so a table (EPIC-21) is found exactly where it is rendered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BareFence {
+    /// The opening line, 1-based.
+    pub line: usize,
+    /// The opener's info string.
+    pub info: String,
+    /// The lines between the opener and the closer.
+    pub body: Vec<String>,
+}
+
+impl BareFence {
+    /// Every fence in `text` that no directive opens, in order.
+    #[must_use]
+    pub fn scan(text: &str) -> Vec<Self> {
+        let lines: Vec<&str> = text.lines().collect();
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < lines.len() {
+            if let Some(width) = fence_width(lines[i]) {
+                let opener = i;
+                i += 1;
+                let mut body = Vec::new();
+                while i < lines.len() && fence_width(lines[i]).is_none_or(|w| w < width) {
+                    body.push(lines[i].to_string());
+                    i += 1;
+                }
+                out.push(Self {
+                    line: opener + 1,
+                    info: fence_info(lines[opener]),
+                    body,
+                });
+                i += 1;
+            } else if Directive::is_directive_line(lines[i]) {
+                // The directive's fence, if one follows, is the directive's.
+                i = skip_directive_fence(&lines, i + 1);
+            } else {
+                i += 1;
+            }
+        }
+        out
+    }
+}
+
+/// What [`chapter`] puts in place of a bare fence, keyed by chapter and the
+/// fence's opening line. Empty for a book without tables (EPIC-21), and
+/// always empty without the `tables` feature, so such a book renders
+/// byte-identically.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Renders(BTreeMap<(String, usize), String>);
+
+impl Renders {
+    /// Replace the bare fence opening at `line` of `chapter` with `text`.
+    pub fn insert(&mut self, chapter: &str, line: usize, text: String) {
+        self.0.insert((chapter.to_string(), line), text);
+    }
+
+    /// The replacement for the fence at `line` of `chapter`, if any.
+    #[must_use]
+    pub fn get(&self, chapter: &str, line: usize) -> Option<&str> {
+        self.0.get(&(chapter.to_string(), line)).map(String::as_str)
+    }
+
+    /// No replacements at all.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
     }
 }
 
@@ -951,6 +1060,37 @@ mod render_tests {
         "```\n\n",
         "Prose after.\n",
     );
+
+    const TABLE_CH: &str = "# A\n\nProse.\n```bowery\nmode: play\n```\nafter\n";
+
+    #[test]
+    fn render__a_bare_fence_with_a_render_is_replaced() {
+        let mut renders = Renders::default();
+        renders.insert("src/ch01.md", 4, "<table/>".to_string());
+        let plan = tiny_plan(TABLE_CH);
+        let out = renders.chapter(TABLE_CH, "src/ch01.md", &plan, &no_links(), Target::Html);
+        assert_eq!(out, "# A\n\nProse.\n<table/>\nafter\n");
+    }
+
+    #[test]
+    fn render__a_render_for_another_chapter_changes_nothing() {
+        let mut renders = Renders::default();
+        renders.insert("src/ch02.md", 4, "<table/>".to_string());
+        let plan = tiny_plan(TABLE_CH);
+        let out = renders.chapter(TABLE_CH, "src/ch01.md", &plan, &no_links(), Target::Html);
+        assert_eq!(out, TABLE_CH);
+    }
+
+    #[test]
+    fn render__bowery_without_feature_is_byte_identical() {
+        // EPIC-21 2c: without `tables` there are no renders, and a ```bowery
+        // fence is the code block it always was.
+        let plan = tiny_plan(TABLE_CH);
+        for target in [Target::Html, Target::Epub, Target::Pdf] {
+            let out = chapter(TABLE_CH, "src/ch01.md", &plan, &no_links(), target);
+            assert_eq!(out, TABLE_CH, "{target}");
+        }
+    }
 
     #[test]
     fn render__directive_comments_do_not_survive() {

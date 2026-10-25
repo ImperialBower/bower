@@ -470,7 +470,7 @@ mod step_tests {
             ]
         );
         b.op = Op::Prose;
-        assert!(touches(&b).is_empty());
+        assert!(touches(&b).is_empty(), "{:?}", touches(&b));
     }
 
     #[test]

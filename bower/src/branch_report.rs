@@ -132,20 +132,20 @@ impl RefKind {
             &["fetch", remote, &full_ref],
             &[("GIT_TERMINAL_PROMPT", "0")],
         )
-        .map_err(&fail)?;
+        .map_err(fail)?;
         if !ok {
             return Err(fail(stderr));
         }
 
         let (ok, stdout, stderr) =
-            git_in(scratch_bare, &["rev-parse", "FETCH_HEAD^{commit}"], &[]).map_err(&fail)?;
+            git_in(scratch_bare, &["rev-parse", "FETCH_HEAD^{commit}"], &[]).map_err(fail)?;
         if !ok {
             return Err(fail(stderr));
         }
         let sha = stdout.trim().to_string();
 
-        empty_except_target(dest).map_err(&fail)?;
-        archive_into(scratch_bare, &sha, dest).map_err(&fail)?;
+        empty_except_target(dest).map_err(fail)?;
+        archive_into(scratch_bare, &sha, dest).map_err(fail)?;
 
         Ok(sha)
     }
@@ -1566,7 +1566,7 @@ mod tests {
         // The opposite direction from the pin test above, and the exact
         // case the plan's own Review Focus names: a tree with *no*
         // `rust-toolchain.toml`/`rust-toolchain` of its own must still see
-        // the repo's `toolchain` key reach it as `RUSTUP_TOOLCHAIN`. "1.98.1"
+        // the repo's `toolchain` key reach it as `RUSTUP_TOOLCHAIN`. "1.99.0"
         // is this very workspace's own pinned toolchain (`rust-toolchain.toml`
         // at the repo root), already installed wherever these tests run —
         // including CI, which must install it just to build `bower` — so
@@ -1585,7 +1585,7 @@ mod tests {
         let cfg = RepoConfig {
             check: Some("sh s.sh".to_string()),
             verify: Some("true".to_string()),
-            toolchain: Some("1.98.1".to_string()),
+            toolchain: Some("1.99.0".to_string()),
             ..RepoConfig::default()
         };
 
@@ -1601,7 +1601,7 @@ mod tests {
         let branches = report.branches.unwrap();
         let outcome = tested(&branches[0].outcome);
         assert_eq!(
-            outcome.check.output, "1.98.1\n",
+            outcome.check.output, "1.99.0\n",
             "the repo's toolchain key must reach a tree that pins none of its own"
         );
     }

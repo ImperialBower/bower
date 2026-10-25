@@ -269,8 +269,12 @@ mod source_tests {
 
     #[test]
     fn parts__default_is_empty() {
-        assert!(BookSource::default().parts.is_empty());
-        assert!(three().parts.is_empty());
+        assert!(
+            BookSource::default().parts.is_empty(),
+            "{:?}",
+            BookSource::default().parts
+        );
+        assert!(three().parts.is_empty(), "{:?}", three().parts);
     }
 
     #[test]

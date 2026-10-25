@@ -30,7 +30,8 @@ check = "cargo check"
 verify = "cargo test"
 # The compiler for every step whose tree has no rust-toolchain.toml of its
 # own. The book records what the compiler says, so which compiler says it is
-# part of the book. Matches the workspace pin in the repository root.
+# part of the book. A pin of its own: bower's workspace toolchain is separate
+# and may move (EPIC-21 took it to 1.99.0) without touching a recorded output.
 toolchain = "1.98.1"
 
 [repos.rust4failures.links]

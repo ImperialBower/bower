@@ -1,4 +1,4 @@
-.PHONY: table-fetch table-check table-shot table-e2e default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity minimal plan slow book epub pdf figures figures-check ship-hello ship-hello-execute branch-report-hello failures-book failures-epub failures-pdf serve-failures failures ship-failures ship-failures-execute branch-report-failures hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute branch-report-hell
+.PHONY: bowery-fetch bowery-check bowery-e2e default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity minimal plan slow book epub pdf figures figures-check ship-hello ship-hello-execute branch-report-hello failures-book failures-epub failures-pdf serve-failures failures ship-failures ship-failures-execute branch-report-failures hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute branch-report-hell
 default: help
 
 help:  ## self-documenting: every target has a '## comment' printed here
@@ -141,36 +141,34 @@ failures-epub: ## render Rust for Failures as an epub (needs pandoc)
 failures-pdf: ## render Rust for Failures as a PDF (needs pandoc and typst)
 	cargo run -q -p bower -- --book $(R4F) publish --target pdf -o $(R4F)/published
 
-# Over http, not file://: the table (EPIC-19) only loads from an origin. The
-# server is play/serve.mjs, the one the still and the proof use — node only, no
-# npm install. Ctrl-C stops it; `make serve-failures SERVE_PORT=4000` moves it.
+# Over http, not file://: the tables (EPIC-21) load only from an origin. The
+# server is bowery/serve.mjs, the one the proof uses — node only, no npm
+# install. Ctrl-C stops it; `make serve-failures SERVE_PORT=4000` moves it.
 SERVE_PORT ?= 3000
+BOWERY := $(R4F)/bowery
 
 serve-failures: failures-book ## render Rust for Failures as HTML and serve it on localhost:3000 (needs node; SERVE_PORT=n to move it)
-	node $(PLAY)/serve.mjs $(SERVE_PORT) $(R4F)/book
+	node $(BOWERY)/serve.mjs $(SERVE_PORT) $(R4F)/book
 
-# The table in the page (EPIC-19): a pinned pkarena0-web embed build under
-# src/play/pkarena/, fetched by tag and checked by digest. `failures` runs the
-# check first, so a drifted or hand-edited bundle is caught before a render.
-table-fetch: ## download the pkarena0-web build play/pkarena.lock names into src/play/pkarena/ and rewrite the lock
-	$(R4F)/play/fetch.sh
+# The tables in the page (EPIC-21): the pinned bowery release's browser build
+# under src/bowery/, fetched by tag and checked by digest, and the same
+# release as the bowery crate bower links. `failures` runs the check first,
+# so a drifted bundle or a version split is caught before a render.
+bowery-fetch: ## download the bowery build bowery/bowery.lock names into src/bowery/ and rewrite the lock
+	$(BOWERY)/fetch.sh
 
-table-check: ## prove src/play/pkarena/ is byte for byte what play/pkarena.lock names
-	$(R4F)/play/check.sh
+bowery-check: ## prove src/bowery/ is byte for byte what bowery/bowery.lock names, and the release bower links
+	$(BOWERY)/check.sh
 
-# The still and the proof need Playwright, which lives under play/ only (not a
-# dependency of bower); `npm ci` runs once per lockfile change.
-PLAY := $(R4F)/play
-$(PLAY)/node_modules/.package-lock.json: $(PLAY)/package-lock.json
-	cd $(PLAY) && npm ci --no-fund --no-audit
+# The proof needs Playwright, which lives under bowery/ only (not a dependency
+# of bower); `npm ci` runs once per lockfile change.
+$(BOWERY)/node_modules/.package-lock.json: $(BOWERY)/package-lock.json
+	cd $(BOWERY) && npm ci --no-fund --no-audit
 
-table-shot: failures-book $(PLAY)/node_modules/.package-lock.json ## screenshot the table in the rendered book at 2× into src/play/table.png
-	cd $(PLAY) && node shot.mjs
+bowery-e2e: failures-book $(BOWERY)/node_modules/.package-lock.json ## the proof: both tables play in the rendered book, from one origin
+	cd $(BOWERY) && npx playwright test
 
-table-e2e: failures-book $(PLAY)/node_modules/.package-lock.json ## the proof: a hand in the rendered book from one origin; script off and file:// keep the picture
-	cd $(PLAY) && npx playwright test
-
-failures: table-check failures-book ## build, verify and render Rust for Failures, then report drift
+failures: bowery-check failures-book ## build, verify and render Rust for Failures, then report drift
 	cargo run -q -p bower -- --book $(R4F) build -o $(R4F_OUT)
 	cargo run -q -p bower -- --book $(R4F) verify
 	cargo run -q -p bower -- --book $(R4F) status -o $(R4F_OUT)

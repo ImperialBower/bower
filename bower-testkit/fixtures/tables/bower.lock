@@ -1,0 +1,4 @@
+# bower.lock — generated; review, don't edit
+
+[tables]
+001 readme expect=pass anchor=src/ch01-a-table.md:3 files=README.md

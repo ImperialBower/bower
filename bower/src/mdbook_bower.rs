@@ -20,7 +20,7 @@ use std::process::ExitCode;
 use bower::config::BookConfig;
 use bower::mdbook;
 use bower::publish::Target;
-use bower::render;
+use bower::tables::Tables;
 use bower_core::prelude::plan;
 
 /// The renderers this preprocessor knows how to rewrite for. HTML only: the
@@ -87,6 +87,10 @@ fn preprocess() -> Result<String, String> {
     let resolved = plan(&mdbook::book_source(&book), &config.catalog())
         .map_err(|errs| format!("the book does not resolve:\n{errs}"))?;
 
+    // Every ```bowery block is checked before any chapter is rewritten
+    // (EPIC-21): a false table fails `mdbook build` with its chapter and line.
+    let tables = Tables::check(&mdbook::book_source(&book), &context.root)?;
+
     let mut book = book;
     let links: std::collections::BTreeMap<_, _> = config
         .repos
@@ -94,8 +98,9 @@ fn preprocess() -> Result<String, String> {
         .map(|(name, r)| (name.clone(), r.links.clone()))
         .collect();
 
+    let renders = tables.renders(Target::Html, config.site.as_deref());
     mdbook::map_chapters(&mut book, |path, text| {
-        render::chapter(text, path, &resolved, &links, Target::Html)
+        renders.chapter(text, path, &resolved, &links, Target::Html)
     });
 
     serde_json::to_string(&book).map_err(|e| format!("cannot serialize the book: {e}"))

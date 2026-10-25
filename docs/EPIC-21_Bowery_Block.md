@@ -27,7 +27,8 @@
   in HTML, epub and PDF. Playwright plays both in the rendered book. EPIC-19's
   `play/` tooling, `table.png`, `theme/table.*` and four Make targets are gone.
   `bower.lock` and every step SHA are unchanged.
-- **Status:** Planned. Filed 19 October 2026 on `main` at `c872f7a`. No longer
+- **Status:** Built 25 October 2026 against bowery `v0.3.0` (§ Status,
+  § Built). Filed 19 October 2026 on `main` at `c872f7a`. No longer
   blocked on EPIC-20: bowery shipped `v0.1.0` (22 October) and `v0.2.0`
   (24 October). Aligned on 25 October 2026 with bowery `0.3.0` (renamed API,
   pkcore 0.20.0 dead cards), which is bumped on bowery `main` but not yet
@@ -154,12 +155,37 @@ names and shapes used below in these ways (bowery `CHANGELOG.md`
 
 | Component | Status |
 |---|---|
-| Phase 0 — toolchain 1.99.0, `cargo deny`, the `tables` feature | Planned |
-| Phase 1 — find and check blocks; located errors from `build`, `verify`, the preprocessor | Planned |
-| Phase 2 — render: HTML element, epub/PDF still, inlined hand | Planned |
-| Phase 3 — the book: vendor bowery, two blocks, EPIC-19 footprint retired | Planned |
-| Phase 4 — the proof: Playwright, paper, the red/green config | Planned |
-| Phase 5 — spec § 17 rewritten, docs, backlog | Planned |
+| Phase 0 — toolchain 1.99.0, `cargo deny`, the `tables` feature | **Complete** 25 October 2026 — 1.99.0 green after clippy 1.99's new lints (38 sites); `cargo deny` clean, no licence added; `make minimal` and `make purity` green |
+| Phase 1 — find and check blocks; located errors from `build`, `verify`, the preprocessor | **Complete** — `Tables::find`/`check`; 17 unit tests, 6 command tests; DEFECT_040's file: 7 findings (4 Seats, 2 Result, 1 Money) |
+| Phase 2 — render: HTML element, epub/PDF still, inlined hand | **Complete** — `Renders`, `AssetSource::Bytes`; odds on paper ruled "as the page opens" |
+| Phase 3 — the book: vendor bowery, two blocks, EPIC-19 footprint retired | **Complete** — bowery `v0.3.0` vendored (10 files); `bower.lock` byte-identical to `c872f7a` |
+| Phase 4 — the proof: Playwright, paper, the red/green config | **Complete** — `make bowery-e2e` 3 passed; PDF page 11 shows The Hand's river; red/green recorded |
+| Phase 5 — spec § 17 rewritten, docs, backlog | **Complete** — § 17.1, EPIC-19 superseded row, BACKLOG, TECHNICAL_DEBT |
+
+### Built (25 October 2026)
+
+- **Red, then green, in the real book (4c).** With pkcore's pre-fix file at
+  `src/hands/the_hand.yaml`, `make failures` stopped at `failures-book`:
+  `bower: 7 problem(s) with the book's tables`, each at
+  `src/prelude/ch00c-why_rust.md:29: src/hands/the_hand.yaml:` (seats 2, 3,
+  5 and 6 act unlisted (Seats); rank value 117 not 124, and a loss with the
+  best hand (Result); a loss of 335,100 from a 331,400 stack (Money)). With
+  the fixed file restored, `build` and `verify` were green ("every claim
+  holds"). `status` reported the lock stale for a step in an uncommitted
+  `ch01a-scratch.md` edit that predates this EPIC, not for a table.
+- **Paper (4b).** The epub packs both stills (`EPUB/media/file4.svg`,
+  "Preflop · blinds posted, cards dealt"; `file5.svg`, "River · 8♠"). The
+  PDF shows The Hand's river on page 11: 9♣ 6♦ 5♥ 5♠ 8♠, Hansen 100%,
+  Negreanu 0%, checked by eye.
+- **The proof (4a).** `make bowery-e2e`: the prelude plays a hand to its end
+  (11.3 s), The Hand goes on the record to the turn, the reader takes seat 4
+  and calls, and the river is 8♠ (2.8 s); both from one origin. From
+  `file://` each table keeps its still.
+- **Rulings** made while building are in the branch's commit message:
+  bower takes pkcore as a direct optional dependency to read a `hand:` file on
+  its own (file-relative YAML errors, no text inlining); `Tables` is a type
+  with associated functions, not free functions; `build` checks tables too
+  (Scope 3); odds are drawn on paper when the page opens with them.
 
 ---
 

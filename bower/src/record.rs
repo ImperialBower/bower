@@ -141,7 +141,7 @@ mod record_tests {
             OutputResult::Matches,
             &["a", "error: kept", "b"],
         )])]);
-        assert!(recs.is_empty());
+        assert!(recs.is_empty(), "{recs:?}");
         assert!(
             apply(&texts(), &recs).is_empty(),
             "nothing changed, nothing written"
@@ -167,7 +167,11 @@ mod record_tests {
 
     #[test]
     fn record__never_writes_an_unjudged_output() {
-        assert!(recordings(&[report(vec![(7, OutputResult::Unjudged, &[])])]).is_empty());
+        assert!(
+            recordings(&[report(vec![(7, OutputResult::Unjudged, &[])])]).is_empty(),
+            "{:?}",
+            recordings(&[report(vec![(7, OutputResult::Unjudged, &[])])])
+        );
     }
 
     #[test]

@@ -24,6 +24,14 @@ pub mod render;
 pub mod replay;
 pub mod schedule;
 pub mod status;
+/// The `bowery` fence: a checked poker table in a chapter (EPIC-21). Behind
+/// the `tables` feature, which is what links bowery and pkcore; without it
+/// the same face finds no tables.
+#[cfg(feature = "tables")]
+pub mod tables;
+#[cfg(not(feature = "tables"))]
+#[path = "tables_off.rs"]
+pub mod tables;
 pub mod trailers;
 pub mod verify;
 

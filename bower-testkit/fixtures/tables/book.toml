@@ -1,0 +1,8 @@
+[book]
+title = "Tables"
+authors = ["Fixture"]
+language = "en"
+src = "src"
+
+[preprocessor.bower]
+command = "mdbook-bower"

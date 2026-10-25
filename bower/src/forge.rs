@@ -1843,7 +1843,11 @@ mod forge_tests {
         assert_eq!(prs[1].digest.as_deref(), Some("0123456789abcdef"));
         assert_eq!(prs[2].state, ForgePrState::Closed);
         // A line that is not ours is skipped, never guessed at.
-        assert!(parse_pr_list("garbage\n").is_empty());
+        assert!(
+            parse_pr_list("garbage\n").is_empty(),
+            "{:?}",
+            parse_pr_list("garbage\n")
+        );
     }
 
     #[test]

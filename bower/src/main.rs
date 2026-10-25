@@ -24,13 +24,13 @@ use bower::forge::{Forge, GitHubForge, PagesAction, Release};
 use bower::loader::BookLoader;
 use bower::publish::{
     BookMeta, MdBookRenderer, PandocRenderer, RenderPlan, Renderer, Target, TypstRenderer,
-    render_plan,
 };
 use bower::push::{PushPlan, ReleasePush, SitePush, plan_push, schedule_lines};
 use bower::replay::{Replayer, book_name, final_blobs, scaffolding};
 use bower::status::{
     LockDrift, RepoDrift, SiteDrift, StatusReport, lock_drift, repo_drift, site_drift,
 };
+use bower::tables::Tables;
 use bower::verify::{OutputResult, OutputVerdict, Verdict, Verifier, VerifyReport};
 
 #[derive(Debug, Parser)]
@@ -386,6 +386,11 @@ fn run_build(book_root: &Path, cfg: &BookConfig, only: Option<&str>, out: &Path)
     let Some(resolved) = resolve(book_root, cfg) else {
         return ExitCode::FAILURE;
     };
+    // A false table (EPIC-21) is a false claim, like a broken step.
+    if let Err(e) = Tables::load(book_root) {
+        eprintln!("bower: {e}");
+        return ExitCode::FAILURE;
+    }
 
     let selected: Vec<_> = resolved
         .repos
@@ -508,6 +513,15 @@ fn run_verify(
     let Some(resolved) = resolve(book_root, cfg) else {
         return ExitCode::FAILURE;
     };
+    // A false table (EPIC-21) is counted like a broken claim, and every step
+    // is still judged, so one run reports both.
+    let false_tables = match Tables::load(book_root) {
+        Ok(_) => false,
+        Err(e) => {
+            eprintln!("bower: {e}");
+            true
+        }
+    };
 
     let selected: Vec<_> = resolved
         .repos
@@ -580,9 +594,12 @@ fn run_verify(
         print_output_problems(&reports)
     };
     let (unstarted, timed_out) = print_run_failures(&reports);
-    if broken_total + drifted + unrecorded + unstarted + timed_out == 0 {
+    if broken_total + drifted + unrecorded + unstarted + timed_out == 0 && !false_tables {
         println!("\nevery claim holds");
         return ExitCode::SUCCESS;
+    }
+    if false_tables {
+        eprintln!("\nthe book's tables are not true");
     }
     if broken_total > 0 {
         eprintln!("\n{broken_total} claim(s) in the book are not true");
@@ -978,6 +995,13 @@ fn run_publish(book_root: &Path, cfg: &BookConfig, target: Target, out: &Path) -
     let Some(resolved) = resolve(book_root, cfg) else {
         return ExitCode::FAILURE;
     };
+    let tables = match Tables::check(&book, book_root) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("bower: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
     let meta = match BookMeta::load(book_root) {
         Ok(m) => m,
         Err(e) => {
@@ -994,14 +1018,18 @@ fn run_publish(book_root: &Path, cfg: &BookConfig, target: Target, out: &Path) -
 
     // The edition names the artifact: an `.epub` on a release page should say
     // which edition it is without the page around it.
-    let plan: RenderPlan = render_plan(
+    // A table's still (EPIC-21) is an asset like any image, drawn rather
+    // than found, so paper's link to it is rebased with the rest.
+    let mut assets = bower::publish::book_assets(book_root);
+    assets.extend(tables.stills());
+    let plan: RenderPlan = tables.renders(target, cfg.site.as_deref()).render_plan(
         &book,
         &resolved,
         meta,
         target,
         &links,
         cfg.version.clone(),
-        bower::publish::book_assets(book_root),
+        assets,
     );
 
     // Every renderer is checked before anything is written, so a missing

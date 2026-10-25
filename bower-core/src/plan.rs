@@ -759,7 +759,7 @@ mod plan_tests {
         let x = steps[0].exercise.as_ref().unwrap();
         assert_eq!(x.form, ExerciseForm::Key);
         assert_eq!(x.task, "Make this compile");
-        assert!(x.detail.is_empty());
+        assert!(x.detail.is_empty(), "{:?}", x.detail);
         assert_eq!(x.answer, StepId("fixed".to_string()));
         assert_eq!(x.loc, Location::new("ch02-exercise.md", 3));
         assert_eq!(x.at, Location::new("ch02-exercise.md", 3));

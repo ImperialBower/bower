@@ -33,7 +33,7 @@ published/
 !/bin/
 !/bin/*
 
-# Rust for Failures' table (EPIC-19): Playwright under play/, and its runs
-books/*/play/node_modules/
-books/*/play/test-results/
-books/*/play/playwright-report/
+# Rust for Failures' tables (EPIC-21): Playwright under bowery/, and its runs
+books/*/bowery/node_modules/
+books/*/bowery/test-results/
+books/*/bowery/playwright-report/

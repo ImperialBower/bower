@@ -523,14 +523,14 @@ mod block_tests {
         let src = book("```markdown\n<!-- bower repo=\"failers\" file=\"x\" -->\n```\n");
         let (blocks, errors) = extract(&src, &catalog());
         assert!(errors.is_empty(), "{errors}");
-        assert!(blocks.is_empty());
+        assert!(blocks.is_empty(), "{blocks:?}");
     }
 
     #[test]
     fn extract__unknown_repo_reported_block_skipped() {
         let src = book("<!-- bower repo=\"typo\" file=\"x\" -->\n```rust\n```\n");
         let (blocks, errors) = extract(&src, &catalog());
-        assert!(blocks.is_empty());
+        assert!(blocks.is_empty(), "{blocks:?}");
         assert!(matches!(errors.0[0], BowerError::UnknownRepo { .. }));
     }
 
@@ -538,7 +538,7 @@ mod block_tests {
     fn extract__op_needing_block_without_one_errors() {
         let src = book("<!-- bower repo=\"failers\" file=\"x\" -->\nno fence here\n");
         let (blocks, errors) = extract(&src, &catalog());
-        assert!(blocks.is_empty());
+        assert!(blocks.is_empty(), "{blocks:?}");
         assert!(matches!(
             errors.0[0],
             BowerError::DirectiveWithoutBlock { .. }
@@ -584,7 +584,7 @@ mod block_tests {
     fn extract__block_form_needs_its_fence() {
         let src = book("<!-- bower repo=\"failers\" exercise=\"Try it\" -->\nprose instead\n");
         let (blocks, errors) = extract(&src, &catalog());
-        assert!(blocks.is_empty());
+        assert!(blocks.is_empty(), "{blocks:?}");
         assert!(matches!(
             errors.0[0],
             BowerError::DirectiveWithoutBlock { .. }
@@ -597,7 +597,7 @@ mod block_tests {
             "<!-- bower repo=\"failers\" notebook=\"play\" exercise=\"Try it\" -->\n```python\nx\n```\n",
         );
         let (blocks, errors) = extract(&src, &catalog());
-        assert!(blocks.is_empty());
+        assert!(blocks.is_empty(), "{blocks:?}");
         assert!(matches!(
             errors.0[0],
             BowerError::ExerciseConflictingKeys { .. }
@@ -661,7 +661,7 @@ mod block_tests {
     fn extract__output_needs_its_fence() {
         let src = book("<!-- bower repo=\"failers\" output=\"check\" -->\nprose instead\n");
         let (blocks, errors) = extract(&src, &catalog());
-        assert!(blocks.is_empty());
+        assert!(blocks.is_empty(), "{blocks:?}");
         assert!(
             matches!(errors.0[0], BowerError::DirectiveWithoutBlock { .. }),
             "{errors}"
@@ -701,7 +701,7 @@ mod block_tests {
             "<!-- bower repo=\"failers\" -->\n```text\nx\n```\n".to_string(),
         );
         let (blocks, errors) = extract(&src, &catalog());
-        assert!(blocks.is_empty());
+        assert!(blocks.is_empty(), "{blocks:?}");
         assert!(
             matches!(errors.0[0], BowerError::OutputConflictingKeys { .. }),
             "{errors}"
@@ -802,7 +802,7 @@ mod block_tests {
         let src =
             book("<!-- bower repo=\"failers\" branch=\"try/x\" pr=\"Try x\" -->\nprose instead\n");
         let (blocks, errors) = extract(&src, &catalog());
-        assert!(blocks.is_empty());
+        assert!(blocks.is_empty(), "{blocks:?}");
         assert!(
             matches!(errors.0[0], BowerError::DirectiveWithoutBlock { .. }),
             "{errors}"

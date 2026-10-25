@@ -83,7 +83,7 @@
 | **The scrubber** | [`docs/EPIC-15_Scrubber.md`](docs/EPIC-15_Scrubber.md) | Idea A3. About 11 KB of JSON per repo, and a widget under 16 KB with no dependencies, in the HTML book only. It is the project's first JavaScript. The reverse line map the idea assumed does not exist, so the kernel gains a line diff. Shares EPIC-12's file history. Eight phases; six open questions. |
 | **Editions** | [`docs/EPIC-16_Editions.md`](docs/EPIC-16_Editions.md) | Spec § 13 M2 with ideas B1, B3, B4 and C4. `bower edition cut` writes one file that is both the pin and the verification receipt. Adds `edition-<id>/…` step tags that never move, and releases that only ever gain files. Owns `[book] version`. Found that today's `--clobber` and `push --force --tags` would overwrite a frozen edition. B4's toolchain board and B1's DOIs are deferred. Six phases; eight open questions. |
 | **Figures (spike)** | [`docs/EPIC-18_SPIKE_Figures.md`](docs/EPIC-18_SPIKE_Figures.md) | ✅ Built 10 October 2026 on `epic-18-figures`; PR #14. An "Appendix: figures" in the sample book draws the gate and a hand-range grid five ways (M2, M3, M4, M5, M7) in HTML, epub and PDF, with a twelve-criterion scorecard. M1 (iframe) and M6 (pkcore in wasm) were measured off-book. `site_fingerprint` now covers asset bytes. `make figures` / `make figures-check` plus a path-filtered `figures.yml`, green on the PR. Recommends M3 for the sample book and M7, fed by pkcore at build time, for the poker books. Found pkcore 0.15 counting 0 combos for 42s/42o. |
-| **Figures** | EPIC-18 § Recommendation | Not yet written. Promote M3's SVG contract and `figures.js` to the documented way a bower book draws; ~~hash `theme/` into the site fingerprint~~ (done, EPIC-19 Phase 3, 18 October 2026); one tab stop per figure, arrow keys inside (717 stops on the appendix page now); decide whether M4's per-target embed is worth building; start the poker drawing crate beside pkcore. |
+| **Figures** | EPIC-18 § Recommendation | Not yet written. Promote M3's SVG contract and `figures.js` to the documented way a bower book draws; ~~hash `theme/` into the site fingerprint~~ (done, EPIC-19 Phase 3, 18 October 2026); one tab stop per figure, arrow keys inside (717 stops on the appendix page now); decide whether M4's per-target embed is worth building; ~~start the poker drawing crate beside pkcore~~ (bowery's `draw` is that crate: EPIC-20, and bower links it for the table stills since EPIC-21). |
 | **Parts** | [`docs/EPIC-17_Chapter_Grouping.md`](docs/EPIC-17_Chapter_Grouping.md) | ✅ Built 19 September 2026 on `epic-17-parts`, awaiting its PR. `# Part` titles in `SUMMARY.md` now reach the epub's table of contents and the PDF as a page each, beside the HTML mdBook already drew. A `PartMark` sits beside the flat chapter list; an empty part is a load error; `site_fingerprint` covers marks. The sample book has three parts. No plan, lock, tag, or SHA moved. Open questions 2, 3 and 5 stay open, none blocking. |
 | **Authoring bridges** | spec § 14 | Obsidian and Scrivener. Explicitly scoped only after Phase 5. |
 | **Forges** | [`docs/DESIGN_Forges.md`](docs/DESIGN_Forges.md) | A `forgejo` `Forge` kind, named forges in `bower.toml`, per-forge link templates and rendering, and `bower forge up/down/status` over a three-service compose file. Also the first way to test the `Forge` trait end to end — the known gap below. Design written, not scheduled; five open questions of its own (§ 11), one of them EPIC-09's: whether Forgejo marks a PR merged when main is pushed past it. |
@@ -276,6 +276,24 @@ repository. See `bower-spec.md` § 12.
 
 ## Recently completed
 
+- **[EPIC-21 — the `bowery` block](docs/EPIC-21_Bowery_Block.md)** (25
+  October 2026) — a chapter writes a ```` ```bowery ```` fence holding a
+  table config in YAML, and bower checks it against pkcore's and bowery's
+  rules in `build`, `verify`, `publish` and the preprocessor, printing every
+  problem as `chapter:line: …` (pkcore's pre-DEFECT_040 The Hand: seven
+  findings, Seats, Result and Money). HTML gets a live `<bowery-table>` with
+  the still inline; the epub and PDF get the still, drawn by bowery's own
+  renderer as a generated asset. *Rust for Failures* has two: the prelude's
+  table against eight bots, and The Hand in "Why Rust", where the reader
+  takes Negreanu's seat. The book vendors bowery `v0.3.0` (`bowery.lock`,
+  `make bowery-fetch`, `bowery-check`, `bowery-e2e`), which must be the
+  release bower links. EPIC-19's book side is retired. The workspace moved
+  to Rust 1.99.0. No kernel, planner or `bower.lock` change.
+- **[EPIC-20 — bowery](docs/EPIC-20_Bowery.md)** (22–25 October 2026, in
+  the `bowery` repo: `v0.1.0`, `v0.2.0`, `v0.3.0`) — one poker table
+  control, configured not compiled: a Rust kernel (config, check, game,
+  frame, SVG) that bower links, and the `<bowery-table>` browser build that
+  books vendor.
 - **[EPIC-19 — the table in the page](docs/EPIC-19_Table.md)** (18–19
   October 2026, `547bac1`, `a863dda`, `2ee38da` + the v0.2.2 bump) — a reader
   of the HTML *Rust for Failures* presses Deal in the prelude and plays a hand

@@ -25,17 +25,26 @@ path = "src/mdbook_bower.rs"
 required-features = ["preprocessor"]
 
 [features]
-default = ["preprocessor"]
+default = ["preprocessor", "tables"]
 # The mdBook preprocessor and the one dependency it needs. Building without it
 # yields the plain CLI, which is the check that the boundary is real.
 preprocessor = ["dep:serde_json"]
+# The ```bowery block (EPIC-21): checked against pkcore's rules at build time,
+# a live <bowery-table> in HTML and a still SVG in the epub and PDF. Without
+# it a ```bowery fence is an ordinary code block.
+tables = ["dep:bowery", "dep:pkcore", "dep:serde_json"]
 
 [dependencies]
 # A dependency lands in the phase that uses it, never before. Versions are
 # pinned once in the workspace manifest so two crates cannot disagree.
 bower-core = { workspace = true }
+bowery = { workspace = true, optional = true }
 clap = { workspace = true }
 gix = { workspace = true }
+# Only to read a block's `hand:` file on its own, so a YAML error in it names
+# the file's own line. The same pkcore bowery links; a second version would not
+# compile, because the hand goes into bowery's `Config`.
+pkcore = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true, optional = true }
 time = { workspace = true }
