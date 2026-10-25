@@ -277,8 +277,9 @@ pub struct BranchReport {
 /// found.
 pub struct BranchResult {
     /// `refs/heads/` stripped. A slash inside the name (`feat/greet-many`) is
-    /// kept here — only the scratch directory it is fetched into sanitizes
-    /// it, so the report still shows the branch's real name.
+    /// kept here — the scratch directory it is fetched into is named by
+    /// position, not by this name, so the report still shows the branch's
+    /// real name.
     pub name: String,
     pub sha: String,
     pub outcome: Result<TreeOutcome, BranchReportError>,
@@ -318,12 +319,13 @@ pub fn build_report(
     let remote = remote_url(repo);
     let branches = heads
         .into_iter()
-        .map(|(full_ref, sha)| {
+        .enumerate()
+        .map(|(index, (full_ref, sha))| {
             let name = full_ref
                 .strip_prefix("refs/heads/")
                 .unwrap_or(&full_ref)
                 .to_string();
-            let outcome = run_branch(&remote, &name, cfg, scratch_bare, work_dir);
+            let outcome = run_branch(&remote, &name, index, cfg, scratch_bare, work_dir);
             BranchResult { name, sha, outcome }
         })
         .collect();
@@ -338,22 +340,27 @@ pub fn build_report(
 /// Fetch one branch's tip tree and run the repo's `check`/`verify` against
 /// it.
 ///
-/// A slash in `name` is turned into `_` only for the scratch directory —
-/// the same substitution `bin/check-branches` already applies to its log
-/// filenames — so `"feat/x"` lands at `work_dir/feat_x`, a single path
-/// segment. Joining the un-sanitized name instead would let a branch called
-/// `"feat/x"` write into `work_dir/feat/x`, two segments that a sibling
-/// branch literally named `"feat"` could collide with, or that a book's own
-/// branch names could otherwise use to climb around inside `work_dir`.
+/// `index` — the branch's 0-based position in this call's iteration order,
+/// never derived from `name` — names the scratch directories: `tree-NNN` and
+/// `target-NNN`, the same `tree-{:03}` convention `verify.rs`'s own
+/// `run_steps` already uses for one scratch directory per unit of work keyed
+/// by position. Deriving the directory from `name` instead (e.g. replacing
+/// `/` with `_`) looks safe but is not injective: branches literally named
+/// `"a/b"` and `"a_b"` would both resolve to the same sanitized directory and
+/// silently clobber each other's tree and build output. A position can never
+/// collide with another position in the same call, so it is the only key
+/// that is safe without knowing every other branch's name in advance.
+/// `BranchResult.name` still carries the real, unsanitized name — slash and
+/// all.
 fn run_branch(
     remote: &str,
     name: &str,
+    index: usize,
     cfg: &RepoConfig,
     scratch_bare: &Path,
     work_dir: &Path,
 ) -> Result<TreeOutcome, BranchReportError> {
-    let slug = name.replace('/', "_");
-    let dest = work_dir.join(&slug);
+    let dest = work_dir.join(format!("tree-{index:03}"));
     fetch_branch_tree(remote, name, scratch_bare, &dest)?;
 
     let blobs = read_dir_recursive(&dest).map_err(|source| {
@@ -365,7 +372,7 @@ fn run_branch(
 
     run_tree(
         &dest,
-        &work_dir.join(format!("target-{slug}")),
+        &work_dir.join(format!("target-{index:03}")),
         &blobs,
         cfg.check.as_deref().unwrap_or(DEFAULT_CHECK),
         Some(cfg.verify.as_deref().unwrap_or(DEFAULT_VERIFY)),
@@ -893,14 +900,70 @@ mod tests {
 
         let branches = report.branches.unwrap();
         assert_eq!(branches[0].name, "feat/greet-many");
+        // The scratch directory is named by position (`tree-000`), never by
+        // the branch's own name, so a slash in it has nothing to escape
+        // into: there is no `work_dir/feat/greet-many` two-segment path for
+        // it to land at, and no sibling `work_dir/feat` directory a later
+        // branch's own path could collide with.
         assert_eq!(
-            std::fs::read_to_string(work_dir.join("feat_greet-many").join("c.txt")).unwrap(),
+            std::fs::read_to_string(work_dir.join("tree-000").join("c.txt")).unwrap(),
             "C\n"
         );
         assert!(
             !work_dir.join("feat").exists(),
-            "a slash in the branch name must not create a sibling directory \
-             the next branch's two-segment path could escape into"
+            "a slash in the branch name must not create a directory segment \
+             of its own inside work_dir"
+        );
+    }
+
+    #[test]
+    fn build_report__two_branches_whose_slugs_would_collide_get_distinct_directories() {
+        // Under the old `name.replace('/', "_")` scheme, "a/b" and "a_b"
+        // both sanitize to "a_b" and would share one scratch directory — the
+        // second branch's fetch silently overwriting the first's tree before
+        // it was ever checked. Position-keyed directories (`tree-000`,
+        // `tree-001`, …) cannot collide this way: two branches never share a
+        // position in the same call.
+        let fixture = multi_branch_remote(
+            "collide",
+            &[
+                ("a/b", &[("x.txt", "FROM-A-SLASH-B\n")]),
+                ("a_b", &[("x.txt", "FROM-A-UNDERSCORE-B\n")]),
+            ],
+        );
+        let repo = "o/collide";
+        let scratch = redirecting_scratch_bare("collide", repo, &fixture);
+        let mut forge = FakeForge::new(RemoteState::HasContent, None);
+        // `/` (0x2F) sorts before `_` (0x5F), so `BTreeMap` iteration visits
+        // "a/b" (index 0) before "a_b" (index 1) — pinning the order this
+        // assertion relies on.
+        forge.heads = BTreeMap::from([
+            ("refs/heads/a/b".to_string(), "a".repeat(40)),
+            ("refs/heads/a_b".to_string(), "b".repeat(40)),
+        ]);
+        let work_dir = fresh_dir("collide-work");
+
+        let report = build_report(
+            &forge,
+            repo,
+            &RepoConfig::default(),
+            &scratch,
+            &work_dir,
+            "t",
+        );
+
+        let branches = report.branches.unwrap();
+        assert_eq!(branches[0].name, "a/b");
+        assert_eq!(branches[1].name, "a_b");
+        assert_eq!(
+            std::fs::read_to_string(work_dir.join("tree-000").join("x.txt")).unwrap(),
+            "FROM-A-SLASH-B\n",
+            "branch \"a/b\"'s tree must not be clobbered by \"a_b\"'s fetch"
+        );
+        assert_eq!(
+            std::fs::read_to_string(work_dir.join("tree-001").join("x.txt")).unwrap(),
+            "FROM-A-UNDERSCORE-B\n",
+            "branch \"a_b\"'s tree must not be clobbered by \"a/b\"'s fetch"
         );
     }
 
@@ -933,12 +996,20 @@ mod tests {
 
     #[test]
     fn cli__branch_report_never_calls_a_mutating_forge_method() {
+        // Redirected the same way every other `build_report` test is, so the
+        // fetch this triggers resolves against the local fixture instead of
+        // attempting a real `git fetch https://github.com/o/r.git …` — which
+        // this assertion does not need, and which would risk hanging rather
+        // than failing fast on a sandboxed or air-gapped runner.
+        let fixture = multi_branch_remote("calls", &[("main", &[("a.txt", "A\n")])]);
+        let repo = "o/calls";
+        let scratch = redirecting_scratch_bare("calls", repo, &fixture);
         let forge = FakeForge::new(RemoteState::HasContent, None);
         let _ = build_report(
             &forge,
-            "o/r",
+            repo,
             &RepoConfig::default(),
-            &fresh_dir("calls-bare"),
+            &scratch,
             &fresh_dir("calls-work"),
             "t",
         );
