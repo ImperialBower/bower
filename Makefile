@@ -1,5 +1,5 @@
-.PHONY: table-fetch table-check table-shot table-e2e default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity minimal plan slow book epub pdf figures figures-check ship-hello ship-hello-execute branch-report-hello failures-book failures-epub failures-pdf failures ship-failures ship-failures-execute branch-report-failures hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute branch-report-hell
-default: ayce
+.PHONY: table-fetch table-check table-shot table-e2e default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity minimal plan slow book epub pdf figures figures-check ship-hello ship-hello-execute branch-report-hello failures-book failures-epub failures-pdf serve-failures failures ship-failures ship-failures-execute branch-report-failures hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute branch-report-hell
+default: help
 
 help:  ## self-documenting: every target has a '## comment' printed here
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  make %-20s %s\n", $$1, $$2}'
@@ -140,6 +140,14 @@ failures-epub: ## render Rust for Failures as an epub (needs pandoc)
 
 failures-pdf: ## render Rust for Failures as a PDF (needs pandoc and typst)
 	cargo run -q -p bower -- --book $(R4F) publish --target pdf -o $(R4F)/published
+
+# Over http, not file://: the table (EPIC-19) only loads from an origin. The
+# server is play/serve.mjs, the one the still and the proof use — node only, no
+# npm install. Ctrl-C stops it; `make serve-failures SERVE_PORT=4000` moves it.
+SERVE_PORT ?= 3000
+
+serve-failures: failures-book ## render Rust for Failures as HTML and serve it on localhost:3000 (needs node; SERVE_PORT=n to move it)
+	node $(PLAY)/serve.mjs $(SERVE_PORT) $(R4F)/book
 
 # The table in the page (EPIC-19): a pinned pkarena0-web embed build under
 # src/play/pkarena/, fetched by tag and checked by digest. `failures` runs the
