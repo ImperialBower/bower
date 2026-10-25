@@ -162,16 +162,21 @@ enum Command {
         #[arg(long)]
         repo: Option<String>,
 
-        /// Where to write. One repo writes here as given; several get a
-        /// `<name>-BRANCH_REPORT.md` beside it.
+        /// Where to write. With one repo selected, written here directly;
+        /// with more than one, this path names a directory instead, and
+        /// each repo's report is written inside it as its own
+        /// `<name>-BRANCH_REPORT.md`.
         #[arg(short, long, default_value = "BRANCH_REPORT.md")]
         out: PathBuf,
 
-        /// Scratch directory for the fetched trees and their shared cargo
-        /// target directory.
+        /// Scratch directory for every branch's fetched tree and its own
+        /// cargo target directory (`target-NNN` per branch — never shared
+        /// between them).
         ///
-        /// Defaults to a per-book directory under the system temp directory,
-        /// mirroring `bower verify`'s own default.
+        /// Defaults to a fresh, unpredictable directory created directly
+        /// under the system temp directory for this run alone; removed
+        /// again once the run succeeds, or kept (and its path printed) if
+        /// it fails, so a failing run can still be inspected.
         #[arg(long)]
         work: Option<PathBuf>,
     },
@@ -230,25 +235,51 @@ fn main() -> ExitCode {
             )
         }
         Command::BranchReport { repo, out, work } => {
-            // No `--work`: a fresh, unpredictable directory per run — never a
-            // path derivable from the book's own name, which another local
-            // user could pre-seed ahead of time (see `fresh_work_dir`'s own
-            // doc comment). An explicit `--work` is the caller's own
-            // directory; `ensure_scratch_bare`'s ownership check is what
-            // guards reusing *that* one.
-            let work = match work {
-                Some(w) => w,
-                None => match bower::branch_report::fresh_work_dir(
-                    &std::env::temp_dir().join("bower-branch-report"),
-                ) {
-                    Ok(w) => w,
+            // No `--work`: a fresh, unpredictable directory created directly
+            // under the system temp directory (see `fresh_work_dir`'s own
+            // doc comment) — never a path derivable from the book's own
+            // name, which another local user could pre-seed ahead of time,
+            // and never a second, fixed, app-named directory either, which
+            // would lock out every *other* local user the moment the first
+            // one created it. An explicit `--work` is the caller's own
+            // directory, kept exactly as given on every exit, success or
+            // failure, because it is the caller's to manage, not ours;
+            // `ensure_scratch_bare`'s ownership check is what guards reusing
+            // *that* one.
+            let (work, cleanup_on_success) = match work {
+                Some(w) => (w, false),
+                None => match bower::branch_report::fresh_work_dir(&std::env::temp_dir()) {
+                    Ok(w) => (w, true),
                     Err(e) => {
                         eprintln!("bower: cannot create a scratch directory: {e}");
                         return ExitCode::FAILURE;
                     }
                 },
             };
-            run_branch_report(&cfg, repo.as_deref(), &out, &work)
+            let ok = run_branch_report(&cfg, repo.as_deref(), &out, &work);
+            // Only a defaulted `--work` is ours to clean up. Every branch's
+            // fetched tree and build output in it was scratch space for
+            // this run alone, so a successful run leaves nothing worth
+            // keeping; a failed one (a bad fetch, a broken `verify`, even
+            // `GitHubForge::preflight()` failing before anything else ran)
+            // is left on disk, with its path printed, so it can still be
+            // inspected instead of vanishing with the process — the same
+            // tradeoff a crash dump makes.
+            if cleanup_on_success {
+                if ok {
+                    let _ = std::fs::remove_dir_all(&work);
+                } else {
+                    eprintln!(
+                        "bower: kept the scratch directory for inspection: {}",
+                        work.display()
+                    );
+                }
+            }
+            if ok {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
         }
     }
 }
@@ -413,13 +444,17 @@ fn run_build(book_root: &Path, cfg: &BookConfig, only: Option<&str>, out: &Path)
 /// `branch_report.rs`'s own tests). This function supplies the one thing
 /// only the binary can: the real, `preflight`-checked `GitHubForge`, plus a
 /// clock for `generated_at`. It then only has to print each report and fold
-/// its pass/fail into the exit code.
-fn run_branch_report(cfg: &BookConfig, only: Option<&str>, out: &Path, work: &Path) -> ExitCode {
+/// its pass/fail into a plain `bool`.
+///
+/// Returns `bool`, not `ExitCode`: the caller needs to know whether the run
+/// succeeded *before* deciding whether to clean up a defaulted `--work`
+/// directory, and `ExitCode` exposes no way to inspect one after the fact.
+fn run_branch_report(cfg: &BookConfig, only: Option<&str>, out: &Path, work: &Path) -> bool {
     let forge = match GitHubForge::preflight() {
         Ok(f) => f,
         Err(e) => {
             eprintln!("bower: {e}");
-            return ExitCode::FAILURE;
+            return false;
         }
     };
 
@@ -427,7 +462,7 @@ fn run_branch_report(cfg: &BookConfig, only: Option<&str>, out: &Path, work: &Pa
         Ok(s) => s,
         Err(e) => {
             eprintln!("bower: cannot format the current time: {e}");
-            return ExitCode::FAILURE;
+            return false;
         }
     };
 
@@ -442,7 +477,7 @@ fn run_branch_report(cfg: &BookConfig, only: Option<&str>, out: &Path, work: &Pa
         Ok(r) => r,
         Err(e) => {
             eprintln!("bower: {e}");
-            return ExitCode::FAILURE;
+            return false;
         }
     };
 
@@ -452,11 +487,7 @@ fn run_branch_report(cfg: &BookConfig, only: Option<&str>, out: &Path, work: &Pa
         failed |= report.has_failure();
     }
 
-    if failed {
-        ExitCode::FAILURE
-    } else {
-        ExitCode::SUCCESS
-    }
+    !failed
 }
 
 /// Where `bower verify` works, and how many steps it runs at once.
