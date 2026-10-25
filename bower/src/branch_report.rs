@@ -17,7 +17,10 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::thread;
 
-use crate::verify::VerifyError;
+use crate::config::{DEFAULT_CHECK, DEFAULT_VERIFY, RepoConfig};
+use crate::forge::{Forge, ForgeError, remote_url};
+use crate::materialize::read_dir_recursive;
+use crate::verify::{DEFAULT_TIMEOUT, TOOLCHAIN_PROBE, TreeOutcome, VerifyError, run_tree};
 
 /// Why fetching or exporting a branch's tree failed.
 #[derive(Debug)]
@@ -254,6 +257,191 @@ fn git_in(
     ))
 }
 
+/// One `[repos.<name>]` table's branches, as its GitHub remote reports them.
+///
+/// `branches` is `Err` only when [`Forge::remote_heads`] itself failed — the
+/// whole report for this repo is unreachable, not "zero branches" (a real
+/// GitHub repository always has at least one branch once it holds anything,
+/// but the trait does not promise that, and conflating the two would turn an
+/// outage into a silent all-pass report).
+pub struct BranchReport {
+    /// `owner/name`.
+    pub repo: String,
+    /// Caller-supplied, RFC 3339 — `build_report` never reads a clock, so a
+    /// caller reporting on several repos can stamp them all with one instant.
+    pub generated_at: String,
+    pub branches: Result<Vec<BranchResult>, ForgeError>,
+}
+
+/// One branch's tip, and what running the book's `check`/`verify` against it
+/// found.
+pub struct BranchResult {
+    /// `refs/heads/` stripped. A slash inside the name (`feat/greet-many`) is
+    /// kept here — only the scratch directory it is fetched into sanitizes
+    /// it, so the report still shows the branch's real name.
+    pub name: String,
+    pub sha: String,
+    pub outcome: Result<TreeOutcome, BranchReportError>,
+}
+
+/// Build a `BranchReport` for one `[repos.<name>]` table.
+///
+/// `repo` is its `github` slug; `scratch_bare` and `work_dir` are scratch
+/// space the caller owns (one `scratch_bare` per repo, reused across its
+/// branches, so a shared-history pack is fetched once — see
+/// [`fetch_branch_tree`]).
+///
+/// A `Forge::remote_heads` failure is fatal to the whole report: without the
+/// branch list there is nothing to iterate. A single branch's fetch or
+/// verify failure is not: it is recorded on that branch's `outcome` and the
+/// loop continues, so one unreachable or broken branch never hides the rest.
+#[must_use]
+pub fn build_report(
+    forge: &dyn Forge,
+    repo: &str,
+    cfg: &RepoConfig,
+    scratch_bare: &Path,
+    work_dir: &Path,
+    generated_at: &str,
+) -> BranchReport {
+    let heads = match forge.remote_heads(repo) {
+        Ok(heads) => heads,
+        Err(e) => {
+            return BranchReport {
+                repo: repo.to_string(),
+                generated_at: generated_at.to_string(),
+                branches: Err(e),
+            };
+        }
+    };
+
+    let remote = remote_url(repo);
+    let branches = heads
+        .into_iter()
+        .map(|(full_ref, sha)| {
+            let name = full_ref
+                .strip_prefix("refs/heads/")
+                .unwrap_or(&full_ref)
+                .to_string();
+            let outcome = run_branch(&remote, &name, cfg, scratch_bare, work_dir);
+            BranchResult { name, sha, outcome }
+        })
+        .collect();
+
+    BranchReport {
+        repo: repo.to_string(),
+        generated_at: generated_at.to_string(),
+        branches: Ok(branches),
+    }
+}
+
+/// Fetch one branch's tip tree and run the repo's `check`/`verify` against
+/// it.
+///
+/// A slash in `name` is turned into `_` only for the scratch directory —
+/// the same substitution `bin/check-branches` already applies to its log
+/// filenames — so `"feat/x"` lands at `work_dir/feat_x`, a single path
+/// segment. Joining the un-sanitized name instead would let a branch called
+/// `"feat/x"` write into `work_dir/feat/x`, two segments that a sibling
+/// branch literally named `"feat"` could collide with, or that a book's own
+/// branch names could otherwise use to climb around inside `work_dir`.
+fn run_branch(
+    remote: &str,
+    name: &str,
+    cfg: &RepoConfig,
+    scratch_bare: &Path,
+    work_dir: &Path,
+) -> Result<TreeOutcome, BranchReportError> {
+    let slug = name.replace('/', "_");
+    let dest = work_dir.join(&slug);
+    fetch_branch_tree(remote, name, scratch_bare, &dest)?;
+
+    let blobs = read_dir_recursive(&dest).map_err(|source| {
+        BranchReportError::Verify(VerifyError::Io {
+            path: dest.clone(),
+            source,
+        })
+    })?;
+
+    run_tree(
+        &dest,
+        &work_dir.join(format!("target-{slug}")),
+        &blobs,
+        cfg.check.as_deref().unwrap_or(DEFAULT_CHECK),
+        Some(cfg.verify.as_deref().unwrap_or(DEFAULT_VERIFY)),
+        cfg.toolchain.as_deref(),
+        TOOLCHAIN_PROBE,
+        false, // records_output: a branch tip records no output fences.
+        cfg.timeout.unwrap_or(DEFAULT_TIMEOUT),
+    )
+    .map_err(BranchReportError::Verify)
+}
+
+/// At most this many lines of a failing command's output are shown; the rest
+/// are summarized. The same convention, and the same limit, as
+/// `StatusReport`'s own `Display` (`status.rs`'s `SHOWN`): a report longer
+/// than a screen is a report nobody reads.
+const SHOWN: usize = 5;
+
+impl fmt::Display for BranchReport {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        writeln!(
+            f,
+            "{} — branch report as of {}",
+            self.repo, self.generated_at
+        )?;
+
+        let branches = match &self.branches {
+            Ok(branches) => branches,
+            Err(e) => return writeln!(f, "  UNREACHABLE  {e}"),
+        };
+
+        if branches.is_empty() {
+            return writeln!(f, "  no branches");
+        }
+
+        // Collected while the table prints, so the log excerpts trail every
+        // row instead of interrupting the table a reader is scanning.
+        let mut failures: Vec<(&str, &str)> = Vec::new();
+
+        for branch in branches {
+            match &branch.outcome {
+                Ok(outcome) => {
+                    let verify_ok = outcome.verify.as_ref().is_none_or(|v| v.success);
+                    if outcome.check.success && verify_ok {
+                        writeln!(f, "  {:<30} PASS", branch.name)?;
+                    } else {
+                        writeln!(f, "  {:<30} FAIL", branch.name)?;
+                        // Whichever command actually failed: `verify` only
+                        // ran at all if `check` succeeded, so a failing
+                        // `verify` is the one worth showing over `check`.
+                        let failing = match &outcome.verify {
+                            Some(v) if !v.success => v,
+                            _ => &outcome.check,
+                        };
+                        failures.push((&branch.name, &failing.output));
+                    }
+                }
+                Err(e) => writeln!(f, "  {:<30} ERROR  {e}", branch.name)?,
+            }
+        }
+
+        for (name, output) in failures {
+            writeln!(f, "\n  {name}:")?;
+            let lines: Vec<&str> = output.lines().collect();
+            let skipped = lines.len().saturating_sub(SHOWN);
+            for line in lines.iter().skip(skipped) {
+                writeln!(f, "    {line}")?;
+            }
+            if skipped > 0 {
+                writeln!(f, "    … and {skipped} more line(s)")?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 #[allow(non_snake_case, clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -390,5 +578,425 @@ mod tests {
             "scratch_bare must not be recreated"
         );
         assert_eq!(std::fs::read_to_string(dest2.join("b.txt")).unwrap(), "B\n");
+    }
+
+    // --- `build_report` ----------------------------------------------------
+
+    use std::collections::BTreeMap;
+    use std::time::Duration;
+
+    use crate::forge::{FakeForge, RemoteState};
+    use crate::verify::Outcome;
+
+    fn write_files(dir: &Path, files: &[(&str, &str)]) {
+        for (path, content) in files {
+            let full = dir.join(path);
+            if let Some(parent) = full.parent() {
+                std::fs::create_dir_all(parent).unwrap();
+            }
+            std::fs::write(full, content).unwrap();
+        }
+    }
+
+    /// Clear everything but `.git` from a working tree, so the next branch's
+    /// commit holds exactly the files it lists — never a leftover from the
+    /// branch committed before it.
+    fn clean_worktree(dir: &Path) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_name() == ".git" {
+                continue;
+            }
+            let path = entry.path();
+            if path.is_dir() {
+                std::fs::remove_dir_all(path).unwrap();
+            } else {
+                std::fs::remove_file(path).unwrap();
+            }
+        }
+    }
+
+    /// A local (non-bare) repo with one orphan-committed branch per entry.
+    /// Unlike `fixture_remote` above (one branch built on the other), each
+    /// branch here is independent, which is what `build_report`'s tests need:
+    /// a tree with no `Cargo.toml` for a failing check, one with a failing
+    /// test for a failing verify, one with its own toolchain pin, and so on,
+    /// without one tree's scaffolding leaking into the next.
+    fn multi_branch_remote(case: &str, branches: &[(&str, &[(&str, &str)])]) -> PathBuf {
+        let dir = fresh_dir(&format!("{case}-remote"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (first_name, first_files) = branches[0];
+        git(&dir, &["init", "-q", "-b", first_name]);
+        git(&dir, &["config", "user.email", "t@example.invalid"]);
+        git(&dir, &["config", "user.name", "T"]);
+        write_files(&dir, first_files);
+        git(&dir, &["add", "-A"]);
+        git(&dir, &["commit", "-q", "-m", first_name]);
+        for (name, files) in &branches[1..] {
+            git(&dir, &["checkout", "-q", "--orphan", name]);
+            clean_worktree(&dir);
+            write_files(&dir, files);
+            git(&dir, &["add", "-A"]);
+            git(&dir, &["commit", "-q", "-m", name]);
+        }
+        dir
+    }
+
+    /// A bare scratch repo, already initialized and configured so that
+    /// fetching `build_report`'s computed `remote_url(repo)` actually reaches
+    /// `fixture` on disk — `git config url.<fixture>.insteadOf <github-url>`,
+    /// the same URL-rewrite trick a developer uses to point a real remote at
+    /// a local mirror. `build_report` never learns of this: it calls
+    /// `fetch_branch_tree(&remote_url(repo), …)` exactly as it would in
+    /// production, and `ensure_scratch_bare` only (re)initializes a
+    /// `scratch_bare` that has no `HEAD` yet, so pre-creating it here (with
+    /// this config already in place) is never clobbered.
+    fn redirecting_scratch_bare(case: &str, repo: &str, fixture: &Path) -> PathBuf {
+        let bare = fresh_dir(&format!("{case}-bare"));
+        let out = Command::new("git")
+            .arg("init")
+            .arg("-q")
+            .arg("--bare")
+            .arg(&bare)
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(&bare)
+            .arg("config")
+            .arg(format!("url.{}.insteadOf", fixture.display()))
+            .arg(remote_url(repo))
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        bare
+    }
+
+    const CARGO_TOML: &str =
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n";
+
+    #[test]
+    fn build_report__a_passing_branch_is_upheld() {
+        let fixture = multi_branch_remote(
+            "passing",
+            &[(
+                "main",
+                &[
+                    ("Cargo.toml", CARGO_TOML),
+                    (
+                        "src/lib.rs",
+                        "pub fn add(a: i32, b: i32) -> i32 { a + b }\n\n\
+                         #[test]\nfn it_works() { assert_eq!(add(1, 1), 2); }\n",
+                    ),
+                ],
+            )],
+        );
+        let repo = "o/passing";
+        let scratch = redirecting_scratch_bare("passing", repo, &fixture);
+        let mut forge = FakeForge::new(RemoteState::HasContent, None);
+        forge.heads = BTreeMap::from([("refs/heads/main".to_string(), "a".repeat(40))]);
+
+        let report = build_report(
+            &forge,
+            repo,
+            &RepoConfig::default(),
+            &scratch,
+            &fresh_dir("passing-work"),
+            "t",
+        );
+
+        let branches = report.branches.unwrap();
+        assert_eq!(branches.len(), 1);
+        assert_eq!(branches[0].name, "main");
+        let outcome = branches[0].outcome.as_ref().unwrap();
+        assert!(outcome.check.success, "check: {}", outcome.check.output);
+        let verify = outcome.verify.as_ref().unwrap();
+        assert!(verify.success, "verify: {}", verify.output);
+    }
+
+    #[test]
+    fn build_report__a_failing_check_skips_verify() {
+        let fixture = multi_branch_remote("nocargo", &[("main", &[("a.txt", "A\n")])]);
+        let repo = "o/nocargo";
+        let scratch = redirecting_scratch_bare("nocargo", repo, &fixture);
+        let mut forge = FakeForge::new(RemoteState::HasContent, None);
+        forge.heads = BTreeMap::from([("refs/heads/main".to_string(), "a".repeat(40))]);
+
+        let report = build_report(
+            &forge,
+            repo,
+            &RepoConfig::default(),
+            &scratch,
+            &fresh_dir("nocargo-work"),
+            "t",
+        );
+
+        let branches = report.branches.unwrap();
+        let outcome = branches[0].outcome.as_ref().unwrap();
+        assert!(!outcome.check.success);
+        assert!(outcome.verify.is_none());
+    }
+
+    #[test]
+    fn build_report__a_failing_verify_is_reported() {
+        let fixture = multi_branch_remote(
+            "badtest",
+            &[(
+                "main",
+                &[
+                    ("Cargo.toml", CARGO_TOML),
+                    (
+                        "src/lib.rs",
+                        "#[test]\nfn broken() { assert!(false, \"assertion failed\"); }\n",
+                    ),
+                ],
+            )],
+        );
+        let repo = "o/badtest";
+        let scratch = redirecting_scratch_bare("badtest", repo, &fixture);
+        let mut forge = FakeForge::new(RemoteState::HasContent, None);
+        forge.heads = BTreeMap::from([("refs/heads/main".to_string(), "a".repeat(40))]);
+
+        let report = build_report(
+            &forge,
+            repo,
+            &RepoConfig::default(),
+            &scratch,
+            &fresh_dir("badtest-work"),
+            "t",
+        );
+
+        let branches = report.branches.unwrap();
+        let outcome = branches[0].outcome.as_ref().unwrap();
+        assert!(outcome.check.success, "check: {}", outcome.check.output);
+        let verify = outcome.verify.as_ref().unwrap();
+        assert!(!verify.success);
+    }
+
+    #[test]
+    fn build_report__an_unfetchable_branch_is_a_branchreporterror_not_a_panic() {
+        let fixture = multi_branch_remote(
+            "missing",
+            &[(
+                "main",
+                &[
+                    ("Cargo.toml", CARGO_TOML),
+                    ("src/lib.rs", "pub fn x() {}\n"),
+                ],
+            )],
+        );
+        let repo = "o/missing";
+        let scratch = redirecting_scratch_bare("missing", repo, &fixture);
+        let mut forge = FakeForge::new(RemoteState::HasContent, None);
+        // Alphabetically first, so its `Err` is produced — and the loop
+        // keeps going to produce `main`'s `Ok` too — before the test could
+        // mistake "it stopped early" for "it never reached the bad one".
+        forge.heads = BTreeMap::from([
+            ("refs/heads/aaa-missing".to_string(), "a".repeat(40)),
+            ("refs/heads/main".to_string(), "b".repeat(40)),
+        ]);
+
+        let report = build_report(
+            &forge,
+            repo,
+            &RepoConfig::default(),
+            &scratch,
+            &fresh_dir("missing-work"),
+            "t",
+        );
+
+        let branches = report.branches.unwrap();
+        assert_eq!(branches.len(), 2);
+        assert_eq!(branches[0].name, "aaa-missing");
+        match &branches[0].outcome {
+            Err(BranchReportError::Fetch { .. }) => {}
+            Err(other) => panic!("expected a Fetch error, got: {other}"),
+            Ok(_) => panic!("expected a Fetch error, got Ok"),
+        }
+        assert_eq!(branches[1].name, "main");
+        assert!(
+            branches[1].outcome.is_ok(),
+            "the loop must continue past a bad branch"
+        );
+    }
+
+    #[test]
+    fn build_report__a_branch_with_its_own_toolchain_pin_keeps_it() {
+        // Under `cargo test`, rustup's proxy has already exported
+        // RUSTUP_TOOLCHAIN into this process. `s.sh` must not see the repo's
+        // configured toolchain leak in either — only the tree's own pin
+        // should ever decide, and the pin itself is never passed as an env
+        // var, so the only correct thing for the script to see is "unset".
+        let fixture = multi_branch_remote(
+            "pinned",
+            &[(
+                "main",
+                &[
+                    ("rust-toolchain.toml", "[toolchain]\nchannel = \"stable\"\n"),
+                    ("s.sh", "echo \"${RUSTUP_TOOLCHAIN:-unset}\"\n"),
+                ],
+            )],
+        );
+        let repo = "o/pinned";
+        let scratch = redirecting_scratch_bare("pinned", repo, &fixture);
+        let mut forge = FakeForge::new(RemoteState::HasContent, None);
+        forge.heads = BTreeMap::from([("refs/heads/main".to_string(), "a".repeat(40))]);
+        let cfg = RepoConfig {
+            check: Some("sh s.sh".to_string()),
+            verify: Some("true".to_string()),
+            toolchain: Some("bogus-should-not-be-used".to_string()),
+            ..RepoConfig::default()
+        };
+
+        let report = build_report(&forge, repo, &cfg, &scratch, &fresh_dir("pinned-work"), "t");
+
+        let branches = report.branches.unwrap();
+        let outcome = branches[0].outcome.as_ref().unwrap();
+        assert_eq!(outcome.check.output, "unset\n");
+    }
+
+    #[test]
+    fn build_report__an_unreachable_remote_is_reported_not_panicked() {
+        let forge = FakeForge::unreachable("down");
+        let report = build_report(
+            &forge,
+            "o/r",
+            &RepoConfig::default(),
+            &fresh_dir("unreachable-bare"),
+            &fresh_dir("unreachable-work"),
+            "t",
+        );
+        assert!(matches!(
+            report.branches,
+            Err(ForgeError::Unreachable { .. })
+        ));
+    }
+
+    #[test]
+    fn build_report__a_slash_in_the_branch_name_does_not_escape_work_dir() {
+        let fixture = multi_branch_remote("slash", &[("feat/greet-many", &[("c.txt", "C\n")])]);
+        let repo = "o/slash";
+        let scratch = redirecting_scratch_bare("slash", repo, &fixture);
+        let mut forge = FakeForge::new(RemoteState::HasContent, None);
+        forge.heads = BTreeMap::from([("refs/heads/feat/greet-many".to_string(), "a".repeat(40))]);
+        let work_dir = fresh_dir("slash-work");
+
+        let report = build_report(
+            &forge,
+            repo,
+            &RepoConfig::default(),
+            &scratch,
+            &work_dir,
+            "t",
+        );
+
+        let branches = report.branches.unwrap();
+        assert_eq!(branches[0].name, "feat/greet-many");
+        assert_eq!(
+            std::fs::read_to_string(work_dir.join("feat_greet-many").join("c.txt")).unwrap(),
+            "C\n"
+        );
+        assert!(
+            !work_dir.join("feat").exists(),
+            "a slash in the branch name must not create a sibling directory \
+             the next branch's two-segment path could escape into"
+        );
+    }
+
+    #[test]
+    fn build_report__honors_the_repos_configured_timeout() {
+        let fixture = multi_branch_remote("timeout", &[("main", &[("a.txt", "A\n")])]);
+        let repo = "o/timeout";
+        let scratch = redirecting_scratch_bare("timeout", repo, &fixture);
+        let mut forge = FakeForge::new(RemoteState::HasContent, None);
+        forge.heads = BTreeMap::from([("refs/heads/main".to_string(), "a".repeat(40))]);
+        let cfg = RepoConfig {
+            check: Some("sleep 2".to_string()),
+            timeout: Some(Duration::from_millis(50)),
+            ..RepoConfig::default()
+        };
+
+        let report = build_report(
+            &forge,
+            repo,
+            &cfg,
+            &scratch,
+            &fresh_dir("timeout-work"),
+            "t",
+        );
+
+        let branches = report.branches.unwrap();
+        let outcome = branches[0].outcome.as_ref().unwrap();
+        assert!(outcome.check.timed_out);
+    }
+
+    #[test]
+    fn cli__branch_report_never_calls_a_mutating_forge_method() {
+        let forge = FakeForge::new(RemoteState::HasContent, None);
+        let _ = build_report(
+            &forge,
+            "o/r",
+            &RepoConfig::default(),
+            &fresh_dir("calls-bare"),
+            &fresh_dir("calls-work"),
+            "t",
+        );
+        for call in forge.calls() {
+            assert!(
+                call.starts_with("remote_heads"),
+                "branch-report must be read-only: {call}"
+            );
+        }
+    }
+
+    // --- `Display` ----------------------------------------------------------
+
+    fn ok_outcome(cmd: &str) -> Outcome {
+        Outcome {
+            command: cmd.to_string(),
+            success: true,
+            timed_out: false,
+            output: String::new(),
+        }
+    }
+
+    fn fail_outcome(cmd: &str, output: &str) -> Outcome {
+        Outcome {
+            command: cmd.to_string(),
+            success: false,
+            timed_out: false,
+            output: output.to_string(),
+        }
+    }
+
+    #[test]
+    fn branch_report__renders_one_row_per_branch_with_a_log_excerpt_on_failure() {
+        let report = BranchReport {
+            repo: "o/r".into(),
+            generated_at: "2026-10-24T00:00:00Z".into(),
+            branches: Ok(vec![
+                BranchResult {
+                    name: "main".into(),
+                    sha: "a".repeat(40),
+                    outcome: Ok(TreeOutcome {
+                        check: ok_outcome("cargo check"),
+                        verify: Some(ok_outcome("cargo test")),
+                    }),
+                },
+                BranchResult {
+                    name: "try/shout".into(),
+                    sha: "b".repeat(40),
+                    outcome: Ok(TreeOutcome {
+                        check: ok_outcome("cargo check"),
+                        verify: Some(fail_outcome("cargo test", "assertion failed")),
+                    }),
+                },
+            ]),
+        };
+        let text = report.to_string();
+        assert!(text.contains("main") && text.contains("PASS"));
+        assert!(text.contains("try/shout") && text.contains("FAIL"));
+        assert!(text.contains("assertion failed"));
     }
 }
