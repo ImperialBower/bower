@@ -31,7 +31,9 @@
 - **Status:** Shipped — bowery v0.1.0 on 22 October 2026 (crates.io,
   npm `@imperialbower/bowery` with provenance, GitHub release tarball).
   Phases 0–6 complete. Filed 19 October 2026 on `main` at `c872f7a`, from a
-  design conversation the same day.
+  design conversation the same day. Since then: `v0.2.0` (odds, 24 October)
+  and `0.3.0` on bowery `main` (dead cards, the API as methods; not yet
+  tagged). See § Implementation corrigendum.
 
 ---
 
@@ -733,8 +735,23 @@ Added 25 October 2026, after `v0.1.0`.
    to every street. bowery pins `0.20.0`, passes the folded cards to
    `with_dead` and filters nothing by hand (bowery EPIC-110 § Phase 7 notes,
    item 7c).
+4. **The § Design sketches' free functions are methods as of `0.3.0`,
+   2026-10-25.** bowery puts every function in an `impl` block. Same
+   arguments, same results; bowery `CHANGELOG.md` § Unreleased has the full
+   table. The ones this EPIC and EPIC-21 name:
+
+   | This EPIC's sketch | bowery `0.3.0` |
+   |---|---|
+   | `check(config)` | `check::Checked::new(&config)` |
+   | `draw::svg(frame, layout, width, theme)` | `draw::Renderer::svg(frame, layout, width, theme)` |
+   | `geometry.rs`'s plan per layout | `draw::geometry::Plan::new(…)` |
+   | `bowery::version()` | `bowery::Bowery::version()` |
+
+   `BoweryTable` (§ The wasm surface) and the JavaScript element are
+   unchanged. EPIC-21 is aligned to these names.
 
 | Phase | Status |
 |---|---|
 | 0–6 (this EPIC's scope) | **Complete**, unchanged since `v0.1.0` |
-| 7 (bowery EPIC-110 only; not in this EPIC's original scope) | **Complete** — shipped `v0.2.0`; both dead-card fold-ins (percents, outs bar) landed 2026-10-25, unreleased |
+| 7 (bowery EPIC-110 only; not in this EPIC's original scope) | **Complete** — shipped `v0.2.0`; both dead-card fold-ins (percents, outs bar) landed 2026-10-25 |
+| The `0.3.0` rename (item 4) | **Complete** on bowery `main`; `Cargo.toml` at `0.3.0`, not yet tagged or published |

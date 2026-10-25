@@ -27,8 +27,11 @@
   in HTML, epub and PDF. Playwright plays both in the rendered book. EPIC-19's
   `play/` tooling, `table.png`, `theme/table.*` and four Make targets are gone.
   `bower.lock` and every step SHA are unchanged.
-- **Status:** Planned. Filed 19 October 2026 on `main` at `c872f7a`. Blocked
-  on EPIC-20 `v0.1.0`.
+- **Status:** Planned. Filed 19 October 2026 on `main` at `c872f7a`. No longer
+  blocked on EPIC-20: bowery shipped `v0.1.0` (22 October) and `v0.2.0`
+  (24 October). Aligned on 25 October 2026 with bowery `0.3.0` (renamed API,
+  pkcore 0.20.0 dead cards), which is bumped on bowery `main` but not yet
+  tagged. Phases 0b and 3a wait for that tag. See § What bowery is now.
 
 ---
 
@@ -94,6 +97,45 @@ Chapter-relative links are rebased for pandoc and Typst (`rebase_asset_links`,
   *book's* `toolchain = "1.98.1"` for generated steps
   (`books/rust4failures/bower.toml:34`) is a separate pin and does not move.
 
+### What bowery is now (25 October 2026, `0.3.0` on bowery `main`)
+
+This EPIC was written before bowery existed. What shipped differs from the
+names and shapes used below in these ways (bowery `CHANGELOG.md`
+§ Unreleased, `docs/EPIC-110_Bowery.md`):
+
+- **The API bower calls, renamed in 0.3.0.** bowery has no free functions.
+  The calls this EPIC needs are `bowery::check::Checked::new(&config)`
+  (was `check::check`), `bowery::draw::Renderer::svg(&frame, layout, width,
+  theme)` (was `draw::svg`), `bowery::config::Config::from_yaml`, and
+  `bowery::game::Game::new(checked)` with `seek`, `frame(view)` and
+  `frame_with_odds(view)`. The types live in their modules, not at the crate
+  root: `bowery::check::{Checked, Problem}` (`src/check.rs:66`, `:120`),
+  `bowery::config::{Config, Moment}` (`src/config.rs:45`, `:288`).
+- **The release tarball** (`scripts/dist.sh:60-65`) holds eight files,
+  `bowery.js`, `bowery.css`, `bowery_wasm.js`, `bowery_wasm_bg.wasm`,
+  `package.json`, `README.md` and both licences, plus `MANIFEST.sha256`.
+  There is no `VERSION` file. The version is `package.json`'s `version`,
+  which `dist.sh` refuses to ship unless it equals `Cargo.toml`'s. The wasm
+  is about 1.3 MB, against pkarena0-web's 2.16 MB.
+- **The still already describes itself.** `Renderer::svg` writes
+  `role="img"` and an `aria-label` (the frame's caption) on the root `<svg>`
+  (`src/draw/mod.rs:248`), so bower adds no label of its own.
+- **Odds and outs** (0.2.0). In `replay` and `interactive` with `view: all`,
+  the element shows each live seat's win percent and, two-handed at the turn,
+  an outs bar. A `%` button toggles them; `controls: { odds: false }` drops
+  the button, not the odds (`src/config.rs:496-502`). The Hand block below
+  is that case, so readers see odds by default. In 0.3.0 both odds paths
+  pass a folded seat's known cards to pkcore as dead cards (pkcore EPIC-123,
+  DEFECT_042), which is what makes The Hand's turn read Negreanu 3%, not 2%.
+- **mdBook's dark themes are followed.** The element draws dark when
+  `<html>` has `coal`, `navy` or `ayu` (`js/bowery.js:43`), so the book needs
+  no theme code for it.
+- **Toolchain and licences.** bowery and pkcore 0.20.0 both declare
+  `rust-version = "1.99.0"`, as 0a expects. bowery's tree needs MIT,
+  Apache-2.0, BSD-3-Clause (`sha1_smol`, through pkcore's `uuid`) and
+  Unicode-3.0 (bowery `deny.toml`), all four already in bower's
+  `deny.toml:7-17`.
+
 ### What this EPIC does not do
 
 - It does not teach the kernel a grammar. No directive key, no `Block` kind,
@@ -126,7 +168,7 @@ Chapter-relative links are rebased for pandoc and Typst (`rebase_asset_links`,
 - A chapter says **what table it wants, in YAML, where the text needs it**.
 - **bower refuses a false table** at build time, naming the chapter, the line
   and the rule (Things: a block; Requirements: pkcore's rules and bowery's
-  config rules; Logic: `bowery::check`).
+  config rules; Logic: `bowery::check::Checked::new`).
 - **Paper gets a real picture**, drawn by the same function the browser uses,
   at the moment the block names, with no screenshot step.
 - **One version, two places:** the bowery crate bower links and the bowery
@@ -158,8 +200,9 @@ Chapter-relative links are rebased for pandoc and Typst (`rebase_asset_links`,
    plus one line with the published book's URL for the live table, if
    `bower.toml` names one. The SVG is a generated asset.
 6. The vendored bowery build's version must equal the `bowery` crate version
-   in `Cargo.lock`. bower reads the book's `src/bowery/VERSION`. A mismatch is
-   a build error naming both.
+   in `Cargo.lock`. bower reads the `version` field of the book's
+   `src/bowery/package.json` (the tarball has no `VERSION` file; § What
+   bowery is now). A mismatch is a build error naming both.
 
 ---
 
@@ -172,11 +215,11 @@ Chapter-relative links are rebased for pandoc and Typst (`rebase_asset_links`,
 pub struct TableBlock {
     pub chapter: String,          // src-relative chapter path
     pub line: usize,              // the fence's opening line, 1-based
-    pub config: bowery::Checked,  // hand inlined, `hand`/`still` consumed
-    pub still: bowery::Moment,
+    pub config: bowery::check::Checked,  // hand inlined, `hand`/`still` consumed
+    pub still: bowery::config::Moment,
 }
 
-pub struct TableProblem { pub chapter: String, pub line: usize, pub problem: bowery::Problem }
+pub struct TableProblem { pub chapter: String, pub line: usize, pub problem: bowery::check::Problem }
 
 /// Every block in the book, or every problem. Pure apart from reading `hand:` files.
 pub fn find(chapters: &[(String, String)], src: &Path) -> Result<Vec<TableBlock>, Vec<TableProblem>>;  // (path, text); `src` resolves `hand:`
@@ -218,7 +261,7 @@ inlined file when the finding is in the hand.
 ```html
 <bowery-table base="../bowery/">
   <script type="application/yaml">…the checked config, hand inlined…</script>
-  <svg role="img" aria-label="The Hand, river: Gus Hansen 5♦ 5♣, Daniel Negreanu 6♠ 6♥, board 9♣ 6♦ 5♥ 5♠ 8♠" …>…the still…</svg>
+  <svg class="bowery" role="img" aria-label="…the frame's caption…" …>…the still, from Renderer::svg…</svg>
 </bowery-table>
 <script type="module" src="../bowery/bowery.js"></script>   <!-- first block in the chapter only -->
 ```
@@ -227,8 +270,8 @@ inlined file when the finding is in the hand.
 mdBook's `print.html` (on in this book) rewrites only `<a>` and `<img>`
 links, so there `base` and the script do not resolve. The table stays as its
 inline still, which is the print page's right behaviour, and no error shows.
-The fallback is the still's SVG inline, and its `aria-label` is generated
-from the still's `Frame`. Raw HTML passes through
+The fallback is the still's SVG inline, exactly as `Renderer::svg` returns
+it; its `role` and `aria-label` are bowery's (§ What bowery is now). Raw HTML passes through
 mdBook, and the module tag replaces EPIC-19's `additional-js`. Pages without a
 table load no script.
 
@@ -237,8 +280,8 @@ table load no script.
 ```
 books/rust4failures/
   bowery/                  (was play/) lock, fetch.sh, check.sh, e2e/, package.json
-    bowery.lock            tag = "v0.1.0" + per-file sha256
-  src/bowery/              (was src/play/pkarena/) the release tarball's files + VERSION
+    bowery.lock            tag = "v0.3.0" + per-file sha256
+  src/bowery/              (was src/play/pkarena/) the release tarball's eight files
   src/hands/the_hand.yaml  pkcore's, after DEFECT_040; SOURCE names pkcore's commit
 ```
 
@@ -270,7 +313,20 @@ seat: 4          # "Take Daniel's seat" (0-based; pkcore TestData::the_hand_seat
 layout: spotlight
 start: flop
 still: river
+# odds show by default here (interactive, view: all); `controls: { odds: false }`
+# would drop the % button but keep them on
 ```
+
+**Open decision: odds on paper.** The element shows the percents for The
+Hand; the epub and PDF still is drawn by bower. Two choices: draw it with
+`Game::frame_with_odds` whenever the element would show odds at the `still:`
+moment, so paper matches the page; or always with `Game::frame`, so paper
+carries no sampled numbers. A preflop percent is Monte Carlo, and 32-bit wasm
+and 64-bit native sample differently (bowery `CHANGELOG.md` § 0.2.0), so a
+paper preflop figure could differ from the browser's. At The Hand's
+`still: river` the percents are exact, Hansen 100% and Negreanu 0% (bowery
+`tests/odds.rs:137-143`), so the sampling concern does not arise there.
+Decide in Phase 2b.
 
 ---
 
@@ -283,11 +339,13 @@ still: river
   reproduce its first run locally with an empty `RUSTUP_HOME` before pushing.
   The comment at `books/rust4failures/bower.toml:30-33` says the book's
   1.98.1 "matches the workspace pin". Reword it so it no longer claims that.
-- [ ] **0b.** Add `bowery = { version = "0.1", default-features = false,
+- [ ] **0b.** Add `bowery = { version = "0.3", default-features = false,
   optional = true }` to `bower/Cargo.toml`, and `tables = ["dep:bowery"]` to
   `default`. Run `cargo deny check`. Add a licence to `deny.toml` only if a
   named crate requires it, with the crate named in the comment, as the
-  file's rule says (`deny.toml:9-11`).
+  file's rule says (`deny.toml:9-11`). None is expected: bowery's four
+  licences are already allowed (§ What bowery is now). Needs bowery
+  `v0.3.0` on crates.io.
 - [ ] **0c.** `make minimal` and `make purity` are still green.
 
 ### Phase 1 — Find and check
@@ -301,21 +359,25 @@ still: river
   command exits non-zero on the bad fixtures and prints `chapter:line:`, and
   a finding for every machine-detectable DEFECT_040 item appears, not just
   the first.
-- [ ] **1c.** The version rule (Scope 6) with a mismatched `VERSION` fixture.
+- [ ] **1c.** The version rule (Scope 6) with a fixture whose
+  `src/bowery/package.json` names another version.
 
 ### Phase 2 — Render
 
 - [ ] **2a.** `Renders` threaded through `render::chapter`. HTML output test:
   the element, the inline config, the fallback image, and one script tag per
   chapter.
-- [ ] **2b.** `stills` for epub and PDF. Test: the asset is in `RenderPlan`,
-  and the link is rebased (`rebase_asset_links`).
+- [ ] **2b.** `stills` for epub and PDF, drawn with `Renderer::svg`. Test:
+  the asset is in `RenderPlan`, and the link is rebased
+  (`rebase_asset_links`). Settle the open decision on odds on paper
+  (§ The book side) and test the choice.
 - [ ] **2c.** Without `tables`: the fence is byte-identical to today's output.
 
 ### Phase 3 — The book
 
 - [ ] **3a.** `books/rust4failures/bowery/` from `play/` (rename, retarget,
-  `bowery.lock` at `v0.1.0`), `make bowery-fetch bowery-check bowery-e2e`
+  `bowery.lock` at `v0.3.0`, its eight files and `MANIFEST.sha256`),
+  `make bowery-fetch bowery-check bowery-e2e`
   replacing `table-*`, and `failures` depending on `bowery-check`.
 - [ ] **3b.** `src/hands/the_hand.yaml` with `SOURCE`.
 - [ ] **3c.** Replace `ch00a-introduction.md:118-124` (the image, "Press
@@ -388,7 +450,9 @@ still: river
 - EPIC-19's `fetch.sh` / `check.sh` / lock shape and its Playwright harness
   (`play/e2e/`, `playwright.config.ts`, `serve.mjs`), renamed.
 - `site_fingerprint` over `theme/**` (EPIC-19 Phase 3), kept as is.
-- `bowery::check`, `bowery::draw::svg` (EPIC-20): bower adds no poker logic.
+- `bowery::check::Checked::new`, `bowery::game::Game`,
+  `bowery::draw::Renderer::svg` (EPIC-20, names as of bowery 0.3.0): bower
+  adds no poker logic.
 
 ## Compatibility
 
@@ -404,8 +468,10 @@ still: river
 
 ## Dependencies
 
-- **Blocked by:** EPIC-20 `v0.1.0` (bowery). pkcore EPIC-93 and DEFECT_040,
-  which it needed through EPIC-20, shipped in pkcore 0.17.1.
+- **Blocked by:** the bowery `v0.3.0` release (crates.io for 0b, the GitHub
+  tarball for 3a). EPIC-20 itself shipped (`v0.1.0`, then `v0.2.0`). pkcore
+  EPIC-93 and DEFECT_040, which it needed through EPIC-20, shipped in pkcore
+  0.17.1; bowery 0.3.0 rides pkcore 0.20.0.
 - **Built on:** EPIC-19 (vendoring shape, harness, fingerprint); EPIC-18 (the
   SVG contract, M3/M7); EPIC-03 (the preprocessor).
 - **Related:** the unwritten Figures EPIC (`BACKLOG.md:86`).
