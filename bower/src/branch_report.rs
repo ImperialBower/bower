@@ -17,6 +17,7 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::config::{DEFAULT_CHECK, DEFAULT_VERIFY, RepoConfig};
 use crate::forge::{Forge, ForgeError, remote_url};
@@ -100,9 +101,18 @@ pub fn fetch_branch_tree(
 /// every branch of the same remote, so the presence of `HEAD` is the whole
 /// check: a bare repo always has one, a directory that is merely empty or
 /// missing does not.
+///
+/// Reuse is gated on ownership ([`ensure_owned_by_us`]), not merely on
+/// `HEAD` existing: `--work` defaults to a fresh, unpredictable directory
+/// ([`fresh_work_dir`]) precisely so there is nothing at a known path for
+/// another local user to pre-seed, but a caller who points `--work` at a
+/// directory they do not exclusively control gets a second, independent
+/// guard here — reusing a scratch bare repo this process did not create
+/// would silently trust whatever `url.*.insteadOf`, `credential.helper`, or
+/// `http.proxy` someone else's `git config` already put there.
 fn ensure_scratch_bare(scratch_bare: &Path) -> Result<(), String> {
     if scratch_bare.join("HEAD").exists() {
-        return Ok(());
+        return ensure_owned_by_us(scratch_bare);
     }
     let out = Command::new("git")
         .arg("init")
@@ -115,6 +125,141 @@ fn ensure_scratch_bare(scratch_bare: &Path) -> Result<(), String> {
     } else {
         Err(String::from_utf8_lossy(&out.stderr).into_owned())
     }
+}
+
+/// How many fresh-directory names [`fresh_work_dir`] tries before giving up.
+/// Each candidate mixes the current time (nanoseconds since the epoch), this
+/// process's own pid, and the attempt number, so a real collision is not
+/// expected; the retry is a hedge against a coarse or frozen clock, not a
+/// real budget.
+const FRESH_DIR_ATTEMPTS: u32 = 8;
+
+/// A freshly created, unpredictable scratch directory under `base` — the
+/// default `--work` for `bower branch-report`.
+///
+/// Guards against a local attacker pre-seeding a *guessable* scratch
+/// directory (e.g. the old, fixed `$TMPDIR/bower-branch-report/<book>/`,
+/// whose book name is visible in this project's own Makefile) with a
+/// malicious `url.*.insteadOf` or `credential.helper` before the real run
+/// ever happens: `ensure_scratch_bare` only checked whether a scratch bare
+/// repo's `HEAD` existed, so a predictable path could be pre-seeded once and
+/// reused forever, invisibly. Mixing the current time in nanoseconds with
+/// this process's pid into the directory's name, and creating it with
+/// [`std::fs::create_dir`] (which fails atomically with `AlreadyExists` if
+/// anything is already there, rather than silently adopting it), means
+/// there is nothing to pre-seed: the name does not exist until this call
+/// picks it, and nothing else can know what that name will be in advance.
+///
+/// On unix, the directory is also created owner-only (`0700`) as a second,
+/// independent guard — even a name guessed after the fact grants no other
+/// local user permission to write into it.
+///
+/// # Errors
+///
+/// If `base` cannot be created, every attempt collides (see
+/// `FRESH_DIR_ATTEMPTS` — astronomically unlikely), or the new directory's
+/// permissions could not be tightened.
+pub fn fresh_work_dir(base: &Path) -> std::io::Result<PathBuf> {
+    std::fs::create_dir_all(base)?;
+    for attempt in 0..FRESH_DIR_ATTEMPTS {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let candidate = base.join(format!("{nanos:x}-{}-{attempt}", std::process::id()));
+        match std::fs::create_dir(&candidate) {
+            Ok(()) => {
+                set_private(&candidate)?;
+                return Ok(candidate);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Err(std::io::Error::other(format!(
+        "could not create a fresh scratch directory under {} after {FRESH_DIR_ATTEMPTS} attempts",
+        base.display()
+    )))
+}
+
+/// Owner-only (`0700`) — see [`fresh_work_dir`].
+#[cfg(unix)]
+fn set_private(path: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))
+}
+
+/// No-op off unix, where there is no owner-only mode to set. The directory's
+/// name is still unpredictable, which is the fix's primary defense; this bit
+/// is the unix-only second layer on top of it.
+///
+/// # Errors
+///
+/// Never; the signature matches the unix version.
+#[cfg(not(unix))]
+fn set_private(_path: &Path) -> std::io::Result<()> {
+    Ok(())
+}
+
+/// Refuse to reuse `scratch_bare` if this process did not create it.
+///
+/// # Errors
+///
+/// If `scratch_bare` exists but is owned by a different user.
+#[cfg(unix)]
+fn ensure_owned_by_us(scratch_bare: &Path) -> Result<(), String> {
+    use std::os::unix::fs::MetadataExt;
+    let theirs = std::fs::metadata(scratch_bare)
+        .map_err(|e| e.to_string())?
+        .uid();
+    let ours = current_uid().map_err(|e| e.to_string())?;
+    if uids_match(theirs, ours) {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} already exists but is owned by a different user (uid {theirs}, this process is \
+             uid {ours}); refusing to reuse it — pass a fresh --work directory",
+            scratch_bare.display()
+        ))
+    }
+}
+
+/// No ownership model to check off unix; `--work`'s default is still
+/// unpredictable there ([`fresh_work_dir`]), which is this fix's primary
+/// defense.
+///
+/// # Errors
+///
+/// Never; the signature matches the unix version.
+#[cfg(not(unix))]
+fn ensure_owned_by_us(_scratch_bare: &Path) -> Result<(), String> {
+    Ok(())
+}
+
+/// This process's own uid, read off a scratch file it creates and removes on
+/// the spot — the only portable way to learn "our own" uid without a new
+/// dependency (`std` exposes no `geteuid`). Named by the same
+/// time-plus-pid scheme as [`fresh_work_dir`], so two probes racing each
+/// other (unlikely; nothing else calls this) still cannot collide.
+#[cfg(unix)]
+fn current_uid() -> std::io::Result<u32> {
+    use std::os::unix::fs::MetadataExt;
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let probe =
+        std::env::temp_dir().join(format!("bower-uid-probe-{nanos:x}-{}", std::process::id()));
+    std::fs::File::create(&probe)?;
+    let uid = std::fs::metadata(&probe)?.uid();
+    let _ = std::fs::remove_file(&probe);
+    Ok(uid)
+}
+
+/// Pulled out of [`ensure_owned_by_us`] so the comparison itself is
+/// testable with synthetic uids — simulating a genuinely different OS user
+/// needs multi-user test infrastructure this project does not have.
+#[cfg(unix)]
+fn uids_match(theirs: u32, ours: u32) -> bool {
+    theirs == ours
 }
 
 /// Empty `dest` of everything but `target/` — the same rule
@@ -1326,5 +1471,60 @@ mod tests {
             text_a, text_b,
             "neither repo's report may overwrite the other's"
         );
+    }
+
+    // --- `fresh_work_dir` / ownership guard ----------------------------------
+
+    #[test]
+    fn fresh_work_dir__returns_two_distinct_freshly_created_directories() {
+        let base = fresh_dir("fresh-work-base");
+
+        let a = fresh_work_dir(&base).unwrap();
+        let b = fresh_work_dir(&base).unwrap();
+
+        assert_ne!(a, b, "two calls must never return the same directory");
+        assert!(a.is_dir(), "{} must have been created", a.display());
+        assert!(b.is_dir(), "{} must have been created", b.display());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn fresh_work_dir__creates_the_directory_owner_only_on_unix() {
+        use std::os::unix::fs::PermissionsExt;
+        let base = fresh_dir("fresh-work-private");
+
+        let dir = fresh_work_dir(&base).unwrap();
+
+        let mode = std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o700);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn uids_match__is_a_plain_equality_on_synthetic_values() {
+        // A real "different OS user" cannot be simulated without multi-user
+        // test infrastructure this project does not have, so only the pure
+        // comparison `ensure_owned_by_us` relies on is tested directly; the
+        // OS-level wiring around it (reading a real file's uid, denying
+        // reuse on a mismatch) is covered by code reading, not a test — the
+        // same tradeoff Task 2 already made for its redundant-probe case.
+        assert!(uids_match(1000, 1000));
+        assert!(!uids_match(1000, 1001));
+        assert!(!uids_match(0, 1000));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ensure_scratch_bare__reused_by_the_same_process_is_allowed() {
+        // Not a new test of a new behavior by itself — `ensure_scratch_bare`
+        // was already exercised twice over the same directory by
+        // `fetch_branch_tree__reuses_the_scratch_bare_repo_across_branches`
+        // above. Spelled out here under its own name so the ownership
+        // guard's "same owner, allow it" branch has a test that says so
+        // explicitly, rather than only as a side effect of a test written
+        // for something else.
+        let scratch = fresh_dir("ensure-scratch-bare-reuse");
+        ensure_scratch_bare(&scratch).unwrap();
+        ensure_scratch_bare(&scratch).unwrap();
     }
 }

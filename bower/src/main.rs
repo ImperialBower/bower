@@ -230,11 +230,24 @@ fn main() -> ExitCode {
             )
         }
         Command::BranchReport { repo, out, work } => {
-            let work = work.unwrap_or_else(|| {
-                std::env::temp_dir()
-                    .join("bower-branch-report")
-                    .join(book_name(&cli.book, "book"))
-            });
+            // No `--work`: a fresh, unpredictable directory per run — never a
+            // path derivable from the book's own name, which another local
+            // user could pre-seed ahead of time (see `fresh_work_dir`'s own
+            // doc comment). An explicit `--work` is the caller's own
+            // directory; `ensure_scratch_bare`'s ownership check is what
+            // guards reusing *that* one.
+            let work = match work {
+                Some(w) => w,
+                None => match bower::branch_report::fresh_work_dir(
+                    &std::env::temp_dir().join("bower-branch-report"),
+                ) {
+                    Ok(w) => w,
+                    Err(e) => {
+                        eprintln!("bower: cannot create a scratch directory: {e}");
+                        return ExitCode::FAILURE;
+                    }
+                },
+            };
             run_branch_report(&cfg, repo.as_deref(), &out, &work)
         }
     }
