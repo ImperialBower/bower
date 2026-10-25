@@ -147,6 +147,15 @@ pub trait Forge {
     /// If the remote cannot be read. An unread remote is never "no heads".
     fn remote_heads(&self, repo: &str) -> Result<BTreeMap<String, String>, ForgeError>;
 
+    /// Every tag on `owner/name`, as full ref (`refs/tags/<name>`) → the
+    /// commit it names: an annotated tag is peeled, so the SHA means the same
+    /// thing it does in [`Forge::remote_heads`]. Read-only.
+    ///
+    /// # Errors
+    ///
+    /// If the remote cannot be read. An unread remote is never "no tags".
+    fn remote_tags(&self, repo: &str) -> Result<BTreeMap<String, String>, ForgeError>;
+
     /// Every pull request against main, in any state (EPIC-09 Decision 22).
     /// Read-only; `plan_push` calls it after the gate.
     ///
@@ -289,6 +298,8 @@ pub struct FakeForge {
     pub pages: Option<PagesState>,
     /// The remote's branch heads, as `remote_heads` reports them.
     pub heads: BTreeMap<String, String>,
+    /// The remote's tags, as `remote_tags` reports them — already peeled.
+    pub tags: BTreeMap<String, String>,
     /// The forge's PRs, as `pull_requests` reports them.
     pub prs: Vec<ForgePr>,
     /// When set, any call whose record starts with it fails — how a test
@@ -315,6 +326,7 @@ impl FakeForge {
             unreachable: None,
             pages: None,
             heads,
+            tags: BTreeMap::new(),
             prs: Vec::new(),
             fail_on: None,
             next_pr: std::cell::Cell::new(101),
@@ -467,6 +479,12 @@ impl Forge for FakeForge {
         Ok(self.heads.clone())
     }
 
+    fn remote_tags(&self, repo: &str) -> Result<BTreeMap<String, String>, ForgeError> {
+        self.call("remote_tags")?;
+        self.reachable(repo)?;
+        Ok(self.tags.clone())
+    }
+
     fn pull_requests(&self, repo: &str) -> Result<Vec<ForgePr>, ForgeError> {
         self.call("pull_requests")?;
         self.reachable(repo)?;
@@ -556,6 +574,26 @@ impl Forge for FakeForge {
 pub struct GitHubForge;
 
 impl GitHubForge {
+    /// `git ls-remote --tags` lists an annotated tag twice — its tag object
+    /// against `refs/tags/<name>`, then the commit it points at against
+    /// `refs/tags/<name>^{}` — and a lightweight tag once, already a commit.
+    /// Keep one entry per tag, the commit winning. `<name>` sorts before
+    /// `<name>^{}`, so the peeled line is always visited second.
+    fn peel_tags(raw: BTreeMap<String, String>) -> BTreeMap<String, String> {
+        let mut tags = BTreeMap::new();
+        for (name, sha) in raw {
+            match name.strip_suffix("^{}") {
+                Some(tag) => {
+                    tags.insert(tag.to_string(), sha);
+                }
+                None => {
+                    tags.insert(name, sha);
+                }
+            }
+        }
+        tags
+    }
+
     /// What GitHub currently believes about `repo`'s Pages, or `None` when
     /// there are none.
     ///
@@ -927,6 +965,25 @@ impl Forge for GitHubForge {
             });
         }
         Ok(parse_ls_remote(&String::from_utf8_lossy(&out.stdout)))
+    }
+
+    fn remote_tags(&self, repo: &str) -> Result<BTreeMap<String, String>, ForgeError> {
+        let out = std::process::Command::new("git")
+            .args(["ls-remote", "--tags", &remote_url(repo)])
+            .output()
+            .map_err(|e| ForgeError::Failed {
+                what: "git ls-remote --tags".to_string(),
+                stderr: e.to_string(),
+            })?;
+        if !out.status.success() {
+            return Err(ForgeError::Unreachable {
+                repo: repo.to_string(),
+                reason: String::from_utf8_lossy(&out.stderr).trim().to_string(),
+            });
+        }
+        Ok(Self::peel_tags(parse_ls_remote(&String::from_utf8_lossy(
+            &out.stdout,
+        ))))
     }
 
     fn pull_requests(&self, repo: &str) -> Result<Vec<ForgePr>, ForgeError> {
@@ -1726,6 +1783,21 @@ mod forge_tests {
         assert!(
             parse_ls_remote("").is_empty(),
             "an empty repository has no heads"
+        );
+    }
+
+    #[test]
+    fn peel_tags__an_annotated_tag_reports_its_commit_not_its_tag_object() {
+        let text = "1111111111111111111111111111111111111111\trefs/tags/step-001-kata\n\
+                    2222222222222222222222222222222222222222\trefs/tags/step-001-kata^{}\n\
+                    3333333333333333333333333333333333333333\trefs/tags/v0.1.0\n";
+        let tags = GitHubForge::peel_tags(parse_ls_remote(text));
+        assert_eq!(tags.len(), 2, "{tags:?}");
+        assert_eq!(tags["refs/tags/step-001-kata"], "2".repeat(40));
+        assert_eq!(
+            tags["refs/tags/v0.1.0"],
+            "3".repeat(40),
+            "a lightweight tag already names its commit"
         );
     }
 

@@ -81,39 +81,83 @@ pub fn fetch_branch_tree(
     scratch_bare: &Path,
     dest: &Path,
 ) -> Result<String, BranchReportError> {
-    let fail = |reason: String| BranchReportError::Fetch {
-        branch: branch.to_string(),
-        reason,
-    };
+    RefKind::Branch.fetch_tree(remote, branch, scratch_bare, dest)
+}
 
-    ensure_scratch_bare(scratch_bare).map_err(fail)?;
+/// Which namespace of the remote a report row came from.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RefKind {
+    Branch,
+    Tag,
+}
 
-    // `GIT_TERMINAL_PROMPT=0` turns a hung auth prompt into a fast failure —
-    // there is no terminal here to answer it anyway. The full ref (not the
-    // bare `branch` name) is what actually goes to `git fetch` — see this
-    // function's own doc comment for why.
-    let full_ref = format!("refs/heads/{branch}");
-    let (ok, _, stderr) = git_in(
-        scratch_bare,
-        &["fetch", remote, &full_ref],
-        &[("GIT_TERMINAL_PROMPT", "0")],
-    )
-    .map_err(&fail)?;
-    if !ok {
-        return Err(fail(stderr));
+impl RefKind {
+    /// The full-ref prefix `Forge::remote_heads`/`remote_tags` key by.
+    #[must_use]
+    pub fn prefix(self) -> &'static str {
+        match self {
+            Self::Branch => "refs/heads/",
+            Self::Tag => "refs/tags/",
+        }
     }
 
-    let (ok, stdout, stderr) =
-        git_in(scratch_bare, &["rev-parse", "FETCH_HEAD"], &[]).map_err(&fail)?;
-    if !ok {
-        return Err(fail(stderr));
+    /// [`fetch_branch_tree`], for either namespace. `name` is the short
+    /// name; the fetch always names the full ref, so a branch and a tag
+    /// sharing a name never shadow each other. Returns the *commit* SHA —
+    /// an annotated tag's `FETCH_HEAD` is its tag object, peeled here so a
+    /// tag's row means the same thing a branch's does.
+    ///
+    /// # Errors
+    ///
+    /// As [`fetch_branch_tree`].
+    pub fn fetch_tree(
+        self,
+        remote: &str,
+        name: &str,
+        scratch_bare: &Path,
+        dest: &Path,
+    ) -> Result<String, BranchReportError> {
+        let fail = |reason: String| BranchReportError::Fetch {
+            branch: name.to_string(),
+            reason,
+        };
+
+        ensure_scratch_bare(scratch_bare).map_err(fail)?;
+
+        // `GIT_TERMINAL_PROMPT=0` turns a hung auth prompt into a fast
+        // failure — there is no terminal here to answer it anyway.
+        let full_ref = format!("{}{name}", self.prefix());
+        let (ok, _, stderr) = git_in(
+            scratch_bare,
+            &["fetch", remote, &full_ref],
+            &[("GIT_TERMINAL_PROMPT", "0")],
+        )
+        .map_err(&fail)?;
+        if !ok {
+            return Err(fail(stderr));
+        }
+
+        let (ok, stdout, stderr) =
+            git_in(scratch_bare, &["rev-parse", "FETCH_HEAD^{commit}"], &[]).map_err(&fail)?;
+        if !ok {
+            return Err(fail(stderr));
+        }
+        let sha = stdout.trim().to_string();
+
+        empty_except_target(dest).map_err(&fail)?;
+        archive_into(scratch_bare, &sha, dest).map_err(&fail)?;
+
+        Ok(sha)
     }
-    let sha = stdout.trim().to_string();
+}
 
-    empty_except_target(dest).map_err(&fail)?;
-    archive_into(scratch_bare, &sha, dest).map_err(&fail)?;
-
-    Ok(sha)
+impl fmt::Display for RefKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Branch => "branch",
+            Self::Tag => "tag",
+        })
+    }
 }
 
 /// `git init --bare scratch_bare`, unless it is already one — reused across
@@ -500,9 +544,12 @@ fn git_in(
     ))
 }
 
-/// One `[repos.<name>]` table's branches, as its GitHub remote reports them.
+/// One `[repos.<name>]` table's branches and tags, as its GitHub remote
+/// reports them.
 ///
-/// `branches` is `Err` only when [`Forge::remote_heads`] itself failed — the
+/// `branches` holds every branch, then every tag — each row says which in
+/// its own `kind`. It is `Err` only when [`Forge::remote_heads`] or
+/// [`Forge::remote_tags`] itself failed — the
 /// whole report for this repo is unreachable, not "zero branches" (a real
 /// GitHub repository always has at least one branch once it holds anything,
 /// but the trait does not promise that, and conflating the two would turn an
@@ -519,7 +566,8 @@ pub struct BranchReport {
 /// One branch's tip, and what running the book's `check`/`verify` against it
 /// found.
 pub struct BranchResult {
-    /// `refs/heads/` stripped. A slash inside the name (`feat/greet-many`) is
+    pub kind: RefKind,
+    /// `refs/heads/` or `refs/tags/` stripped. A slash inside the name (`feat/greet-many`) is
     /// kept here — the scratch directory it is fetched into is named by
     /// position, not by this name, so the report still shows the branch's
     /// real name.
@@ -573,8 +621,11 @@ pub fn build_report(
     work_dir: &Path,
     generated_at: &str,
 ) -> BranchReport {
-    let heads = match forge.remote_heads(repo) {
-        Ok(heads) => heads,
+    let listed = forge
+        .remote_heads(repo)
+        .and_then(|heads| Ok((heads, forge.remote_tags(repo)?)));
+    let (heads, tags) = match listed {
+        Ok(listed) => listed,
         Err(e) => {
             return BranchReport {
                 repo: repo.to_string(),
@@ -585,28 +636,35 @@ pub fn build_report(
     };
 
     let remote = remote_url(repo);
+    // One enumeration across both, so a tag's scratch directory continues
+    // the branches' numbering instead of reusing `tree-000`.
     let branches = heads
         .into_iter()
+        .map(|r| (RefKind::Branch, r))
+        .chain(tags.into_iter().map(|r| (RefKind::Tag, r)))
         .enumerate()
-        .map(|(index, (full_ref, snapshot_sha))| {
+        .map(|(index, (kind, (full_ref, snapshot_sha)))| {
             let name = full_ref
-                .strip_prefix("refs/heads/")
+                .strip_prefix(kind.prefix())
                 .unwrap_or(&full_ref)
                 .to_string();
-            if cfg.site_branch.as_deref() == Some(name.as_str()) {
+            if kind == RefKind::Branch && cfg.site_branch.as_deref() == Some(name.as_str()) {
                 return BranchResult {
+                    kind,
                     name,
                     sha: snapshot_sha,
                     outcome: BranchOutcome::SiteBranch,
                 };
             }
-            match run_branch(&remote, &name, index, cfg, scratch_bare, work_dir) {
+            match run_branch(&remote, kind, &name, index, cfg, scratch_bare, work_dir) {
                 Ok((sha, outcome)) => BranchResult {
+                    kind,
                     name,
                     sha,
                     outcome: BranchOutcome::Tested(outcome),
                 },
                 Err(e) => BranchResult {
+                    kind,
                     name,
                     sha: snapshot_sha,
                     outcome: BranchOutcome::Error(e),
@@ -641,6 +699,7 @@ pub fn build_report(
 /// all.
 fn run_branch(
     remote: &str,
+    kind: RefKind,
     name: &str,
     index: usize,
     cfg: &RepoConfig,
@@ -648,7 +707,7 @@ fn run_branch(
     work_dir: &Path,
 ) -> Result<(String, TreeOutcome), BranchReportError> {
     let dest = work_dir.join(format!("tree-{index:03}"));
-    let sha = fetch_branch_tree(remote, name, scratch_bare, &dest)?;
+    let sha = kind.fetch_tree(remote, name, scratch_bare, &dest)?;
 
     let blobs = read_dir_recursive(&dest).map_err(|source| {
         BranchReportError::Verify(VerifyError::Io {
@@ -850,7 +909,7 @@ impl fmt::Display for BranchReport {
         };
 
         if branches.is_empty() {
-            return writeln!(f, "No branches.");
+            return writeln!(f, "No branches or tags.");
         }
 
         // GitHub's CommonMark renderer needs a real table — the old
@@ -861,18 +920,18 @@ impl fmt::Display for BranchReport {
         // of sitting inline, collected here while the table prints so the
         // log excerpts trail every row instead of interrupting the table a
         // reader is scanning.
-        writeln!(f, "| branch | sha | check | verify |")?;
-        writeln!(f, "| --- | --- | --- | --- |")?;
+        writeln!(f, "| ref | kind | sha | check | verify |")?;
+        writeln!(f, "| --- | --- | --- | --- | --- |")?;
 
-        let mut failures: Vec<(&str, String)> = Vec::new();
+        let mut failures: Vec<(&BranchResult, String)> = Vec::new();
 
         for branch in branches {
-            let name = escape_cell(&branch.name);
+            let cells = format!("{} | {}", escape_cell(&branch.name), branch.kind);
             match &branch.outcome {
                 BranchOutcome::SiteBranch => {
                     writeln!(
                         f,
-                        "| {name} | {} | SKIP (site branch) | SKIP (site branch) |",
+                        "| {cells} | {} | SKIP (site branch) | SKIP (site branch) |",
                         branch.sha
                     )?;
                 }
@@ -889,7 +948,7 @@ impl fmt::Display for BranchReport {
                     };
                     writeln!(
                         f,
-                        "| {name} | {} | {check_mark} | {verify_mark} |",
+                        "| {cells} | {} | {check_mark} | {verify_mark} |",
                         branch.sha
                     )?;
                     let verify_failed = outcome.verify.as_ref().is_some_and(|v| !v.success);
@@ -901,19 +960,20 @@ impl fmt::Display for BranchReport {
                             Some(v) if !v.success => v,
                             _ => &outcome.check,
                         };
-                        failures.push((&branch.name, failing.output.clone()));
+                        failures.push((branch, failing.output.clone()));
                     }
                 }
                 BranchOutcome::Error(e) => {
-                    writeln!(f, "| {name} | {} | ERROR | ERROR |", branch.sha)?;
-                    failures.push((&branch.name, e.to_string()));
+                    writeln!(f, "| {cells} | {} | ERROR | ERROR |", branch.sha)?;
+                    failures.push((branch, e.to_string()));
                 }
             }
         }
 
-        for (name, output) in failures {
+        // The kind leads the heading: a branch and a tag may share a name.
+        for (branch, output) in failures {
             writeln!(f)?;
-            writeln!(f, "### {name} — failure output")?;
+            writeln!(f, "### {} {} — failure output", branch.kind, branch.name)?;
             writeln!(f)?;
             writeln!(f, "```text")?;
             let lines: Vec<&str> = output.lines().collect();
@@ -1173,6 +1233,46 @@ mod tests {
             "scratch_bare must not be recreated"
         );
         assert_eq!(std::fs::read_to_string(dest2.join("b.txt")).unwrap(), "B\n");
+    }
+
+    #[test]
+    fn fetch_tree__an_annotated_tag_exports_its_commits_tree_and_sha() {
+        let remote = fixture_remote("annotated");
+        git(&remote, &["tag", "-a", "-m", "release", "v1", "main"]);
+        let scratch = fresh_dir("annotated-bare");
+        let dest = fresh_dir("annotated-dest");
+
+        let sha = RefKind::Tag
+            .fetch_tree(remote.to_str().unwrap(), "v1", &scratch, &dest)
+            .unwrap();
+
+        assert_eq!(
+            sha,
+            git(&remote, &["rev-parse", "v1^{commit}"]).trim(),
+            "the commit, not the tag object"
+        );
+        assert_eq!(std::fs::read_to_string(dest.join("a.txt")).unwrap(), "A\n");
+        assert!(!dest.join("b.txt").exists());
+    }
+
+    #[test]
+    fn fetch_tree__a_branch_sharing_the_tags_name_does_not_shadow_it() {
+        // The mirror of the branch-side test: `fixture_remote`'s branch
+        // `other` has `b.txt`; a tag `other` on `main` does not.
+        let remote = fixture_remote("branchshadow");
+        git(&remote, &["tag", "other", "main"]);
+        let scratch = fresh_dir("branchshadow-bare");
+        let dest = fresh_dir("branchshadow-dest");
+
+        RefKind::Tag
+            .fetch_tree(remote.to_str().unwrap(), "other", &scratch, &dest)
+            .unwrap();
+
+        assert!(dest.join("a.txt").exists());
+        assert!(
+            !dest.join("b.txt").exists(),
+            "fetched the branch, not the tag"
+        );
     }
 
     // --- `build_report` ----------------------------------------------------
@@ -1738,6 +1838,81 @@ mod tests {
     }
 
     #[test]
+    fn build_report__tags_follow_the_branches_in_their_own_scratch_directories() {
+        let fixture = multi_branch_remote(
+            "tags",
+            &[
+                ("main", &[("x.txt", "FROM-MAIN\n")]),
+                ("release", &[("x.txt", "FROM-TAG\n")]),
+            ],
+        );
+        git(&fixture, &["tag", "-a", "-m", "v1", "v1", "release"]);
+        let repo = "o/tags";
+        let scratch = redirecting_scratch_bare("tags", repo, &fixture);
+        let mut forge = FakeForge::new(RemoteState::HasContent, None);
+        forge.heads = BTreeMap::from([("refs/heads/main".to_string(), "a".repeat(40))]);
+        forge.tags = BTreeMap::from([("refs/tags/v1".to_string(), "b".repeat(40))]);
+        let cfg = RepoConfig {
+            check: Some("true".to_string()),
+            verify: Some("true".to_string()),
+            ..RepoConfig::default()
+        };
+        let work_dir = fresh_dir("tags-work");
+
+        let report = build_report(&forge, repo, &cfg, &scratch, &work_dir, "t");
+
+        let refs = report.branches.unwrap();
+        assert_eq!(refs.len(), 2);
+        assert_eq!(
+            (refs[0].kind, refs[0].name.as_str()),
+            (RefKind::Branch, "main")
+        );
+        assert_eq!((refs[1].kind, refs[1].name.as_str()), (RefKind::Tag, "v1"));
+        assert_eq!(
+            refs[1].sha,
+            git(&fixture, &["rev-parse", "v1^{commit}"]).trim()
+        );
+        assert!(tested(&refs[1].outcome).check.success);
+        assert_eq!(
+            std::fs::read_to_string(work_dir.join("tree-001").join("x.txt")).unwrap(),
+            "FROM-TAG\n",
+            "a tag's scratch directory continues the branches' numbering"
+        );
+    }
+
+    #[test]
+    fn build_report__a_tag_named_like_the_site_branch_is_still_tested() {
+        let fixture = multi_branch_remote("sitetag", &[("main", &[("x.txt", "X\n")])]);
+        git(&fixture, &["tag", "gh-pages", "main"]);
+        let repo = "o/sitetag";
+        let scratch = redirecting_scratch_bare("sitetag", repo, &fixture);
+        let mut forge = FakeForge::new(RemoteState::HasContent, None);
+        forge.heads = BTreeMap::new();
+        forge.tags = BTreeMap::from([("refs/tags/gh-pages".to_string(), "a".repeat(40))]);
+        let cfg = RepoConfig {
+            site_branch: Some("gh-pages".to_string()),
+            check: Some("true".to_string()),
+            verify: Some("true".to_string()),
+            ..RepoConfig::default()
+        };
+
+        let report = build_report(
+            &forge,
+            repo,
+            &cfg,
+            &scratch,
+            &fresh_dir("sitetag-work"),
+            "t",
+        );
+
+        let refs = report.branches.unwrap();
+        assert!(
+            matches!(refs[0].outcome, BranchOutcome::Tested(_)),
+            "`site_branch` names a branch, never a tag"
+        );
+    }
+
+    #[test]
     fn cli__branch_report_never_calls_a_mutating_forge_method() {
         // Redirected the same way every other `build_report` test is, so the
         // fetch this triggers resolves against the local fixture instead of
@@ -1758,7 +1933,7 @@ mod tests {
         );
         for call in forge.calls() {
             assert!(
-                call.starts_with("remote_heads"),
+                call.starts_with("remote_heads") || call.starts_with("remote_tags"),
                 "branch-report must be read-only: {call}"
             );
         }
@@ -1804,6 +1979,7 @@ mod tests {
             generated_at: "2026-10-24T00:00:00Z".into(),
             branches: Ok(vec![
                 BranchResult {
+                    kind: RefKind::Branch,
                     name: "main".into(),
                     sha: main_sha.clone(),
                     outcome: BranchOutcome::Tested(TreeOutcome {
@@ -1812,6 +1988,7 @@ mod tests {
                     }),
                 },
                 BranchResult {
+                    kind: RefKind::Branch,
                     name: "try/shout".into(),
                     sha: shout_sha.clone(),
                     outcome: BranchOutcome::Tested(TreeOutcome {
@@ -1825,13 +2002,22 @@ mod tests {
 
         // I2: a real Markdown table, not two-space-indented prose — GitHub's
         // CommonMark renderer folds the old shape into one run-on paragraph.
-        assert!(text.contains("| branch | sha | check | verify |"), "{text}");
         assert!(
-            text.contains(&format!("| main | {main_sha} | PASS | PASS |")),
+            text.contains("| ref | kind | sha | check | verify |"),
             "{text}"
         );
         assert!(
-            text.contains(&format!("| try/shout | {shout_sha} | PASS | FAIL |")),
+            text.contains(&format!("| main | branch | {main_sha} | PASS | PASS |")),
+            "{text}"
+        );
+        assert!(
+            text.contains(&format!(
+                "| try/shout | branch | {shout_sha} | PASS | FAIL |"
+            )),
+            "{text}"
+        );
+        assert!(
+            text.contains("### branch try/shout — failure output"),
             "{text}"
         );
         // C1: the SHA that was actually tested is rendered, not merely
@@ -1852,6 +2038,7 @@ mod tests {
             repo: "o/r".into(),
             generated_at: "t".into(),
             branches: Ok(vec![BranchResult {
+                kind: RefKind::Branch,
                 name: "weird|name".into(),
                 sha: "a".repeat(40),
                 outcome: BranchOutcome::Tested(TreeOutcome {
@@ -1865,6 +2052,41 @@ mod tests {
             text.contains("weird\\|name"),
             "a literal `|` in a branch name must be escaped: {text}"
         );
+    }
+
+    #[test]
+    fn branch_report__a_branch_and_a_tag_of_one_name_get_distinct_rows_and_excerpts() {
+        let failing = || {
+            BranchOutcome::Tested(TreeOutcome {
+                check: fail_outcome("cargo check", "error[E0308]"),
+                verify: None,
+            })
+        };
+        let report = BranchReport {
+            repo: "o/r".into(),
+            generated_at: "t".into(),
+            branches: Ok(vec![
+                BranchResult {
+                    kind: RefKind::Branch,
+                    name: "kata".into(),
+                    sha: "a".repeat(40),
+                    outcome: failing(),
+                },
+                BranchResult {
+                    kind: RefKind::Tag,
+                    name: "kata".into(),
+                    sha: "b".repeat(40),
+                    outcome: failing(),
+                },
+            ]),
+        };
+        let text = report.to_string();
+        assert!(
+            text.contains(&format!("| kata | tag | {} | FAIL | - |", "b".repeat(40))),
+            "{text}"
+        );
+        assert!(text.contains("### branch kata — failure output"), "{text}");
+        assert!(text.contains("### tag kata — failure output"), "{text}");
     }
 
     // --- `run_branch_report` -------------------------------------------------

@@ -153,8 +153,8 @@ enum Command {
         #[arg(short, long, default_value = "out")]
         out: PathBuf,
     },
-    /// Fetch every branch on a book's published remote and report its compile
-    /// state against the book's own check/verify commands. Read-only.
+    /// Fetch every branch and tag on a book's published remote and report its
+    /// compile state against the book's own check/verify commands. Read-only.
     BranchReport {
         /// Limit the run to one target repository. Naming one with no
         /// `github` key is an error; left unset, every repo that has one is
@@ -434,8 +434,8 @@ fn run_build(book_root: &Path, cfg: &BookConfig, only: Option<&str>, out: &Path)
     ExitCode::SUCCESS
 }
 
-/// `bower branch-report`: fetch every branch on each selected repo's remote
-/// and report its `check`/`verify` state.
+/// `bower branch-report`: fetch every branch and tag on each selected repo's
+/// remote and report its `check`/`verify` state.
 ///
 /// Thin by design — `bower::branch_report::run_branch_report` does the
 /// selection, scratch-directory naming, and the writing of each report's
