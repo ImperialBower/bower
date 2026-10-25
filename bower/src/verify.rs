@@ -295,7 +295,7 @@ impl std::error::Error for VerifyError {}
 /// The command that asks rustup for a step's toolchain before anything whose
 /// output is kept. Any proxied command would do; this one prints one line and
 /// compiles nothing.
-const TOOLCHAIN_PROBE: &str = "rustc --version";
+pub(crate) const TOOLCHAIN_PROBE: &str = "rustc --version";
 
 /// How long one command may run when the repo sets no `timeout`. Generous: a
 /// recorded step builds with one job, and a cold build of a crate with
@@ -330,6 +330,67 @@ struct StepRun {
     unpinned: bool,
 }
 
+/// `check` and, if run, `verify`, from one call to [`run_tree`].
+pub struct TreeOutcome {
+    pub check: Outcome,
+    pub verify: Option<Outcome>,
+}
+
+/// Run `check` in `tree_dir`, then `verify` (if given and `check` succeeds),
+/// with the toolchain `blobs` pins or, absent one, `toolchain`.
+///
+/// `probe` is the command that forces rustup to install a pinned toolchain
+/// before it reaches a recording (`TOOLCHAIN_PROBE` in production,
+/// overridden in tests the way `Bench::probe` already is). rustup installs a
+/// pinned toolchain the first time anything asks for it, and says so on the
+/// asking command's stderr. Ask first, with a command whose output nobody
+/// keeps: the install notes never reach a recording, and a failed install is
+/// the verifier's problem, not the book's.
+///
+/// `records_output` is `step_env`'s own flag: the serial trio (Decision 12)
+/// when this tree's output will be kept and compared, ordinary cargo
+/// parallelism otherwise. `run_tree` has no `PlannedStep` to ask, so the
+/// caller — the only one who knows whether anything downstream records this
+/// run — decides.
+///
+/// # Errors
+///
+/// Returns [`VerifyError`] if a command cannot be run, or if the toolchain
+/// `blobs` pins or `toolchain` names could not be made ready.
+#[allow(clippy::too_many_arguments)] // the tree-only seam `run_step` and branch_report.rs share; a bundling struct would be worse
+pub fn run_tree(
+    tree_dir: &Path,
+    target_dir: &Path,
+    blobs: &Blobs,
+    check: &str,
+    verify: Option<&str>,
+    toolchain: Option<&str>,
+    probe: &str,
+    records_output: bool,
+    timeout: Duration,
+) -> Result<TreeOutcome, VerifyError> {
+    let env = step_env(blobs, toolchain, records_output);
+    if toolchain.is_some() || pins_toolchain(blobs) {
+        let ready = run(probe, tree_dir, target_dir, &env, timeout)?;
+        if !ready.success {
+            return Err(VerifyError::Toolchain {
+                tree: tree_dir.to_path_buf(),
+                output: ready.output,
+            });
+        }
+    }
+    let check = run(check, tree_dir, target_dir, &env, timeout)?;
+    let verify = if check.success {
+        match verify {
+            Some(verify_cmd) => Some(run(verify_cmd, tree_dir, target_dir, &env, timeout)?),
+            None => None,
+        }
+    } else {
+        None
+    };
+    Ok(TreeOutcome { check, verify })
+}
+
 /// Write one step's tree, run its commands, and judge its claim and its
 /// outputs. A step that records output runs with the serial trio (Decision 12).
 ///
@@ -358,10 +419,14 @@ fn run_step(
 
     let records = !step.outputs.is_empty();
     let env = step_env(&blobs, bench.toolchain, records);
-    // rustup installs a pinned toolchain the first time anything asks for it,
-    // and says so on the asking command's stderr. Ask first, with a command
-    // whose output nobody keeps: the install notes never reach a recording,
-    // and a failed install is the verifier's problem, not the book's.
+    // Ready the toolchain under the shared lock before `run_tree` repeats the
+    // same probe unlocked: two workers asking rustup for the same missing
+    // toolchain at once would both start installing it into one
+    // `RUSTUP_HOME`, and the loser's rename fails (`VerifyError::Toolchain`).
+    // Taking the lock only around this probe — not around `run_tree`'s
+    // check/verify — is what keeps multiple workers compiling at once
+    // (`run_steps__two_workers_run_two_steps_at_once`); `run_tree`'s own
+    // probe then finds the toolchain already installed and returns at once.
     if bench.toolchain.is_some() || pins_toolchain(&blobs) {
         let probe = {
             let _one_at_a_time = bench
@@ -377,18 +442,19 @@ fn run_step(
             });
         }
     }
-    let check = run(bench.check_cmd, tree_dir, target_dir, &env, bench.timeout)?;
-    let verify = if check.success && step.expect != Expect::CompileFail {
-        Some(run(
-            bench.verify_cmd,
-            tree_dir,
-            target_dir,
-            &env,
-            bench.timeout,
-        )?)
-    } else {
-        None
-    };
+
+    let verify_arg = (step.expect != Expect::CompileFail).then_some(bench.verify_cmd);
+    let TreeOutcome { check, verify } = run_tree(
+        tree_dir,
+        target_dir,
+        &blobs,
+        bench.check_cmd,
+        verify_arg,
+        bench.toolchain,
+        bench.probe,
+        records,
+        bench.timeout,
+    )?;
     let verdict = verdict_for(step.expect, &check, verify.as_ref());
 
     let scrub = scrub_for(tree_dir, target_dir, bench.cargo_home.as_deref());
@@ -1284,6 +1350,25 @@ mod verify_tests {
             "rustup.sh".to_string(),
             (FAKE_RUSTUP.as_bytes().to_vec(), false),
         )])
+    }
+
+    #[test]
+    fn run_tree__verify_only_runs_when_check_passes() {
+        let dir = script("run-tree-skip", "exit 1\n");
+        let out = run_tree(
+            &dir,
+            &dir.join("target"),
+            &Blobs::new(),
+            "sh s.sh",
+            Some("sh s.sh"),
+            None,
+            "true",
+            false,
+            LONG,
+        )
+        .unwrap();
+        assert!(!out.check.success);
+        assert!(out.verify.is_none());
     }
 
     #[test]

@@ -18,7 +18,7 @@ clap = { version = "4", features = ["derive"] }
 gix = "0.87"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-time = { version = "0.3", features = ["parsing"] }
+time = { version = "0.3", features = ["parsing", "formatting"] }
 toml = "1"
 proptest = "1"
 rstest = "0.23"

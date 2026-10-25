@@ -705,3 +705,32 @@ Exit criteria:
 5. `v0.1.0` exists on crates.io, on npm and as a tarball whose
    `MANIFEST.sha256` verifies, all from one commit.
 6. The rlib builds with no wasm-bindgen in its normal dependency tree.
+
+---
+
+## Implementation corrigendum
+
+Added 25 October 2026, after `v0.1.0`.
+
+1. **A Phase 7 was added outside this EPIC's scope.** bowery `v0.2.0` added
+   odds and outs (a win percent per live seat, an outs bar with one card to
+   come) — a feature this EPIC never named. It is tracked only in bowery's
+   own `docs/EPIC-110_Bowery.md` § Phase 7, not here, because it postdates
+   this EPIC's ship.
+2. **Phase 7's percents gap is closed, 2026-10-25.** Its design had accepted
+   a known gap: pkcore had no way to mark a folded hand's cards as dead
+   rather than merely unknown, so a folded seat's known cards could come
+   back as a runout card and skew a live seat's win percent. pkcore shipped
+   the fix as `EquityRequest::dead` (pkcore EPIC-123) in `0.18.0`; bowery now
+   pins it and passes every folded seat's known cards through it
+   (`bowery/src/odds.rs`, bowery EPIC-110 § Phase 7 notes, item 7b). The
+   outs bar's own by-hand filter stays — it reads a different pkcore path
+   (`Game::turn_case_evals`) that pkcore EPIC-123 did not extend — so it is
+   not a gap this fix closes. Written up on pkcore's side as
+   [DEFECT_042](https://github.com/ImperialBower/pkcore/blob/main/docs/defects/DEFECT_042_turn_case_evals_has_no_dead_cards.md),
+   Open, 2026-10-25.
+
+| Phase | Status |
+|---|---|
+| 0–6 (this EPIC's scope) | **Complete**, unchanged since `v0.1.0` |
+| 7 (bowery EPIC-110 only; not in this EPIC's original scope) | **Complete** — shipped `v0.2.0`; dead-card fold-in landed 2026-10-25, unreleased |

@@ -12,6 +12,7 @@
 
 #![warn(clippy::pedantic, clippy::unwrap_used, clippy::expect_used)]
 
+pub mod branch_report;
 pub mod config;
 pub mod forge;
 pub mod loader;
