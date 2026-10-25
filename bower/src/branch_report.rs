@@ -12,6 +12,7 @@
 //! now-local, history.
 
 use std::fmt;
+use std::io::Read as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -139,6 +140,10 @@ fn empty_except_target(dest: &Path) -> Result<(), String> {
 /// extraction time rather than the commit time, so an older branch's
 /// sources never look older than the last build and cargo does not skip
 /// them.
+///
+/// Both children's stderr is captured and folded into the error, same as
+/// every `git_in`-based step above — a bad SHA or a disk-full extraction
+/// should say why, not just that something failed.
 fn archive_into(scratch_bare: &Path, sha: &str, dest: &Path) -> Result<(), String> {
     let mut archive = Command::new("git")
         .arg("-C")
@@ -146,6 +151,7 @@ fn archive_into(scratch_bare: &Path, sha: &str, dest: &Path) -> Result<(), Strin
         .arg("archive")
         .arg(sha)
         .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| e.to_string())?;
     let archive_stdout = archive
@@ -153,21 +159,35 @@ fn archive_into(scratch_bare: &Path, sha: &str, dest: &Path) -> Result<(), Strin
         .take()
         .ok_or_else(|| "git archive produced no stdout pipe".to_string())?;
 
-    let tar_status = Command::new("tar")
+    // `tar`'s `output()` both runs it to completion and captures its
+    // stderr; it also drains `archive`'s stdout pipe, so `archive` is free
+    // to exit once it has written its tree.
+    let tar_out = Command::new("tar")
         .arg("-x")
         .arg("-m")
         .arg("-C")
         .arg(dest)
         .stdin(archive_stdout)
-        .status()
+        .output()
         .map_err(|e| e.to_string())?;
+
+    // By the time `tar` has finished reading, `archive` has written
+    // everything it is going to write, so reading its (small, error-only)
+    // stderr here cannot deadlock on a full pipe buffer.
+    let mut archive_stderr = String::new();
+    if let Some(mut stderr) = archive.stderr.take() {
+        let _ = stderr.read_to_string(&mut archive_stderr);
+    }
     let archive_status = archive.wait().map_err(|e| e.to_string())?;
 
     if !archive_status.success() {
-        return Err("git archive failed".to_string());
+        return Err(format!("git archive {sha}: {}", archive_stderr.trim()));
     }
-    if !tar_status.success() {
-        return Err("tar extraction failed".to_string());
+    if !tar_out.status.success() {
+        return Err(format!(
+            "tar extraction: {}",
+            String::from_utf8_lossy(&tar_out.stderr).trim()
+        ));
     }
     Ok(())
 }
@@ -256,6 +276,23 @@ mod tests {
         assert_eq!(sha, git(&remote, &["rev-parse", "other"]).trim());
         assert_eq!(std::fs::read_to_string(dest.join("b.txt")).unwrap(), "B\n");
         assert!(!dest.join("a.txt").exists());
+    }
+
+    #[test]
+    fn fetch_branch_tree__empties_dest_of_stale_content_first() {
+        let remote = fixture_remote("stale");
+        let scratch = fresh_dir("stale-bare");
+        let dest = fresh_dir("stale-dest");
+        std::fs::create_dir_all(&dest).unwrap();
+        std::fs::write(dest.join("stale.txt"), "old").unwrap();
+
+        fetch_branch_tree(remote.to_str().unwrap(), "other", &scratch, &dest).unwrap();
+
+        assert!(
+            !dest.join("stale.txt").exists(),
+            "emptying dest must remove stale content"
+        );
+        assert_eq!(std::fs::read_to_string(dest.join("b.txt")).unwrap(), "B\n");
     }
 
     #[test]
