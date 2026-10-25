@@ -180,9 +180,7 @@ Not a representative sample. Every one.
 <!-- bower repo="rust4failures" step="from-char-tested" file="Cargo.toml" op="region" region="dev-dependencies" msg="test: from(char), brute force" -->
 
 ```toml
-[dev-dependencies]
 rstest = "0.23"
-
 ```
 
 <!-- bower repo="rust4failures" step="from-char-tested" file="src/rank.rs" op="append" -->
