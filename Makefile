@@ -112,7 +112,7 @@ ship-hello: book epub pdf ## build, verify and render the sample book, then repo
 ship-hello-execute: ship-hello ## the same, then push the repo, its site, and a release
 	cargo run -q -p bower -- --book $(HELLO) push -o $(HELLO_OUT) --execute
 
-branch-report-hello: ## report every branch on hello-playbook's remote
+branch-report-hello: ## report every branch and tag on hello-playbook's remote
 	cargo run -q -p bower -- --book $(HELLO) branch-report --out $(HELLO)/BRANCH_REPORT.md
 
 # ---------------------------------------------------------------------------
@@ -175,7 +175,7 @@ ship-failures: failures failures-epub failures-pdf ## the whole book, then repor
 ship-failures-execute: ship-failures ## the same, then push the repo, its site, and a release
 	cargo run -q -p bower -- --book $(R4F) push -o $(R4F_OUT) --execute
 
-branch-report-failures: ## report every branch on rust4failures's remote
+branch-report-failures: ## report every branch and tag on rust4failures's remote
 	cargo run -q -p bower -- --book $(R4F) branch-report --out $(R4F)/BRANCH_REPORT.md
 
 # ---------------------------------------------------------------------------
@@ -225,5 +225,5 @@ ship-hell: hell hell-epub hell-pdf ## the whole book, then report what a push wo
 ship-hell-execute: ship-hell ## the same, then push the repo, its site, and a release
 	$(HELL_BOWER) push -o $(HELL_OUT) --execute
 
-branch-report-hell: ## report every branch on hellbook's remote (runs make ci per branch)
+branch-report-hell: ## report every branch and tag on hellbook's remote (runs make ci per branch)
 	$(HELL_BOWER) branch-report --out $(HELL)/BRANCH_REPORT.md
