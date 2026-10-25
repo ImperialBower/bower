@@ -11,9 +11,10 @@
 //! already trusted — `archive`'s remote replaced by that scratch repo's own,
 //! now-local, history.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::io::Read as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
 
@@ -384,6 +385,152 @@ fn run_branch(
     .map_err(BranchReportError::Verify)
 }
 
+impl BranchReport {
+    /// Whether this report should fail `bower branch-report`'s exit code:
+    /// the repo was unreachable, or any branch could not be fetched/verified,
+    /// or any branch's `check`/`verify` failed.
+    #[must_use]
+    pub fn has_failure(&self) -> bool {
+        match &self.branches {
+            Err(_) => true,
+            Ok(branches) => branches.iter().any(|b| match &b.outcome {
+                Err(_) => true,
+                Ok(outcome) => {
+                    !outcome.check.success || outcome.verify.as_ref().is_some_and(|v| !v.success)
+                }
+            }),
+        }
+    }
+}
+
+/// Why [`run_branch_report`] could not run at all — distinct from
+/// [`BranchReportError`], which covers one branch's own fetch or verify
+/// failure without stopping the rest of that repo's report.
+#[derive(Debug)]
+pub enum BranchReportRunError {
+    /// `--repo` named a `[repos.<name>]` table with no `github` key. Reporting
+    /// an empty branch list for it would read as "this repo has no branches",
+    /// which is not what happened — it cannot have a report at all.
+    NotConfigured(String),
+    /// Nothing was selected: either `--repo` named a table that does not
+    /// exist, or (with no `--repo`) none of the book's repos has a `github`
+    /// key. Reporting nothing and exiting 0 would read as success.
+    NoMatch,
+    /// A report could not be written to disk.
+    Io {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+}
+
+impl fmt::Display for BranchReportRunError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotConfigured(name) => {
+                write!(
+                    f,
+                    "`{name}` has no `github` key — it cannot have a branch report"
+                )
+            }
+            Self::NoMatch => write!(f, "no repo matched"),
+            Self::Io { path, source } => write!(f, "cannot write {}: {source}", path.display()),
+        }
+    }
+}
+
+impl std::error::Error for BranchReportRunError {}
+
+/// Build and write a [`BranchReport`] for every selected `[repos.<name>]`
+/// table — the repo-selection and file-naming orchestration behind `bower
+/// branch-report`, kept here rather than in `main.rs` so it is unit-testable
+/// against a `FakeForge` directly, the way `plan_push` is
+/// (`bower/tests/push.rs`), without needing the compiled binary.
+///
+/// Iterates `repos` directly, never through the kernel's resolved plan — a
+/// branch report needs no step plan, only each table's own `github` slug and
+/// `check`/`verify` commands. `only` filters to one table by its
+/// `[repos.<name>]` key; `None` selects every table that has a `github` key,
+/// silently skipping the rest (a local-only book publishes nothing to report
+/// on). Naming a table with no `github` key explicitly is an error instead of
+/// a silent zero-branch report.
+///
+/// `work` is scratch space this call owns. Each selected table gets its own
+/// bare scratch repo at `work.join("<name>.git")`, reused across its branches
+/// (see [`fetch_branch_tree`]), and its own tree/target scratch directory at
+/// `work.join("<name>")`. Keyed by the config key, not the `github` slug —
+/// the slug itself may contain a `/`, which a directory name cannot.
+///
+/// When more than one table is selected, each report is written to
+/// `out.join("<name>-BRANCH_REPORT.md")`; with exactly one (the normal case
+/// for every book this project ships today), it is written to `out` as given
+/// — the same `single` rule `run_push` applies to `--out` (`main.rs`).
+///
+/// # Errors
+///
+/// [`BranchReportRunError::NotConfigured`] if `only` names a table with no
+/// `github` key; [`BranchReportRunError::NoMatch`] if nothing was selected;
+/// [`BranchReportRunError::Io`] if a report could not be written to disk.
+pub fn run_branch_report(
+    forge: &dyn Forge,
+    repos: &BTreeMap<String, RepoConfig>,
+    only: Option<&str>,
+    out: &Path,
+    work: &Path,
+    generated_at: &str,
+) -> Result<Vec<BranchReport>, BranchReportRunError> {
+    let mut selected: Vec<(&str, &RepoConfig, &str)> = Vec::new();
+    for (name, cfg) in repos {
+        if only.is_some_and(|want| want != name) {
+            continue;
+        }
+        match &cfg.github {
+            Some(slug) => selected.push((name.as_str(), cfg, slug.as_str())),
+            None if only.is_some() => {
+                return Err(BranchReportRunError::NotConfigured(name.clone()));
+            }
+            None => {}
+        }
+    }
+
+    if selected.is_empty() {
+        return Err(BranchReportRunError::NoMatch);
+    }
+
+    let single = selected.len() == 1;
+    let mut reports = Vec::with_capacity(selected.len());
+
+    for (name, cfg, slug) in selected {
+        let scratch_bare = work.join(format!("{name}.git"));
+        let work_dir = work.join(name);
+        let report = build_report(forge, slug, cfg, &scratch_bare, &work_dir, generated_at);
+
+        let path = if single {
+            out.to_path_buf()
+        } else {
+            out.join(format!("{name}-BRANCH_REPORT.md"))
+        };
+        write_report(&path, &report)?;
+        reports.push(report);
+    }
+
+    Ok(reports)
+}
+
+/// Write `report`'s `Display` output to `path`, creating its parent
+/// directory first — `out`'s directory need not exist yet.
+fn write_report(path: &Path, report: &BranchReport) -> Result<(), BranchReportRunError> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|source| BranchReportRunError::Io {
+            path: parent.to_path_buf(),
+            source,
+        })?;
+    }
+    std::fs::write(path, report.to_string()).map_err(|source| BranchReportRunError::Io {
+        path: path.to_path_buf(),
+        source,
+    })
+}
+
 /// At most this many lines of a failing command's output are shown; the rest
 /// are summarized. The same convention, and the same limit, as
 /// `StatusReport`'s own `Display` (`status.rs`'s `SHOWN`): a report longer
@@ -660,24 +807,33 @@ mod tests {
     /// this config already in place) is never clobbered.
     fn redirecting_scratch_bare(case: &str, repo: &str, fixture: &Path) -> PathBuf {
         let bare = fresh_dir(&format!("{case}-bare"));
+        redirecting_scratch_bare_at(&bare, repo, fixture);
+        bare
+    }
+
+    /// [`redirecting_scratch_bare`], at a caller-chosen path rather than one
+    /// computed from a case name — for
+    /// `run_branch_report__two_matched_repos_write_two_distinct_files`, which
+    /// needs the redirect pre-seeded at the exact `work.join("<name>.git")`
+    /// path `run_branch_report` itself will compute.
+    fn redirecting_scratch_bare_at(bare: &Path, repo: &str, fixture: &Path) {
         let out = Command::new("git")
             .arg("init")
             .arg("-q")
             .arg("--bare")
-            .arg(&bare)
+            .arg(bare)
             .output()
             .unwrap();
         assert!(out.status.success());
         let out = Command::new("git")
             .arg("-C")
-            .arg(&bare)
+            .arg(bare)
             .arg("config")
             .arg(format!("url.{}.insteadOf", fixture.display()))
             .arg(remote_url(repo))
             .output()
             .unwrap();
         assert!(out.status.success());
-        bare
     }
 
     const CARGO_TOML: &str =
@@ -1069,5 +1225,106 @@ mod tests {
         assert!(text.contains("main") && text.contains("PASS"));
         assert!(text.contains("try/shout") && text.contains("FAIL"));
         assert!(text.contains("assertion failed"));
+    }
+
+    // --- `run_branch_report` -------------------------------------------------
+
+    #[test]
+    fn run_branch_report__skips_a_repo_with_no_github_key_when_unnamed() {
+        let mut repos = BTreeMap::new();
+        repos.insert("local-only".to_string(), RepoConfig::default());
+        repos.insert(
+            "published".to_string(),
+            RepoConfig {
+                github: Some("o/published".to_string()),
+                ..RepoConfig::default()
+            },
+        );
+        // No heads: build_report never needs to fetch anything, so this test
+        // needs no fixture remote.
+        let forge = FakeForge::new(RemoteState::Empty, None);
+        let out = fresh_dir("skip-unnamed-out").join("BRANCH_REPORT.md");
+        let work = fresh_dir("skip-unnamed-work");
+
+        let reports = run_branch_report(&forge, &repos, None, &out, &work, "t").unwrap();
+
+        assert_eq!(reports.len(), 1);
+        assert_eq!(reports[0].repo, "o/published");
+    }
+
+    #[test]
+    fn run_branch_report__naming_a_repo_with_no_github_key_is_an_error() {
+        let mut repos = BTreeMap::new();
+        repos.insert("local-only".to_string(), RepoConfig::default());
+        repos.insert(
+            "published".to_string(),
+            RepoConfig {
+                github: Some("o/published".to_string()),
+                ..RepoConfig::default()
+            },
+        );
+        let forge = FakeForge::new(RemoteState::Empty, None);
+        let out = fresh_dir("naming-error-out").join("BRANCH_REPORT.md");
+        let work = fresh_dir("naming-error-work");
+
+        match run_branch_report(&forge, &repos, Some("local-only"), &out, &work, "t") {
+            Err(BranchReportRunError::NotConfigured(name)) => assert_eq!(name, "local-only"),
+            Err(other) => panic!("expected NotConfigured, got: {other}"),
+            Ok(_) => panic!("expected NotConfigured, got Ok"),
+        }
+    }
+
+    #[test]
+    fn run_branch_report__two_matched_repos_write_two_distinct_files() {
+        let fixture_a = multi_branch_remote("rbr-a", &[("main", &[("x.txt", "FROM-A\n")])]);
+        let fixture_b = multi_branch_remote("rbr-b", &[("main", &[("x.txt", "FROM-B\n")])]);
+        let work = fresh_dir("rbr-two-work");
+
+        // Pre-seed each repo's scratch bare at the exact path
+        // `run_branch_report` will compute internally: `work.join("<name>.git")`.
+        redirecting_scratch_bare_at(&work.join("repo-a.git"), "o/a", &fixture_a);
+        redirecting_scratch_bare_at(&work.join("repo-b.git"), "o/b", &fixture_b);
+
+        let mut repos = BTreeMap::new();
+        repos.insert(
+            "repo-a".to_string(),
+            RepoConfig {
+                github: Some("o/a".to_string()),
+                ..RepoConfig::default()
+            },
+        );
+        repos.insert(
+            "repo-b".to_string(),
+            RepoConfig {
+                github: Some("o/b".to_string()),
+                ..RepoConfig::default()
+            },
+        );
+
+        let mut forge = FakeForge::new(RemoteState::HasContent, None);
+        forge.heads = BTreeMap::from([("refs/heads/main".to_string(), "a".repeat(40))]);
+
+        let out_dir = fresh_dir("rbr-two-out");
+        // `out` is a *file* path by default (`BRANCH_REPORT.md`), the same as
+        // the real CLI's default — with more than one repo selected, each
+        // report's name is joined onto it, mirroring `run_push`'s own
+        // single/multi split.
+        let out = out_dir.join("BRANCH_REPORT.md");
+
+        let reports = run_branch_report(&forge, &repos, None, &out, &work, "t").unwrap();
+
+        assert_eq!(reports.len(), 2);
+        let path_a = out.join("repo-a-BRANCH_REPORT.md");
+        let path_b = out.join("repo-b-BRANCH_REPORT.md");
+        assert!(path_a.exists(), "repo-a's report must be written");
+        assert!(path_b.exists(), "repo-b's report must be written");
+        let text_a = std::fs::read_to_string(&path_a).unwrap();
+        let text_b = std::fs::read_to_string(&path_b).unwrap();
+        assert!(text_a.contains("o/a"));
+        assert!(text_b.contains("o/b"));
+        assert_ne!(
+            text_a, text_b,
+            "neither repo's report may overwrite the other's"
+        );
     }
 }

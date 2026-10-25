@@ -1,4 +1,4 @@
-.PHONY: table-fetch table-check table-shot table-e2e default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity minimal plan slow book epub pdf figures figures-check ship-hello ship-hello-execute failures-book failures-epub failures-pdf failures ship-failures ship-failures-execute hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute
+.PHONY: table-fetch table-check table-shot table-e2e default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity minimal plan slow book epub pdf figures figures-check ship-hello ship-hello-execute branch-report-hello failures-book failures-epub failures-pdf failures ship-failures ship-failures-execute branch-report-failures hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute branch-report-hell
 default: ayce
 
 help:  ## self-documenting: every target has a '## comment' printed here
@@ -112,6 +112,9 @@ ship-hello: book epub pdf ## build, verify and render the sample book, then repo
 ship-hello-execute: ship-hello ## the same, then push the repo, its site, and a release
 	cargo run -q -p bower -- --book $(HELLO) push -o $(HELLO_OUT) --execute
 
+branch-report-hello: ## report every branch on hello-playbook's remote
+	cargo run -q -p bower -- --book $(HELLO) branch-report --out $(HELLO)/BRANCH_REPORT.md
+
 # ---------------------------------------------------------------------------
 # Rust for Failures — the real book (spec § 11 Phase 5).
 #
@@ -172,6 +175,9 @@ ship-failures: failures failures-epub failures-pdf ## the whole book, then repor
 ship-failures-execute: ship-failures ## the same, then push the repo, its site, and a release
 	cargo run -q -p bower -- --book $(R4F) push -o $(R4F_OUT) --execute
 
+branch-report-failures: ## report every branch on rust4failures's remote
+	cargo run -q -p bower -- --book $(R4F) branch-report --out $(R4F)/BRANCH_REPORT.md
+
 # ---------------------------------------------------------------------------
 # Hell in a Cell: Rust Edition — the kata book.
 #
@@ -218,3 +224,6 @@ ship-hell: hell hell-epub hell-pdf ## the whole book, then report what a push wo
 
 ship-hell-execute: ship-hell ## the same, then push the repo, its site, and a release
 	$(HELL_BOWER) push -o $(HELL_OUT) --execute
+
+branch-report-hell: ## report every branch on hellbook's remote (runs make ci per branch)
+	$(HELL_BOWER) branch-report --out $(HELL)/BRANCH_REPORT.md

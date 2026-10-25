@@ -16,6 +16,8 @@ use std::process::ExitCode;
 
 use bower_core::prelude::{BookPlan, PlannedStep, lock_text, plan};
 use clap::{Parser, Subcommand};
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 
 use bower::config::BookConfig;
 use bower::forge::{Forge, GitHubForge, PagesAction, Release};
@@ -151,6 +153,28 @@ enum Command {
         #[arg(short, long, default_value = "out")]
         out: PathBuf,
     },
+    /// Fetch every branch on a book's published remote and report its compile
+    /// state against the book's own check/verify commands. Read-only.
+    BranchReport {
+        /// Limit the run to one target repository. Naming one with no
+        /// `github` key is an error; left unset, every repo that has one is
+        /// reported and the rest are silently skipped.
+        #[arg(long)]
+        repo: Option<String>,
+
+        /// Where to write. One repo writes here as given; several get a
+        /// `<name>-BRANCH_REPORT.md` beside it.
+        #[arg(short, long, default_value = "BRANCH_REPORT.md")]
+        out: PathBuf,
+
+        /// Scratch directory for the fetched trees and their shared cargo
+        /// target directory.
+        ///
+        /// Defaults to a per-book directory under the system temp directory,
+        /// mirroring `bower verify`'s own default.
+        #[arg(long)]
+        work: Option<PathBuf>,
+    },
 }
 
 fn main() -> ExitCode {
@@ -204,6 +228,14 @@ fn main() -> ExitCode {
                 &scratch,
                 record,
             )
+        }
+        Command::BranchReport { repo, out, work } => {
+            let work = work.unwrap_or_else(|| {
+                std::env::temp_dir()
+                    .join("bower-branch-report")
+                    .join(book_name(&cli.book, "book"))
+            });
+            run_branch_report(&cfg, repo.as_deref(), &out, &work)
         }
     }
 }
@@ -356,6 +388,62 @@ fn run_build(book_root: &Path, cfg: &BookConfig, only: Option<&str>, out: &Path)
         }
     }
     ExitCode::SUCCESS
+}
+
+/// `bower branch-report`: fetch every branch on each selected repo's remote
+/// and report its `check`/`verify` state.
+///
+/// Thin by design — `bower::branch_report::run_branch_report` does the
+/// selection, scratch-directory naming, and the writing of each report's
+/// `Display` output to disk (so that work is unit-testable with a
+/// `FakeForge` directly, without the compiled binary; see
+/// `branch_report.rs`'s own tests). This function supplies the one thing
+/// only the binary can: the real, `preflight`-checked `GitHubForge`, plus a
+/// clock for `generated_at`. It then only has to print each report and fold
+/// its pass/fail into the exit code.
+fn run_branch_report(cfg: &BookConfig, only: Option<&str>, out: &Path, work: &Path) -> ExitCode {
+    let forge = match GitHubForge::preflight() {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("bower: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let generated_at = match OffsetDateTime::now_utc().format(&Rfc3339) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("bower: cannot format the current time: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let reports = match bower::branch_report::run_branch_report(
+        &forge,
+        &cfg.repos,
+        only,
+        out,
+        work,
+        &generated_at,
+    ) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("bower: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let mut failed = false;
+    for report in &reports {
+        print!("{report}");
+        failed |= report.has_failure();
+    }
+
+    if failed {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
 }
 
 /// Where `bower verify` works, and how many steps it runs at once.
