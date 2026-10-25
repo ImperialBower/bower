@@ -15,6 +15,7 @@ use std::fmt;
 use std::io::Read as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::thread;
 
 use crate::verify::VerifyError;
 
@@ -145,51 +146,89 @@ fn empty_except_target(dest: &Path) -> Result<(), String> {
 /// every `git_in`-based step above — a bad SHA or a disk-full extraction
 /// should say why, not just that something failed.
 fn archive_into(scratch_bare: &Path, sha: &str, dest: &Path) -> Result<(), String> {
-    let mut archive = Command::new("git")
-        .arg("-C")
-        .arg(scratch_bare)
-        .arg("archive")
-        .arg(sha)
+    let mut archive = Command::new("git");
+    archive.arg("-C").arg(scratch_bare).arg("archive").arg(sha);
+
+    let mut tar = Command::new("tar");
+    tar.arg("-x").arg("-m").arg("-C").arg(dest);
+
+    let out = pipe_through(archive, tar)?;
+
+    if !out.first_ok {
+        return Err(format!("git archive {sha}: {}", out.first_stderr.trim()));
+    }
+    if !out.second_ok {
+        return Err(format!("tar extraction: {}", out.second_stderr.trim()));
+    }
+    Ok(())
+}
+
+/// Both children of a piped pair, judged separately — `first`'s stderr (the
+/// producer, e.g. `git archive`) and `second`'s exit/stderr (the consumer,
+/// e.g. `tar`). `second`'s stdout is never kept: neither caller here wants
+/// it, and a field nobody reads is a field that silently goes stale.
+struct PipedOutput {
+    first_ok: bool,
+    first_stderr: String,
+    second_ok: bool,
+    second_stderr: String,
+}
+
+/// Run `first`, piping its stdout into `second`'s stdin, the way a shell's
+/// `first | second` would — without either child's stderr risking a
+/// deadlock.
+///
+/// `first`'s stderr is drained on its own thread, concurrently with the
+/// main thread waiting on `second` via `output()` (which both runs `second`
+/// to completion and captures its stderr). That concurrency is the whole
+/// point: if `first`'s stderr pipe were left unread until after `second`
+/// finishes — the seemingly simpler "wait, then read stderr" order — enough
+/// stderr from `first` to fill the OS pipe buffer (64KiB on Linux, 16KiB on
+/// macOS) before `first` is done writing its stdout would block `first` on
+/// that stderr write. That stalls `first`'s stdout with it, so `second`
+/// never sees EOF on its stdin, and the pair hangs forever. Draining stderr
+/// on a thread the moment it is spawned means that pipe is never left
+/// unread long enough to fill, no matter how much `first` writes to it or
+/// when.
+fn pipe_through(mut first: Command, mut second: Command) -> Result<PipedOutput, String> {
+    let mut first_child = first
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| e.to_string())?;
-    let archive_stdout = archive
+    let first_stdout = first_child
         .stdout
         .take()
-        .ok_or_else(|| "git archive produced no stdout pipe".to_string())?;
+        .ok_or_else(|| "the first command produced no stdout pipe".to_string())?;
+    let mut first_stderr_pipe = first_child
+        .stderr
+        .take()
+        .ok_or_else(|| "the first command produced no stderr pipe".to_string())?;
 
-    // `tar`'s `output()` both runs it to completion and captures its
-    // stderr; it also drains `archive`'s stdout pipe, so `archive` is free
-    // to exit once it has written its tree.
-    let tar_out = Command::new("tar")
-        .arg("-x")
-        .arg("-m")
-        .arg("-C")
-        .arg(dest)
-        .stdin(archive_stdout)
+    let stderr_reader = thread::spawn(move || {
+        let mut buf = String::new();
+        let _ = first_stderr_pipe.read_to_string(&mut buf);
+        buf
+    });
+
+    let second_out = second
+        .stdin(first_stdout)
         .output()
         .map_err(|e| e.to_string())?;
 
-    // By the time `tar` has finished reading, `archive` has written
-    // everything it is going to write, so reading its (small, error-only)
-    // stderr here cannot deadlock on a full pipe buffer.
-    let mut archive_stderr = String::new();
-    if let Some(mut stderr) = archive.stderr.take() {
-        let _ = stderr.read_to_string(&mut archive_stderr);
-    }
-    let archive_status = archive.wait().map_err(|e| e.to_string())?;
+    // `second_out` above only returns once `second` has seen EOF, which
+    // happens once `first` has exited (or at least closed its stdout) — so
+    // by now `stderr_reader` is done or finishing; `join` never blocks on a
+    // still-writing child.
+    let first_stderr = stderr_reader.join().unwrap_or_default();
+    let first_status = first_child.wait().map_err(|e| e.to_string())?;
 
-    if !archive_status.success() {
-        return Err(format!("git archive {sha}: {}", archive_stderr.trim()));
-    }
-    if !tar_out.status.success() {
-        return Err(format!(
-            "tar extraction: {}",
-            String::from_utf8_lossy(&tar_out.stderr).trim()
-        ));
-    }
-    Ok(())
+    Ok(PipedOutput {
+        first_ok: first_status.success(),
+        first_stderr,
+        second_ok: second_out.status.success(),
+        second_stderr: String::from_utf8_lossy(&second_out.stderr).into_owned(),
+    })
 }
 
 /// Run `git -C dir args…`, with `envs` set on the child: success, stdout,
@@ -276,6 +315,29 @@ mod tests {
         assert_eq!(sha, git(&remote, &["rev-parse", "other"]).trim());
         assert_eq!(std::fs::read_to_string(dest.join("b.txt")).unwrap(), "B\n");
         assert!(!dest.join("a.txt").exists());
+    }
+
+    #[test]
+    fn pipe_through__drains_a_large_stderr_without_deadlocking() {
+        // `head`'s 300000 zero bytes go through `tr` to `stderr` — comfortably
+        // over the largest OS pipe buffer (64KiB on Linux, 16KiB on macOS) —
+        // *before* `echo done` ever writes a byte to stdout. If `first`'s
+        // stderr were drained only after waiting on `second`, `tr` would
+        // block on that full stderr pipe partway through, `echo done` would
+        // never run, `second` would never see EOF on its stdin, and this
+        // test would hang forever rather than fail. It returning at all is
+        // the proof the concurrent drain works.
+        let mut first = Command::new("sh");
+        first
+            .arg("-c")
+            .arg("head -c 300000 /dev/zero | tr '\\0' e >&2; echo done");
+        let second = Command::new("cat");
+
+        let out = pipe_through(first, second).unwrap();
+
+        assert!(out.first_ok, "stderr: {}", out.first_stderr);
+        assert_eq!(out.first_stderr.len(), 300_000);
+        assert!(out.second_ok, "stderr: {}", out.second_stderr);
     }
 
     #[test]
