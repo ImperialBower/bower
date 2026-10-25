@@ -723,14 +723,18 @@ Added 25 October 2026, after `v0.1.0`.
    back as a runout card and skew a live seat's win percent. pkcore shipped
    the fix as `EquityRequest::dead` (pkcore EPIC-123) in `0.18.0`; bowery now
    pins it and passes every folded seat's known cards through it
-   (`bowery/src/odds.rs`, bowery EPIC-110 § Phase 7 notes, item 7b). The
-   outs bar's own by-hand filter stays — it reads a different pkcore path
-   (`Game::turn_case_evals`) that pkcore EPIC-123 did not extend — so it is
-   not a gap this fix closes. Written up on pkcore's side as
-   [DEFECT_042](https://github.com/ImperialBower/pkcore/blob/main/docs/defects/DEFECT_042_turn_case_evals_has_no_dead_cards.md),
-   Open, 2026-10-25.
+   (`bowery/src/odds.rs`, bowery EPIC-110 § Phase 7 notes, item 7b).
+3. **The outs bar's gap is closed too, 2026-10-25.** The outs bar reads a
+   different pkcore path (`Game::turn_case_evals`) that EPIC-123 did not
+   extend, so bowery first kept its own by-hand filter there. bowery wrote
+   that up on pkcore's side as
+   [DEFECT_042](https://github.com/ImperialBower/pkcore/blob/main/docs/defects/DEFECT_042_turn_case_evals_has_no_dead_cards.md).
+   pkcore fixed it in `0.19.0` (`Game::with_dead`), and `0.20.0` extended it
+   to every street. bowery pins `0.20.0`, passes the folded cards to
+   `with_dead` and filters nothing by hand (bowery EPIC-110 § Phase 7 notes,
+   item 7c).
 
 | Phase | Status |
 |---|---|
 | 0–6 (this EPIC's scope) | **Complete**, unchanged since `v0.1.0` |
-| 7 (bowery EPIC-110 only; not in this EPIC's original scope) | **Complete** — shipped `v0.2.0`; dead-card fold-in landed 2026-10-25, unreleased |
+| 7 (bowery EPIC-110 only; not in this EPIC's original scope) | **Complete** — shipped `v0.2.0`; both dead-card fold-ins (percents, outs bar) landed 2026-10-25, unreleased |
