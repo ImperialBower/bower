@@ -1,4 +1,4 @@
-## Let's go
+    ## Let's go
 
 First thing we're going to do is create a new Rust project. One of the things that I really love about
 the language is how easy they make it to manage projects. Languages like Python are a hellscape.
@@ -135,9 +135,13 @@ rust-version = "1.99.0"
 edition = "2024"
 
 [dependencies]
+# bower:begin dependencies
+# bower:end dependencies
 
+[dev-dependencies]
 # bower:begin dev-dependencies
 # bower:end dev-dependencies
+
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }
 expect_used = "warn"
