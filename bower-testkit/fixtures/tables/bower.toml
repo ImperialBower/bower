@@ -1,0 +1,15 @@
+# A fixture book for the ```bowery block (EPIC-21): one repo, one step, two
+# tables. `check` and `verify` are `true`, so `bower verify` judges only what
+# this fixture is for.
+
+[book]
+epoch = 2026-10-01T00:00:00Z
+site = "https://example.invalid/tables"
+
+[identity]
+name = "Fixture"
+email = "fixture@example.invalid"
+
+[repos.tables]
+check = "true"
+verify = "true"

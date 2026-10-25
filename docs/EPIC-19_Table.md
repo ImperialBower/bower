@@ -156,6 +156,7 @@ sees it, and `bower.lock` cannot move. The word "play" is already taken by
 | Phase 4 — the mount: `theme/table.js`, `theme/table.css`, the picture, the prelude edit | *Rust for Failures* | **Complete** — `2ee38da`, 18 October 2026; still retaken at v0.2.2 on 19 October 2026 (1500×1248, every plate inside the frame); `make failures` green, `bower.lock` unchanged |
 | Phase 5 — the proof: Playwright hand to showdown, off-origin request count zero, paper check | bower repo | **Complete** — `2ee38da`, 18 October 2026: `make table-e2e` 3 passed (served, script off, `file://`); epub packs the still, PDF page 8 shows it at 238 ppi; § Measured filled. Green again at v0.2.2, 19 October 2026 |
 | Phase 6 — license carriage, docs, backlog | all three | **Complete** — 6a at `2ee38da`; 6b 19 October 2026 with the v0.2.2 bump (this table, `BACKLOG.md` § Recently completed) |
+| Superseded | bower repo (book side) | **Superseded by EPIC-20/21**, 25 October 2026 (EPIC-21 branch, commit pending): `<pk-table>`, `play/`, `table.png`, `theme/table.*` and `make table-*` are gone; *Rust for Failures* now carries ```` ```bowery ```` blocks. Phase 3 (`site_fingerprint` over `theme/**` and `book.toml`) stays. |
 
 ---
 

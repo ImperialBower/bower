@@ -1112,7 +1112,11 @@ mod verify_tests {
             env.contains(&("RUSTUP_TOOLCHAIN", "1.98.1".to_string())),
             "{env:?}"
         );
-        assert!(step_env(&blobs(&["Cargo.toml"]), None, false).is_empty());
+        assert!(
+            step_env(&blobs(&["Cargo.toml"]), None, false).is_empty(),
+            "{:?}",
+            step_env(&blobs(&["Cargo.toml"]), None, false)
+        );
     }
 
     #[test]
@@ -1202,7 +1206,7 @@ mod verify_tests {
             &Scrub::default(),
         );
         assert_eq!(v.result, OutputResult::TimedOut);
-        assert!(v.live.is_empty());
+        assert!(v.live.is_empty(), "{:?}", v.live);
     }
 
     #[test]
@@ -1252,7 +1256,7 @@ mod verify_tests {
             &Scrub::default(),
         );
         assert_eq!(v.result, OutputResult::Unjudged);
-        assert!(v.live.is_empty());
+        assert!(v.live.is_empty(), "{:?}", v.live);
 
         // A command that never ran is unjudged too.
         let v = judge_output(&recorded(&[]), &Verdict::Upheld, None, &Scrub::default());

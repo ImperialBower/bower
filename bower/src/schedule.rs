@@ -415,8 +415,8 @@ mod schedule_tests {
         let p = plan(&f.book, &f.catalog).unwrap().repos.remove(0);
         let s = schedule(&p, &existing(), &none(), &[], "book");
         assert_eq!(shapes(&s.moves), ["main → step-003-from-char", "tags"]);
-        assert!(s.prs.is_empty());
-        assert!(s.branches().is_empty());
+        assert!(s.prs.is_empty(), "{:?}", s.prs);
+        assert!(s.branches().is_empty(), "{:?}", s.branches());
     }
 
     #[test]

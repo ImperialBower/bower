@@ -6,7 +6,7 @@ exclude = ["books/hello-playbook/figures/m7-rust-svg", "docs/spikes/figures/m6-w
 [workspace.package]
 version = "0.1.2"
 edition = "2024"
-rust-version = "1.98.1"
+rust-version = "1.99.0"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/ImperialBower/bower"
 authors = ["ImperialBower"]
@@ -14,6 +14,10 @@ authors = ["ImperialBower"]
 [workspace.dependencies]
 bower-core = { path = "bower-core", version = "0.1.0" }
 bower-testkit = { path = "bower-testkit", version = "0.1.0" }
+# The poker table control (EPIC-21). Default features off: the rlib bower links
+# carries no wasm-bindgen. The book vendors the same release's browser build.
+bowery = { version = "0.3", default-features = false }
+pkcore = { version = "0.20", default-features = false, features = ["hand-histories"] }
 clap = { version = "4", features = ["derive"] }
 gix = "0.87"
 serde = { version = "1", features = ["derive"] }

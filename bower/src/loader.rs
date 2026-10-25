@@ -320,7 +320,11 @@ mod loader_tests {
     fn links__empty_summary_yields_nothing() {
         // The precondition for `LoadError::NoChapters`, tested here because
         // reaching that variant through `load` would need a temporary book.
-        assert!(chapter_links("# Summary\n\nNo links here.\n").is_empty());
+        assert!(
+            chapter_links("# Summary\n\nNo links here.\n").is_empty(),
+            "{:?}",
+            chapter_links("# Summary\n\nNo links here.\n")
+        );
     }
 
     #[test]
@@ -363,7 +367,11 @@ mod loader_tests {
     fn summary__first_heading_is_the_title_not_a_part() {
         // mdBook reads the first H1 as the title whatever it says, even
         // `# Part One` with no `# Summary` above it.
-        assert!(parts("# Summary\n\n- [One](ch01.md)\n").is_empty());
+        assert!(
+            parts("# Summary\n\n- [One](ch01.md)\n").is_empty(),
+            "{:?}",
+            parts("# Summary\n\n- [One](ch01.md)\n")
+        );
         assert_eq!(
             parts("\n# Part One\n\n- [A](a.md)\n\n# Part Two\n\n- [B](b.md)\n"),
             vec![part("Part Two", Some("b.md"))]
@@ -416,7 +424,7 @@ mod loader_tests {
     #[test]
     fn summary__a_deeper_heading_is_not_a_part() {
         let text = "# Summary\n\n## Sub\n\n#NoSpace\n\n    # Code\n\n- [A](a.md)\n";
-        assert!(parts(text).is_empty());
+        assert!(parts(text).is_empty(), "{:?}", parts(text));
     }
 
     #[test]

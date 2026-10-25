@@ -874,7 +874,7 @@ A chapter that wants something *running* in the HTML book — a figure that
 redraws, a table a reader can play — writes an ordinary image:
 
 ```markdown
-![A poker table, the hero's cards dealt](play/pkarena/table.png)
+![A figure that redraws, at the moment the text names](figures/redraw.svg)
 ```
 
 That image is the whole of what the epub, the PDF, a reader with script off,
@@ -900,9 +900,69 @@ it cannot. Three consequences:
 
 What the embed *is* — a wasm module, a custom element, a vendored build of
 another project pinned by tag and digest — is the book's decision and the
-book's tooling (`make table-fetch`, `make table-check` in *Rust for
-Failures*). EPIC-18 measured the ways to draw; EPIC-19 is the first embed
-that plays.
+book's tooling. EPIC-18 measured the ways to draw; EPIC-19 was the first
+embed that plays.
+
+### 17.1 The one embed bower knows by name: the `bowery` table
+
+The rule above holds for any embed whose configuration is opaque to bower.
+It does not hold for a poker table, because a table's whole value is its
+config, and a config can be false: pkcore shipped The Hand wrong in seven
+ways (pkcore DEFECT_040), and a picture-plus-script embed would have put it
+in front of readers unchecked. So one embed is known by name (EPIC-21):
+
+````markdown
+```bowery
+mode: interactive
+hand: ../hands/the_hand.yaml
+view: all
+seat: 4
+start: flop
+still: river
+```
+````
+
+A fence whose info string is exactly `bowery`, with no directive above it,
+holds a bowery `Config` in YAML, plus two keys bower consumes: `hand:`, a
+YAML file beside the chapter (it must sit under `src/`) that bower reads in,
+and `still:`, the moment paper draws (default: the config's `start`; for a
+recorded hand with none, its final moment).
+
+- **Checked, located, all at once.** `build`, `verify`, `publish` and the
+  preprocessor check every block with bowery's `Checked::new`, which runs
+  pkcore's hand rules and bowery's config rules, and fail on any problem,
+  printing every one as `chapter:line: …`; a hand finding is placed at the
+  `hand:` line and names the file. `verify` counts a false table into its
+  exit status and still judges every step.
+- **HTML gets the element.** The block becomes `<bowery-table>` with the
+  checked config inline and the still inline as its fallback; the
+  chapter's first table also loads the module. `base` is chapter-relative,
+  so `file://` and a sub-path site resolve; `print.html`, and `file://`,
+  keep the still.
+- **Paper gets the still.** The epub and PDF print an image bower draws
+  with bowery's own renderer (`bowery/<chapter>-<n>.svg`, a generated asset
+  that never touches `src/`) and a line linking the live table at `[book]
+  site`. Odds are on paper exactly when the page opens with them.
+- **One version, two places.** The book vendors the bowery release's
+  browser build under `src/bowery/`; its `package.json` version must equal
+  the `bowery` crate bower links, or the build fails naming both.
+- **The boundary is the render layer.** No directive key, no `Block` kind,
+  no planner change, no `bower.lock` change: to the kernel a `bowery` fence
+  is ordinary content, which is why § 17's "no grammar" now reads "no
+  grammar in the kernel". Without the `tables` feature (`make minimal`) the
+  fence is an ordinary code block, byte for byte.
+
+- **What counts as a fence is bower's, not `CommonMark`'s.** A `bowery`
+  fence is found the way the kernel finds every fence: three or more
+  backticks at the start of a line, indentation ignored. So a ```` ```bowery ````
+  shown inside a `~~~` fence, or left inside a multi-line `<!-- … -->`, is
+  still checked and replaced, and one indented in a list item loses its
+  indentation. Show an example inside a longer backtick fence, which bower
+  does skip, and delete a draft table rather than comment it out.
+
+In *Rust for Failures*, `make bowery-fetch` and `make bowery-check` pin and
+prove the vendored build, and `make bowery-e2e` plays both of the book's
+tables in the rendered HTML.
 
 ---
 

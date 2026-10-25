@@ -1,0 +1,5 @@
+{
+  "name": "bowery",
+  "version": "0.3.0",
+  "description": "A fixture: the vendored bowery build's manifest, as bower reads it (EPIC-21 Scope 6)."
+}

@@ -16,7 +16,7 @@ use bower_core::prelude::{BookPlan, BookSource};
 use serde::Deserialize;
 
 use crate::config::LinkTemplates;
-use crate::render;
+use crate::render::Renders;
 
 /// What is being produced.
 ///
@@ -480,16 +480,59 @@ pub fn part_divider(title: &str) -> String {
 /// A file beside the chapters that a chapter links but does not contain — an
 /// image, most of the time.
 ///
-/// A path, not the bytes: [`RenderPlan`] stays pure, and a `Debug` of a book
-/// stays readable instead of printing a JPEG.
+/// A path, not the bytes, for a file the book has: [`RenderPlan`] stays pure,
+/// and a `Debug` of a book stays readable instead of printing a JPEG. Only a
+/// generated asset, which has no file, carries its bytes.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RenderAsset {
     /// Path relative to the book's `src/`, exactly as a chapter links it —
     /// `images/spinal-tap.jpg`. The copy has to land at this same relative
     /// path or the link still dangles.
     pub rel: String,
-    /// Where to copy it from.
-    pub from: PathBuf,
+    /// Where its bytes come from.
+    pub from: AssetSource,
+}
+
+/// Where a [`RenderAsset`]'s bytes come from.
+#[derive(Clone, Eq, PartialEq)]
+pub enum AssetSource {
+    /// A file in the book, copied as is.
+    File(PathBuf),
+    /// Drawn by bower, never on disk in `src/`: a table's still (EPIC-21).
+    Bytes(Vec<u8>),
+}
+
+impl AssetSource {
+    /// The bytes: read from the file, or the ones carried.
+    ///
+    /// # Errors
+    ///
+    /// [`PublishError::Read`] if the file cannot be read.
+    pub fn read(&self) -> Result<Vec<u8>, PublishError> {
+        match self {
+            Self::File(path) => std::fs::read(path).map_err(|source| PublishError::Read {
+                path: path.clone(),
+                source,
+            }),
+            Self::Bytes(bytes) => Ok(bytes.clone()),
+        }
+    }
+}
+
+impl std::fmt::Debug for AssetSource {
+    /// A path, or a byte count: never the bytes themselves.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::File(path) => f.debug_tuple("File").field(path).finish(),
+            Self::Bytes(bytes) => write!(f, "Bytes({} bytes)", bytes.len()),
+        }
+    }
+}
+
+impl From<PathBuf> for AssetSource {
+    fn from(path: PathBuf) -> Self {
+        Self::File(path)
+    }
 }
 
 /// A whole book, rendered for one target.
@@ -526,35 +569,57 @@ pub fn render_plan(
     version: Option<String>,
     assets: Vec<RenderAsset>,
 ) -> RenderPlan {
-    let chapters = book
-        .chapters
-        .iter()
-        .map(|c| {
-            let markdown = render::chapter(&c.text, &c.path, plan, links, target);
-            RenderedChapter {
-                path: c.path.clone(),
-                title: heading_of(&c.text).unwrap_or_else(|| c.path.clone()),
-                markdown: match target {
-                    Target::Html => markdown,
-                    Target::Epub | Target::Pdf => rebase_asset_links(&markdown, &c.path, &assets),
-                },
-            }
-        })
-        .collect();
-    RenderPlan {
-        target,
-        meta,
-        version,
-        assets,
-        parts: book
-            .parts
+    Renders::default().render_plan(book, plan, meta, target, links, version, assets)
+}
+
+impl Renders {
+    /// [`render_plan`], with each table's render (EPIC-21) in place of its
+    /// fence. The stills it links must already be among `assets`, so their
+    /// links are rebased like any other asset's.
+    #[must_use]
+    #[allow(clippy::too_many_arguments)] // render_plan's seven, and the renders; a bundling struct would be one more type for one call
+    pub fn render_plan(
+        &self,
+        book: &BookSource,
+        plan: &BookPlan,
+        meta: BookMeta,
+        target: Target,
+        links: &BTreeMap<String, LinkTemplates>,
+        version: Option<String>,
+        assets: Vec<RenderAsset>,
+    ) -> RenderPlan {
+        let chapters = book
+            .chapters
             .iter()
-            .map(|p| RenderedPart {
-                title: p.title.clone(),
-                before: p.first.clone(),
+            .map(|c| {
+                let markdown = self.chapter(&c.text, &c.path, plan, links, target);
+                RenderedChapter {
+                    path: c.path.clone(),
+                    title: heading_of(&c.text).unwrap_or_else(|| c.path.clone()),
+                    markdown: match target {
+                        Target::Html => markdown,
+                        Target::Epub | Target::Pdf => {
+                            rebase_asset_links(&markdown, &c.path, &assets)
+                        }
+                    },
+                }
             })
-            .collect(),
-        chapters,
+            .collect();
+        RenderPlan {
+            target,
+            meta,
+            version,
+            assets,
+            parts: book
+                .parts
+                .iter()
+                .map(|p| RenderedPart {
+                    title: p.title.clone(),
+                    before: p.first.clone(),
+                })
+                .collect(),
+            chapters,
+        }
     }
 }
 
@@ -837,7 +902,7 @@ pub fn theme_assets(book_root: &Path) -> Vec<RenderAsset> {
     if toml.is_file() {
         out.push(RenderAsset {
             rel: "book.toml".to_string(),
-            from: toml,
+            from: toml.into(),
         });
     }
     let theme = book_root.join("theme");
@@ -884,7 +949,10 @@ fn collect_assets_into(src: &Path, dir: &Path, out: &mut Vec<RenderAsset>) {
                 .map(|c| c.as_os_str().to_string_lossy())
                 .collect::<Vec<_>>()
                 .join("/");
-            out.push(RenderAsset { rel, from: path });
+            out.push(RenderAsset {
+                rel,
+                from: path.into(),
+            });
         }
     }
 }
@@ -908,10 +976,20 @@ pub fn copy_assets(dir: &Path, assets: &[RenderAsset]) -> Result<(), PublishErro
                 source,
             })?;
         }
-        std::fs::copy(&asset.from, &dest).map_err(|source| PublishError::Read {
-            path: asset.from.clone(),
-            source,
-        })?;
+        match &asset.from {
+            AssetSource::File(from) => {
+                std::fs::copy(from, &dest).map_err(|source| PublishError::Read {
+                    path: from.clone(),
+                    source,
+                })?;
+            }
+            AssetSource::Bytes(bytes) => {
+                std::fs::write(&dest, bytes).map_err(|source| PublishError::Read {
+                    path: dest.clone(),
+                    source,
+                })?;
+            }
+        }
     }
     Ok(())
 }
@@ -1066,14 +1144,7 @@ pub type AssetBytes = (String, Vec<u8>);
 pub fn read_assets(assets: &[RenderAsset]) -> Result<Vec<AssetBytes>, PublishError> {
     assets
         .iter()
-        .map(|a| {
-            std::fs::read(&a.from)
-                .map(|bytes| (a.rel.clone(), bytes))
-                .map_err(|source| PublishError::Read {
-                    path: a.from.clone(),
-                    source,
-                })
-        })
+        .map(|a| a.from.read().map(|bytes| (a.rel.clone(), bytes)))
         .collect()
 }
 
@@ -1574,12 +1645,16 @@ mod publish_tests {
             vec!["images/a.jpg", "notes.csv"],
             "sorted, no markdown"
         );
-        assert_eq!(found[0].from, src.join("images").join("a.jpg"));
+        assert_eq!(found[0].from, src.join("images").join("a.jpg").into());
     }
 
     #[test]
     fn book_assets__a_book_without_a_src_directory_is_empty_not_a_panic() {
-        assert!(book_assets(Path::new("/no/such/book")).is_empty());
+        assert!(
+            book_assets(Path::new("/no/such/book")).is_empty(),
+            "{:?}",
+            book_assets(Path::new("/no/such/book"))
+        );
     }
 
     #[test]
@@ -1599,7 +1674,7 @@ mod publish_tests {
             &dest,
             &[RenderAsset {
                 rel: "images/a.jpg".to_string(),
-                from: from.join("a.jpg"),
+                from: from.join("a.jpg").into(),
             }],
         )
         .unwrap();
@@ -1610,10 +1685,31 @@ mod publish_tests {
         );
     }
 
+    #[test]
+    fn copy_assets__writes_a_generated_asset_s_bytes() {
+        // A table's still (EPIC-21) is drawn, not found: it has no file in
+        // `src/` to copy, only the SVG bower drew.
+        let dest = std::env::temp_dir().join("bower-copy-generated");
+        let _ = std::fs::remove_dir_all(&dest);
+        std::fs::create_dir_all(&dest).unwrap();
+        copy_assets(
+            &dest,
+            &[RenderAsset {
+                rel: "bowery/ch01-1.svg".to_string(),
+                from: AssetSource::Bytes(b"<svg/>".to_vec()),
+            }],
+        )
+        .unwrap();
+        assert_eq!(
+            std::fs::read(dest.join("bowery/ch01-1.svg")).unwrap(),
+            b"<svg/>"
+        );
+    }
+
     fn asset(rel: &str) -> RenderAsset {
         RenderAsset {
             rel: rel.to_string(),
-            from: PathBuf::from("/unused"),
+            from: PathBuf::from("/unused").into(),
         }
     }
 
@@ -1681,7 +1777,7 @@ mod publish_tests {
         let meta = BookMeta::load(&sample_root()).unwrap();
         let assets = vec![RenderAsset {
             rel: "images/a.jpg".to_string(),
-            from: PathBuf::from("/tmp/a.jpg"),
+            from: PathBuf::from("/tmp/a.jpg").into(),
         }];
         let rp = render_plan(
             &book,
@@ -2036,7 +2132,11 @@ mod publish_tests {
                 "DejaVu Sans Mono".to_string()
             ]
         );
-        assert!(fonts_named_in("#set page(paper: \"a4\")").is_empty());
+        assert!(
+            fonts_named_in("#set page(paper: \"a4\")").is_empty(),
+            "{:?}",
+            fonts_named_in("#set page(paper: \"a4\")")
+        );
     }
 
     #[test]

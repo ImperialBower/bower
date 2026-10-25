@@ -214,6 +214,10 @@
   has been checked. A raster fallback — rendering the composed SVG to PNG when
   a raster cover is wanted — needs either a rasterizer dependency or a shell out
   to one, which is why it was not done.
+  Since EPIC-21 the table stills share the risk: each ```` ```bowery ````
+  block reaches the epub as an SVG (`EPUB/media/fileN.svg`), with no raster
+  fallback, and has been looked at in Apple Books' engine only through the
+  PDF and HTML.
 
 - [x] **`theme/` and `book.toml` were outside the site fingerprint.**
   Found by EPIC-18 (its "Where each piece belongs"), closed by EPIC-19

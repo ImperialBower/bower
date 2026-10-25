@@ -157,7 +157,7 @@ pub fn pulls_md(plan: &RepoPlan, book_name: &str) -> Option<String> {
     let _ = writeln!(out, "| Branch | State | Title | Head | Merged by |");
     let _ = writeln!(out, "|---|---|---|---|---|");
     for (b, pr) in &prs {
-        let merged = b.merged_at.map_or_else(|| "—".to_string(), &tag_of);
+        let merged = b.merged_at.map_or_else(|| "—".to_string(), tag_of);
         let _ = writeln!(
             out,
             "| `{}` | {} | {} | {} | {merged} |",

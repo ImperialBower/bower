@@ -388,7 +388,11 @@ mod capture_tests {
             tidy(&v(&["", "  ", "a  ", "", "b\t", ""])),
             v(&["a", "", "b"])
         );
-        assert!(tidy(&v(&["", " "])).is_empty());
+        assert!(
+            tidy(&v(&["", " "])).is_empty(),
+            "{:?}",
+            tidy(&v(&["", " "]))
+        );
     }
 
     fn norm(raw: &str) -> Vec<String> {
@@ -397,8 +401,8 @@ mod capture_tests {
 
     #[test]
     fn normalize__is_empty_for_silence() {
-        assert!(norm("").is_empty());
-        assert!(norm("\n\n").is_empty());
+        assert!(norm("").is_empty(), "{:?}", norm(""));
+        assert!(norm("\n\n").is_empty(), "{:?}", norm("\n\n"));
     }
 
     #[test]
@@ -679,7 +683,7 @@ mod capture_tests {
             "error: plain",
             "error[E0004",
         ]);
-        assert!(error_codes(&lines).is_empty());
+        assert!(error_codes(&lines).is_empty(), "{:?}", error_codes(&lines));
     }
 
     const CH: &str = "# T\n\n<!-- bower repo=\"r\" output=\"check\" -->\n\n```text\nold one\nold two\n```\n\nAfter.\n";

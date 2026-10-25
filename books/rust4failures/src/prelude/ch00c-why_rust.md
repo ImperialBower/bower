@@ -24,6 +24,16 @@ TV show... [Chris Moneymaker going up against Sammy Farha](https://www.youtube.c
 Event Final Table... and [Daniel Negreanu getting crushed by Gus Hansen](https://www.youtube.com/watch?v=vjM60lqRhPg) in
 the most brutal hand I have ever seen on High Stakes Poker.
 
+```bowery
+mode: interactive
+hand: ../hands/the_hand.yaml
+view: all
+seat: 4
+layout: spotlight
+start: flop
+still: river
+```
+
 As soon as Daniel Negreanu started talking about
 [GTO and Modern Poker Theory](https://www.youtube.com/watch?v=iPByaVUKI90&list=PLM-T-kMA6w0zDNy1Xa2x0zUusqKibNYVe),
 I became fascinated with poker solvers, and rather than buy one, why not try to write one? I mean, what could be so

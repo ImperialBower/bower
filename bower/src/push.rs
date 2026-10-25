@@ -880,7 +880,11 @@ mod gate_tests {
 
     #[test]
     fn collect_assets__a_missing_directory_is_empty_not_a_panic() {
-        assert!(collect_assets(Path::new("/no/such/place")).is_empty());
+        assert!(
+            collect_assets(Path::new("/no/such/place")).is_empty(),
+            "{:?}",
+            collect_assets(Path::new("/no/such/place"))
+        );
     }
 
     #[test]
@@ -1272,7 +1276,11 @@ mod plan_tests {
     fn schedule_lines__are_empty_for_a_straight_line() {
         let p = one_step_plan();
         let heads = BTreeMap::from([(BRANCH.to_string(), "old".to_string())]);
-        assert!(schedule_lines(&schedule(&p, &heads, &BTreeMap::new(), &[], "book")).is_empty());
+        assert!(
+            schedule_lines(&schedule(&p, &heads, &BTreeMap::new(), &[], "book")).is_empty(),
+            "{:?}",
+            schedule_lines(&schedule(&p, &heads, &BTreeMap::new(), &[], "book"))
+        );
     }
 
     #[test]
@@ -1674,7 +1682,7 @@ mod plan_tests {
         assert_eq!(tags, expected_tags(&p).len());
         // A straight line has no branches, so the dry-run report's
         // `branches` line must stay silent — see `report_push`.
-        assert!(schedule.branches().is_empty());
+        assert!(schedule.branches().is_empty(), "{:?}", schedule.branches());
         assert!(create, "an absent remote must be created");
         assert!(
             schedule.moves.contains(&Move::DefaultMain),
