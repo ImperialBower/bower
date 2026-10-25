@@ -340,7 +340,7 @@ pub struct TreeOutcome {
 /// with the toolchain `blobs` pins or, absent one, `toolchain`.
 ///
 /// `probe` is the command that forces rustup to install a pinned toolchain
-/// before it reaches a recording ([`TOOLCHAIN_PROBE`] in production,
+/// before it reaches a recording (`TOOLCHAIN_PROBE` in production,
 /// overridden in tests the way `Bench::probe` already is). rustup installs a
 /// pinned toolchain the first time anything asks for it, and says so on the
 /// asking command's stderr. Ask first, with a command whose output nobody
