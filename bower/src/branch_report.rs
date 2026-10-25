@@ -154,13 +154,26 @@ const FRESH_DIR_ATTEMPTS: u32 = 8;
 /// independent guard — even a name guessed after the fact grants no other
 /// local user permission to write into it.
 ///
+/// `base` itself is validated before any candidate is created under it
+/// (see `validate_base`): an unpredictable *name* under a `base` another
+/// local user has replaced with a symlink, or already owns, buys nothing —
+/// every `candidate` this function picks would land wherever that symlink
+/// points, or inside a directory someone else already controls, no matter
+/// how unguessable the candidate's own name is. `base` here is always
+/// `temp_dir().join("bower-branch-report")` — fixed and world-writable by
+/// design, since every invocation's unpredictability has to come from
+/// `candidate`, not `base` — so this check is what keeps that fixed,
+/// necessarily-shared entry point from being hijacked wholesale.
+///
 /// # Errors
 ///
-/// If `base` cannot be created, every attempt collides (see
+/// If `base` cannot be created or fails validation (a symlink, or owned by
+/// a different user — unix only), every attempt collides (see
 /// `FRESH_DIR_ATTEMPTS` — astronomically unlikely), or the new directory's
 /// permissions could not be tightened.
 pub fn fresh_work_dir(base: &Path) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(base)?;
+    validate_base(base)?;
     for attempt in 0..FRESH_DIR_ATTEMPTS {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -200,7 +213,65 @@ fn set_private(_path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Refuse a `base` that is a symlink, or that this process does not own —
+/// either lets another local user redirect or pre-claim every `candidate`
+/// [`fresh_work_dir`] would otherwise create underneath it, no matter how
+/// unpredictable each candidate's own name is.
+///
+/// `symlink_metadata`, never `metadata`: the latter follows a symlink and
+/// reports the *target's* metadata, which is exactly the case this check
+/// exists to catch — a `base` replaced with a symlink to some directory the
+/// attacker already owns or is watching.
+#[cfg(unix)]
+fn validate_base(base: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = std::fs::symlink_metadata(base)?;
+    if meta.file_type().is_symlink() {
+        return Err(std::io::Error::other(format!(
+            "{} is a symlink; refusing to use it as a scratch base",
+            base.display()
+        )));
+    }
+    let theirs = meta.uid();
+    let ours = current_uid()?;
+    if uids_match(theirs, ours) {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(format!(
+            "{} is owned by a different user (uid {theirs}, this process is uid {ours}); \
+             refusing to use it as a scratch base",
+            base.display()
+        )))
+    }
+}
+
+/// No symlink or ownership model to check off unix; [`fresh_work_dir`]'s
+/// unpredictable candidate names are still this fix's primary defense
+/// there.
+///
+/// # Errors
+///
+/// Never; the signature matches the unix version.
+#[cfg(not(unix))]
+fn validate_base(_base: &Path) -> std::io::Result<()> {
+    Ok(())
+}
+
 /// Refuse to reuse `scratch_bare` if this process did not create it.
+///
+/// This check and the `git fetch` that follows it ([`fetch_branch_tree`])
+/// are two separate filesystem operations, each resolving `scratch_bare` by
+/// name, with a window between them — a textbook check-then-use race
+/// (CWE-367). Closing that race fully would need directory-fd-relative
+/// operations threaded through an external `git` subprocess that re-resolves
+/// paths by name itself, disproportionate for this layer. This check is
+/// therefore **best-effort**: it defends a caller who points `--work` at a
+/// location *shared* with a local attacker (the default `--work`, from
+/// [`fresh_work_dir`], never needs it — its parent is this process's own
+/// freshly created, exclusively owned, `0700` directory), but it is not an
+/// airtight guarantee against an attacker who can still write to
+/// `scratch_bare`'s parent at the exact moment between this check and the
+/// fetch that follows it.
 ///
 /// # Errors
 ///
@@ -237,21 +308,44 @@ fn ensure_owned_by_us(_scratch_bare: &Path) -> Result<(), String> {
 
 /// This process's own uid, read off a scratch file it creates and removes on
 /// the spot — the only portable way to learn "our own" uid without a new
-/// dependency (`std` exposes no `geteuid`). Named by the same
-/// time-plus-pid scheme as [`fresh_work_dir`], so two probes racing each
-/// other (unlikely; nothing else calls this) still cannot collide.
+/// dependency (`std` exposes no `geteuid`).
+///
+/// Uses `OpenOptions::create_new`, not `File::create`: the latter happily
+/// truncates and succeeds even when something already occupies the exact
+/// probe path, which — if that something were planted by, and owned by,
+/// another local user — would make this function silently report *their*
+/// uid as "ours". `create_new` fails closed instead
+/// (`io::ErrorKind::AlreadyExists`), and retries with a fresh name, the same
+/// nanos-plus-pid-plus-attempt scheme and attempt budget
+/// ([`FRESH_DIR_ATTEMPTS`]) [`fresh_work_dir`] uses for exactly the same
+/// reason.
 #[cfg(unix)]
 fn current_uid() -> std::io::Result<u32> {
+    use std::fs::OpenOptions;
     use std::os::unix::fs::MetadataExt;
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    let probe =
-        std::env::temp_dir().join(format!("bower-uid-probe-{nanos:x}-{}", std::process::id()));
-    std::fs::File::create(&probe)?;
-    let uid = std::fs::metadata(&probe)?.uid();
-    let _ = std::fs::remove_file(&probe);
-    Ok(uid)
+
+    for attempt in 0..FRESH_DIR_ATTEMPTS {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let probe = std::env::temp_dir().join(format!(
+            "bower-uid-probe-{nanos:x}-{}-{attempt}",
+            std::process::id()
+        ));
+        match OpenOptions::new().write(true).create_new(true).open(&probe) {
+            Ok(_) => {
+                let uid = std::fs::metadata(&probe)?.uid();
+                let _ = std::fs::remove_file(&probe);
+                return Ok(uid);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Err(std::io::Error::other(format!(
+        "could not create a uid probe file under {} after {FRESH_DIR_ATTEMPTS} attempts",
+        std::env::temp_dir().display()
+    )))
 }
 
 /// Pulled out of [`ensure_owned_by_us`] so the comparison itself is
@@ -1497,6 +1591,45 @@ mod tests {
 
         let mode = std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o700);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn fresh_work_dir__refuses_a_base_that_is_a_symlink() {
+        // Unlike the ownership mismatch below, this needs no second OS
+        // user: a symlink is something any single user can plant, and
+        // `create_dir_all` on a symlinked `base` that already resolves to a
+        // real directory succeeds silently (it only checks that *something*
+        // is there) — so the refusal has to come from `validate_base`'s own
+        // `symlink_metadata` check, not from `create_dir_all` failing first.
+        let real_target = fresh_dir("symlink-base-target");
+        std::fs::create_dir_all(&real_target).unwrap();
+        let base = fresh_dir("symlink-base");
+        std::os::unix::fs::symlink(&real_target, &base).unwrap();
+
+        match fresh_work_dir(&base) {
+            Err(e) => assert_eq!(e.kind(), std::io::ErrorKind::Other),
+            Ok(dir) => panic!(
+                "expected a symlinked base to be refused, got {}",
+                dir.display()
+            ),
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn current_uid__is_consistent_across_calls() {
+        // Proves the fail-closed `create_new` probe actually reports a
+        // stable, sane value for the one case this test can exercise
+        // without a second OS user: calling it twice in the same process
+        // must agree with itself. A real "probe path collided with a file
+        // owned by someone else" scenario needs multi-user test
+        // infrastructure this project does not have — see
+        // `uids_match__is_a_plain_equality_on_synthetic_values` below for
+        // what *is* tested of that logic.
+        let a = current_uid().unwrap();
+        let b = current_uid().unwrap();
+        assert_eq!(a, b);
     }
 
     #[cfg(unix)]
