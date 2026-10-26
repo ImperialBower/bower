@@ -138,7 +138,6 @@ edition = "2024"
 # bower:begin dependencies
 # bower:end dependencies
 
-[dev-dependencies]
 # bower:begin dev-dependencies
 # bower:end dev-dependencies
 

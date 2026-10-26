@@ -13,6 +13,7 @@
 # The First Perspective
 
 - [Local Development](1stPerspective/ch01-local_development.md)
+- [Command Line](1stPerspective/ch01a-scratch.md)
 - [Cards](1stPerspective/ch02-cards.md)
 - [Rank](1stPerspective/ch03-rank.md)
 

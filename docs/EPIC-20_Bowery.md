@@ -32,8 +32,8 @@
   npm `@imperialbower/bowery` with provenance, GitHub release tarball).
   Phases 0–6 complete. Filed 19 October 2026 on `main` at `c872f7a`, from a
   design conversation the same day. Since then: `v0.2.0` (odds, 24 October)
-  and `0.3.0` on bowery `main` (dead cards, the API as methods; not yet
-  tagged). See § Implementation corrigendum.
+  and `v0.3.0` (dead cards, the API as methods, 25 October), which bower
+  links through EPIC-21. See § Implementation corrigendum.
 
 ---
 
@@ -754,4 +754,4 @@ Added 25 October 2026, after `v0.1.0`.
 |---|---|
 | 0–6 (this EPIC's scope) | **Complete**, unchanged since `v0.1.0` |
 | 7 (bowery EPIC-110 only; not in this EPIC's original scope) | **Complete** — shipped `v0.2.0`; both dead-card fold-ins (percents, outs bar) landed 2026-10-25 |
-| The `0.3.0` rename (item 4) | **Complete** on bowery `main`; `Cargo.toml` at `0.3.0`, not yet tagged or published |
+| The `0.3.0` rename (item 4) | **Complete** — shipped `v0.3.0` 2026-10-25 (crates.io, npm, GitHub release) |

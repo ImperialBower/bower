@@ -31,8 +31,8 @@
   § Built). Filed 19 October 2026 on `main` at `c872f7a`. No longer
   blocked on EPIC-20: bowery shipped `v0.1.0` (22 October) and `v0.2.0`
   (24 October). Aligned on 25 October 2026 with bowery `0.3.0` (renamed API,
-  pkcore 0.20.0 dead cards), which is bumped on bowery `main` but not yet
-  tagged. Phases 0b and 3a wait for that tag. See § What bowery is now.
+  pkcore 0.20.0 dead cards), released the same day (crates.io, npm, GitHub).
+  See § What bowery is now.
 
 ---
 
@@ -98,7 +98,7 @@ Chapter-relative links are rebased for pandoc and Typst (`rebase_asset_links`,
   *book's* `toolchain = "1.98.1"` for generated steps
   (`books/rust4failures/bower.toml:34`) is a separate pin and does not move.
 
-### What bowery is now (25 October 2026, `0.3.0` on bowery `main`)
+### What bowery is now (25 October 2026, bowery `v0.3.0`)
 
 This EPIC was written before bowery existed. What shipped differs from the
 names and shapes used below in these ways (bowery `CHANGELOG.md`
@@ -360,86 +360,86 @@ Decide in Phase 2b.
 
 ### Phase 0 — Toolchain, licences, feature
 
-- [ ] **0a.** `rust-toolchain.toml` and `Cargo.toml:9` move to 1.99.0, and
+- [x] **0a.** `rust-toolchain.toml` and `Cargo.toml:9` move to 1.99.0, and
   `make` is green before anything else changes. CI installs 1.99.0 fresh;
   reproduce its first run locally with an empty `RUSTUP_HOME` before pushing.
   The comment at `books/rust4failures/bower.toml:30-33` says the book's
   1.98.1 "matches the workspace pin". Reword it so it no longer claims that.
-- [ ] **0b.** Add `bowery = { version = "0.3", default-features = false,
+- [x] **0b.** Add `bowery = { version = "0.3", default-features = false,
   optional = true }` to `bower/Cargo.toml`, and `tables = ["dep:bowery"]` to
   `default`. Run `cargo deny check`. Add a licence to `deny.toml` only if a
   named crate requires it, with the crate named in the comment, as the
   file's rule says (`deny.toml:9-11`). None is expected: bowery's four
   licences are already allowed (§ What bowery is now). Needs bowery
   `v0.3.0` on crates.io.
-- [ ] **0c.** `make minimal` and `make purity` are still green.
+- [x] **0c.** `make minimal` and `make purity` are still green.
 
 ### Phase 1 — Find and check
 
-- [ ] **1a.** `tables::find` with fixtures in
+- [x] **1a.** `tables::find` with fixtures in
   `bower-testkit/fixtures/tables/`: a clean block; a block with a config
   problem; a block whose `hand:` is pkcore's pre-DEFECT_040 file; a missing
   `hand:` file; a `hand:` outside `src/`; a `bowery` fence under a directive
   (not a table).
-- [ ] **1b.** Wire into the preprocessor, `verify` and `publish`. Tests: each
+- [x] **1b.** Wire into the preprocessor, `verify` and `publish`. Tests: each
   command exits non-zero on the bad fixtures and prints `chapter:line:`, and
   a finding for every machine-detectable DEFECT_040 item appears, not just
   the first.
-- [ ] **1c.** The version rule (Scope 6) with a fixture whose
+- [x] **1c.** The version rule (Scope 6) with a fixture whose
   `src/bowery/package.json` names another version.
 
 ### Phase 2 — Render
 
-- [ ] **2a.** `Renders` threaded through `render::chapter`. HTML output test:
+- [x] **2a.** `Renders` threaded through `render::chapter`. HTML output test:
   the element, the inline config, the fallback image, and one script tag per
   chapter.
-- [ ] **2b.** `stills` for epub and PDF, drawn with `Renderer::svg`. Test:
+- [x] **2b.** `stills` for epub and PDF, drawn with `Renderer::svg`. Test:
   the asset is in `RenderPlan`, and the link is rebased
   (`rebase_asset_links`). Settle the open decision on odds on paper
   (§ The book side) and test the choice.
-- [ ] **2c.** Without `tables`: the fence is byte-identical to today's output.
+- [x] **2c.** Without `tables`: the fence is byte-identical to today's output.
 
 ### Phase 3 — The book
 
-- [ ] **3a.** `books/rust4failures/bowery/` from `play/` (rename, retarget,
+- [x] **3a.** `books/rust4failures/bowery/` from `play/` (rename, retarget,
   `bowery.lock` at `v0.3.0`, its eight files and `MANIFEST.sha256`),
   `make bowery-fetch bowery-check bowery-e2e`
   replacing `table-*`, and `failures` depending on `bowery-check`.
-- [ ] **3b.** `src/hands/the_hand.yaml` with `SOURCE`.
-- [ ] **3c.** Replace `ch00a-introduction.md:118-124` (the image, "Press
+- [x] **3b.** `src/hands/the_hand.yaml` with `SOURCE`.
+- [x] **3c.** Replace `ch00a-introduction.md:118-124` (the image, "Press
   **Deal**", the licence caption) with the play block and one line of text.
   Add The Hand block after `ch00c-why_rust.md:25`.
-- [ ] **3d.** Retire: `src/play/` (all of it, `table.png` included),
+- [x] **3d.** Retire: `src/play/` (all of it, `table.png` included),
   `theme/table.js`, `theme/table.css`, `book.toml:18-21`, `play/shot.mjs`,
   `Makefile:141-160` and the `table-check` prerequisite at `:162`,
   `bin/check-dependencies:24` (npm stays if `bowery-e2e` needs it),
   `.gitignore:36-39` (retargeted to `bowery/`).
-- [ ] **3e.** `make failures` green; `bower.lock` byte-identical to `c872f7a`.
+- [x] **3e.** `make failures` green; `bower.lock` byte-identical to `c872f7a`.
 
 ### Phase 4 — The proof
 
-- [ ] **4a.** Playwright against the rendered book: the prelude plays a hand
+- [x] **4a.** Playwright against the rendered book: the prelude plays a hand
   to its last frame; "Why Rust" steps from flop to river, takes seat 4, calls, and
   sees 8♠ on the river; every request is same-origin.
-- [ ] **4b.** Paper: the epub packs both SVGs, and the PDF shows The Hand's
+- [x] **4b.** Paper: the epub packs both SVGs, and the PDF shows The Hand's
   river still. Record the page number and check it by eye, as EPIC-19 § Measured
   did.
-- [ ] **4c.** The red/green config. Put pkcore's pre-fix file in
+- [x] **4c.** The red/green config. Put pkcore's pre-fix file in
   `src/hands/`: `make failures` fails with the findings pkcore reports for it
   (rules {Seats, Result, Money}; EPIC-20 1c). Restore the fixed
   file: green. Record both runs in the Phase 4 commit message.
 
 ### Phase 5 — Docs
 
-- [ ] **5a.** `bower-spec.md` § 17 rewritten: "the picture is the embed"
+- [x] **5a.** `bower-spec.md` § 17 rewritten: "the picture is the embed"
   stays the rule for any embed, and a new subsection covers the one embed
   bower knows by name, why (config is content that can be false), and the
   boundary (render layer only; kernel, planner and lock untouched).
-- [ ] **5b.** EPIC-19 § Status gets a closing row: superseded by EPIC-20/21
+- [x] **5b.** EPIC-19 § Status gets a closing row: superseded by EPIC-20/21
   at `<sha>`. BACKLOG: move both to Recently completed. The unwritten
   "Figures" EPIC row (`BACKLOG.md:86`) gets a note that bowery's `draw` is
   the poker drawing crate it names.
-- [ ] **5c.** `TECHNICAL_DEBT.md:210-216` (epub SVG untested on Kindle and
+- [x] **5c.** `TECHNICAL_DEBT.md:210-216` (epub SVG untested on Kindle and
   EPUB 2): add that the table stills share the risk.
 
 ---
@@ -494,8 +494,8 @@ Decide in Phase 2b.
 
 ## Dependencies
 
-- **Blocked by:** the bowery `v0.3.0` release (crates.io for 0b, the GitHub
-  tarball for 3a). EPIC-20 itself shipped (`v0.1.0`, then `v0.2.0`). pkcore
+- **Was blocked by:** the bowery `v0.3.0` release (crates.io for 0b, the
+  GitHub tarball for 3a), published 25 October 2026. EPIC-20 itself shipped (`v0.1.0`, then `v0.2.0`). pkcore
   EPIC-93 and DEFECT_040, which it needed through EPIC-20, shipped in pkcore
   0.17.1; bowery 0.3.0 rides pkcore 0.20.0.
 - **Built on:** EPIC-19 (vendoring shape, harness, fingerprint); EPIC-18 (the

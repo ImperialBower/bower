@@ -31,6 +31,8 @@ we're writing a library, so let's move it to our dev dependencies:
 [dev-dependencies]
 clap = "4.6.7"
 ```
+## Enter our Scratch Pad
+
 
 
 
