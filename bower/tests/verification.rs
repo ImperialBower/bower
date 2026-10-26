@@ -26,23 +26,37 @@ fn scratch(case: &str) -> PathBuf {
     dir
 }
 
-/// Run `bower verify` against `book`, returning the raw output so a test can
-/// assert on the exit status as well as the text.
+/// The sample book's Rust, installed once per test binary.
 ///
-/// The sample book pins Rust 1.95.0 from its `toolchain` step on. On a machine
-/// without it, rustup installs it on first use — and the tests here run in
-/// parallel, so several first uses at once race on rustup's download directory
-/// (CI, 12 September 2026: `could not rename 'downloaded' file`). The first
-/// call in this binary installs it alone; every other call waits for that.
+/// The sample book pins Rust 1.95.0 for every step — `bower.toml`'s
+/// `toolchain` key before the `toolchain` step, its `rust-toolchain.toml`
+/// after. On a machine without it, rustup installs it on first use — and the
+/// tests here run in parallel, so several first uses at once race on rustup's
+/// download and toolchain directories (CI, 12 September 2026: `could not
+/// rename 'downloaded' file`; again from 19 October, once the `toolchain` key
+/// reached `cargo-init` and a test that ran bower directly). Every test that
+/// runs a compiler calls [`Toolchain::ready`] first: the first call installs
+/// it alone, every other call waits for that.
+struct Toolchain;
+
+impl Toolchain {
+    fn ready() {
+        static TOOLCHAIN: std::sync::Once = std::sync::Once::new();
+        TOOLCHAIN.call_once(|| {
+            let _ = bower_verify(
+                &book_root(),
+                &scratch("toolchain-install"),
+                &["--step", "toolchain"],
+            );
+        });
+    }
+}
+
+/// Run `bower verify` against `book`, returning the raw output so a test can
+/// assert on the exit status as well as the text. The toolchain is made ready
+/// first; see [`Toolchain`].
 fn verify(book: &Path, work: &Path, extra: &[&str]) -> Output {
-    static TOOLCHAIN: std::sync::Once = std::sync::Once::new();
-    TOOLCHAIN.call_once(|| {
-        let _ = bower_verify(
-            &book_root(),
-            &scratch("toolchain-install"),
-            &["--step", "toolchain"],
-        );
-    });
+    Toolchain::ready();
     bower_verify(book, work, extra)
 }
 
@@ -286,6 +300,7 @@ fn a_scratch_tree_inside_a_workspace_is_the_verifiers_fault_not_the_books() {
 #[test]
 #[ignore = "runs a compiler"]
 fn the_default_work_dir_verifies_a_step() {
+    Toolchain::ready();
     let out = Command::new(env!("CARGO_BIN_EXE_bower"))
         .arg("--book")
         .arg(book_root())
