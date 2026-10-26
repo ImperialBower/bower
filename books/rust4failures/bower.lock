@@ -3,9 +3,10 @@
 [rust4failures]
 001 cargo-init expect=pass anchor=src/1stPerspective/ch01-local_development.md:29 files=Cargo.toml,.gitignore,src/lib.rs
 002 clippy-pendantic expect=pass anchor=src/1stPerspective/ch01-local_development.md:88 files=rust-toolchain.toml,Cargo.toml
-003 clear-the-kata expect=pass anchor=src/1stPerspective/ch03-rank.md:20 files=src/lib.rs
-004 rank-enum expect=pass anchor=src/1stPerspective/ch03-rank.md:30 files=src/rank.rs,src/lib.rs
-005 from-char-broken expect=compile_fail anchor=src/1stPerspective/ch03-rank.md:84 files=src/rank.rs
+003 command_line_pk expect=pass anchor=src/1stPerspective/ch01a-scratch.md:28 files=Cargo.toml
+004 clear-the-kata expect=pass anchor=src/1stPerspective/ch03-rank.md:20 files=src/lib.rs
+005 rank-enum expect=pass anchor=src/1stPerspective/ch03-rank.md:30 files=src/rank.rs,src/lib.rs
+006 from-char-broken expect=compile_fail anchor=src/1stPerspective/ch03-rank.md:84 files=src/rank.rs
     exercise form=block answer=from-char task="Make this compile"
     | The compiler has named every character it is not told about. Each one needs an
     | answer — not just the thirteen on a card.
@@ -17,6 +18,6 @@
     > [...]
     > error[E0004]: non-exhaustive patterns: `'\0'..='/'`, `'1'`, `':'..='@'` and 9 more not covered
     > [...]
-006 from-char expect=pass anchor=src/1stPerspective/ch03-rank.md:144 files=src/rank.rs
-007 from-char-tested expect=pass anchor=src/1stPerspective/ch03-rank.md:180 files=Cargo.toml,src/rank.rs
-008 kata expect=pass anchor=src/2ndPerspective/ch02-cicd.md:12 files=.github/workflows/CI.yaml
+007 from-char expect=pass anchor=src/1stPerspective/ch03-rank.md:144 files=src/rank.rs
+008 from-char-tested expect=pass anchor=src/1stPerspective/ch03-rank.md:180 files=Cargo.toml,src/rank.rs
+009 kata expect=pass anchor=src/2ndPerspective/ch02-cicd.md:12 files=.github/workflows/CI.yaml
