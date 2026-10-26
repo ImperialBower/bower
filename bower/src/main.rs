@@ -899,6 +899,8 @@ fn run_status(
         // The verdicts above say *what* drifted; this says what to type. The
         // hint has to carry `--book`, or it is wrong from anywhere but the
         // book's own directory — which is exactly where `make` never runs it.
+        // bower is not installed anywhere, only run from this workspace, so
+        // the hint is the `cargo run` that works there.
         let book = if book_root == Path::new(".") {
             String::new()
         } else {
@@ -906,7 +908,7 @@ fn run_status(
         };
         eprintln!("\nsomething is out of date. to fix it, run:");
         for fix in &fixes {
-            eprintln!("  bower{book} {fix}");
+            eprintln!("  cargo run -q -p bower --{book} {fix}");
         }
         ExitCode::FAILURE
     } else {

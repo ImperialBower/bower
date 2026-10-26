@@ -158,7 +158,10 @@ fn a_stale_lock_names_the_command_that_fixes_it() {
     assert!(!o.status.success());
     let err = String::from_utf8_lossy(&o.stderr);
     assert!(
-        err.contains(&format!("bower --book {} plan", book.display())),
+        err.contains(&format!(
+            "cargo run -q -p bower -- --book {} plan",
+            book.display()
+        )),
         "{err}"
     );
 
