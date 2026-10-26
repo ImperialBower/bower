@@ -115,23 +115,14 @@ the same foundational codebase. There are many other examples that I have been p
 a client/server architecture where you can play against various AI bots, and a command line
 terminal client for those old school like me.
 
-Here is a table like it. Play a hand against the eight bots, right here in the page.
+Here is that table, replaying The Hand: Gus Hansen against Daniel Negreanu, High Stakes Poker, 2006.
+Step through it with ⏮ ◀ ▶ ⏭, right here in the page.
 
 ```bowery
-mode: play
-seat: 0
-players:
-  - { seat: 0, name: You,               stack: 10000 }
-  - { seat: 1, name: tight_aggressive,  stack: 10000, bot: tight_aggressive }
-  - { seat: 2, name: loose_aggressive,  stack: 10000, bot: loose_aggressive }
-  - { seat: 3, name: tight_passive,     stack: 10000, bot: tight_passive }
-  - { seat: 4, name: loose_passive,     stack: 10000, bot: loose_passive }
-  - { seat: 5, name: maniac,            stack: 10000, bot: maniac }
-  - { seat: 6, name: abc,               stack: 10000, bot: abc }
-  - { seat: 7, name: gto,               stack: 10000, bot: gto }
-  - { seat: 8, name: short_stack_ninja, stack: 10000, bot: short_stack_ninja }
-table: { stakes: { small_blind: 50, big_blind: 100 } }
+mode: replay
 layout: ring
+hand: ../hands/the_hand.yaml
+still: flop
 ```
 
 So, come along, as I show you how to turn failing into your superpower. Or don't.

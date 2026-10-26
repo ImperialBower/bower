@@ -2,10 +2,10 @@
 //
 // bower turns each ```bowery block into a <bowery-table> holding its checked
 // config and a still. Served over http, the still becomes the table: the
-// prelude plays a hand against the bots to its end, and "Why Rust" replays
-// The Hand, lets the reader take Daniel Negreanu's seat and call, and deals
-// the river the record dealt. Nothing is asked of any other origin. From a
-// file, the still is what the reader gets.
+// prelude replays The Hand, strictly, from the first event to the record's
+// river, and "Why Rust" replays it again, lets the reader take Daniel
+// Negreanu's seat and call, and deals the river the record dealt. Nothing is
+// asked of any other origin. From a file, the still is what the reader gets.
 import { test, expect, type Page } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,24 +49,20 @@ async function toAct(page: Page): Promise<string | null> {
   });
 }
 
-test('the prelude: a hand against the bots plays to its last frame, from one origin', async ({ page, baseURL }) => {
+test('the prelude: The Hand replays from the first event to the river, and cannot be changed, from one origin', async ({ page, baseURL }) => {
   const seen = origins(page);
   await page.goto(PRELUDE);
-  await page.evaluate(() => {
-    (window as any).__over = 0;
-    document.addEventListener('bowery:hand-over', () => { (window as any).__over++; });
-  });
   const table = await live(page);
   const bar = table.locator('.bar');
 
-  // Our turn: check or call when offered, else fold — never a raise.
-  await expect.poll(async () => {
-    const safe = bar.getByRole('button', { name: /^(Check|Call)/ });
-    const fold = bar.getByRole('button', { name: 'Fold' });
-    if (await safe.count()) await safe.first().click({ timeout: 2_000 }).catch(() => {});
-    else if (await fold.count()) await fold.first().click({ timeout: 2_000 }).catch(() => {});
-    return page.evaluate(() => (window as any).__over as number);
-  }, { timeout: 120_000, intervals: [250] }).toBeGreaterThan(0);
+  // A strict replay opens at the start: no cards on the board.
+  expect(await board(page)).toHaveLength(0);
+  await bar.getByRole('button', { name: 'last' }).click();
+  expect(await board(page)).toEqual(['9♣', '6♦', '5♥', '5♠', '8♠']);
+
+  // Nothing to take over and nothing to act on: the hand already happened.
+  await expect(bar.getByRole('button', { name: 'Take this seat' })).toHaveCount(0);
+  await expect(bar.getByRole('button', { name: /^(Check|Call|Fold)/ })).toHaveCount(0);
 
   expect([...seen]).toEqual([new URL(baseURL!).origin]);
 });
