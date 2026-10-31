@@ -47,6 +47,14 @@
 > `book.toml` and `theme/**` (`publish::theme_assets`), the gap EPIC-18
 > deferred. Every book's site will report stale once; a push clears it.
 
+> 26 October 2026, at `33bbc52`: EPIC-22 (branch reports) shipped as PRs
+> #18 and #19 with tags added — moved to § Recently completed; its doc header
+> still says *Planned*. Parts (EPIC-17, PR #12) and the figures spike
+> (EPIC-18, PR #14) are merged, so they left § Next up. EPIC-23 (Sage spike)
+> filed 25 October, added below. The `REJECTED_` drafts are out of
+> *Rust for Failures*' `SUMMARY.md`, so that 🤖 check is closed. No open
+> issues or PRs. Workspace is 0.2.0.
+
 ## In flight
 
 - **Migration — *Rust for Failures*** (spec § 11 Phase 5). The book lives in
@@ -69,8 +77,24 @@
   `output="run"` with the cards elided — set `check = "cargo check
   --all-targets"` first (`docs/superpowers/specs/2026-10-12-run-output-design.md`
   § 7.3).
-  🤖 *Check before a push:* two `REJECTED_` drafts are listed in `SUMMARY.md`,
-  so they would render into the published site.
+  Since 25 October: `SUMMARY.md` lists `ch01a-scratch.md` ("Command Line",
+  a clap scratch chapter, prose only so far) between ch01 and Cards, and the
+  prelude's table replays The Hand. `prelude/ch00e-the_plan.md:46` still ends
+  on `TODO: More about the project plan` — the one `TODO` in the repo, and it
+  is prose, not code; `ch00e` is not in `SUMMARY.md` yet.
+  🤖 *Branch report:* `BRANCH_REPORT.md` lists tags on the remote that no
+  current chapter makes (`ch01-worlds_simplest_kata-end`, `ch02-init-end`,
+  `step-001-cargo-new`, …) — left behind by earlier plans, and pushed tags
+  are never pruned. The `FAIL` rows checked are declared `compile_fail` /
+  `test_fail` steps; the report does not know a step's expected outcome. Both are in
+  [`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md) § Branch report.
+- **Hell in a Cell — `books/hellbook/`** (PR #13, 19 September 2026). Four
+  parts; the kata replayed, and Part IV's Copilot, Fable and ChatGPT
+  contender chapters each replayed on its own branch with a PR. The Gemini
+  chapter (`p4-05-gemini.md`) is in `SUMMARY.md` but has no `branch=`
+  directive, so it is the one contender not replayed. This backlog never
+  tracked the book before, so its finish line is not written down anywhere. `make hell`, `ship-hell`,
+  `branch-report-hell`.
 
 ## Next up — not started
 
@@ -82,9 +106,8 @@
 | **`bower follow`** | [`docs/EPIC-14_Follow.md`](docs/EPIC-14_Follow.md) | Idea A5. A light `bower-follow` binary for readers: `start`, `next`, `next --hands-on`, `check`, `diff`, `where`. Built on EPIC-13. A generated repo cannot rebuild its own verification today, so Phase 0 writes a machine-readable `.bower/steps` file into the final tree. Five phases; seven open questions. |
 | **The scrubber** | [`docs/EPIC-15_Scrubber.md`](docs/EPIC-15_Scrubber.md) | Idea A3. About 11 KB of JSON per repo, and a widget under 16 KB with no dependencies, in the HTML book only. It is the project's first JavaScript. The reverse line map the idea assumed does not exist, so the kernel gains a line diff. Shares EPIC-12's file history. Eight phases; six open questions. |
 | **Editions** | [`docs/EPIC-16_Editions.md`](docs/EPIC-16_Editions.md) | Spec § 13 M2 with ideas B1, B3, B4 and C4. `bower edition cut` writes one file that is both the pin and the verification receipt. Adds `edition-<id>/…` step tags that never move, and releases that only ever gain files. Owns `[book] version`. Found that today's `--clobber` and `push --force --tags` would overwrite a frozen edition. B4's toolchain board and B1's DOIs are deferred. Six phases; eight open questions. |
-| **Figures (spike)** | [`docs/EPIC-18_SPIKE_Figures.md`](docs/EPIC-18_SPIKE_Figures.md) | ✅ Built 10 October 2026 on `epic-18-figures`; PR #14. An "Appendix: figures" in the sample book draws the gate and a hand-range grid five ways (M2, M3, M4, M5, M7) in HTML, epub and PDF, with a twelve-criterion scorecard. M1 (iframe) and M6 (pkcore in wasm) were measured off-book. `site_fingerprint` now covers asset bytes. `make figures` / `make figures-check` plus a path-filtered `figures.yml`, green on the PR. Recommends M3 for the sample book and M7, fed by pkcore at build time, for the poker books. Found pkcore 0.15 counting 0 combos for 42s/42o. |
+| **Sage (spike)** | [`docs/EPIC-23_SPIKE_Sage.md`](docs/EPIC-23_SPIKE_Sage.md) | Filed 25 October 2026, nothing built. Seven ways to put SageMath in a book, from hand-typed formulas to an editable cell, scored on one card in an "Appendix: the arithmetic" of `hello-playbook`. A ```` ```sage ```` fence is plain content to the kernel, as ```` ```bowery ```` is; a default-on `sage` module in `bower` runs a chapter's cells and judges ```` ```sage-out ```` with `output="run"`'s `[...]` elision. Target: the hand-typed numbers in `docs/2_Probabilities_1_Table.md`. |
 | **Figures** | EPIC-18 § Recommendation | Not yet written. Promote M3's SVG contract and `figures.js` to the documented way a bower book draws; ~~hash `theme/` into the site fingerprint~~ (done, EPIC-19 Phase 3, 18 October 2026); one tab stop per figure, arrow keys inside (717 stops on the appendix page now); decide whether M4's per-target embed is worth building; ~~start the poker drawing crate beside pkcore~~ (bowery's `draw` is that crate: EPIC-20, and bower links it for the table stills since EPIC-21). |
-| **Parts** | [`docs/EPIC-17_Chapter_Grouping.md`](docs/EPIC-17_Chapter_Grouping.md) | ✅ Built 19 September 2026 on `epic-17-parts`, awaiting its PR. `# Part` titles in `SUMMARY.md` now reach the epub's table of contents and the PDF as a page each, beside the HTML mdBook already drew. A `PartMark` sits beside the flat chapter list; an empty part is a load error; `site_fingerprint` covers marks. The sample book has three parts. No plan, lock, tag, or SHA moved. Open questions 2, 3 and 5 stay open, none blocking. |
 | **Authoring bridges** | spec § 14 | Obsidian and Scrivener. Explicitly scoped only after Phase 5. |
 | **Forges** | [`docs/DESIGN_Forges.md`](docs/DESIGN_Forges.md) | A `forgejo` `Forge` kind, named forges in `bower.toml`, per-forge link templates and rendering, and `bower forge up/down/status` over a three-service compose file. Also the first way to test the `Forge` trait end to end — the known gap below. Design written, not scheduled; five open questions of its own (§ 11), one of them EPIC-09's: whether Forgejo marks a PR merged when main is pushed past it. |
 | **Voice** | [`docs/EPIC-10_Voice.md`](docs/EPIC-10_Voice.md) | The book as the source of truth for the ear: `<!-- voice … -->` cues in the prose, a `bower-voice` kernel beside `bower-core` that folds them into a narrator's script, a breakdown, and a palette fit (which characters a narrator can reach, and which two collide). Spike at `docs/spikes/bower-voice-spike/` — 41 tests, three mutations caught. Filed 10 September 2026; Phase 1 not started; five open questions (§ Open questions). |
@@ -276,6 +299,21 @@ repository. See `bower-spec.md` § 12.
 
 ## Recently completed
 
+- **[EPIC-22 — branch reports](docs/EPIC-22_Branch_Reports.md)** (25
+  October 2026, PR #18; tags in PR #19) — `bower branch-report --out …`
+  lists every branch and tag on a book's remote, annotated tags peeled, and
+  runs the book's own `check` then `verify` on each tree; site branches are
+  skipped. `make branch-report-hello`, `-failures`, `-hell`.
+  `books/rust4failures/BRANCH_REPORT.md` is the first one. The EPIC's own
+  **Status** line still says *Planned*.
+- **[EPIC-18 — figures (spike)](docs/EPIC-18_SPIKE_Figures.md)** (10 October
+  2026, PR #14) — five drawing methods in the sample book's "Appendix:
+  figures", scored on twelve criteria. Recommends M3 for the sample book and
+  M7, fed by pkcore, for the poker books. Its follow-up is the *Figures* row
+  under § Next up.
+- **[EPIC-17 — parts](docs/EPIC-17_Chapter_Grouping.md)** (19 September
+  2026, PR #12) — `# Part` titles reach the epub's table of contents and the
+  PDF. Open questions 2, 3 and 5 stay open, none blocking.
 - **[EPIC-21 — the `bowery` block](docs/EPIC-21_Bowery_Block.md)** (25
   October 2026) — a chapter writes a ```` ```bowery ```` fence holding a
   table config in YAML, and bower checks it against pkcore's and bowery's
@@ -356,11 +394,12 @@ repository. See `bower-spec.md` § 12.
 
 | Signal | State |
 |---|---|
-| Tests | 604 passing, 0 failing (`cargo test --workspace`, 18 September 2026) |
-| Slow lanes | 11 `#[ignore]`d; all green 18 September 2026 (`make slow`, the 25-step sweep in about 17 s) |
+| Tests | 757 passing, 0 failing (`cargo test --workspace`, 26 October 2026) |
+| Slow lanes | 12 `#[ignore]`d today, not re-run this refresh; 11 were all green 18 September 2026 (`make slow`, the 25-step sweep in about 17 s) |
 | Clippy | 0 warnings, pedantic, `--all-features` |
 | Kernel purity | `cargo tree -p bower-core -e normal` prints one line |
-| Code markers | none — no `TODO`, `FIXME`, `HACK`, or `XXX` anywhere |
+| Code markers | none in code. One prose `TODO` in *Rust for Failures* (`prelude/ch00e-the_plan.md:46`) |
+| Stale EPIC headers | EPIC-11 says *In progress*, EPIC-19 *last commit pending*, EPIC-22 *Planned* — all three shipped |
 | Open GitHub issues | none |
 | `make ayce` | green: clean, fmt, build, test, lint, security-scan, docs |
 | CI | GitHub Actions: `ci.yml` (the `ayce` lanes, in parallel) on every push and PR; `slow.yml` (the `#[ignore]`d lanes and the sample book rendered) on `main`, weekly, and on demand |

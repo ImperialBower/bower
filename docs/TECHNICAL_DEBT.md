@@ -26,8 +26,14 @@
 > `--force-with-lease` that could never push twice, and a site branch that was
 > pushed but never served. All four are fixed.
 >
+> Re-checked 26 October 2026 at `33bbc52`: EPIC-22's `bower branch-report`
+> (PRs #18, #19) added two 🤖 notes from its first real report. Nothing else
+> was re-read against the code; the deep review was not re-run.
+>
 > There are **no `TODO`, `FIXME`, `HACK`, or `XXX` markers anywhere in this
-> codebase**, so nothing here came from a code comment. Most items were written
+> codebase**, so nothing here came from a code comment. (The one `TODO` in the
+> repo is book prose — `books/rust4failures/src/prelude/ch00e-the_plan.md:46` —
+> tracked in `BACKLOG.md`, not here.) Most items were written
 > down deliberately in an EPIC corrigendum at the moment the shortcut was taken;
 > the rest were found by `make ayce`.
 
@@ -367,6 +373,27 @@
 ## 🤖 Automated review findings
 
 <!-- Promote good ones up to "Tracked debt", delete the rest. -->
+
+### Branch report, 26 October 2026
+
+Read off `books/rust4failures/BRANCH_REPORT.md` (25 October), not a code review.
+
+- [ ] 🤖 **Pushed tags are never pruned.** The remote carries tags no current
+  chapter makes — `ch01-worlds_simplest_kata-end`, `ch02-init-end`,
+  `step-001-cargo-new`, `step-001-kata` and more — left behind as the plan was
+  rewritten. A reader who checks one out gets a tree the book no longer
+  describes. It is the tag twin of EPIC-09's *remote branches the book
+  dropped* item. Suggested: `bower push` names (or, behind a flag, deletes)
+  remote `step-*`/`*-end` tags the lock does not hold; the dry run lists
+  them first.
+- [ ] 🤖 **`FAIL` does not say whether the failure was declared.** Rows like
+  `step-001-kata` and `step-003-from-char-broken` fail `check` because their
+  chapters declare `expect="compile_fail"` (`src/old/ch01-local_development.md:95`,
+  `src/1stPerspective/ch03-rank.md:84`), and `step-002-kata-compiles` fails
+  `verify` as its `test_fail` says — but the report reads the same as a real
+  breakage. Suggested: join each tag to its step's `expect=` from the
+  plan and print `FAIL (expected)` vs `FAIL`; a branch head has no step, so it
+  keeps the plain verdict. (`bower/src/branch_report.rs`)
 
 ### Deep review, 15 September 2026
 
