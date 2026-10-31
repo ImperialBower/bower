@@ -7,12 +7,19 @@ that can be rather challenging for people. We have so many built in preconceived
 compound on top of the the fact that the human brain can be very bad at picturing things it has 
 never seen before. This is why I always have a command line perspective on my core libraries. 
 
-As a [100x Hackerman](https://www.youtube.com/watch?v=1uvr7CJazqE) (aka lazy), I don't have time to write my own command line 
-parser, so I loop for the standard for whatever language I am coding in at the moment. For Rust, that's
-the clap library, so let's get the clap!
+As a [100x Hackerman](https://www.youtube.com/watch?v=1uvr7CJazqE) (aka lazy), I don't usually want to take the time to write my own
+command line parser, so I look for the standard for whatever language I am coding in at th
+moment. For Rust, I would use [clap](https://github.com/clap-rs/clap) and add it to the library this way:
 
 ```shell
-$> cargo add clap
+$> cargo add clap 
+```
+
+~~NOPE!~~ Scratch that. We're writing a library, so we don't want command line parsing to be a part of the dependencies
+that users download, so let's make it a dev dependency:
+
+```shell
+$> cargo add clap --dev
 ```
 
 This will add the library to our Cargo.toml in a dependencies section:
@@ -22,17 +29,30 @@ This will add the library to our Cargo.toml in a dependencies section:
 clap = "4.6.7"
 ```
 
-The problem is that we won't be needing it in our main library since it's for the command line, and
-we're writing a library, so let's move it to our dev dependencies:
+But, wait a minute. Why are we skipping ahead to using a custom library when we haven't even rolled our own? Let's
+throw away clap and do it ourselves.
 
-<!-- bower repo="rust4failures" step="command_line_pk" file="Cargo.toml" op="region" region="dev-dependencies" msg="Adding clap library" -->
+There are two ways you can approach command line input. The simplest way is to just read the value in from the arguments
+passed into the program like this:
 
-```toml
-[dev-dependencies]
-clap = "4.6.7"
+<!-- bower repo="rust4failures" step="command_line_pk" file="examples/pkenv.rs" op="create" msg="Adding basic env input" -->
+
+
+```rust
+use std::env;
 ```
-## Enter our Scratch Pad
 
+Commemt 1
 
+```rust
+fn main() {
+    let args: Vec<String> = env::args().collect();
+    let cards = args.get(1).expect("please provide cards");
+```
 
+comment 2
 
+```rust
+    println!("Your cards: {cards}");
+}
+```

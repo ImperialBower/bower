@@ -3,7 +3,7 @@
 [rust4failures]
 001 cargo-init expect=pass anchor=src/1stPerspective/ch01-local_development.md:29 files=Cargo.toml,.gitignore,src/lib.rs
 002 clippy-pendantic expect=pass anchor=src/1stPerspective/ch01-local_development.md:88 files=rust-toolchain.toml,Cargo.toml
-003 command_line_pk expect=pass anchor=src/1stPerspective/ch01a-scratch.md:28 files=Cargo.toml
+003 command_line_pk expect=pass anchor=src/1stPerspective/ch01a-scratch.md:38 files=examples/pkenv.rs
 004 clear-the-kata expect=pass anchor=src/1stPerspective/ch03-rank.md:20 files=src/lib.rs
 005 rank-enum expect=pass anchor=src/1stPerspective/ch03-rank.md:30 files=src/rank.rs,src/lib.rs
 006 from-char-broken expect=compile_fail anchor=src/1stPerspective/ch03-rank.md:84 files=src/rank.rs
