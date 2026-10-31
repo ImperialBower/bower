@@ -1,4 +1,4 @@
-.PHONY: bowery-fetch bowery-check bowery-e2e default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity minimal plan slow book epub pdf figures figures-check ship-hello ship-hello-execute branch-report-hello failures-book failures-epub failures-pdf serve-failures failures ship-failures ship-failures-execute branch-report-failures hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute branch-report-hell
+.PHONY: bowery-fetch bowery-check bowery-e2e default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity minimal plan slow book epub pdf figures figures-check serve-hello ship-hello ship-hello-execute branch-report-hello failures-book failures-epub failures-pdf serve-failures failures ship-failures ship-failures-execute branch-report-failures hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute branch-report-hell
 default: help
 
 help:  ## self-documenting: every target has a '## comment' printed here
@@ -75,6 +75,11 @@ book: ## render the sample book as HTML
 	cargo build -p bower --all-features
 	PATH="$(CURDIR)/target/debug:$$PATH" cargo run -q -p bower -- \
 		--book books/hello-playbook publish --target html -o books/hello-playbook/book
+
+# The same dependency-free server `serve-failures` uses (SERVE_PORT and
+# BOWERY are set beside it, below). Ctrl-C stops it.
+serve-hello: book ## render the sample book as HTML and serve it on localhost:3000 (needs node; SERVE_PORT=n to move it)
+	node $(BOWERY)/serve.mjs $(SERVE_PORT) $(HELLO)/book
 
 epub: ## render the sample book as an epub (needs pandoc)
 	cargo run -q -p bower -- --book $(HELLO) publish --target epub -o $(HELLO)/published
