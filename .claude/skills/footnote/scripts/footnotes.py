@@ -26,8 +26,12 @@ SUMMARY_ENTRY = f"[Footnotes]({FOOTNOTES})"
 
 FENCE_OPEN = re.compile(r"^(\s*)(`{3,}|~{3,})\s*([^\s`]*)(.*)$")
 FOOTNOTE_LANGS = {"footnote", "aside"}
-# A blockquote whose first line is `> ASIDE: ...` or `> FOOTNOTE: ...`.
-QUOTE_OPEN = re.compile(r"^\s*>\s*(?:ASIDE|FOOTNOTE)\s*:\s*(.*)$", re.IGNORECASE)
+# A blockquote whose first line is `> ASIDE: ...` or `> FOOTNOTE: ...`. The
+# label may be bold or italic, with the colon inside or outside the emphasis:
+# `> **ASIDE:**`, `> **ASIDE**:`, `> _ASIDE:_`.
+QUOTE_OPEN = re.compile(
+    r"^\s*>\s*([*_]{0,2})(?:ASIDE|FOOTNOTE)\s*(?:\1\s*:|:\s*\1)\s*(.*)$", re.IGNORECASE
+)
 
 # In a chapter: <sup id="fnref-3">[3](../FOOTNOTES.md#fn-3)</sup>
 MARKER = re.compile(
@@ -105,7 +109,7 @@ def quote_aside(lines, i):
     m = QUOTE_OPEN.match(lines[i])
     if not m:
         return None
-    body, j = [m.group(1)], i + 1
+    body, j = [m.group(2)], i + 1
     # The quote runs to the first blank line; a line without `>` before then
     # is a lazy continuation, which CommonMark renders inside the quote too.
     while j < len(lines) and lines[j].strip() and not (
@@ -202,21 +206,13 @@ def parse_footnotes(text):
     return bodies
 
 
-def chapter_title(summary_text, path):
-    for line in summary_text.splitlines():
-        m = re.search(r"\[([^\]]*)\]\(" + re.escape(path) + r"\)", line)
-        if m:
-            return m.group(1)
-    return path
-
-
-def render_footnotes(ordered, orphans, summary_text):
+def render_footnotes(ordered, orphans):
     out = ["# Footnotes", ""]
     for n, (body, chapter) in enumerate(ordered, 1):
         out += [f'### <a id="fn-{n}"></a>{n}', ""]
         if body:
             out += [body, ""]
-        out += [f"[↩ {chapter_title(summary_text, chapter)}]({chapter}#fnref-{n})", ""]
+        out += [f"[↩]({chapter}#fnref-{n})", ""]
     if orphans:
         out += [ORPHAN_HEADING, ""]
         for k, body in enumerate(orphans, 1):
@@ -297,7 +293,7 @@ def process_book(book, dry_run):
     if orphans:
         warn(f"{len(orphans)} footnote(s) in {FOOTNOTES} have no marker in the book; "
              f"kept under '{ORPHAN_HEADING}'")
-    footnotes_new = render_footnotes(ordered, orphans, summary_new)
+    footnotes_new = render_footnotes(ordered, orphans)
 
     changed = []
     writes = [(summary_path, summary_old, summary_new), (footnotes_path, footnotes_old, footnotes_new)]

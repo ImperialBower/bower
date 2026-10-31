@@ -51,9 +51,10 @@ Use `--dry-run` first only when the user asks to preview; otherwise just run it.
      tildes); its content goes to FOOTNOTES.md verbatim, so it can hold any
      markdown.
    - a blockquote whose first line is `> ASIDE:` or `> FOOTNOTE:` (any
-     case). The quote runs to the next blank line. The `>` markers and the
-     `ASIDE:` label are stripped; the rest goes over as-is. Ordinary
-     blockquotes are left alone.
+     case). The label may be bold or italic, with the colon inside or
+     outside: `> **ASIDE:**`, `> **ASIDE**:`, `> _ASIDE:_`. The quote runs
+     to the next blank line. The `>` markers and the label are stripped; the
+     rest goes over as-is. Ordinary blockquotes are left alone.
 3. **Marker** — a superscript link is glued, with no space, onto the end of
    the nearest prose line above where the block was:
    `...before them.<sup id="fnref-3">[3](../FOOTNOTES.md#fn-3)</sup>`.
@@ -65,7 +66,7 @@ Use `--dry-run` first only when the user asks to preview; otherwise just run it.
    renumbers everything after it.
 5. **FOOTNOTES.md** — rewritten from scratch each run. Each note is a
    `### <a id="fn-N"></a>N` heading, the text, and a
-   `[↩ <chapter title>](<chapter>#fnref-N)` link back to the marker.
+   `[↩](<chapter>#fnref-N)` link back to the marker.
 
 Editing a note's text directly in FOOTNOTES.md is fine: the script keeps the
 body and only regenerates the heading and the back link.
