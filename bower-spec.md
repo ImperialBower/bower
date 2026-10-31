@@ -140,6 +140,7 @@ Full key set:
 | `from` | on a branch's first step | the nearest preceding main step | Fork at that main step instead |
 | `merge` | no | — | This step merges that branch; blocks on it are the resolution, applied after the branch's changes. `op="none"` for a pure merge |
 | `pr` | no | — | Declare a pull request for the branch; the fence is the body (markdown) |
+| `part` | no | — | This fence is one piece of a block written as several fences (§ 3.3). On a tree block whose op writes text it opens a part group; alone, as `<!-- bower part="…" -->` with at most `show`, it continues the open one. See `docs/EPIC-24_Parts.md` |
 
 *`file` is not required for `op="delete"` steps declared with `paths=[…]`, nor
 for pure-narrative steps (`op="none"`) that exist only to carry a commit message
@@ -177,6 +178,18 @@ step that leaves one region's markers inside another's is refused at plan time.
 
 `append` covers the common "now add the test module at the bottom" move without
 requiring markers.
+
+**Parts** split one write across several fences inside one chapter, with prose
+between them — walking a reader through a file a few lines at a time without
+a commit whose tree cannot compile. The first fence's directive carries
+`part="name"` and every key the block needs; each later fence carries only
+`<!-- bower part="name" -->` (and, optionally, its own `show=`) and inherits
+the rest. The fences join, in document order, into one block: one write, one
+step, one commit. Each fence still renders with its own header and its own line
+range, anchored in order so a short part (a lone `}`) lands after the part
+before it. A group ends at the next directive that is not a continuation, or
+at the end of the chapter; it never crosses chapters, never comes from the
+block library, and only `create`, `replace`, `region` and `append` can be split.
 
 ### 3.4 Display markers — what the reader sees
 
@@ -393,7 +406,11 @@ sharing the file with anything else, or two region ops on the same region —
 distinct regions and appends compose fine), `region` before its markers exist,
 one region nested inside another,
 `replace` of a file never created, orphaned `after` references, two books
-claiming the same repo. Every error carries the chapter, line, and step id. The
+claiming the same repo, and the four ways to misspell a part group (§ 3.3): a
+continuation with no head before it in its chapter, two parts of one group
+sharing a name, a continuation carrying a key other than `part` or `show` (or
+`part` on an op that writes no text, or on an `include`), and a part fenced in
+a different language from its head. Every error carries the chapter, line, and step id. The
 kernel's error enum *is* a chapter draft for *Rust for Failures*.
 
 ---

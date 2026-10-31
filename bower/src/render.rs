@@ -151,7 +151,9 @@ impl Renders {
             }
             // Below the block, not above it: the reader who has just read the code
             // is the one who wants it in front of them locally.
-            if let Some((repo, step, _)) = block
+            // A block written in parts gets one, after its last fence.
+            if let Some((repo, step, display)) = block
+                && display.part.is_none_or(|(k, n)| k == n)
                 && let Some(line) = checkout_line(step, forge.get(repo))
             {
                 out.push(String::new());
@@ -452,6 +454,32 @@ pub fn footer(
             Some(url) => format!("[{label}]({url} \"View source\")"),
             None => label,
         });
+    }
+
+    // A continuation of a block written in parts (EPIC-24) names only its
+    // file, its own range, and its place: the head above it already gave the
+    // step, the diff, and the browse link.
+    // Short only once an earlier fence of the group printed the full header:
+    // a head that maps no line (region scaffolding alone) prints none.
+    let lead_printed = |k: usize| {
+        step.displays
+            .iter()
+            .position(|d| d.loc == display.loc)
+            .is_some_and(|i| {
+                step.displays[i.saturating_sub(k - 1)..i]
+                    .iter()
+                    .any(|d| d.ranges.iter().flatten().next().is_some())
+            })
+    };
+    if let Some((k, n)) = display.part
+        && k > 1
+        && lead_printed(k)
+    {
+        parts.push(format!("part {k} of {n}"));
+        return Some(format!(
+            "<span class=\"step-meta\"><sub>{}</sub></span>",
+            parts.join(" · ")
+        ));
     }
 
     parts.push(format!("step {:03} of {repo}", step.seq));
@@ -1287,6 +1315,110 @@ mod render_tests {
             out.contains("[browse](https://x.invalid/tree/step-001-first \"Browse repo\")"),
             "{out}"
         );
+    }
+
+    /// `src/lib.rs` written as three fences (EPIC-24).
+    const PARTS_CH: &str = concat!(
+        "# Parts\n\n",
+        "<!-- bower repo=\"r\" step=\"first\" file=\"src/lib.rs\" part=\"one\" -->\n",
+        "```rust\nfn a() {\n}\n```\n\n",
+        "Between one and two.\n\n",
+        "<!-- bower part=\"two\" -->\n",
+        "```rust\nfn b() {\n```\n\n",
+        "Between two and three.\n\n",
+        "<!-- bower part=\"three\" -->\n",
+        "```rust\n}\n```\n",
+    );
+
+    #[test]
+    fn render__each_part_fence_gets_its_own_range() {
+        let out = chapter(
+            PARTS_CH,
+            "src/ch01.md",
+            &tiny_plan(PARTS_CH),
+            &no_links(),
+            Target::Html,
+        );
+        let headers: Vec<&str> = out.lines().filter(|l| l.contains("step-meta")).collect();
+        assert_eq!(headers.len(), 3, "{out}");
+        assert!(headers[0].contains("L1–L2"), "{out}");
+        assert!(headers[1].contains("L3–L3"), "{out}");
+        assert!(headers[2].contains("L4–L4"), "{out}");
+        assert!(out.contains("Between one and two."), "{out}");
+        assert!(!out.contains("bower part"), "{out}");
+    }
+
+    #[test]
+    fn footer__continuation_names_file_range_and_place() {
+        let out = chapter(
+            PARTS_CH,
+            "src/ch01.md",
+            &tiny_plan(PARTS_CH),
+            &github_links(),
+            Target::Html,
+        );
+        let headers: Vec<&str> = out.lines().filter(|l| l.contains("step-meta")).collect();
+        assert_eq!(
+            headers[1],
+            "<span class=\"step-meta\"><sub>[💾 `src/lib.rs`](https://x.invalid/blob/step-001-first/src/lib.rs \"View full file\") · [L3–L3](https://x.invalid/blob/step-001-first/src/lib.rs#L3-L3 \"View source\") · part 2 of 3</sub></span>"
+        );
+        assert!(headers[2].ends_with("· part 3 of 3</sub></span>"), "{out}");
+    }
+
+    #[test]
+    fn footer__head_of_a_part_group_is_unchanged() {
+        let out = chapter(
+            PARTS_CH,
+            "src/ch01.md",
+            &tiny_plan(PARTS_CH),
+            &github_links(),
+            Target::Html,
+        );
+        let head = out.lines().find(|l| l.contains("step-meta")).unwrap();
+        assert!(head.contains("step 001 of r"), "{head}");
+        assert!(head.contains("[diff]("), "{head}");
+        assert!(head.contains("[browse]("), "{head}");
+        assert!(!head.contains("part 1"), "{head}");
+    }
+
+    #[test]
+    fn footer__first_part_with_a_range_gets_the_full_header() {
+        // A head holding only region scaffolding maps to nothing once the
+        // markers are stripped; the step, diff and browse links must not
+        // vanish with it.
+        let text = concat!(
+            "<!-- bower repo=\"r\" step=\"first\" file=\"src/lib.rs\" part=\"one\" -->\n",
+            "```rust\n// bower:begin x\n// bower:end x\n```\n\n",
+            "<!-- bower part=\"two\" -->\n",
+            "```rust\nfn a() {}\n```\n",
+        );
+        let out = chapter(
+            text,
+            "src/ch01.md",
+            &tiny_plan(text),
+            &github_links(),
+            Target::Html,
+        );
+        let headers: Vec<&str> = out.lines().filter(|l| l.contains("step-meta")).collect();
+        assert_eq!(headers.len(), 1, "{out}");
+        assert!(headers[0].contains("step 001 of r"), "{out}");
+        assert!(headers[0].contains("[diff]("), "{out}");
+    }
+
+    #[test]
+    fn checkout__follows_only_the_last_part() {
+        // One block, one checkout line: after the reader has seen all of it.
+        let out = chapter(
+            PARTS_CH,
+            "src/ch01.md",
+            &tiny_plan(PARTS_CH),
+            &github_links(),
+            Target::Html,
+        );
+        assert_eq!(out.matches("git checkout").count(), 1, "{out}");
+        let checkout = out.find("git checkout").unwrap();
+        let last_part = out.find("Between two and three.").unwrap();
+        assert!(checkout > last_part, "{out}");
     }
 
     #[test]

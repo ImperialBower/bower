@@ -522,6 +522,7 @@ pub fn valid() -> Vec<Fixture> {
         captured_outputs(),
         branch_saga(),
         line_textures(),
+        PartFixtures::part_groups(),
         hello_playbook(),
     ]
 }
@@ -786,6 +787,7 @@ pub fn broken() -> Vec<(&'static str, Fixture)> {
     cases.extend(broken_exercises());
     cases.extend(broken_outputs());
     cases.extend(broken_branches());
+    cases.extend(PartFixtures::broken());
 
     let mut malformed_include = BookSource::from_chapters(vec![chapter(
         "bad.md",
@@ -800,4 +802,67 @@ pub fn broken() -> Vec<(&'static str, Fixture)> {
     ));
 
     cases
+}
+
+/// Books that write one file as several fences (EPIC-24).
+pub struct PartFixtures;
+
+impl PartFixtures {
+    /// A part group on every op that can take one: a three-part `create`
+    /// with prose between and a display span inside a part, then a two-part
+    /// `region` and a two-part `append`, each ending on a lone `}` that only
+    /// in-order anchoring places right.
+    #[must_use]
+    pub fn part_groups() -> Fixture {
+        Fixture::new(
+            "part_groups",
+            BookSource::from_chapters(vec![chapter(
+                "ch05-parts.md",
+                concat!(
+                    "# Parts
+
+",
+                    "<!-- bower repo=\"failers\" step=\"parts\" file=\"src/env.rs\" part=\"use\" -->\n",
+                    "```rust\nuse std::env;\n// bower:begin body\n// bower:end body\n```\n\n",
+                    "The function opens.\n\n",
+                    "<!-- bower part=\"open\" -->\n",
+                    "```rust,ignore\n// bower:show\npub fn args() -> usize {\n// bower:show end\n    env::args().count()\n```\n\n",
+                    "And closes.\n\n",
+                    "<!-- bower part=\"close\" -->\n",
+                    "```rust\n}\n```\n\n",
+                    "<!-- bower repo=\"failers\" step=\"body\" file=\"src/env.rs\" op=\"region\" region=\"body\" part=\"a\" -->\n",
+                    "```rust\npub fn one() {\n```\n\n",
+                    "<!-- bower part=\"b\" -->\n",
+                    "```rust\n}\n```\n\n",
+                    "<!-- bower repo=\"failers\" step=\"tail\" file=\"src/env.rs\" op=\"append\" part=\"x\" -->\n",
+                    "```rust\npub fn two() {\n```\n\n",
+                    "<!-- bower part=\"y\" -->\n",
+                    "```rust\n}\n```\n",
+                ),
+            )]),
+            failers(),
+        )
+    }
+
+    /// One broken book per part refusal.
+    fn broken() -> Vec<(&'static str, Fixture)> {
+        vec![
+            single(
+                "PartWithoutHead",
+                "<!-- bower part=\"two\" -->\n```rust\nx\n```\n",
+            ),
+            single(
+                "DuplicatePart",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" part=\"one\" -->\n```rust\nx\n```\n<!-- bower part=\"one\" -->\n```rust\ny\n```\n",
+            ),
+            single(
+                "PartForeignKey",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" part=\"one\" -->\n```rust\nx\n```\n<!-- bower part=\"two\" step=\"s\" -->\n```rust\ny\n```\n",
+            ),
+            single(
+                "PartLanguageMismatch",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" part=\"one\" -->\n```rust\nx\n```\n<!-- bower part=\"two\" -->\n```toml\ny\n```\n",
+            ),
+        ]
+    }
 }

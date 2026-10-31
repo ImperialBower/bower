@@ -16,10 +16,12 @@
   preprocessor gives each fence its own source-link header without a change
   to how it finds fences.
 - **Proves it:** `hello-playbook` ch04's `greet-lib` block for `src/lib.rs` is
-  rewritten as two parts. `bower plan` writes a byte-identical `bower.lock`,
-  and replay produces the same commit SHAs. Kernel tests pin the joins and
-  every refusal.
-- **Status:** Planned, 30 October 2026, at `38f0f00`. Nothing built.
+  rewritten as two parts. Replay produces the same commit SHAs, and
+  `bower.lock` moves only ch04's later line numbers. Kernel tests pin the
+  joins and every refusal.
+- **Status:** Built, 31 October 2026, on `f5e6789`. Every phase done. The
+  lock is identical except ch04's later anchor line numbers (see Exit
+  criterion 3); all 35 replayed refs keep their SHAs.
 
 ---
 
@@ -108,14 +110,14 @@ is proven on `books/hello-playbook` and in kernel tests only.
 
 | Component | Status |
 |---|---|
-| `part` key parsed on `Directive` | Planned |
-| Bare continuation directive (`<!-- bower part="…" -->`) inherits from its head | Planned |
-| Part groups folded into one `Block` before `step::group` | Planned |
-| Part refusals (orphan, duplicate name, foreign key, non-text op, language mismatch, `include`) | Planned |
-| One `BlockDisplay` per part, ranges anchored in order | Planned |
-| Continuation header: file, range, "part k of n" | Planned |
-| Spec § 3.2 key table and § 3.3 text | Planned |
-| `hello-playbook` ch04 `greet-lib` split into two parts, lock and SHAs unchanged | Planned |
+| `part` key parsed on `Directive` | ✅ |
+| Bare continuation directive (`<!-- bower part="…" -->`) inherits from its head | ✅ |
+| Part groups folded into one `Block` before `step::group` | ✅ |
+| Part refusals (orphan, duplicate name, foreign key, non-text op, language mismatch, `include`) | ✅ |
+| One `BlockDisplay` per part, ranges anchored in order | ✅ |
+| Continuation header: file, range, "part k of n" | ✅ (checkout line after the last part only) |
+| Spec § 3.2 key table and § 3.3 text | ✅ (and § 6.1) |
+| `hello-playbook` ch04 `greet-lib` split into two parts, SHAs unchanged | ✅; lock changes only in ch04 line numbers after the split |
 
 ---
 
@@ -382,7 +384,8 @@ PartLanguageMismatch { loc: Location, head: String, part: String },
   split `greet-lib`'s `src/lib.rs` block (`:10-24`) into
   `part="header"` (doc comment, `mods` markers), the existing paragraph about
   the `mods` region (`:26-29`) moved between, and `part="greet"`.
-- [ ] **16.** `make plan`. `git diff books/hello-playbook/bower.lock` is empty.
+- [ ] **16.** `make plan`. `git diff books/hello-playbook/bower.lock` changes
+  only the line numbers of ch04's anchors after the split.
 - [ ] **17.** `make slow` (real mdBook build, 25-step verify sweep) and
   `make ship-hello` dry run: same tags, same SHAs as before the split.
 - [ ] **18.** `make`.
@@ -467,11 +470,14 @@ Preprocessor (`bower`):
   literal (kernel and testkit tests) must add the new fields. Both are
   `bower-core` public types, so this is a minor-version change, noted in the
   CHANGELOG.
+- **"Part" names two things.** EPIC-17's book parts (`PartMark`,
+  `BookSource::parts`) group chapters; this EPIC's fence parts (`block::Part`,
+  `part="…"`) split one block. The two never meet.
 - **Free functions:** `block.rs`, `step.rs`, `display.rs`, and `plan.rs`
   contain free functions today. New code here goes in `impl` blocks
-  (`PartGroup`, `Block::fences`). `resolve_ranges_from` sits beside the free
-  `resolve_ranges` it generalizes; moving both into an `impl` is a separate,
-  breaking change and is not done here.
+  (`PartGroup`, `Block::fences`). `resolve_ranges_from` is a method on
+  `BlockDisplay`; the free `resolve_ranges` stays as its `floor = 0` case.
+  Moving `resolve_ranges` itself is a separate, breaking change.
 
 ## Dependencies
 
@@ -485,7 +491,7 @@ Preprocessor (`bower`):
 
 ```bash
 make                     # fmt, build, test, lint, docs, purity
-make plan && git diff --exit-code books/hello-playbook/bower.lock
+make plan && git diff books/hello-playbook/bower.lock   # only ch04 line numbers move
 make slow                # real mdBook build + 25-step verify sweep
 make book                # eyeball ch04: two fences, two headers, prose between
 make ship-hello          # dry run: tags and SHAs unchanged
@@ -497,8 +503,11 @@ Exit criteria:
    commit, `cargo test` on that commit's tree as usual.
 2. Each part fence renders with a header naming its own line range in the
    generated file.
-3. `hello-playbook` with `greet-lib` split into parts plans to a
-   byte-identical `bower.lock` and replays to the same commit SHAs as before.
+3. `hello-playbook` with `greet-lib` split into parts replays to the same
+   commit SHAs as before. Its `bower.lock` differs only in the line numbers of
+   ch04's later anchors: a split adds at least three lines (a closing fence, a
+   continuation directive, an opening fence), and the lock records anchors by
+   line. Commits name steps by id, never by line, so no SHA moves.
 4. Every refusal in Scope is a kernel error with the continuation's chapter
    and line.
 5. `make` is green; `bower-core` still has zero dependencies (`make purity`).

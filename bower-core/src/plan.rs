@@ -187,15 +187,33 @@ pub fn plan(book: &BookSource, catalog: &RepoCatalog) -> Result<BookPlan, Errors
                 if matches!(b.op, Op::Prose | Op::Delete | Op::Copy) {
                     continue;
                 }
-                let mut d = display::analyze(b, &mut errors);
-                display::resolve_ranges(
-                    &mut d,
-                    &materialized,
-                    spec.keep_region_markers,
-                    &s.id.0,
-                    &mut errors,
-                );
-                displays.push(d);
+                // One display per fence (EPIC-24): a block written in parts
+                // gets a header and a line range for each, anchored in order
+                // so a short part cannot bind to an earlier match.
+                let fences = b.fences();
+                let count = fences.len();
+                let mut floor = 0;
+                for (k, fence) in fences.iter().enumerate() {
+                    let mut d = display::analyze(fence, &mut errors);
+                    d.resolve_ranges_from(
+                        &materialized,
+                        spec.keep_region_markers,
+                        &s.id.0,
+                        floor,
+                        &mut errors,
+                    );
+                    floor = d
+                        .ranges
+                        .iter()
+                        .flatten()
+                        .map(|r| r.end)
+                        .max()
+                        .unwrap_or(floor);
+                    if !b.parts.is_empty() {
+                        d.part = Some((k + 1, count));
+                    }
+                    displays.push(d);
+                }
             }
 
             planned.push(PlannedStep {
@@ -438,7 +456,7 @@ fn bind_exercises(
                 .blocks
                 .iter()
                 .max_by_key(|x| x.seq_in_book)
-                .map_or_else(|| b.loc.clone(), |x| x.loc.clone()),
+                .map_or_else(|| b.loc.clone(), |x| x.end_loc().clone()),
         };
         planned[idx].exercise = Some(Exercise {
             loc: b.loc.clone(),
@@ -650,6 +668,111 @@ mod plan_tests {
                 "```\n",
             ),
         )
+    }
+
+    // ---- EPIC-24: one file written as several fences --------------------
+
+    /// `a.rs` in three parts; the last is a lone `}` that an unanchored
+    /// search would bind to line 2.
+    const PARTS: &str = concat!(
+        "<!-- bower repo=\"failers\" step=\"s\" file=\"a.rs\" part=\"one\" -->\n",
+        "```rust\nfn a() {\n}\n```\n\n",
+        "Prose between.\n\n",
+        "<!-- bower part=\"two\" -->\n",
+        "```rust\nfn b() {\n```\n\n",
+        "<!-- bower part=\"three\" -->\n",
+        "```rust\n}\n```\n",
+    );
+
+    /// Helpers for the part-group tests.
+    struct Parts;
+
+    impl Parts {
+        fn plan_of(text: &str) -> Result<BookPlan, Errors> {
+            plan(
+                &BookSource::from_chapters(vec![Chapter::new("ch01.md", text)]),
+                &catalog(),
+            )
+        }
+    }
+
+    #[test]
+    fn group__part_group_is_one_touch() {
+        let text = format!(
+            "{PARTS}\n<!-- bower repo=\"failers\" step=\"s\" file=\"b.rs\" -->\n```rust\nb\n```\n"
+        );
+        let p = Parts::plan_of(&text).unwrap();
+        let repo = p.repo("failers").unwrap();
+        assert_eq!(repo.steps.len(), 1);
+        let s = &repo.steps[0];
+        assert_eq!(s.files, ["a.rs", "b.rs"]);
+        assert_eq!(s.tree.text("a.rs").unwrap(), "fn a() {\n}\nfn b() {\n}\n");
+    }
+
+    #[test]
+    fn plan__part_group_yields_one_display_per_fence_in_order() {
+        let p = Parts::plan_of(PARTS).unwrap();
+        let s = &p.repo("failers").unwrap().steps[0];
+        let at: Vec<usize> = s.displays.iter().map(|d| d.loc.line).collect();
+        assert_eq!(at, [1, 9, 14]);
+        let ranges: Vec<(usize, usize)> = s
+            .displays
+            .iter()
+            .map(|d| {
+                let r = d.ranges[0].as_ref().unwrap();
+                (r.start, r.end)
+            })
+            .collect();
+        assert_eq!(ranges, [(1, 2), (3, 3), (4, 4)]);
+        let parts: Vec<Option<(usize, usize)>> = s.displays.iter().map(|d| d.part).collect();
+        assert_eq!(parts, [Some((1, 3)), Some((2, 3)), Some((3, 3))]);
+    }
+
+    #[test]
+    fn plan__an_ordinary_block_has_no_part_place() {
+        let p = Parts::plan_of("<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n")
+            .unwrap();
+        assert_eq!(p.repos[0].steps[0].displays[0].part, None);
+    }
+
+    #[test]
+    fn display__show_span_cannot_cross_parts() {
+        let text = concat!(
+            "<!-- bower repo=\"failers\" file=\"a.rs\" part=\"one\" -->\n",
+            "```rust\n// bower:show\nx\n```\n",
+            "<!-- bower part=\"two\" -->\n",
+            "```rust\ny\n// bower:show end\n```\n",
+        );
+        let errors = Parts::plan_of(text).unwrap_err();
+        assert!(
+            errors
+                .0
+                .iter()
+                .any(|e| matches!(e, BowerError::UnclosedShowSpan { loc } if loc.line == 1)),
+            "{errors}"
+        );
+        assert!(
+            errors
+                .0
+                .iter()
+                .any(|e| matches!(e, BowerError::OrphanShowEnd { loc } if loc.line == 6)),
+            "{errors}"
+        );
+    }
+
+    #[test]
+    fn exercise__on_a_part_group_sits_after_its_last_fence() {
+        let text = concat!(
+            "<!-- bower repo=\"failers\" step=\"q\" file=\"a.rs\" part=\"one\" expect=\"compile_fail\" exercise=\"Fix it\" -->\n",
+            "```rust\nx\n```\n",
+            "<!-- bower part=\"two\" -->\n",
+            "```rust\ny\n```\n",
+            "<!-- bower repo=\"failers\" step=\"a\" file=\"a.rs\" op=\"replace\" -->\n",
+            "```rust\nz\n```\n",
+        );
+        let p = Parts::plan_of(text).unwrap();
+        let x = p.repos[0].steps[0].exercise.as_ref().unwrap();
+        assert_eq!(x.at.line, 5);
     }
 
     #[test]
