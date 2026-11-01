@@ -9,11 +9,11 @@ store, heading over to the coffee and pours himself a cup. Approaching the regis
 "I just wanted to thank you."
 
 That's when I recognized him. A year before, he was pointing a gun at my face, robbing the store of
-$202 dollars. The police caught him a few hours later with the thanks of their K-9 unit.
+\$202 dollars. The police caught him a few hours later with the thanks of their K-9 unit.
 
 It was because of me and the Daly City PD that he turned his entire light around. Now he was
 working as a cook in an amazing SF restaurant, and his entire life was for the better. I took his hand,
-laughed, and said "you're welcome. That will be $2."
+laughed, and said "you're welcome. That will be \$2."
 
 Failure is a gift, if you learn from it.
 
@@ -25,7 +25,7 @@ for police.
 
 Failure is a gift, if you learn from it.
 
-Stealing a pack of Swisher Sweets and the $247 dollars from the register, they rushed out of the
+Stealing a pack of Swisher Sweets and the \$247 dollars from the register, they rushed out of the
 door and drove away in a stolen car, which they crashed into the Balboa Bart Station shortly
 thereafter where they were quickly arrested.
 
@@ -46,7 +46,7 @@ who control the doors.)
 
 It would take me about 10 years to finally start figure it out.
 
-My hobby Christmas Songbook website and gotten me a \$350 bill from my ISP. At the time I was making $7 an hour as a
+My hobby Christmas Songbook website and gotten me a \$350 bill from my ISP. At the time I was making \$7 an hour as a
 walking messenger in SF. I was fucked.
 
 Except, it turns out I wasn't. The reason I got the spike in gtraffic was because I was written up and the prestigious

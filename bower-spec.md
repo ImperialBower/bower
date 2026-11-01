@@ -169,7 +169,9 @@ A later block with `op="region" region="from_char"` replaces exactly the text
 between the markers, showing the reader *only the new code* while the kernel
 computes the full resulting file. Markers are stripped from the final tree by
 default (configurable per repo — leaving them in is itself a nice observability
-touch for readers browsing the repo).
+touch for readers browsing the repo). The rendered book shows them only where
+the repo keeps them, so a block reads as its commit does; a book that teaches
+regions sets `show_region_markers = true` to show them anyway.
 
 Regions may not nest. A region op rewrites everything between its markers, so
 an edit to an outer region would rewrite the inner one too — and at a merge,
@@ -434,6 +436,7 @@ template = "templates/rust4failures"      # step-0 scaffolding
 verify   = "cargo test --quiet"
 timeout  = 600                            # seconds one check/verify command may run
 keep_region_markers = false
+# show_region_markers = true             # the page shows markers the repo strips
 
 [repos.rust4failures-clock]               # a second repo fed by the same book
 github = "folkengine/rust4failures-clock"

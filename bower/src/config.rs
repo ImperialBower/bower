@@ -2,9 +2,9 @@
 //!
 //! Everything the kernel deliberately refuses to know lives here: where to push,
 //! which template seeds step 0, what command verifies a step, and the epoch that
-//! makes commit SHAs reproducible. Exactly one setting crosses back into the
-//! kernel — [`BookConfig::catalog`] projects `keep_region_markers` into a
-//! [`RepoCatalog`] and drops the rest. Adding a key to this file must never
+//! makes commit SHAs reproducible. Only the region-marker settings cross back
+//! into the kernel — [`BookConfig::catalog`] projects `keep_region_markers` and
+//! `show_region_markers` into a [`RepoCatalog`] and drops the rest. Adding a key to this file must never
 //! require touching `bower-core`.
 
 use std::collections::BTreeMap;
@@ -87,8 +87,11 @@ pub struct RepoConfig {
     /// kills it and calls the step broken. `timeout = <seconds>` in
     /// `bower.toml`; the verifier's default applies when absent.
     pub timeout: Option<Duration>,
-    /// The one setting the kernel cares about.
+    /// Whether the repo's files keep their region markers.
     pub keep_region_markers: bool,
+    /// Whether the rendered book shows region markers. Follows
+    /// `keep_region_markers` unless `bower.toml` sets it.
+    pub show_region_markers: bool,
     pub links: LinkTemplates,
 }
 
@@ -270,6 +273,9 @@ impl BookConfig {
                             toolchain: r.toolchain,
                             timeout: r.timeout.map(Duration::from_secs),
                             keep_region_markers: r.keep_region_markers,
+                            show_region_markers: r
+                                .show_region_markers
+                                .unwrap_or(r.keep_region_markers),
                             links: LinkTemplates {
                                 blob: r.links.blob,
                                 tree: r.links.tree,
@@ -290,8 +296,8 @@ impl BookConfig {
         })
     }
 
-    /// The narrow projection the kernel accepts: repo names plus the single
-    /// setting that changes pure computation. Everything else stays here.
+    /// The narrow projection the kernel accepts: repo names plus the two
+    /// settings that change pure computation (the tree, and the page). Everything else stays here.
     #[must_use]
     pub fn catalog(&self) -> RepoCatalog {
         RepoCatalog(
@@ -302,6 +308,7 @@ impl BookConfig {
                         RepoName::new(name),
                         RepoSpec {
                             keep_region_markers: cfg.keep_region_markers,
+                            show_region_markers: cfg.show_region_markers,
                         },
                     )
                 })
@@ -349,6 +356,7 @@ struct WireRepo {
     timeout: Option<u64>,
     #[serde(default)]
     keep_region_markers: bool,
+    show_region_markers: Option<bool>,
     #[serde(default)]
     links: WireLinks,
 }
@@ -518,13 +526,15 @@ mod config_tests {
 
         assert!(catalog.contains("hello-playbook"));
         assert_eq!(catalog.0.len(), 1);
-        // `RepoSpec` has exactly one field, so this equality is the proof that
-        // nothing else — github, site_branch, template, check, verify, links —
-        // crossed the boundary.
+        // `RepoSpec` holds only the two region-marker settings, so this
+        // equality is the proof that nothing else — github, site_branch,
+        // template, check, verify, links — crossed the boundary. The sample
+        // book strips markers from its repo but shows them: it teaches regions.
         assert_eq!(
             catalog.spec(&RepoName::new("hello-playbook")),
             RepoSpec {
-                keep_region_markers: false
+                keep_region_markers: false,
+                show_region_markers: true,
             }
         );
     }

@@ -106,6 +106,7 @@ impl Renders {
 
             let fold = fold_label(&folds, directive_line, target);
             open_fold(&mut out, fold);
+            let info = fence_info(lines[j]);
 
             // The header belongs right above the fence: a reader deciding whether
             // a block is worth reading wants the file and step before the code,
@@ -116,12 +117,12 @@ impl Renders {
                 outputs.get(&directive_line),
                 forge,
                 j > i,
+                WholeFile::popup_for(blocks.get(&directive_line), &info, target),
             );
 
             for line in lines.iter().take(j).skip(i) {
                 out.push((*line).to_string());
             }
-            let info = fence_info(lines[j]);
             out.push(lines[j].to_string());
 
             let mut k = j + 1;
@@ -131,6 +132,11 @@ impl Renders {
                 k += 1;
             }
             let block = blocks.get(&directive_line);
+            // Region markers show only where the repo says so: by default the
+            // page follows the repo's files, which drop them.
+            if let Some(repo) = block.and_then(|(repo, _, _)| plan.repo(repo)) {
+                body.retain(|l| !repo.strips_line(l));
+            }
             // The link spec § 3.4 wants beside an elision: the whole file, not the
             // span. Built here because only `chapter` knows the block's step and
             // its repo's templates.
@@ -207,6 +213,7 @@ fn push_header(
     output: Option<&(String, &PlannedStep, &CapturedOutput)>,
     forge: &BTreeMap<String, LinkTemplates>,
     separated: bool,
+    popup: Option<String>,
 ) {
     if let Some((repo, step, display)) = block {
         // A chapter may feed several repos, and each declares its own forge
@@ -214,7 +221,12 @@ fn push_header(
         // the links would be, never someone else's URLs.
         let empty = LinkTemplates::default();
         let repo_links = forge.get(repo).unwrap_or(&empty);
-        if let Some(line) = footer(step, display, repo, repo_links) {
+        if let Some(mut line) = footer(step, display, repo, repo_links) {
+            // Same line, so the popup's data sits in the header's paragraph,
+            // right after the header it belongs to.
+            if let Some(popup) = popup {
+                line.push_str(&popup);
+            }
             out.push(line);
             out.push(String::new());
         }
@@ -419,6 +431,85 @@ fn fence_width(line: &str) -> Option<usize> {
 /// A fence opener's info string (`rust`, `makefile`, `yaml`, …).
 fn fence_info(line: &str) -> String {
     line.trim_start().trim_start_matches('`').trim().to_string()
+}
+
+/// The whole file behind a block written in parts (EPIC-24), carried on the
+/// page so a reader can see every part in place without leaving the book.
+pub struct WholeFile;
+
+impl WholeFile {
+    /// The data a book's `theme/whole-file.js` turns into a popup: an empty,
+    /// hidden span right after a part fence's header, holding the file as it
+    /// stands after the step and the lines this fence shows.
+    ///
+    /// HTML only, and only for a fence of a part group whose lines resolved:
+    /// an epub or a PDF has no script to open it, and an ordinary block is
+    /// already the whole of what it writes. A book without the script shows
+    /// nothing, because the span is `hidden` and empty.
+    ///
+    /// Everything rides in attributes, on one line: a raw-HTML element whose
+    /// text held the code would let markdown read `*` and `_` in it, and a
+    /// blank line in the file would end the HTML and spill the rest onto the
+    /// page as prose.
+    #[must_use]
+    pub fn popup(
+        display: &BlockDisplay,
+        step: &PlannedStep,
+        lang: &str,
+        target: Target,
+    ) -> Option<String> {
+        if target != Target::Html || display.part.is_none() {
+            return None;
+        }
+        let file = display.file.as_deref()?;
+        let text = step.tree.text(file)?;
+        let lines: Vec<String> = display
+            .ranges
+            .iter()
+            .flatten()
+            .map(|r| format!("{}-{}", r.start, r.end))
+            .collect();
+        if lines.is_empty() {
+            return None;
+        }
+        Some(format!(
+            "<span class=\"bower-whole-file\" hidden data-file=\"{}\" data-lang=\"{}\" data-lines=\"{}\" data-code=\"{}\"></span>",
+            Self::attr(file),
+            Self::attr(lang),
+            lines.join(","),
+            Self::attr(text),
+        ))
+    }
+
+    /// [`Self::popup`] for a chapter's block lookup: the fence's language is
+    /// the first word of its info string.
+    fn popup_for(
+        block: Option<&(String, &PlannedStep, &BlockDisplay)>,
+        info: &str,
+        target: Target,
+    ) -> Option<String> {
+        let (_, step, display) = block?;
+        let lang = info.split([',', ' ']).next().unwrap_or_default();
+        Self::popup(display, step, lang, target)
+    }
+
+    /// Escape text for a double-quoted HTML attribute, newlines included, so
+    /// the whole element stays on one markdown line.
+    fn attr(text: &str) -> String {
+        let mut out = String::with_capacity(text.len());
+        for c in text.chars() {
+            match c {
+                '&' => out.push_str("&amp;"),
+                '"' => out.push_str("&quot;"),
+                '<' => out.push_str("&lt;"),
+                '>' => out.push_str("&gt;"),
+                '\n' => out.push_str("&#10;"),
+                '\r' => {}
+                _ => out.push(c),
+            }
+        }
+        out
+    }
 }
 
 /// The source-link header for one block, printed above its fence.
@@ -1349,6 +1440,113 @@ mod render_tests {
     }
 
     #[test]
+    fn whole_file__each_part_header_carries_the_file_and_its_own_lines() {
+        let out = chapter(
+            PARTS_CH,
+            "src/ch01.md",
+            &tiny_plan(PARTS_CH),
+            &no_links(),
+            Target::Html,
+        );
+        let headers: Vec<&str> = out.lines().filter(|l| l.contains("step-meta")).collect();
+        let code = "data-code=\"fn a() {&#10;}&#10;fn b() {&#10;}&#10;\"";
+        for (header, lines) in headers.iter().zip(["1-2", "3-3", "4-4"]) {
+            assert!(
+                header.contains(&format!("data-lines=\"{lines}\"")),
+                "{header}"
+            );
+            assert!(header.contains(code), "{header}");
+            assert!(header.contains("data-lang=\"rust\""), "{header}");
+            assert!(header.contains("data-file=\"src/lib.rs\""), "{header}");
+        }
+        assert_eq!(headers.len(), 3, "{out}");
+    }
+
+    /// A file whose regions are empty when it is created.
+    const REGIONS_CH: &str = concat!(
+        "<!-- bower repo=\"r\" step=\"first\" file=\"Cargo.toml\" -->\n",
+        "```toml\n[dependencies]\n# bower:begin deps\n# bower:end deps\n\n[lints]\n```\n",
+    );
+
+    fn regions_plan(keep: bool) -> BookPlan {
+        let mut p = tiny_plan(REGIONS_CH);
+        p.repos[0].show_region_markers = keep;
+        p
+    }
+
+    #[test]
+    fn render__region_markers_are_dropped_unless_the_repo_shows_them() {
+        let out = chapter(
+            REGIONS_CH,
+            "src/ch01.md",
+            &regions_plan(false),
+            &no_links(),
+            Target::Html,
+        );
+        assert!(!out.contains("bower:begin"), "{out}");
+        assert!(!out.contains("bower:end"), "{out}");
+        assert!(out.contains("[dependencies]\n\n[lints]"), "{out}");
+    }
+
+    #[test]
+    fn render__region_markers_stay_when_the_repo_shows_them() {
+        let out = chapter(
+            REGIONS_CH,
+            "src/ch01.md",
+            &regions_plan(true),
+            &no_links(),
+            Target::Html,
+        );
+        assert!(
+            out.contains("# bower:begin deps\n# bower:end deps"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn render__a_bare_fence_keeps_its_region_markers() {
+        // A fence with no directive is prose about bower, not a block.
+        let ch = "```toml\n# bower:begin deps\n# bower:end deps\n```\n";
+        let out = chapter(
+            ch,
+            "src/ch01.md",
+            &regions_plan(false),
+            &no_links(),
+            Target::Html,
+        );
+        assert!(out.contains("# bower:begin deps"), "{out}");
+    }
+
+    #[test]
+    fn whole_file__absent_from_an_ordinary_block() {
+        let ch =
+            "<!-- bower repo=\"r\" step=\"first\" file=\"a.rs\" -->\n```rust\nfn a() {}\n```\n";
+        let out = chapter(ch, "src/ch01.md", &tiny_plan(ch), &no_links(), Target::Html);
+        assert!(out.contains("step-meta"), "{out}");
+        assert!(!out.contains("bower-whole-file"), "{out}");
+    }
+
+    #[test]
+    fn whole_file__absent_outside_html() {
+        let out = chapter(
+            PARTS_CH,
+            "src/ch01.md",
+            &tiny_plan(PARTS_CH),
+            &no_links(),
+            Target::Epub,
+        );
+        assert!(!out.contains("bower-whole-file"), "{out}");
+    }
+
+    #[test]
+    fn whole_file__attr_keeps_the_element_on_one_line() {
+        assert_eq!(
+            WholeFile::attr("a \"b\" <c> & d\r\n\ne"),
+            "a &quot;b&quot; &lt;c&gt; &amp; d&#10;&#10;e"
+        );
+    }
+
+    #[test]
     fn footer__continuation_names_file_range_and_place() {
         let out = chapter(
             PARTS_CH,
@@ -1357,7 +1555,12 @@ mod render_tests {
             &github_links(),
             Target::Html,
         );
-        let headers: Vec<&str> = out.lines().filter(|l| l.contains("step-meta")).collect();
+        // The header alone, without the whole-file popup data after it.
+        let headers: Vec<&str> = out
+            .lines()
+            .filter(|l| l.contains("step-meta"))
+            .filter_map(|l| l.split("<span class=\"bower-whole-file\"").next())
+            .collect();
         assert_eq!(
             headers[1],
             "<span class=\"step-meta\"><sub>[💾 `src/lib.rs`](https://x.invalid/blob/step-001-first/src/lib.rs \"View full file\") · [L3–L3](https://x.invalid/blob/step-001-first/src/lib.rs#L3-L3 \"View source\") · part 2 of 3</sub></span>"

@@ -36,6 +36,18 @@ pub struct RepoPlan {
     /// Every branch the repo's steps sit on, in the order each first appears
     /// (EPIC-09). Empty for a straight line.
     pub branches: Vec<BranchSummary>,
+    /// Whether the rendered book shows region markers in this repo's blocks
+    /// ([`crate::source::RepoSpec::show_region_markers`]).
+    pub show_region_markers: bool,
+}
+
+impl RepoPlan {
+    /// Whether `line` of a block feeding this repo is a region marker the
+    /// rendered page must not show.
+    #[must_use]
+    pub fn strips_line(&self, line: &str) -> bool {
+        !self.show_region_markers && crate::tree::region_marker(line).is_some()
+    }
 }
 
 /// One commit-to-be, fully resolved: subject, expectation, book anchor,
@@ -253,6 +265,7 @@ pub fn plan(book: &BookSource, catalog: &RepoCatalog) -> Result<BookPlan, Errors
             repo: name.clone(),
             steps: planned,
             branches,
+            show_region_markers: spec.show_region_markers,
         });
     }
 

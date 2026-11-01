@@ -14,8 +14,8 @@ The [U.S. Bureau of Labor Statistics](https://www.bls.gov/) and
 [Lightcast](https://kb.lightcast.io/en/articles/7932528-bureau-of-labor-statistics-bls) estimated that the replacement
 rate of tech workers in the United States from 2024-2034 is going to average around 350,000 workers annually.
 
-If there are 350,000 workers making a median annual salary of around $100,000, and they are unable to do any meaningful
-work for two weeks at $3,846.16 per worker, that translates to $1,346,156,000 a year.
+If there are 350,000 workers making a median annual salary of around \$100,000, and they are unable to do any meaningful
+work for two weeks at \$3,846.16 per worker, that translates to \$1,346,156,000 a year.
 
 Now I'm betting that a lot of you are surprised at the figure of two weeks. In my experience, two weeks is pretty
 normal. Worst case scenario I've experienced was three months and then having the project cancelled before any real

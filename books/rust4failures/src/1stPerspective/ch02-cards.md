@@ -1,47 +1,62 @@
 # Cards
 
-The game is No Limit Texas Hold'em, specifically an exploration of playing cards, and how they can be digitally programmed to reflect the different perspectives
-games of poker.
+## Permutations
 
-At first I thought that I would try to organize this, weaving in theory into the code as we code together, demonstrating
-a planned, rational journey together. I find it extremely inspiring how developers can plan out what they want to 
-accomplish with clear design documents for
-[games](https://gamedevbeginner.com/how-to-write-a-game-design-document-with-examples/) or
-[complex systems](https://dzone.com/articles/guide-to-write-a-system-design-document), and I've certainly written
-many of the latter in a professional capacity, except that's not how I approached the work that is the foundation of
-this book, and it's not how I want to write about it.
+One of the purist examples of [Telos](../prelude/ch00_-telos.md) is the standard deck of playing cards. It is simplicity itself. Yet, that simplicity
+hosts many dimensions and perspectives.<sup id="fnref-7">[7](../FOOTNOTES.md#fn-7)</sup> The most interesting is how
+it so easily intersects into math.
 
-I guess the formal definition of the area of exploration is called 
-[Domain-driven design](https://en.wikipedia.org/wiki/Domain-driven_design), a term coined by Eric Evans in 2003 in a
-book by the same name. The concepts in that book had a profound effect on me when I was evolving into a reckless startup
-developer to a consultant for various companies. 
+When you shuffle a deck of cards, there are [52!](https://en.wikipedia.org/wiki/Factorial), o possible permutations of
+shuffles of the deck. Put another way...
 
-But there are aspects of DDD that I will not be including. This is not a book about stake holders, or creating a
-[Ubiquitous Language](https://martinfowler.com/bliki/UbiquitousLanguage.html) for our
-[Bounded Contexts](https://martinfowler.com/bliki/BoundedContext.html). At least not yet... perhaps never. 
+$$
+\begin{aligned}
+52! = {} & 52 \times 51 \times 50 \times 49 \times 48 \times 47 \times 46 \times 45 \times 44 \times 43 \times 42 \times 41 \times 40 \\
+\times {} & 39 \times 38 \times 37 \times 36 \times 35 \times 34 \times 33 \times 32 \times 31 \times 30 \times 29 \times 28 \times 27 \\
+\times {} & 26 \times 25 \times 24 \times 23 \times 22 \times 21 \times 20 \times 19 \times 18 \times 17 \times 16 \times 15 \times 14 \\
+\times {} & 13 \times 12 \times 11 \times 10 \times 9 \times 8 \times 7 \times 6 \times 5 \times 4 \times 3 \times 2 \times 1
+\end{aligned}
+$$
+    
+That's 80 unvigintillion, 658 vigintillion, 175 novemdecillion, 170 octodecillion, 943 septendecillion, 878 sexdecillion,
+571 quindecillion, 660 quattuordecillion, 636 tredecillion, 856 duodecillion, 403 undecillion, 766 decillion, 
+975 nonillion, 289 octillion, 505 septillion, 440 sextillion, 883 quintillion, 277 quadrillion, 824 trillion different
+possible shuffles. That's the equivalent of 92,924,164,943,483,731,073,341,747,530,419,088,680,881,141,123,138,046,082
+or 92.9 septendecillion Elons!<sup id="fnref-8">[8](../FOOTNOTES.md#fn-8)</sup> That's [alot](https://czep.net/weblog/52cards.html).
 
-It's strange... you'd think that as much money I've made for for so many people that I'd value their
-opinion more about these things, but the truth is, I don't. For me, the domain of a system is not the same thing as the
-utility of said domain. A well designed domain should be able to flower into an almost unlimited number of possible
-applications and perspectives. Stakeholders are thirsty, and thirsty, starving people aren't particularly creative. 
-They want their value NOW. They don't care about quality. They could give a flying fuck about flexibility. They just
-had to sell their souls to a room full of sociopathic investors, and need to hit that sweet sweet startup lottery, baby!
+## Combinations
 
-They're junkies. Gambling junkies. And man, now that they're sniffing that A.I. crack, it's like 1983 all over again. 
+A primary tool in how these permutations become manageable enough to play games with is [combinatorics](https://en.wikipedia.org/wiki/Combinatorics).
+This manageable, quantifiable breakdown of seeming randomness is why playing cards are so often exployed as
+contextual tools in such fields as [probability theory](https://en.wikipedia.org/wiki/Probability_theory),
+[discrete mathematics](https://en.wikipedia.org/wiki/Discrete_mathematics), and [game theory](https://en.wikipedia.org/wiki/Game_theory).
 
-It's only recently that I realized it. I should have noticed sooner, growning up around musicians duing the final days
-of the world [Freeway Ricky Ross](https://en.wikipedia.org/wiki/Freeway_Ricky_Ross) built. (Trust me, metal heads and
-gangsta rappers got nothing on orchestral brass players. Don't let the Ravel fool ya.)
+**WARNING: I am not a mathematician; a failing that will become more and more pronounced as we continue on with this journey.** 
 
-Having said that, I love you guys. Hey, late stage Capitalism is a hell of a drug. But I'm not getting high off my own
-supply. Let me cook. And when we cook, our muse is [Telos](../prelude/ch00_-telos.md). This is problem spelunking.
-Exploring a concept, and discovering how it realizes in digital form. It uses lenses of perspective,
-to give us windows into these ideas, and see how they manifest into practical tools and utilities. It's a journey, not 
-a destination.
+The particular game we are focused on is Poker. There are many variations of the game, but they all start with the basic 
+concept of each player having a hand made up of five cards. That doesn't matter if you're talking about 
+[5 Card Draw](https://en.wikipedia.org/wiki/Five-card_draw),
+[Stud](https://en.wikipedia.org/wiki/Stud_poker), [Omaha 8 or Better](https://en.wikipedia.org/wiki/Omaha_hold_%27em#Omaha_hi-low_split-8_or_better), 
+[Razz](https://en.wikipedia.org/wiki/Razz_(poker)), [Texas Hold'em](https://en.wikipedia.org/wiki/Texas_hold_%27em), or
+[Chicago](https://en.wikipedia.org/wiki/Chicago_(poker_card_game)).
 
-I started this because I like watching poker shows, and I was curious about all the statistics and graphics that they
-show, and about the poker solvers that they talk about. I wanted to take the game, and try to distill it down to
-it's essence, and then see how the types that make it up can be shaped into more complex things. 
+Since the order of the cards doesn't matter in terms of the values of the individual hands, when it comes to determining
+the different possible hands that a player can have, we only care about the possible combinations.<sup id="fnref-9">[9](../FOOTNOTES.md#fn-9)</sup>
+
+The math nerds 🤓 would notate this as: 
+
+$$
+{}_{52}C_5 = \binom{52}{5} = \frac{52!}{5!\,(52-5)!}
+= \frac{52 \cdot 51 \cdot 50 \cdot 49 \cdot 48}{5 \cdot 4 \cdot 3 \cdot 2 \cdot 1}
+= \text{2,598,960}
+$$<sup id="fnref-10">[10](../FOOTNOTES.md#fn-10)</sup>
+
+The game is No Limit Texas Hold'em, specifically an exploration of playing cards, and how they can be digitally
+programmed to reflect the different perspectives that games of poker can have.<sup id="fnref-11">[11](../FOOTNOTES.md#fn-11)</sup>
+
+
+
+A 52 card deck is a wonder
 
 
 -------
