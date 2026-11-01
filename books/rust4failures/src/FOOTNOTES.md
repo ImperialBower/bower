@@ -106,6 +106,26 @@ $$
 = \text{2,598,960}
 $$
 
+
+In French notation, your formula ${}_nC_r = \frac{n!}{(n-r)!} \cdot \frac{1}{r!}$ becomes:
+
+$$
+C_n^p = \frac{A_n^p}{p!} = \frac{n!}{p!\,(n-p)!}
+$$
+
+French notation has a separate symbol for the first factor, $\frac{n!}{(n-p)!}$. That's $A_n^p$, the arrangements: the number of ordered ways to draw p items from n. A combination is an arrangement divided by the p! orderings, so your two-factor formula splits naturally into two steps.
+
+With the numbers for a 5-card hand:
+
+$$
+\begin{aligned}
+A_{52}^{5} &= \frac{52!}{(52-5)!} = 52 \times 51 \times 50 \times 49 \times 48 = \text{311 875 200} \\
+C_{52}^{5} &= \frac{A_{52}^{5}}{5!} = \fraext{2 598 960}
+\end{aligned}
+$$
+
+
+
 13 ranks, 4 suits,
 all easily stored and shuffled and thrown.
 
