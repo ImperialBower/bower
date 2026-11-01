@@ -1,7 +1,7 @@
 # Math in a bower book: `mathjax-support` or `mdbook-katex`
 
-1 November 2026 · written on branch `hover` at `a9b244d`. Nothing in this
-note has been applied to any book.
+1 November 2026 · written on branch `hover` at `a9b244d`. Applied to
+`rust4failures` the same day (`books/rust4failures/book.toml`).
 
 ## Summary
 
@@ -110,9 +110,10 @@ after = ["links", "bower"]
 # no-css = true                  # serve katex.min.css from theme/ instead of jsDelivr
 ```
 
-`after = ["links"]` was tested. `"bower"` in the list was not, because the
-test book had no bower directives. Check it on `hello-playbook` before
-relying on it.
+Tested with `"bower"` in the list on a copy of `rust4failures`, through
+`bower publish --target html`: formulas rendered, `\$` amounts and `$` in
+inline code were left alone, and no other page picked up KaTeX markup.
+`rust4failures` has math turned on with this block.
 
 ### Write
 
@@ -151,8 +152,8 @@ books/rust4failures/src/prelude/ch00a-introduction.md   (4 lines, e.g. :12, :16)
 books/rust4failures/src/old/ch00c-why_rust.md:150
 ```
 
-Change each `$` there to `\$` in the same commit that enables `mdbook-katex`
-for that book. Do the same for any poker book, where amounts like `$5/$10`
+Each of those `$` is now `\$`, except in `old/`, which is not in
+`SUMMARY.md`. Do the same for any poker book, where amounts like `$5/$10`
 are common. The other way round is to enable the preprocessor only in the
 books that need math, which for now means `hello-playbook`.
 
