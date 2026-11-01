@@ -207,3 +207,93 @@ pub fn arb_plain_lines() -> impl Strategy<Value = Vec<String>> {
 pub fn arb_words() -> impl Strategy<Value = Vec<String>> {
     prop::collection::vec(line(), 0..=4)
 }
+
+/// Cutting a book's `create` fences into part groups (EPIC-24): the same
+/// writes, spelled as several fences with prose between.
+pub struct PartSplit;
+
+impl PartSplit {
+    /// An arbitrary valid book, the same book with every `create` fence cut
+    /// into parts at arbitrary points, and their catalog. Odd parts are
+    /// fenced `rust,ignore`, which still matches a `rust` head.
+    pub fn arb() -> impl Strategy<Value = (BookSource, BookSource, RepoCatalog)> {
+        (arb_book(), prop::collection::vec(any::<usize>(), 0..=4)).prop_map(
+            |((book, catalog), cuts)| {
+                let cut = Self::cut(&book, &cuts);
+                (book, cut, catalog)
+            },
+        )
+    }
+
+    /// `book` with each `create` fence of n lines cut before line index
+    /// `c % n` for every `c` in `cuts` (a cut at 0 is no cut).
+    #[must_use]
+    pub fn cut(book: &BookSource, cuts: &[usize]) -> BookSource {
+        let chapters = book
+            .chapters
+            .iter()
+            .map(|c| Chapter::new(&c.path, &Self::cut_text(&c.text, cuts)))
+            .collect();
+        BookSource::from_chapters(chapters)
+    }
+
+    fn cut_text(text: &str, cuts: &[usize]) -> String {
+        let lines: Vec<&str> = text.lines().collect();
+        let mut out = String::new();
+        let mut i = 0;
+        while i < lines.len() {
+            let line = lines[i];
+            i += 1;
+            if !(line.contains("op=\"create\"") && line.ends_with(" -->")) {
+                out.push_str(line);
+                out.push('\n');
+                continue;
+            }
+            // The head, then its fence: opener, body, closer.
+            let _ = writeln!(out, "{} part=\"p0\" -->", line.trim_end_matches(" -->"));
+            out.push_str(lines[i]);
+            out.push('\n');
+            let body_start = i + 1;
+            let mut end = body_start;
+            while !lines[end].starts_with("```") {
+                end += 1;
+            }
+            let body = &lines[body_start..end];
+            let mut at: Vec<usize> = cuts
+                .iter()
+                .map(|c| c % body.len())
+                .filter(|&k| k > 0)
+                .collect();
+            at.sort_unstable();
+            at.dedup();
+            for (k, l) in body.iter().enumerate() {
+                if let Some(n) = at.iter().position(|&a| a == k) {
+                    let info = if n % 2 == 0 { "rust,ignore" } else { "rust" };
+                    let _ = write!(
+                        out,
+                        "```\n\nProse between parts.\n\n<!-- bower part=\"p{}\" -->\n```{info}\n",
+                        n + 1
+                    );
+                }
+                out.push_str(l);
+                out.push('\n');
+            }
+            i = end;
+        }
+        out
+    }
+
+    /// Lock text with every chapter line number removed: cutting a fence
+    /// adds lines, so later anchors move, and nothing else may.
+    #[must_use]
+    pub fn unlined(lock: &str) -> String {
+        let mut out = String::with_capacity(lock.len());
+        let mut rest = lock;
+        while let Some(at) = rest.find(".md:") {
+            out.push_str(&rest[..at + 3]);
+            rest = rest[at + 4..].trim_start_matches(|c: char| c.is_ascii_digit());
+        }
+        out.push_str(rest);
+        out
+    }
+}

@@ -19,6 +19,20 @@ pub struct BlockContent {
     pub lines: Vec<String>,
 }
 
+/// One fence of a block written in parts (EPIC-24): where its directive sits,
+/// and which of the joined block's `content.lines` it holds.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Part {
+    pub name: String,
+    pub loc: Location,
+    /// This fence's own info string (`rust`, `rust,ignore`, …).
+    pub info: String,
+    /// Half-open range into the joined block's `content.lines`.
+    pub lines: std::ops::Range<usize>,
+    /// This fence's own `show=`; a continuation does not inherit its head's.
+    pub show: Option<String>,
+}
+
 /// One fully-resolved annotated block: directive defaults applied, include
 /// resolved, keys validated. This is the unit [`crate::step`] groups into
 /// steps.
@@ -74,6 +88,43 @@ pub struct Block {
     /// description. Like a play cell it never joins a step or touches a tree;
     /// [`crate::plan`] binds it to its branch by name.
     pub pr_block: bool,
+    /// Empty for an ordinary block. For a block written in parts (EPIC-24),
+    /// one entry per fence in document order; `content.lines` is their
+    /// concatenation, and every other field is the head's.
+    pub parts: Vec<Part>,
+}
+
+impl Block {
+    /// The block as each of its fences: the same keys, with that fence's
+    /// `loc`, info string, `show`, and lines. An ordinary block yields
+    /// itself.
+    #[must_use]
+    pub fn fences(&self) -> Vec<Block> {
+        if self.parts.is_empty() {
+            return vec![self.clone()];
+        }
+        self.parts
+            .iter()
+            .map(|p| Block {
+                loc: p.loc.clone(),
+                show: p.show.clone(),
+                content: BlockContent {
+                    info: p.info.clone(),
+                    lines: self.content.lines[p.lines.clone()].to_vec(),
+                },
+                parts: Vec::new(),
+                ..self.clone()
+            })
+            .collect()
+    }
+
+    /// Where the block's last fence sits: its own directive, or for a block
+    /// written in parts, the last part's. What follows the block on the page
+    /// (an exercise box) belongs after this one.
+    #[must_use]
+    pub fn end_loc(&self) -> &Location {
+        self.parts.last().map_or(&self.loc, |p| &p.loc)
+    }
 }
 
 /// Extract every annotated block from the book, in document order.
@@ -100,6 +151,7 @@ fn scan_chapter(
 ) {
     let lines: Vec<&str> = chapter.text.lines().collect();
     let mut heading: Option<String> = None;
+    let mut group: Option<PartGroup> = None;
     let mut i = 0_usize;
 
     while i < lines.len() {
@@ -120,22 +172,56 @@ fn scan_chapter(
         if Directive::is_directive_line(line) {
             let loc = Location::new(&chapter.path, i + 1);
             match Directive::parse(line, &loc) {
-                Err(errs) => errors.extend(errs),
-                Ok(directive) => {
+                Err(errs) => {
+                    // Still a directive, so it ends the open group; what
+                    // follows is judged against nothing until it is fixed.
+                    errors.extend(errs);
+                    PartGroup::close(&mut group, blocks, errors);
+                    group = Some(PartGroup::absorbing());
+                }
+                Ok(directive) if PartGroup::is_continuation(&directive) => {
                     let (content, next) = capture_block(&lines, i + 1, &loc, errors);
-                    if let Some(block) = resolve(
-                        directive,
-                        content,
-                        &loc,
-                        chapter,
-                        book,
-                        catalog,
-                        heading.clone(),
-                        *seq,
-                        errors,
-                    ) {
-                        blocks.push(block);
-                        *seq += 1;
+                    PartGroup::continue_open(&mut group, &directive, content, &loc, errors);
+                    i = next;
+                    continue;
+                }
+                Ok(directive) => {
+                    PartGroup::close(&mut group, blocks, errors);
+                    let part = directive.part.clone();
+                    if part.is_some() && directive.include.is_some() {
+                        errors.push(BowerError::PartForeignKey {
+                            loc: loc.clone(),
+                            key: "part".to_string(),
+                        });
+                    }
+                    let (content, next) = capture_block(&lines, i + 1, &loc, errors);
+                    let resolved = if part.is_some() && directive.include.is_some() {
+                        None
+                    } else {
+                        resolve(
+                            directive,
+                            content,
+                            &loc,
+                            chapter,
+                            book,
+                            catalog,
+                            heading.clone(),
+                            *seq,
+                            errors,
+                        )
+                    };
+                    match (part, resolved) {
+                        (None, Some(block)) => {
+                            blocks.push(block);
+                            *seq += 1;
+                        }
+                        (None, None) => {}
+                        (Some(name), resolved) => {
+                            group = Some(PartGroup::open(name, resolved, errors));
+                            if group.as_ref().is_some_and(|g| g.head.is_some()) {
+                                *seq += 1;
+                            }
+                        }
                     }
                     i = next;
                     continue;
@@ -143,6 +229,196 @@ fn scan_chapter(
             }
         }
         i += 1;
+    }
+    // A group never crosses chapters.
+    PartGroup::close(&mut group, blocks, errors);
+}
+
+/// An open run of part fences (EPIC-24): the head, if it resolved, and the
+/// continuations after it so far. Closing it folds them into the one block
+/// they write, so steps, trees, and the lock never learn the word.
+pub(crate) struct PartGroup {
+    /// `None` when the head was refused: its continuations are then absorbed
+    /// quietly, because the head's own error is the one to fix.
+    head: Option<Block>,
+    head_name: String,
+    rest: Vec<(Part, Vec<String>)>,
+}
+
+impl PartGroup {
+    /// A continuation carries `part` and names no repo: everything else it
+    /// inherits from its head. (A head is a tree block, and every tree block
+    /// names its repo, directly or through `include`.)
+    fn is_continuation(d: &Directive) -> bool {
+        d.part.is_some() && d.repo.is_none() && d.include.is_none()
+    }
+
+    /// The keys on a continuation other than `part` and `show`, in directive
+    /// key-table order.
+    fn foreign_keys(d: &Directive) -> Vec<&'static str> {
+        [
+            ("file", d.file.is_some()),
+            ("op", d.op.is_some()),
+            ("step", d.step.is_some()),
+            ("msg", d.msg.is_some()),
+            ("expect", d.expect.is_some()),
+            ("region", d.region.is_some()),
+            ("src", d.src.is_some()),
+            ("hidden", d.hidden.is_some()),
+            ("after", d.after.is_some()),
+            ("notebook", d.notebook.is_some()),
+            ("paths", !d.paths.is_empty()),
+            ("exercise", d.exercise.is_some()),
+            ("output", d.output.is_some()),
+            ("run", d.run.is_some()),
+            ("branch", d.branch.is_some()),
+            ("from", d.from.is_some()),
+            ("merge", d.merge.is_some()),
+            ("pr", d.pr.is_some()),
+        ]
+        .into_iter()
+        .filter_map(|(key, set)| set.then_some(key))
+        .collect()
+    }
+
+    /// The language a fence is written in: the info string's first token, so
+    /// `rust` and `rust,ignore` agree.
+    fn language(info: &str) -> &str {
+        info.split([',', ' ']).next().unwrap_or_default().trim()
+    }
+
+    /// Open a group on a head. A head whose op writes no text cannot be
+    /// split, and is refused here; `resolved` is `None` when the head was
+    /// already refused for another reason.
+    fn open(name: String, resolved: Option<Block>, errors: &mut Errors) -> Self {
+        let head = resolved.filter(|b| {
+            let writes_text = b.op.needs_block();
+            if !writes_text {
+                errors.push(BowerError::PartForeignKey {
+                    loc: b.loc.clone(),
+                    key: "part".to_string(),
+                });
+            }
+            writes_text
+        });
+        Self {
+            head,
+            head_name: name,
+            rest: Vec::new(),
+        }
+    }
+
+    /// A group with no head: it takes the continuations after a directive
+    /// that was already refused, and reports nothing more about them.
+    fn absorbing() -> Self {
+        Self {
+            head: None,
+            head_name: String::new(),
+            rest: Vec::new(),
+        }
+    }
+
+    /// Add a continuation's fence to the open group, or report why it cannot
+    /// join one.
+    fn continue_open(
+        group: &mut Option<Self>,
+        d: &Directive,
+        content: Option<BlockContent>,
+        loc: &Location,
+        errors: &mut Errors,
+    ) {
+        let name = d.part.clone().unwrap_or_default();
+        let Some(open) = group else {
+            errors.push(BowerError::PartWithoutHead {
+                loc: loc.clone(),
+                name,
+            });
+            return;
+        };
+        let before = errors.len();
+        for key in Self::foreign_keys(d) {
+            errors.push(BowerError::PartForeignKey {
+                loc: loc.clone(),
+                key: key.to_string(),
+            });
+        }
+        let Some(content) = content else {
+            errors.push(BowerError::DirectiveWithoutBlock { loc: loc.clone() });
+            return;
+        };
+        if errors.len() > before || open.head.is_none() {
+            return;
+        }
+        open.rest.push((
+            Part {
+                name,
+                loc: loc.clone(),
+                info: content.info,
+                lines: 0..0, // set by `join`, which knows where each part lands
+                show: d.show.clone(),
+            },
+            content.lines,
+        ));
+    }
+
+    /// Fold the open group, if any, into its block and push it.
+    fn close(group: &mut Option<Self>, blocks: &mut Vec<Block>, errors: &mut Errors) {
+        let Some(Self {
+            head: Some(mut head),
+            head_name,
+            rest,
+        }) = group.take()
+        else {
+            return;
+        };
+        if rest.is_empty() {
+            // A single part is an ordinary block that happens to be named.
+            blocks.push(head);
+            return;
+        }
+        let n = head.content.lines.len();
+        head.parts.push(Part {
+            name: head_name,
+            loc: head.loc.clone(),
+            info: head.content.info.clone(),
+            lines: 0..n,
+            show: head.show.clone(),
+        });
+        blocks.push(Self::join(head, rest, errors));
+    }
+
+    /// Join `head` (already holding its own [`Part`]) and `rest` into one
+    /// block. A continuation refused for a duplicate name or a language
+    /// mismatch is reported and left out.
+    pub(crate) fn join(
+        mut head: Block,
+        rest: Vec<(Part, Vec<String>)>,
+        errors: &mut Errors,
+    ) -> Block {
+        let language = Self::language(&head.content.info).to_string();
+        for (mut part, lines) in rest {
+            if head.parts.iter().any(|p| p.name == part.name) {
+                errors.push(BowerError::DuplicatePart {
+                    loc: part.loc,
+                    name: part.name,
+                });
+                continue;
+            }
+            let theirs = Self::language(&part.info);
+            if theirs != language {
+                errors.push(BowerError::PartLanguageMismatch {
+                    loc: part.loc.clone(),
+                    head: language.clone(),
+                    part: theirs.to_string(),
+                });
+                continue;
+            }
+            let start = head.content.lines.len();
+            head.content.lines.extend(lines);
+            part.lines = start..head.content.lines.len();
+            head.parts.push(part);
+        }
+        head
     }
 }
 
@@ -432,6 +708,7 @@ fn resolve(
         merge: directive.merge,
         pr: directive.pr,
         pr_block,
+        parts: Vec::new(),
     })
 }
 
@@ -822,6 +1099,241 @@ mod block_tests {
                 "{key}: {errors}"
             );
         }
+    }
+
+    // ---- EPIC-24: one file written as several fences --------------------
+
+    const THREE_PARTS: &str = "# Env\n\n<!-- bower repo=\"failers\" step=\"env\" file=\"examples/pkenv.rs\" part=\"use\" -->\n```rust\nuse std::env;\n```\n\nThen the function opens.\n\n<!-- bower part=\"open\" -->\n```rust,ignore\nfn main() {\n    let _ = env::args();\n```\n\nAnd closes.\n\n<!-- bower part=\"close\" -->\n```rust\n}\n```\n";
+
+    /// Helpers for the part-group tests.
+    struct Parts;
+
+    impl Parts {
+        fn errors_of(text: &str) -> Errors {
+            extract(&book(text), &catalog()).1
+        }
+    }
+
+    #[test]
+    fn extract__part_group_joins_into_one_block() {
+        let (blocks, errors) = extract(&book(THREE_PARTS), &catalog());
+        assert!(errors.is_empty(), "{errors}");
+        assert_eq!(blocks.len(), 1, "{blocks:?}");
+        let b = &blocks[0];
+        assert_eq!(b.loc.line, 3);
+        assert_eq!(b.content.info, "rust");
+        assert_eq!(
+            b.content.lines,
+            vec![
+                "use std::env;",
+                "fn main() {",
+                "    let _ = env::args();",
+                "}"
+            ]
+        );
+        let names: Vec<&str> = b.parts.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["use", "open", "close"]);
+        let lines: Vec<_> = b.parts.iter().map(|p| p.lines.clone()).collect();
+        assert_eq!(lines, [0..1, 1..3, 3..4]);
+        let at: Vec<usize> = b.parts.iter().map(|p| p.loc.line).collect();
+        assert_eq!(at, [3, 10, 18]);
+        assert_eq!(b.parts[1].info, "rust,ignore");
+    }
+
+    #[test]
+    fn extract__continuation_inherits_head_keys() {
+        let (blocks, errors) = extract(&book(THREE_PARTS), &catalog());
+        assert!(errors.is_empty(), "{errors}");
+        let fences = blocks[0].fences();
+        assert_eq!(fences.len(), 3);
+        for f in &fences {
+            assert_eq!(f.file.as_deref(), Some("examples/pkenv.rs"));
+            assert_eq!(f.step.as_deref(), Some("env"));
+            assert_eq!(f.op, Op::Create);
+        }
+        assert_eq!(fences[1].loc.line, 10);
+        assert_eq!(fences[1].content.info, "rust,ignore");
+        assert_eq!(
+            fences[1].content.lines,
+            vec!["fn main() {", "    let _ = env::args();"]
+        );
+        assert_eq!(blocks[0].end_loc().line, 18);
+    }
+
+    #[test]
+    fn extract__a_single_part_is_an_ordinary_block() {
+        let src = "<!-- bower repo=\"failers\" file=\"a.rs\" part=\"only\" -->\n```rust\nx\n```\n";
+        let (blocks, errors) = extract(&book(src), &catalog());
+        assert!(errors.is_empty(), "{errors}");
+        assert_eq!(blocks[0].content.lines, vec!["x"]);
+        assert_eq!(blocks[0].fences().len(), 1);
+    }
+
+    #[test]
+    fn extract__seq_advances_once_per_group() {
+        let src = format!(
+            "{THREE_PARTS}\n<!-- bower repo=\"failers\" file=\"b.rs\" -->\n```rust\ny\n```\n"
+        );
+        let (blocks, errors) = extract(&book(&src), &catalog());
+        assert!(errors.is_empty(), "{errors}");
+        let seqs: Vec<usize> = blocks.iter().map(|b| b.seq_in_book).collect();
+        assert_eq!(seqs, [0, 1]);
+    }
+
+    #[test]
+    fn extract__group_ends_at_the_next_directive() {
+        let src = "<!-- bower repo=\"failers\" file=\"a.rs\" part=\"one\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" file=\"b.rs\" -->\n```rust\ny\n```\n<!-- bower part=\"two\" -->\n```rust\nz\n```\n";
+        let errors = Parts::errors_of(src);
+        assert!(
+            matches!(&errors.0[..], [BowerError::PartWithoutHead { loc, name }] if loc.line == 9 && name == "two"),
+            "{errors}"
+        );
+    }
+
+    #[test]
+    fn extract__continuation_without_head_is_refused() {
+        let errors = Parts::errors_of("<!-- bower part=\"two\" -->\n```rust\nz\n```\n");
+        assert!(
+            matches!(&errors.0[..], [BowerError::PartWithoutHead { loc, .. }] if loc.line == 1),
+            "{errors}"
+        );
+    }
+
+    #[test]
+    fn extract__duplicate_part_name_is_refused() {
+        let src = "<!-- bower repo=\"failers\" file=\"a.rs\" part=\"one\" -->\n```rust\nx\n```\n<!-- bower part=\"one\" -->\n```rust\ny\n```\n";
+        let errors = Parts::errors_of(src);
+        assert!(
+            matches!(&errors.0[..], [BowerError::DuplicatePart { loc, name }] if loc.line == 5 && name == "one"),
+            "{errors}"
+        );
+    }
+
+    #[test]
+    fn extract__continuation_with_tree_key_is_refused() {
+        let src = "<!-- bower repo=\"failers\" file=\"a.rs\" part=\"one\" -->\n```rust\nx\n```\n<!-- bower part=\"two\" file=\"b.rs\" -->\n```rust\ny\n```\n";
+        let errors = Parts::errors_of(src);
+        assert!(
+            matches!(&errors.0[..], [BowerError::PartForeignKey { loc, key }] if loc.line == 5 && key == "file"),
+            "{errors}"
+        );
+    }
+
+    #[test]
+    fn extract__part_on_delete_is_refused() {
+        for directive in [
+            "<!-- bower repo=\"failers\" file=\"a.rs\" op=\"delete\" part=\"one\" -->",
+            "<!-- bower repo=\"failers\" op=\"none\" part=\"one\" -->",
+            "<!-- bower repo=\"failers\" output=\"check\" part=\"one\" -->\n```text\nx\n```",
+            "<!-- bower repo=\"failers\" notebook=\"play\" part=\"one\" -->\n```python\nx\n```",
+        ] {
+            let src = format!(
+                "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n{directive}\n"
+            );
+            let errors = Parts::errors_of(&src);
+            assert!(
+                matches!(&errors.0[..], [BowerError::PartForeignKey { loc, key }] if loc.line == 5 && key == "part"),
+                "{directive}: {errors}"
+            );
+        }
+    }
+
+    #[test]
+    fn extract__part_on_a_non_text_op_says_so() {
+        let errors = Parts::errors_of(
+            "<!-- bower repo=\"failers\" file=\"a.rs\" op=\"delete\" part=\"one\" -->\n",
+        );
+        let text = errors.to_string();
+        assert!(
+            text.contains("op create, replace, append, or region"),
+            "{text}"
+        );
+        assert!(!text.contains("include"), "{text}");
+    }
+
+    #[test]
+    fn extract__a_malformed_directive_closes_the_group() {
+        // A broken directive is still a directive: the continuation after it
+        // must not be judged against the head before it.
+        let src = "<!-- bower repo=\"failers\" file=\"a.rs\" part=\"one\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" file=\"Cargo.toml\" part=\"deps\" fiel=\"x\" -->\n```toml\na = 1\n```\n<!-- bower part=\"one\" -->\n```toml\nb = 2\n```\n";
+        let errors = Parts::errors_of(src);
+        assert!(
+            matches!(&errors.0[..], [BowerError::UnknownKey { key, .. }] if key == "fiel"),
+            "{errors}"
+        );
+    }
+
+    #[test]
+    fn extract__part_with_include_is_refused() {
+        let mut src = book("<!-- bower include=\"blocks/rank.md\" part=\"one\" -->\n");
+        src.library.insert(
+            "blocks/rank.md".to_string(),
+            "<!-- bower repo=\"failers\" file=\"src/rank.rs\" -->\n```rust\nx\n```\n".to_string(),
+        );
+        let (blocks, errors) = extract(&src, &catalog());
+        assert!(blocks.is_empty(), "{blocks:?}");
+        assert!(
+            matches!(&errors.0[..], [BowerError::PartForeignKey { key, .. }] if key == "part"),
+            "{errors}"
+        );
+    }
+
+    #[test]
+    fn extract__part_language_mismatch_is_refused() {
+        let src = "<!-- bower repo=\"failers\" file=\"a.rs\" part=\"one\" -->\n```rust\nx\n```\n<!-- bower part=\"two\" -->\n```toml\ny\n```\n";
+        let errors = Parts::errors_of(src);
+        assert!(
+            matches!(&errors.0[..], [BowerError::PartLanguageMismatch { loc, head, part }] if loc.line == 5 && head == "rust" && part == "toml"),
+            "{errors}"
+        );
+    }
+
+    #[test]
+    fn extract__parts_do_not_cross_chapters() {
+        let src = BookSource::from_chapters(vec![
+            Chapter::new(
+                "ch01.md",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" part=\"one\" -->\n```rust\nx\n```\n",
+            ),
+            Chapter::new("ch02.md", "<!-- bower part=\"two\" -->\n```rust\ny\n```\n"),
+        ]);
+        let (blocks, errors) = extract(&src, &catalog());
+        assert_eq!(blocks.len(), 1);
+        assert!(
+            matches!(&errors.0[..], [BowerError::PartWithoutHead { loc, .. }] if loc.chapter == "ch02.md"),
+            "{errors}"
+        );
+    }
+
+    #[test]
+    fn extract__continuation_needs_its_fence() {
+        let src = "<!-- bower repo=\"failers\" file=\"a.rs\" part=\"one\" -->\n```rust\nx\n```\n<!-- bower part=\"two\" -->\nprose\n";
+        let errors = Parts::errors_of(src);
+        assert!(
+            matches!(&errors.0[..], [BowerError::DirectiveWithoutBlock { loc }] if loc.line == 5),
+            "{errors}"
+        );
+    }
+
+    #[test]
+    fn extract__continuations_of_a_refused_head_add_no_noise() {
+        // The head's own error is the one to fix; its parts are not orphans.
+        let src = "<!-- bower repo=\"typo\" file=\"a.rs\" part=\"one\" -->\n```rust\nx\n```\n<!-- bower part=\"two\" -->\n```rust\ny\n```\n";
+        let errors = Parts::errors_of(src);
+        assert!(
+            matches!(&errors.0[..], [BowerError::UnknownRepo { .. }]),
+            "{errors}"
+        );
+    }
+
+    #[test]
+    fn extract__continuation_show_is_its_own() {
+        let src = "<!-- bower repo=\"failers\" file=\"a.rs\" part=\"one\" show=\"a\" -->\n```rust\n// bower:show begin a\nx\n// bower:show end\n```\n<!-- bower part=\"two\" -->\n```rust\ny\n```\n";
+        let (blocks, errors) = extract(&book(src), &catalog());
+        assert!(errors.is_empty(), "{errors}");
+        let fences = blocks[0].fences();
+        assert_eq!(fences[0].show.as_deref(), Some("a"));
+        assert_eq!(fences[1].show, None);
     }
 
     #[test]

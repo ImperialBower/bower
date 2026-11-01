@@ -7,13 +7,23 @@ something that happened off-camera.
 
 ## A library to test
 
-<!-- bower repo="hello-playbook" step="greet-lib" file="src/lib.rs" msg="feat: greet(), extracted into a library" -->
+<!-- bower repo="hello-playbook" step="greet-lib" file="src/lib.rs" msg="feat: greet(), extracted into a library" part="header" -->
 
 ```rust
 //! A greeting, and nothing else.
 
 // bower:begin mods
 // bower:end mods
+```
+
+The `mods` region is empty and has no blank line around it. Its blank line will
+arrive as part of its contents later, so that emptying the region again does not
+leave a double blank line behind — which the formatter, installed in chapter 3,
+would reject.
+
+<!-- bower part="greet" -->
+
+```rust
 // bower:begin greet
 /// Build a greeting for `name`.
 #[must_use]
@@ -22,11 +32,6 @@ pub fn greet(name: &str) -> String {
 }
 // bower:end greet
 ```
-
-The `mods` region is empty and has no blank line around it. Its blank line will
-arrive as part of its contents later, so that emptying the region again does not
-leave a double blank line behind — which the formatter, installed in chapter 3,
-would reject.
 
 <!-- bower repo="hello-playbook" step="greet-lib" file="src/main.rs" op="replace" -->
 

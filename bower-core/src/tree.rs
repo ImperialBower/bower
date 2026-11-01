@@ -485,6 +485,7 @@ mod tree_tests {
             merge: None,
             pr: None,
             pr_block: false,
+            parts: Vec::new(),
         }
     }
 

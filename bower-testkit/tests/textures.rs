@@ -116,3 +116,34 @@ fn texture__error_codes_come_from_the_headline() {
     );
     assert!(error_codes(&normalize(textures::TEST_PANIC, &scrub())).is_empty());
 }
+
+#[test]
+fn part_split__cuts_a_create_fence_into_a_part_group() {
+    let book = BookSource::from_chapters(vec![Chapter::new(
+        "c.md",
+        "<!-- bower repo=\"gen\" file=\"f0.rs\" op=\"create\" -->\n```rust\na\nb\nc\n```\n",
+    )]);
+    let cut = PartSplit::cut(&book, &[1, 5]);
+    let text = &cut.chapters[0].text;
+    assert!(text.contains("part=\"p0\""), "{text}");
+    assert!(
+        text.contains("<!-- bower part=\"p1\" -->\n```rust,ignore\nb\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("<!-- bower part=\"p2\" -->\n```rust\nc\n"),
+        "{text}"
+    );
+    let catalog = RepoCatalog::from_names(&["gen"]);
+    let p = plan(&cut, &catalog).unwrap();
+    assert_eq!(p.repos[0].steps[0].displays.len(), 3);
+    assert_eq!(p.repos[0].steps[0].tree.text("f0.rs"), Some("a\nb\nc\n"));
+}
+
+#[test]
+fn part_split__unlined_drops_only_chapter_line_numbers() {
+    assert_eq!(
+        PartSplit::unlined("001 s anchor=ch/a.md:12 files=a.rs\n    output check at=b.md:3\n"),
+        "001 s anchor=ch/a.md files=a.rs\n    output check at=b.md\n"
+    );
+}

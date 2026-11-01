@@ -21,6 +21,10 @@
 
 - [Continuous Integration](2ndPerspective/ch02-cicd.md)
 
+---
+
+[Footnotes](FOOTNOTES.md)
+
 
 [//]: # (- [Init]&#40;ch02-init.md&#41;)
 

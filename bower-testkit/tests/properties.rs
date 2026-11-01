@@ -17,6 +17,9 @@
 //! 9. **A branch head is its line's last step.**
 //! 10. **The plan is blind to parts** — two books that differ only in their
 //!     part marks plan, and lock, identically (EPIC-17).
+//! 11. **A fence cut into parts is the same write** — a book whose `create`
+//!     fences are cut into part groups plans to the same trees and, line
+//!     numbers aside, the same lock; and its line map stays exact (EPIC-24).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -63,6 +66,38 @@ proptest! {
         let a = lock_text(&plan(&book, &catalog).unwrap());
         let b = lock_text(&plan(&book, &catalog).unwrap());
         prop_assert_eq!(a, b);
+    }
+
+    #[test]
+    fn a_fence_cut_into_parts_is_the_same_write((uncut, cut, catalog) in PartSplit::arb()) {
+        let a = plan(&uncut, &catalog).unwrap();
+        let b = plan(&cut, &catalog);
+        prop_assert!(b.is_ok(), "cut book failed:\n{}", b.unwrap_err());
+        let b = b.unwrap();
+        prop_assert_eq!(
+            PartSplit::unlined(&lock_text(&a)),
+            PartSplit::unlined(&lock_text(&b))
+        );
+        for (ra, rb) in a.repos.iter().zip(&b.repos) {
+            prop_assert_eq!(ra.steps.len(), rb.steps.len());
+            for (sa, sb) in ra.steps.iter().zip(&rb.steps) {
+                prop_assert_eq!(&sa.tree, &sb.tree);
+            }
+            for step in &rb.steps {
+                for display in &step.displays {
+                    for (span, range) in display.spans.iter().zip(&display.ranges) {
+                        let Some(range) = range else { continue };
+                        let text = step.tree.text(&range.file).unwrap();
+                        let lines: Vec<&str> = text.lines().collect();
+                        let keep = catalog.spec(&rb.repo).keep_region_markers;
+                        prop_assert_eq!(
+                            lines[range.start - 1..range.end].to_vec(),
+                            span.mapped_lines(keep)
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]

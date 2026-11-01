@@ -56,6 +56,53 @@ pub struct BlockDisplay {
     /// Parallel to `spans`; `None` for spans with nothing mappable
     /// (e.g. an all-hidden span in a `hidden="false"` block).
     pub ranges: Vec<Option<LineRange>>,
+    /// For one fence of a block written in parts (EPIC-24): its place, as
+    /// (1-based index, count). `None` for an ordinary block.
+    pub part: Option<(usize, usize)>,
+}
+
+impl BlockDisplay {
+    /// [`resolve_ranges`], searching the file only from line index `floor`
+    /// (0-based) on: the end of the previous part's range, so each part of a
+    /// block anchors after the one before it. `floor = 0` is
+    /// [`resolve_ranges`].
+    pub fn resolve_ranges_from(
+        &mut self,
+        tree: &TreeState,
+        keep_region_markers: bool,
+        step: &str,
+        floor: usize,
+        errors: &mut Errors,
+    ) {
+        let Some(file) = self.file.clone() else {
+            return;
+        };
+        let Some(text) = tree.text(&file) else {
+            return; // deleted later in the step, or binary; nothing to anchor
+        };
+        let file_lines: Vec<&str> = text.lines().collect();
+
+        for (i, span) in self.spans.iter().enumerate() {
+            let needle = span.mapped_lines(keep_region_markers);
+            if needle.is_empty() {
+                continue;
+            }
+            match find_window(&file_lines, &needle, floor) {
+                Some(start) => {
+                    self.ranges[i] = Some(LineRange {
+                        file: file.clone(),
+                        start: start + 1,
+                        end: start + needle.len(),
+                    });
+                }
+                None => errors.push(BowerError::SpanNotInTree {
+                    loc: self.loc.clone(),
+                    step: step.to_string(),
+                    file: file.clone(),
+                }),
+            }
+        }
+    }
 }
 
 struct Record {
@@ -207,42 +254,16 @@ pub fn resolve_ranges(
     step: &str,
     errors: &mut Errors,
 ) {
-    let Some(file) = display.file.clone() else {
-        return;
-    };
-    let Some(text) = tree.text(&file) else {
-        return; // deleted later in the step, or binary; nothing to anchor
-    };
-    let file_lines: Vec<&str> = text.lines().collect();
-
-    for (i, span) in display.spans.iter().enumerate() {
-        let needle = span.mapped_lines(keep_region_markers);
-        if needle.is_empty() {
-            continue;
-        }
-        match find_window(&file_lines, &needle) {
-            Some(start) => {
-                display.ranges[i] = Some(LineRange {
-                    file: file.clone(),
-                    start: start + 1,
-                    end: start + needle.len(),
-                });
-            }
-            None => errors.push(BowerError::SpanNotInTree {
-                loc: display.loc.clone(),
-                step: step.to_string(),
-                file: file.clone(),
-            }),
-        }
-    }
+    display.resolve_ranges_from(tree, keep_region_markers, step, 0, errors);
 }
 
-/// First index where `needle` appears as consecutive lines of `hay`.
-fn find_window(hay: &[&str], needle: &[&str]) -> Option<usize> {
+/// First index at or after `from` where `needle` appears as consecutive
+/// lines of `hay`.
+fn find_window(hay: &[&str], needle: &[&str], from: usize) -> Option<usize> {
     if needle.len() > hay.len() {
         return None;
     }
-    (0..=hay.len() - needle.len()).find(|&i| &hay[i..i + needle.len()] == needle)
+    (from..=hay.len() - needle.len()).find(|&i| &hay[i..i + needle.len()] == needle)
 }
 
 #[cfg(test)]
@@ -285,6 +306,7 @@ mod display_tests {
             merge: None,
             pr: None,
             pr_block: false,
+            parts: Vec::new(),
         }
     }
 
@@ -414,6 +436,21 @@ mod display_tests {
                 end: 2
             })
         );
+    }
+
+    #[test]
+    fn resolve_ranges_from__skips_matches_before_the_floor() {
+        let mut errors = Errors::default();
+        let mut d = analyze(&block(&["}"]), &mut errors);
+        let mut tree = TreeState::default();
+        tree.0.insert(
+            "src/rank.rs".to_string(),
+            crate::tree::FileBody::Text("fn a() {\n}\nfn b() {\n}\n".to_string()),
+        );
+        d.resolve_ranges_from(&tree, false, "s", 3, &mut errors);
+        assert!(errors.is_empty(), "{errors}");
+        let r = d.ranges[0].as_ref().unwrap();
+        assert_eq!((r.start, r.end), (4, 4));
     }
 
     #[test]

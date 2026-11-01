@@ -231,6 +231,10 @@ pub struct Directive {
     /// branch step, or, with no tree keys, the block form whose fence is the
     /// description.
     pub pr: Option<String>,
+    /// `part="name"` — this fence is one piece of a block written as several
+    /// fences (EPIC-24). On a tree block it opens a part group; alone (with
+    /// at most `show`) it continues the open one.
+    pub part: Option<String>,
 }
 
 impl Directive {
@@ -305,6 +309,12 @@ impl Directive {
                 "from" => d.from = Some(value),
                 "merge" => d.merge = Some(value),
                 "pr" => d.pr = Some(value),
+                "part" if value.trim().is_empty() => errors.push(BowerError::BadValue {
+                    loc: loc.clone(),
+                    key: "part".to_string(),
+                    value,
+                }),
+                "part" => d.part = Some(value),
                 "run" => d.run = Some(value),
                 "output" => match value.parse::<Capture>() {
                     Ok(c) => d.output = Some(c),
@@ -373,6 +383,8 @@ impl Directive {
             from: self.from.clone().or_else(|| defaults.from.clone()),
             merge: self.merge.clone().or_else(|| defaults.merge.clone()),
             pr: self.pr.clone().or_else(|| defaults.pr.clone()),
+            // A library entry is one fence; it never names a part of one.
+            part: self.part.clone(),
             paths: if self.paths.is_empty() {
                 defaults.paths.clone()
             } else {
@@ -479,6 +491,21 @@ mod directive_tests {
         assert_eq!(d.expect, Some(Expect::CompileFail));
         assert_eq!(d.hidden, Some(false));
         assert_eq!(d.after.as_deref(), Some("init"));
+    }
+
+    #[test]
+    fn parse__part_key_is_read() {
+        let d = Directive::parse("<!-- bower part=\"x\" -->", &loc()).unwrap();
+        assert_eq!(d.part.as_deref(), Some("x"));
+    }
+
+    #[test]
+    fn parse__empty_part_is_a_bad_value() {
+        let errs = Directive::parse("<!-- bower part=\"\" -->", &loc()).unwrap_err();
+        assert!(
+            matches!(&errs.0[0], BowerError::BadValue { key, .. } if key == "part"),
+            "{errs}"
+        );
     }
 
     #[test]

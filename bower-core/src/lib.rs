@@ -162,6 +162,20 @@ pub enum BowerError {
     OrphanShowEnd { loc: Location },
     /// A `show="…"` key named a span the block does not define.
     UnknownShowSpan { loc: Location, name: String },
+    /// A `part` continuation with no head before it in the chapter
+    /// (EPIC-24).
+    PartWithoutHead { loc: Location, name: String },
+    /// Two parts of one group share a name.
+    DuplicatePart { loc: Location, name: String },
+    /// A continuation carried a key other than `part` or `show`, or a head
+    /// carried `part` on an op that writes no text, or with `include`.
+    PartForeignKey { loc: Location, key: String },
+    /// A part's fence language differs from its head's.
+    PartLanguageMismatch {
+        loc: Location,
+        head: String,
+        part: String,
+    },
     /// A displayed span could not be located in the materialized tree.
     /// This is a kernel invariant violation surfaced as an error rather
     /// than a panic — if you see it, the line-map property test has a gap.
@@ -311,6 +325,10 @@ impl BowerError {
             | Self::NestedShowSpan { loc }
             | Self::OrphanShowEnd { loc }
             | Self::UnknownShowSpan { loc, .. }
+            | Self::PartWithoutHead { loc, .. }
+            | Self::DuplicatePart { loc, .. }
+            | Self::PartForeignKey { loc, .. }
+            | Self::PartLanguageMismatch { loc, .. }
             | Self::SpanNotInTree { loc, .. }
             | Self::PlayCellUnbound { loc }
             | Self::PlayCellUnknownStep { loc, .. }
@@ -450,6 +468,25 @@ impl std::fmt::Display for BowerError {
                     "{loc}: show=\"{name}\" names a span this block does not define"
                 )
             }
+            Self::PartWithoutHead { loc, name } => write!(
+                f,
+                "{loc}: part=\"{name}\" continues no block; a continuation follows a head (a tree block with `part`) in the same chapter, with no other directive between"
+            ),
+            Self::DuplicatePart { loc, name } => {
+                write!(f, "{loc}: part=\"{name}\" is already a part of this block")
+            }
+            Self::PartForeignKey { loc, key } if key == "part" => write!(
+                f,
+                "{loc}: `part` splits a fence written in this chapter by op create, replace, append, or region; this directive is not one"
+            ),
+            Self::PartForeignKey { loc, key } => write!(
+                f,
+                "{loc}: a part continuation takes only `part` and `show`, not `{key}`; it inherits the rest from its head"
+            ),
+            Self::PartLanguageMismatch { loc, head, part } => write!(
+                f,
+                "{loc}: part fence is `{part}` but its head is `{head}`; one file is written in one language"
+            ),
             Self::SpanNotInTree { loc, step, file } => write!(
                 f,
                 "{loc}: internal: displayed span from step `{step}` not found in materialized `{file}`"
