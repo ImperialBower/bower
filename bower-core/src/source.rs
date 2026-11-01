@@ -210,6 +210,10 @@ impl std::fmt::Display for RepoName {
 pub struct RepoSpec {
     /// Leave `// bower:begin/end` region markers in the materialized tree.
     pub keep_region_markers: bool,
+    /// Show those markers in the rendered book. Configured to follow
+    /// `keep_region_markers` unless a book says otherwise: a book that
+    /// teaches regions shows them even when its repo strips them.
+    pub show_region_markers: bool,
 }
 
 /// The declared repos a book may target. Directives naming anything else

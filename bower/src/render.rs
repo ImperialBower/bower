@@ -132,6 +132,11 @@ impl Renders {
                 k += 1;
             }
             let block = blocks.get(&directive_line);
+            // Region markers show only where the repo says so: by default the
+            // page follows the repo's files, which drop them.
+            if let Some(repo) = block.and_then(|(repo, _, _)| plan.repo(repo)) {
+                body.retain(|l| !repo.strips_line(l));
+            }
             // The link spec § 3.4 wants beside an elision: the whole file, not the
             // span. Built here because only `chapter` knows the block's step and
             // its repo's templates.
@@ -1455,6 +1460,61 @@ mod render_tests {
             assert!(header.contains("data-file=\"src/lib.rs\""), "{header}");
         }
         assert_eq!(headers.len(), 3, "{out}");
+    }
+
+    /// A file whose regions are empty when it is created.
+    const REGIONS_CH: &str = concat!(
+        "<!-- bower repo=\"r\" step=\"first\" file=\"Cargo.toml\" -->\n",
+        "```toml\n[dependencies]\n# bower:begin deps\n# bower:end deps\n\n[lints]\n```\n",
+    );
+
+    fn regions_plan(keep: bool) -> BookPlan {
+        let mut p = tiny_plan(REGIONS_CH);
+        p.repos[0].show_region_markers = keep;
+        p
+    }
+
+    #[test]
+    fn render__region_markers_are_dropped_unless_the_repo_shows_them() {
+        let out = chapter(
+            REGIONS_CH,
+            "src/ch01.md",
+            &regions_plan(false),
+            &no_links(),
+            Target::Html,
+        );
+        assert!(!out.contains("bower:begin"), "{out}");
+        assert!(!out.contains("bower:end"), "{out}");
+        assert!(out.contains("[dependencies]\n\n[lints]"), "{out}");
+    }
+
+    #[test]
+    fn render__region_markers_stay_when_the_repo_shows_them() {
+        let out = chapter(
+            REGIONS_CH,
+            "src/ch01.md",
+            &regions_plan(true),
+            &no_links(),
+            Target::Html,
+        );
+        assert!(
+            out.contains("# bower:begin deps\n# bower:end deps"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn render__a_bare_fence_keeps_its_region_markers() {
+        // A fence with no directive is prose about bower, not a block.
+        let ch = "```toml\n# bower:begin deps\n# bower:end deps\n```\n";
+        let out = chapter(
+            ch,
+            "src/ch01.md",
+            &regions_plan(false),
+            &no_links(),
+            Target::Html,
+        );
+        assert!(out.contains("# bower:begin deps"), "{out}");
     }
 
     #[test]

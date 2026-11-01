@@ -27,6 +27,9 @@ site_branch = "gh-pages"
 assets = "published"
 template = "template"
 keep_region_markers = false
+# The page shows the markers anyway: this book teaches regions, and its
+# chapters point at the marker lines. The repo's files still drop them.
+show_region_markers = true
 # Two commands, because the book distinguishes "does not compile" from
 # "compiles, tests fail". `bower verify` needs both to tell them apart.
 check = "cargo check"
