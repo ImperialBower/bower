@@ -138,6 +138,7 @@ edition = "2024"
 # bower:begin dependencies
 # bower:end dependencies
 
+[dev-dependencies]
 # bower:begin dev-dependencies
 # bower:end dev-dependencies
 
@@ -154,30 +155,6 @@ upper_case_acronyms = "allow"
 
 ### `[lints.clippy]`
 
-When I started working on this project, lints were set at the top of the primary file in the project, like this:
-
-```rust
-#![warn(clippy::pedantic)]
-
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
-    }
-}
-```
-
-Since Rust 1.74.0, the preferred method of setting lints is in the project's `Cargo.toml` file. One big benefit
-of this is that applies to all of the crates in the project, if you have more than one. 
-
 Let's break down the lint settings. 
 
 ### Pedantic Linting
@@ -190,7 +167,7 @@ Yes! [I'm have the power 💪!](https://www.youtube.com/watch?v=hzrsG1NE2CQ) Let
 
 The reason I've set `priority = -1` is to make sure that these lints go first, so that if I override any of them, such
 as `upper_case_acronyms`, I am sure that my settings hold. Since the linting doesn't ensure a specific order without
-a priority setting, this is how you lock it in. 
+a priority setting, this is how you lock it in.<sup id="fnref-1">[1](../FOOTNOTES.md#fn-1)</sup>
 
 ### Upper Case Acronyms
 
