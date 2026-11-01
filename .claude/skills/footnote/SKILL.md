@@ -55,6 +55,11 @@ Use `--dry-run` first only when the user asks to preview; otherwise just run it.
      outside: `> **ASIDE:**`, `> **ASIDE**:`, `> _ASIDE:_`. The quote runs
      to the next blank line. The `>` markers and the label are stripped; the
      rest goes over as-is. Ordinary blockquotes are left alone.
+   - an inline tail on a prose line: `...are immutable. ASIDE: As someone
+     who...`. Upper-case `ASIDE:` / `FOOTNOTE:` preceded by whitespace and
+     some text, running to the end of the line. The marker replaces the tail
+     in place. Ignored inside inline code, in `>` quotes, and when nothing but
+     a list bullet comes before it.
 3. **Marker** — a superscript link is glued, with no space, onto the end of
    the nearest prose line above where the block was:
    `...before them.<sup id="fnref-3">[3](../FOOTNOTES.md#fn-3)</sup>`.

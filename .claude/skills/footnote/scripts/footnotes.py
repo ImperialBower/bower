@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Move ```footnote / ```aside fences and `> ASIDE:` quotes into FOOTNOTES.md.
+"""Move ```footnote / ```aside fences, `> ASIDE:` quotes and inline ASIDE: tails into FOOTNOTES.md.
 
 Usage: footnotes.py BOOK_DIR [BOOK_DIR ...] [--dry-run]
 
@@ -7,9 +7,9 @@ BOOK_DIR is an mdBook root (the folder holding book.toml). Each run:
 
 1. Ensures `[Footnotes](FOOTNOTES.md)` is the last chapter in src/SUMMARY.md
    (as a suffix chapter, after a `---` separator) and that FOOTNOTES.md exists.
-2. Lifts every ```footnote / ```aside fence and `> ASIDE:` / `> FOOTNOTE:`
-   blockquote out of every chapter,
-   leaving a numbered marker glued to the end of the prose line above it.
+2. Lifts every ```footnote / ```aside fence, `> ASIDE:` / `> FOOTNOTE:`
+   blockquote, and inline `... text. ASIDE: note` tail (to end of line) out of
+   every chapter, leaving a numbered marker glued to the end of the prose line above it.
 3. Renumbers every footnote by where its marker appears in reading order
    (SUMMARY order, then top to bottom in the page) and rewrites FOOTNOTES.md
    to match, with a link back to each marker.
@@ -32,6 +32,11 @@ FOOTNOTE_LANGS = {"footnote", "aside"}
 QUOTE_OPEN = re.compile(
     r"^\s*>\s*([*_]{0,2})(?:ASIDE|FOOTNOTE)\s*(?:\1\s*:|:\s*\1)\s*(.*)$", re.IGNORECASE
 )
+
+# An aside written inline, mid-line: `...are immutable. ASIDE: As someone who...`.
+# It runs to the end of the line. Upper case only, so ordinary prose that
+# happens to say "aside:" is left alone.
+INLINE_OPEN = re.compile(r"(?<=\s)(?:ASIDE|FOOTNOTE):\s*(.*)$")
 
 # In a chapter: <sup id="fnref-3">[3](../FOOTNOTES.md#fn-3)</sup>
 MARKER = re.compile(
@@ -120,6 +125,24 @@ def quote_aside(lines, i):
     return [l.rstrip() for l in body], j - 1
 
 
+def inline_aside(line):
+    """If `line` is prose with an inline `ASIDE: ...` tail, return (head, body).
+
+    Skips quotes, a tail inside inline code, and a line that is only the label
+    (a bullet or nothing before it), which has no text to hang the marker on.
+    """
+    if line.lstrip().startswith(">") or not is_prose(line):
+        return None
+    for m in INLINE_OPEN.finditer(line):
+        head = line[: m.start()]
+        if head.count("`") % 2:
+            continue
+        if not re.sub(r"^\s*(?:[-*+]|\d+[.)])\s*", "", head).strip():
+            continue
+        return head.rstrip(), m.group(1).rstrip()
+    return None
+
+
 def extract_blocks(text, new_counter):
     """Pull footnote/aside fences and `> ASIDE:` quotes out of one chapter.
 
@@ -137,6 +160,13 @@ def extract_blocks(text, new_counter):
         if quote:
             body, j = quote
         elif not m:
+            inline = inline_aside(lines[i])
+            if inline:
+                new_counter[0] += 1
+                key = f"new{new_counter[0]}"
+                bodies[key] = inline[1]
+                marker = f'<sup id="fnref-{key}">[?]({FOOTNOTES}#fn-{key})</sup>'
+                lines[i] = inline[0] + marker
             out.append([lines[i], False])
             if pending and is_prose(lines[i]):
                 out[-1][0] = lines[i].rstrip() + "".join(pending)
