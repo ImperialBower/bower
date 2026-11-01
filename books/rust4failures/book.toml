@@ -15,9 +15,11 @@ command = "mdbook-bower"
 
 [output.html]
 default-theme = "ayu"
-additional-css = ["theme/step-meta.css"]
-# No additional-js: a page with a ```bowery table (EPIC-21) loads bowery's
-# module itself, and a page without one loads nothing.
+additional-css = ["theme/step-meta.css", "theme/whole-file.css"]
+# One script: the "whole file" popup over a block written in parts (EPIC-24),
+# inert on a page without one. A page with a ```bowery table (EPIC-21) loads
+# bowery's module itself.
+additional-js = ["theme/whole-file.js"]
 
 # No "Run this code" button. mdBook offers one on every Rust block, which
 # sends the snippet to play.rust-lang.org wrapped in its own `fn main()`.
