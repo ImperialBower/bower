@@ -17,8 +17,8 @@ use std::sync::{Mutex, mpsc};
 use std::time::Duration;
 
 use bower_core::prelude::{
-    Capture, CapturedOutput, Drift, Expect, Location, PlannedStep, RepoPlan, Scrub, StepId, drift,
-    normalize,
+    Capture, CapturedOutput, Drift, Expect, Location, PlannedStep, ReplCell, RepoPlan, Scrub,
+    StepId, drift, normalize,
 };
 
 use crate::config::{BookConfig, DEFAULT_CHECK, DEFAULT_VERIFY};
@@ -113,6 +113,10 @@ pub struct OutputVerdict {
     /// What the command printed, normalized. Empty when unjudged.
     pub live: Vec<String>,
     pub result: OutputResult,
+    /// A REPL transcript's replies (EPIC-25), not an output block. `--record`
+    /// never writes one: the replies are interleaved with the reader's
+    /// inputs, which only the author can place.
+    pub repl: bool,
 }
 
 /// Judge one recorded output against what its command printed. Pure, so the
@@ -131,6 +135,7 @@ pub fn judge_output(
             run: recorded.run.clone(),
             live: Vec::new(),
             result: OutputResult::Unjudged,
+            repl: false,
         };
     };
     if outcome.timed_out {
@@ -140,6 +145,7 @@ pub fn judge_output(
             run: recorded.run.clone(),
             live: Vec::new(),
             result: OutputResult::TimedOut,
+            repl: false,
         };
     }
     let live = normalize(&outcome.output, scrub);
@@ -154,6 +160,7 @@ pub fn judge_output(
         run: recorded.run.clone(),
         live,
         result,
+        repl: false,
     }
 }
 
@@ -417,7 +424,7 @@ fn run_step(
         source,
     })?;
 
-    let records = !step.outputs.is_empty();
+    let records = !step.outputs.is_empty() || !step.repls.is_empty();
     let env = step_env(&blobs, bench.toolchain, records);
     // Ready the toolchain under the shared lock before `run_tree` repeats the
     // same probe unlocked: two workers asking rustup for the same missing
@@ -471,6 +478,7 @@ fn run_step(
                     run: o.run.clone(),
                     live: Vec::new(),
                     result: OutputResult::CouldNotRun(source.to_string()),
+                    repl: false,
                 });
                 continue;
             }
@@ -482,6 +490,17 @@ fn run_step(
             Capture::Run => program.as_ref(),
         };
         outputs.push(judge_output(o, &verdict, ran, &scrub));
+    }
+    for cell in step.repls.iter().filter(|c| !c.exchanges().is_empty()) {
+        let fed = Fed {
+            verdict: &verdict,
+            tree_dir,
+            target_dir,
+            env: &env,
+            timeout: bench.timeout,
+            scrub: &scrub,
+        };
+        outputs.push(fed.judge(cell)?);
     }
 
     Ok(StepRun {
@@ -789,10 +808,8 @@ pub fn step_env(
     env
 }
 
-/// Run one command in `dir`, with a shared cargo target directory.
-///
-/// The command is split on whitespace, not handed to a shell. A book needing a
-/// pipeline should put it in a script, the way `bin/security-scan` already does.
+/// Run one command in `dir`, with a shared cargo target directory, and
+/// nothing on its stdin.
 fn run(
     command: &str,
     dir: &Path,
@@ -800,82 +817,174 @@ fn run(
     env: &[(&str, String)],
     timeout: Duration,
 ) -> Result<Outcome, VerifyError> {
-    let mut parts = command.split_whitespace();
-    let Some(program) = parts.next() else {
-        return Err(VerifyError::EmptyCommand);
-    };
-    let io = |source| VerifyError::Io {
-        path: PathBuf::from(program),
-        source,
-    };
+    Program::run(command, dir, target_dir, env, timeout, None)
+}
 
-    // One pipe for both streams, so the text keeps the order it was written
-    // in: the order a reader's terminal shows (EPIC-11 Decision 2).
-    let (mut reader, writer) = std::io::pipe().map_err(io)?;
-    let mut cmd = Command::new(program);
-    cmd.args(parts)
-        .current_dir(dir)
-        .env("CARGO_TARGET_DIR", target_dir)
-        // rustup's cargo proxy exports its own pin to every child, so a
-        // `bower` started by `cargo run` would hand the workspace's toolchain
-        // to the tree and override the tree's `rust-toolchain.toml`.
-        .env_remove("RUSTUP_TOOLCHAIN")
-        .envs(env.iter().map(|(k, v)| (*k, v.as_str())))
-        .stdin(Stdio::null())
-        .stdout(writer.try_clone().map_err(io)?)
-        .stderr(writer);
-    // Its own process group, so a timeout can kill what the command started
-    // too: cargo's test binary, a script's `sleep`. Killing cargo alone would
-    // leave its child holding the pipe open, and the read below waiting.
-    #[cfg(unix)]
-    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
-    let mut child = cmd.spawn().map_err(io)?;
-    // `cmd` still holds both write ends. Until it is gone the read below never
-    // sees end-of-file, and waits for ever.
-    drop(cmd);
-    let drain = std::thread::spawn(move || {
-        let mut bytes = Vec::new();
-        reader.read_to_end(&mut bytes).map(|_| bytes)
-    });
+/// Where a REPL transcript's program runs: the step's tree, with everything
+/// the step's own commands had (EPIC-25).
+struct Fed<'a> {
+    verdict: &'a Verdict,
+    tree_dir: &'a Path,
+    target_dir: &'a Path,
+    env: &'a [(&'a str, String)],
+    timeout: Duration,
+    scrub: &'a Scrub,
+}
 
-    let deadline = std::time::Instant::now() + timeout;
-    let (status, timed_out) = loop {
-        if let Some(status) = child.try_wait().map_err(io)? {
-            break (status, false);
-        }
-        if std::time::Instant::now() >= deadline {
-            kill_group(&mut child);
-            break (child.wait().map_err(io)?, true);
-        }
-        std::thread::sleep(POLL);
-    };
-    let bytes = drain
-        .join()
-        .map_err(|_| io(std::io::Error::other("the output reader panicked")))?
-        .map_err(io)?;
-    let mut output = String::from_utf8_lossy(&bytes).into_owned();
-    if timed_out {
-        if !output.is_empty() && !output.ends_with('\n') {
-            output.push('\n');
-        }
-        let _ = writeln!(
-            output,
-            "bower: `{command}` did not finish within {timeout:?} and was killed"
-        );
+impl Fed<'_> {
+    /// Feed the transcript's inputs to its command and judge what came back
+    /// against its replies, the way a run output is judged. Only where the
+    /// step's claim held, like every output.
+    fn judge(&self, cell: &ReplCell) -> Result<OutputVerdict, VerifyError> {
+        let quoted = CapturedOutput {
+            loc: cell.loc.clone(),
+            capture: Capture::Run,
+            run: Some(cell.command.clone()),
+            info: cell.info.clone(),
+            lines: cell.expected(),
+        };
+        let ran = match self.verdict {
+            Verdict::Upheld => match Program::run(
+                &cell.command,
+                self.tree_dir,
+                self.target_dir,
+                self.env,
+                self.timeout,
+                Some(&cell.stdin()),
+            ) {
+                Ok(outcome) => Some(outcome),
+                Err(VerifyError::Io { source, .. }) => {
+                    return Ok(OutputVerdict {
+                        loc: cell.loc.clone(),
+                        capture: Capture::Run,
+                        run: Some(cell.command.clone()),
+                        live: Vec::new(),
+                        result: OutputResult::CouldNotRun(source.to_string()),
+                        repl: true,
+                    });
+                }
+                Err(e) => return Err(e),
+            },
+            _ => None,
+        };
+        let mut judged = judge_output(&quoted, self.verdict, ran.as_ref(), self.scrub);
+        judged.repl = true;
+        Ok(judged)
     }
+}
 
-    if !status.success() && nested_workspace(&output) {
-        return Err(VerifyError::NestedWorkspace {
-            tree: dir.to_path_buf(),
+/// One command, run the way every step command is.
+struct Program;
+
+impl Program {
+    /// Run one command in `dir`, with a shared cargo target directory. `stdin`,
+    /// when given, is written to the command's input, which is then closed: a
+    /// REPL transcript's inputs (EPIC-25). Without it the input is empty.
+    ///
+    /// The command is split on whitespace, not handed to a shell. A book needing a
+    /// pipeline should put it in a script, the way `bin/security-scan` already does.
+    fn run(
+        command: &str,
+        dir: &Path,
+        target_dir: &Path,
+        env: &[(&str, String)],
+        timeout: Duration,
+        stdin: Option<&str>,
+    ) -> Result<Outcome, VerifyError> {
+        let mut parts = command.split_whitespace();
+        let Some(program) = parts.next() else {
+            return Err(VerifyError::EmptyCommand);
+        };
+        let io = |source| VerifyError::Io {
+            path: PathBuf::from(program),
+            source,
+        };
+
+        // One pipe for both streams, so the text keeps the order it was written
+        // in: the order a reader's terminal shows (EPIC-11 Decision 2).
+        let (mut reader, writer) = std::io::pipe().map_err(io)?;
+        let mut cmd = Command::new(program);
+        cmd.args(parts)
+            .current_dir(dir)
+            .env("CARGO_TARGET_DIR", target_dir)
+            // rustup's cargo proxy exports its own pin to every child, so a
+            // `bower` started by `cargo run` would hand the workspace's toolchain
+            // to the tree and override the tree's `rust-toolchain.toml`.
+            .env_remove("RUSTUP_TOOLCHAIN")
+            .envs(env.iter().map(|(k, v)| (*k, v.as_str())))
+            .stdin(if stdin.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
+            .stdout(writer.try_clone().map_err(io)?)
+            .stderr(writer);
+        // Its own process group, so a timeout can kill what the command started
+        // too: cargo's test binary, a script's `sleep`. Killing cargo alone would
+        // leave its child holding the pipe open, and the read below waiting.
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+        let mut child = cmd.spawn().map_err(io)?;
+        // Fed from its own thread, so a program that answers before it has read
+        // everything cannot fill its output pipe while this side is still
+        // writing. A program that exits without reading is not an error here:
+        // what it printed is judged like any other output.
+        let feeder = child.stdin.take().zip(stdin).map(|(mut pipe, text)| {
+            let bytes = text.as_bytes().to_vec();
+            std::thread::spawn(move || {
+                let _ = std::io::Write::write_all(&mut pipe, &bytes);
+            })
         });
-    }
+        // `cmd` still holds both write ends. Until it is gone the read below never
+        // sees end-of-file, and waits for ever.
+        drop(cmd);
+        let drain = std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            reader.read_to_end(&mut bytes).map(|_| bytes)
+        });
 
-    Ok(Outcome {
-        command: command.to_string(),
-        success: status.success() && !timed_out,
-        timed_out,
-        output,
-    })
+        let deadline = std::time::Instant::now() + timeout;
+        let (status, timed_out) = loop {
+            if let Some(status) = child.try_wait().map_err(io)? {
+                break (status, false);
+            }
+            if std::time::Instant::now() >= deadline {
+                kill_group(&mut child);
+                break (child.wait().map_err(io)?, true);
+            }
+            std::thread::sleep(POLL);
+        };
+        if let Some(feeder) = feeder {
+            let _ = feeder.join();
+        }
+        let bytes = drain
+            .join()
+            .map_err(|_| io(std::io::Error::other("the output reader panicked")))?
+            .map_err(io)?;
+        let mut output = String::from_utf8_lossy(&bytes).into_owned();
+        if timed_out {
+            if !output.is_empty() && !output.ends_with('\n') {
+                output.push('\n');
+            }
+            let _ = writeln!(
+                output,
+                "bower: `{command}` did not finish within {timeout:?} and was killed"
+            );
+        }
+
+        if !status.success() && nested_workspace(&output) {
+            return Err(VerifyError::NestedWorkspace {
+                tree: dir.to_path_buf(),
+            });
+        }
+
+        Ok(Outcome {
+            command: command.to_string(),
+            success: status.success() && !timed_out,
+            timed_out,
+            output,
+        })
+    }
 }
 
 /// How often `run` checks whether its command has finished.
@@ -1577,5 +1686,107 @@ mod verify_tests {
         let second = work.join(format!("tree-{:03}", planned[1].seq));
         assert!(first.exists(), "the first step ran");
         assert!(!second.exists(), "the second step must not have been taken");
+    }
+
+    // ---- EPIC-25: REPL transcripts ----------------------------------------
+
+    /// A greeter that reads lines until its input ends: `Hello, <line>!`, or
+    /// `Hello, world!` for an empty one.
+    const GREETER: &str =
+        "while IFS= read -r l; do if [ -z \"$l\" ]; then l=world; fi; echo \"Hello, $l!\"; done\n";
+
+    fn cell(lines: &[&str]) -> ReplCell {
+        ReplCell {
+            loc: Location::new("src/ch08.md", 40),
+            command: "sh s.sh".to_string(),
+            info: "text".to_string(),
+            lines: lines.iter().map(ToString::to_string).collect(),
+        }
+    }
+
+    fn judge(dir: &Path, verdict: &Verdict, c: &ReplCell) -> OutputVerdict {
+        let target = dir.join("target");
+        let scrub = scrub_for(dir, &target, None);
+        Fed {
+            verdict,
+            tree_dir: dir,
+            target_dir: &target,
+            env: &[],
+            timeout: LONG,
+            scrub: &scrub,
+        }
+        .judge(c)
+        .unwrap()
+    }
+
+    #[test]
+    fn program_run__feeds_stdin_then_closes_it() {
+        let dir = script("feed", "cat\n");
+        let out = Program::run(
+            "sh s.sh",
+            &dir,
+            &dir.join("target"),
+            &[],
+            LONG,
+            Some("a\nb\n"),
+        )
+        .unwrap();
+        assert!(out.success);
+        assert_eq!(out.output, "a\nb\n");
+    }
+
+    #[test]
+    fn repl_check__matching_replies_pass() {
+        let dir = script("repl-ok", GREETER);
+        let v = judge(
+            &dir,
+            &Verdict::Upheld,
+            &cell(&["> Ada", "Hello, Ada!", ">", "Hello, world!"]),
+        );
+        assert_eq!(v.result, OutputResult::Matches, "{:?}", v.live);
+        assert!(v.repl);
+    }
+
+    #[test]
+    fn repl_check__changed_reply_drifts_at_that_reply() {
+        let dir = script("repl-drift", GREETER);
+        let v = judge(
+            &dir,
+            &Verdict::Upheld,
+            &cell(&["> Ada", "Hello, Ada!", "> Bo", "Hi, Bo!"]),
+        );
+        match v.result {
+            OutputResult::Drifted(d) => {
+                assert_eq!(d.line, 2);
+                assert_eq!(d.live.as_deref(), Some("Hello, Bo!"));
+            }
+            other => panic!("expected drift, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn repl_check__a_broken_step_is_not_fed() {
+        let dir = script("repl-broken", "echo ran > ran.txt\n");
+        let broken = Verdict::Broken {
+            happened: "it failed".to_string(),
+            command: "cargo test".to_string(),
+            output: String::new(),
+        };
+        let v = judge(&dir, &broken, &cell(&["> Ada", "Hello, Ada!"]));
+        assert_eq!(v.result, OutputResult::Unjudged);
+        assert!(!dir.join("ran.txt").exists());
+    }
+
+    #[test]
+    fn repl_check__a_missing_program_is_reported_at_the_block() {
+        let dir = script("repl-missing", "");
+        let mut c = cell(&["> Ada", "Hello, Ada!"]);
+        c.command = "no-such-program-bower".to_string();
+        let v = judge(&dir, &Verdict::Upheld, &c);
+        assert!(
+            matches!(v.result, OutputResult::CouldNotRun(_)),
+            "{:?}",
+            v.result
+        );
     }
 }

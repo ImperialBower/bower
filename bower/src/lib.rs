@@ -21,6 +21,7 @@ pub mod publish;
 pub mod push;
 pub mod record;
 pub mod render;
+pub mod repl;
 pub mod replay;
 pub mod schedule;
 pub mod status;

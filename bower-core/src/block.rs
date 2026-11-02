@@ -92,6 +92,11 @@ pub struct Block {
     /// one entry per fence in document order; `content.lines` is their
     /// concatenation, and every other field is the head's.
     pub parts: Vec<Part>,
+    /// `repl="…"`: the fence is a transcript of a session with the bound
+    /// step's program, this command, whitespace-normalized (EPIC-25). Like an
+    /// output block it never joins a step or touches a tree; [`crate::plan`]
+    /// binds it.
+    pub repl: Option<String>,
 }
 
 impl Block {
@@ -275,6 +280,7 @@ impl PartGroup {
             ("from", d.from.is_some()),
             ("merge", d.merge.is_some()),
             ("pr", d.pr.is_some()),
+            ("repl", d.repl.is_some()),
         ]
         .into_iter()
         .filter_map(|(key, set)| set.then_some(key))
@@ -597,9 +603,14 @@ fn resolve(
     let play = directive.notebook.is_some();
     let tree_keys = carries_tree_keys(&directive);
     let output = directive.output;
-    let pr_block = directive.pr.is_some() && !tree_keys && !play && output.is_none();
-    let exercise_block =
-        directive.exercise.is_some() && !tree_keys && !play && output.is_none() && !pr_block;
+    let transcript = directive.repl.is_some();
+    let pr_block = directive.pr.is_some() && !tree_keys && !play && output.is_none() && !transcript;
+    let exercise_block = directive.exercise.is_some()
+        && !tree_keys
+        && !play
+        && output.is_none()
+        && !pr_block
+        && !transcript;
     let op = directive.op.unwrap_or_default();
 
     // Checked where the name is written, so the error points at the typo and
@@ -619,11 +630,28 @@ fn resolve(
         if directive.run.as_deref().is_none_or(|r| r.trim().is_empty()) {
             errors.push(BowerError::RunCommandMissing { loc: loc.clone() });
         }
-    } else if directive.run.is_some() {
+    } else if directive.run.is_some() && !transcript {
         errors.push(BowerError::RunCommandMisplaced { loc: loc.clone() });
     }
 
-    if output.is_some() {
+    if transcript {
+        // A transcript of the bound step's program. Like an output block it
+        // names its step and nothing else.
+        if tree_keys
+            || play
+            || output.is_some()
+            || directive.run.is_some()
+            || directive.exercise.is_some()
+            || directive.expect.is_some()
+            || included
+            || carries_line_keys(&directive)
+        {
+            errors.push(BowerError::ReplConflictingKeys { loc: loc.clone() });
+        }
+        if content.is_none() {
+            errors.push(BowerError::DirectiveWithoutBlock { loc: loc.clone() });
+        }
+    } else if output.is_some() {
         // An output block quotes what a command printed at a step. It names
         // its step and nothing else: not a tree, a cell, an exercise, or a
         // claim — and not an include, because `--record` writes into the
@@ -677,7 +705,7 @@ fn resolve(
         repo,
         // Neither a play cell, a block-form exercise, a pull-request block,
         // nor an output applies to a tree; Prose is the inert op.
-        op: if play || exercise_block || pr_block || output.is_some() {
+        op: if play || exercise_block || pr_block || output.is_some() || transcript {
             Op::Prose
         } else {
             op
@@ -709,6 +737,9 @@ fn resolve(
         pr: directive.pr,
         pr_block,
         parts: Vec::new(),
+        repl: directive
+            .repl
+            .map(|r| r.split_whitespace().collect::<Vec<_>>().join(" ")),
     })
 }
 

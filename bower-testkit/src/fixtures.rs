@@ -60,6 +60,9 @@ pub const HELLO_PLAYBOOK_TAGS: &[&str] = &[
     "step-023-greet-many-test",
     "step-024-changelog",
     "step-025-merge-greet-many",
+    "step-026-session",
+    "step-027-repl-example",
+    "step-028-repl-wasm",
 ];
 
 /// Every path the book's main line leaves behind. The generated repository
@@ -73,18 +76,20 @@ pub const HELLO_PLAYBOOK_FINAL_PATHS: &[&str] = &[
     "Makefile",
     "bin/security-scan",
     "deny.toml",
+    "examples/repl.rs",
     "rust-toolchain.toml",
     "rustfmt.toml",
     "src/lib.rs",
     "src/main.rs",
+    "src/session.rs",
 ];
 
 fn hello_playbook_catalog() -> RepoCatalog {
     RepoCatalog::from_names(&["hello-playbook"])
 }
 
-/// The sample book: a dev-playbook-shaped Rust hello world, taught in seven
-/// chapters — the last of them on branches — that build the repository they
+/// The sample book: a dev-playbook-shaped Rust hello world, taught in eight
+/// chapters — the seventh on branches, the eighth a REPL — that build the repository they
 /// describe, plus two appendices — one crediting the cover artwork, one
 /// holding the figures gallery (EPIC-18) — that carry no directives at all,
 /// the fixture's prose-only chapters.
@@ -124,6 +129,10 @@ pub fn hello_playbook() -> Fixture {
             chapter(
                 "src/ch07-try-it-on-a-branch.md",
                 include_str!("../../books/hello-playbook/src/ch07-try-it-on-a-branch.md"),
+            ),
+            chapter(
+                "src/ch08-talk-to-it.md",
+                include_str!("../../books/hello-playbook/src/ch08-talk-to-it.md"),
             ),
             chapter(
                 "src/appendix-credits.md",
@@ -788,6 +797,7 @@ pub fn broken() -> Vec<(&'static str, Fixture)> {
     cases.extend(broken_outputs());
     cases.extend(broken_branches());
     cases.extend(PartFixtures::broken());
+    cases.extend(ReplFixtures::broken());
 
     let mut malformed_include = BookSource::from_chapters(vec![chapter(
         "bad.md",
@@ -862,6 +872,38 @@ impl PartFixtures {
             single(
                 "PartLanguageMismatch",
                 "<!-- bower repo=\"failers\" file=\"a.rs\" part=\"one\" -->\n```rust\nx\n```\n<!-- bower part=\"two\" -->\n```toml\ny\n```\n",
+            ),
+        ]
+    }
+}
+
+/// Books with a REPL transcript (EPIC-25).
+pub struct ReplFixtures;
+
+impl ReplFixtures {
+    /// Every refusal a `repl` block can raise, one book each.
+    #[must_use]
+    pub fn broken() -> Vec<(&'static str, Fixture)> {
+        vec![
+            single(
+                "ReplUnbound",
+                "<!-- bower repo=\"failers\" repl=\"cargo run -q\" -->\n```text\n> a\n```\n<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n",
+            ),
+            single(
+                "ReplUnknownStep",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" repl=\"cargo run -q\" step=\"ghost\" -->\n```text\n> a\n```\n",
+            ),
+            single(
+                "ReplConflictingKeys",
+                "<!-- bower repo=\"failers\" repl=\"cargo run -q\" file=\"a.rs\" -->\n```text\n> a\n```\n",
+            ),
+            single(
+                "ReplNeverRuns",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" expect=\"compile_fail\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" repl=\"cargo run -q\" -->\n```text\n> a\n```\n",
+            ),
+            single(
+                "ReplReplyBeforeInput",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" repl=\"cargo run -q\" -->\n```text\nhello\n```\n",
             ),
         ]
     }

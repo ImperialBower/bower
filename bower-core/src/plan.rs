@@ -73,6 +73,9 @@ pub struct PlannedStep {
     /// What the compiler said at this step, as the book records it: every
     /// `output="…"` block bound here, in document order (EPIC-11).
     pub outputs: Vec<CapturedOutput>,
+    /// Transcripts of sessions with this step's own program: every
+    /// `repl="…"` block bound here, in document order (EPIC-25).
+    pub repls: Vec<ReplCell>,
     /// The line this step's commit sits on (EPIC-09).
     pub line: Line,
     /// Parent seqs: `0` is the scaffolding commit. One, or two for a merge —
@@ -90,6 +93,137 @@ pub struct PlayCell {
     /// The fence info string (`python`, typically).
     pub info: String,
     pub lines: Vec<String>,
+}
+
+/// One `repl="…"` block (EPIC-25): a transcript of a session with the bound
+/// step's own program. Lines that start with [`ReplCell::PROMPT`] are what the
+/// reader typed; the lines after one, up to the next, are the program's reply.
+/// Never part of any tree.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ReplCell {
+    /// The directive: where errors and drift reports point.
+    pub loc: Location,
+    /// The command whose stdin takes the inputs, whitespace-normalized:
+    /// `cargo run -q --example repl`.
+    pub command: String,
+    /// The author's fence info string.
+    pub info: String,
+    /// The fence body, as written.
+    pub lines: Vec<String>,
+}
+
+/// One line the reader typed, and what the program said back.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Exchange {
+    /// The input, without its prompt.
+    pub input: String,
+    /// Every line of the reply, in order. May be empty.
+    pub reply: Vec<String>,
+}
+
+impl ReplCell {
+    /// What marks a transcript line as input: the prompt the page shows.
+    pub const PROMPT: &str = ">";
+
+    /// The input on `line`, if it is one: `>` alone, or `> ` and the text.
+    #[must_use]
+    pub fn input_of(line: &str) -> Option<&str> {
+        let rest = line.strip_prefix(Self::PROMPT)?;
+        if rest.is_empty() {
+            Some("")
+        } else {
+            rest.strip_prefix(' ')
+        }
+    }
+
+    /// The transcript as exchanges, in order. Lines before the first input
+    /// are not part of any exchange: `plan` refuses them
+    /// (`BowerError::ReplReplyBeforeInput`).
+    #[must_use]
+    pub fn exchanges(&self) -> Vec<Exchange> {
+        let mut out: Vec<Exchange> = Vec::new();
+        for line in &self.lines {
+            if let Some(input) = Self::input_of(line) {
+                out.push(Exchange {
+                    input: input.to_string(),
+                    reply: Vec::new(),
+                });
+            } else if let Some(last) = out.last_mut() {
+                last.reply.push(line.clone());
+            }
+        }
+        out
+    }
+
+    /// What the program is fed: every input, one per line.
+    #[must_use]
+    pub fn stdin(&self) -> String {
+        let mut fed = String::new();
+        for e in self.exchanges() {
+            fed.push_str(&e.input);
+            fed.push('\n');
+        }
+        fed
+    }
+
+    /// What the program must print for that input: every reply, in order.
+    #[must_use]
+    pub fn expected(&self) -> Vec<String> {
+        self.exchanges().into_iter().flat_map(|e| e.reply).collect()
+    }
+
+    /// Attach every `repl` block of `repo` to its step, with the output-block
+    /// rule: an explicit `step=`, else the nearest preceding code block. Its
+    /// program runs where an `output="run"` program would — only where the
+    /// step must compile — so a transcript bound anywhere else is refused.
+    fn bind_all(
+        blocks: &[Block],
+        repo: &RepoName,
+        index: &StepIndex,
+        planned: &mut [PlannedStep],
+        errors: &mut Errors,
+    ) {
+        for b in blocks.iter().filter(|b| &b.repo == repo) {
+            let Some(command) = &b.repl else { continue };
+            let idx = match index.locate(b.step.as_deref(), b.seq_in_book) {
+                Ok(idx) => idx,
+                Err(Unbindable::UnknownStep(step)) => {
+                    errors.push(BowerError::ReplUnknownStep {
+                        loc: b.loc.clone(),
+                        step,
+                    });
+                    continue;
+                }
+                Err(Unbindable::NoPrecedingStep) => {
+                    errors.push(BowerError::ReplUnbound { loc: b.loc.clone() });
+                    continue;
+                }
+            };
+            let step = &mut planned[idx];
+            if !Capture::Run.runs_under(step.expect) {
+                errors.push(BowerError::ReplNeverRuns {
+                    loc: b.loc.clone(),
+                    step: step.id.0.clone(),
+                    expect: step.expect,
+                });
+                continue;
+            }
+            if b.content
+                .lines
+                .first()
+                .is_some_and(|l| Self::input_of(l).is_none())
+            {
+                errors.push(BowerError::ReplReplyBeforeInput { loc: b.loc.clone() });
+                continue;
+            }
+            step.repls.push(Self {
+                loc: b.loc.clone(),
+                command: command.clone(),
+                info: b.content.info.clone(),
+                lines: b.content.lines.clone(),
+            });
+        }
+    }
 }
 
 /// One `output="…"` block, bound to a step. Never part of any tree, so
@@ -172,6 +306,7 @@ pub fn plan(book: &BookSource, catalog: &RepoCatalog) -> Result<BookPlan, Errors
 
     let (pr_blocks, rest): (Vec<_>, Vec<_>) = blocks.into_iter().partition(|b| b.pr_block);
     let (play_blocks, rest): (Vec<_>, Vec<_>) = rest.into_iter().partition(|b| b.play);
+    let (repl_blocks, rest): (Vec<_>, Vec<_>) = rest.into_iter().partition(|b| b.repl.is_some());
     let (output_blocks, rest): (Vec<_>, Vec<_>) =
         rest.into_iter().partition(|b| b.output.is_some());
     let (exercise_blocks, code_blocks): (Vec<_>, Vec<_>) =
@@ -240,6 +375,7 @@ pub fn plan(book: &BookSource, catalog: &RepoCatalog) -> Result<BookPlan, Errors
                 play_cells: Vec::new(),
                 exercise: None,
                 outputs: Vec::new(),
+                repls: Vec::new(),
                 line: folded.line,
                 parents: folded.parents,
                 merges: folded.merges,
@@ -251,6 +387,7 @@ pub fn plan(book: &BookSource, catalog: &RepoCatalog) -> Result<BookPlan, Errors
 
         let index = StepIndex::new(&ordered, &planned);
         bind_play_cells(&play_blocks, name, &index, &mut planned, &mut errors);
+        ReplCell::bind_all(&repl_blocks, name, &index, &mut planned, &mut errors);
         bind_exercises(
             &exercise_blocks,
             name,
@@ -607,6 +744,12 @@ pub fn lock_text(plan: &BookPlan) -> String {
                 }
                 for line in &o.lines {
                     let _ = writeln!(out, "    > {line}");
+                }
+            }
+            for r in &s.repls {
+                let _ = writeln!(out, "    repl {:?} at={}", r.command, r.loc);
+                for line in &r.lines {
+                    let _ = writeln!(out, "    | {line}");
                 }
             }
         }
@@ -1254,6 +1397,145 @@ mod plan_tests {
         );
         assert!(
             lock.contains("    output check at=ch03-outputs.md:20\n"),
+            "{lock}"
+        );
+    }
+
+    // ---- EPIC-25: the REPL control ----------------------------------------
+
+    /// A step, then a transcript bound to it.
+    const REPL: &str = concat!(
+        "<!-- bower repo=\"failers\" step=\"s\" file=\"a.rs\" -->\n```rust\nx\n```\n",
+        "<!-- bower repo=\"failers\" repl=\"cargo  run -q\" -->\n",
+        "```text\n> Ada\nHello, Ada!\n>\nHello, world!\n```\n",
+    );
+
+    #[test]
+    fn plan__repl_binds_to_nearest_preceding_step() {
+        let p = plan(&one(REPL), &catalog()).unwrap();
+        let s = &p.repos[0].steps[0];
+        assert_eq!(s.repls.len(), 1);
+        assert_eq!(s.repls[0].command, "cargo run -q");
+        assert_eq!(s.repls[0].loc.line, 5);
+        // A transcript writes nothing.
+        assert_eq!(s.files, vec!["a.rs".to_string()]);
+    }
+
+    #[test]
+    fn plan__repl_with_explicit_step_binds_there() {
+        let book = one(concat!(
+            "<!-- bower repo=\"failers\" step=\"one\" file=\"a.rs\" -->\n```rust\nx\n```\n",
+            "<!-- bower repo=\"failers\" step=\"two\" file=\"b.rs\" -->\n```rust\ny\n```\n",
+            "<!-- bower repo=\"failers\" repl=\"cargo run -q\" step=\"one\" -->\n```text\n> a\n```\n",
+        ));
+        let p = plan(&book, &catalog()).unwrap();
+        assert_eq!(p.repos[0].steps[0].repls.len(), 1);
+        assert_eq!(p.repos[0].steps[1].repls.len(), 0);
+    }
+
+    #[test]
+    fn plan__repl_errors() {
+        type Case = (&'static str, fn(&BowerError) -> bool);
+        let cases: [Case; 5] = [
+            (
+                concat!(
+                    "<!-- bower repo=\"failers\" repl=\"r\" -->\n```text\n> a\n```\n",
+                    "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n",
+                ),
+                |e| matches!(e, BowerError::ReplUnbound { .. }),
+            ),
+            (
+                concat!(
+                    "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n",
+                    "<!-- bower repo=\"failers\" repl=\"r\" step=\"ghost\" -->\n```text\n> a\n```\n",
+                ),
+                |e| matches!(e, BowerError::ReplUnknownStep { step, .. } if step == "ghost"),
+            ),
+            (
+                "<!-- bower repo=\"failers\" repl=\"r\" file=\"a.rs\" -->\n```text\n> a\n```\n",
+                |e| matches!(e, BowerError::ReplConflictingKeys { .. }),
+            ),
+            (
+                concat!(
+                    "<!-- bower repo=\"failers\" file=\"a.rs\" expect=\"compile_fail\" -->\n```rust\nx\n```\n",
+                    "<!-- bower repo=\"failers\" repl=\"r\" -->\n```text\n> a\n```\n",
+                ),
+                |e| matches!(e, BowerError::ReplNeverRuns { .. }),
+            ),
+            (
+                concat!(
+                    "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n",
+                    "<!-- bower repo=\"failers\" repl=\"r\" -->\n```text\nhello\n> a\n```\n",
+                ),
+                |e| matches!(e, BowerError::ReplReplyBeforeInput { .. }),
+            ),
+        ];
+        for (text, is) in cases {
+            let errs = plan(&one(text), &catalog()).unwrap_err();
+            assert!(is(&errs.0[0]), "{errs}");
+            assert_eq!(errs.0.len(), 1, "{errs}");
+        }
+    }
+
+    #[test]
+    fn plan__empty_repl_is_legal() {
+        let book = one(concat!(
+            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n",
+            "<!-- bower repo=\"failers\" repl=\"r\" -->\n```text\n```\n",
+        ));
+        let p = plan(&book, &catalog()).unwrap();
+        assert_eq!(p.repos[0].steps[0].repls[0].exchanges().len(), 0);
+    }
+
+    #[test]
+    fn repl__exchanges_pair_inputs_with_replies() {
+        let p = plan(&one(REPL), &catalog()).unwrap();
+        let r = &p.repos[0].steps[0].repls[0];
+        assert_eq!(
+            r.exchanges(),
+            vec![
+                Exchange {
+                    input: "Ada".to_string(),
+                    reply: vec!["Hello, Ada!".to_string()],
+                },
+                Exchange {
+                    input: String::new(),
+                    reply: vec!["Hello, world!".to_string()],
+                },
+            ]
+        );
+        assert_eq!(r.stdin(), "Ada\n\n");
+        assert_eq!(r.expected(), vec!["Hello, Ada!", "Hello, world!"]);
+    }
+
+    #[test]
+    fn repl__input_needs_the_prompt_and_a_space() {
+        assert_eq!(ReplCell::input_of("> Ada"), Some("Ada"));
+        assert_eq!(ReplCell::input_of(">"), Some(""));
+        assert_eq!(ReplCell::input_of(">Ada"), None);
+        assert_eq!(ReplCell::input_of("Ada"), None);
+    }
+
+    #[test]
+    fn plan__repl_does_not_move_the_tree() {
+        let without =
+            one("<!-- bower repo=\"failers\" step=\"s\" file=\"a.rs\" -->\n```rust\nx\n```\n");
+        let a = plan(&without, &catalog()).unwrap();
+        let b = plan(&one(REPL), &catalog()).unwrap();
+        assert_eq!(a.repos[0].steps[0].tree, b.repos[0].steps[0].tree);
+    }
+
+    #[test]
+    fn lock_text__records_a_repl_line_by_line() {
+        let lock = lock_text(&plan(&one(REPL), &catalog()).unwrap());
+        assert!(
+            lock.contains(concat!(
+                "    repl \"cargo run -q\" at=ch.md:5\n",
+                "    | > Ada\n",
+                "    | Hello, Ada!\n",
+                "    | >\n",
+                "    | Hello, world!\n",
+            )),
             "{lock}"
         );
     }

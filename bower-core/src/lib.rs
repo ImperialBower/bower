@@ -49,8 +49,8 @@ pub mod prelude {
     pub use crate::directive::{Capture, Directive, Expect, Op};
     pub use crate::display::{BlockDisplay, DisplaySpan, LineRange};
     pub use crate::plan::{
-        BookPlan, CapturedOutput, Exercise, ExerciseForm, PlannedStep, PlayCell, RepoPlan,
-        lock_text, plan,
+        BookPlan, CapturedOutput, Exchange, Exercise, ExerciseForm, PlannedStep, PlayCell,
+        ReplCell, RepoPlan, lock_text, plan,
     };
     pub use crate::source::{
         BookSource, Chapter, Location, PartError, PartMark, RepoCatalog, RepoName, RepoSpec,
@@ -236,6 +236,23 @@ pub enum BowerError {
     /// `run="…"` on a block that is not `output="run"`: the command has no
     /// fence to record into.
     RunCommandMisplaced { loc: Location },
+    /// A `repl` block has no preceding step of its repo to attach to, and
+    /// names none explicitly (EPIC-25).
+    ReplUnbound { loc: Location },
+    /// A `repl` block names a step that does not exist.
+    ReplUnknownStep { loc: Location, step: String },
+    /// A `repl` block carries a key of another kind of block: a tree, line,
+    /// cell, exercise, output, or claim key, or an `include`.
+    ReplConflictingKeys { loc: Location },
+    /// A `repl` block is bound to a step whose program the verifier never
+    /// runs: `compile_fail`, or `none`.
+    ReplNeverRuns {
+        loc: Location,
+        step: String,
+        expect: Expect,
+    },
+    /// A `repl` transcript has a reply before its first `> ` input line.
+    ReplReplyBeforeInput { loc: Location },
     /// A `branch=` or `merge=` value cannot name a branch (EPIC-09).
     InvalidBranchName {
         loc: Location,
@@ -345,6 +362,11 @@ impl BowerError {
             | Self::OutputNeverRuns { loc, .. }
             | Self::RunCommandMissing { loc }
             | Self::RunCommandMisplaced { loc }
+            | Self::ReplUnbound { loc }
+            | Self::ReplUnknownStep { loc, .. }
+            | Self::ReplConflictingKeys { loc }
+            | Self::ReplNeverRuns { loc, .. }
+            | Self::ReplReplyBeforeInput { loc }
             | Self::InvalidBranchName { loc, .. }
             | Self::ConflictingLineInStep { loc, .. }
             | Self::MergeUnknownBranch { loc, .. }
@@ -568,6 +590,25 @@ impl std::fmt::Display for BowerError {
             Self::RunCommandMisplaced { loc } => write!(
                 f,
                 "{loc}: run=\"…\" belongs only on an output=\"run\" block"
+            ),
+            Self::ReplUnbound { loc } => {
+                write!(f, "{loc}: repl block has no preceding step to attach to")
+            }
+            Self::ReplUnknownStep { loc, step } => write!(
+                f,
+                "{loc}: repl block names step `{step}`, which does not exist"
+            ),
+            Self::ReplConflictingKeys { loc } => write!(
+                f,
+                "{loc}: repl block carries keys of another kind of block; it names only its repo, step, and command"
+            ),
+            Self::ReplNeverRuns { loc, step, expect } => write!(
+                f,
+                "{loc}: repl block is bound to step `{step}`, which claims `{expect}`, so its program never runs; bind it to a step that compiles"
+            ),
+            Self::ReplReplyBeforeInput { loc } => write!(
+                f,
+                "{loc}: repl transcript has a reply before its first `> ` input line"
             ),
             Self::InvalidBranchName { loc, name, reason } => {
                 write!(f, "{loc}: `{name}` cannot name a branch: {reason}")

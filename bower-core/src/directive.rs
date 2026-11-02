@@ -235,6 +235,10 @@ pub struct Directive {
     /// fences (EPIC-24). On a tree block it opens a part group; alone (with
     /// at most `show`) it continues the open one.
     pub part: Option<String>,
+    /// `repl="…"` — the fence is a transcript of a session with the bound
+    /// step's own program: this command, its inputs fed on stdin (EPIC-25).
+    /// Never repo content.
+    pub repl: Option<String>,
 }
 
 impl Directive {
@@ -309,12 +313,16 @@ impl Directive {
                 "from" => d.from = Some(value),
                 "merge" => d.merge = Some(value),
                 "pr" => d.pr = Some(value),
-                "part" if value.trim().is_empty() => errors.push(BowerError::BadValue {
-                    loc: loc.clone(),
-                    key: "part".to_string(),
-                    value,
-                }),
+                // A name or a command: blank is a typo, not a value.
+                "part" | "repl" if value.trim().is_empty() => {
+                    errors.push(BowerError::BadValue {
+                        loc: loc.clone(),
+                        key,
+                        value,
+                    });
+                }
                 "part" => d.part = Some(value),
+                "repl" => d.repl = Some(value),
                 "run" => d.run = Some(value),
                 "output" => match value.parse::<Capture>() {
                     Ok(c) => d.output = Some(c),
@@ -385,6 +393,7 @@ impl Directive {
             pr: self.pr.clone().or_else(|| defaults.pr.clone()),
             // A library entry is one fence; it never names a part of one.
             part: self.part.clone(),
+            repl: self.repl.clone().or_else(|| defaults.repl.clone()),
             paths: if self.paths.is_empty() {
                 defaults.paths.clone()
             } else {
@@ -497,6 +506,25 @@ mod directive_tests {
     fn parse__part_key_is_read() {
         let d = Directive::parse("<!-- bower part=\"x\" -->", &loc()).unwrap();
         assert_eq!(d.part.as_deref(), Some("x"));
+    }
+
+    #[test]
+    fn parse__repl_key_is_read() {
+        let d = Directive::parse(
+            "<!-- bower repo=\"r\" repl=\"cargo run -q --example repl\" -->",
+            &loc(),
+        )
+        .unwrap();
+        assert_eq!(d.repl.as_deref(), Some("cargo run -q --example repl"));
+    }
+
+    #[test]
+    fn parse__blank_repl_is_a_bad_value() {
+        let errs = Directive::parse("<!-- bower repl=\" \" -->", &loc()).unwrap_err();
+        assert!(
+            matches!(&errs.0[0], BowerError::BadValue { key, .. } if key == "repl"),
+            "{errs}"
+        );
     }
 
     #[test]

@@ -138,11 +138,26 @@ fn cargo_toml_and_lib_rs_match_their_goldens() {
             "pedantic = { level = \"warn\", priority = -1 }\n",
             "unwrap_used = \"warn\"\n",
             "expect_used = \"warn\"\n",
+            // Chapter 8: the same `Session`, compiled to wasm.
+            "\n",
+            "[lib]\n",
+            "crate-type = [\"rlib\", \"cdylib\"]\n",
+            "\n",
+            "[features]\n",
+            "wasm = [\"dep:wasm-bindgen\"]\n",
+            "\n",
+            "[dependencies.wasm-bindgen]\n",
+            "version = \"0.2\"\n",
+            "optional = true\n",
         )
     );
 
     let lib = tree.text("src/lib.rs").expect("src/lib.rs exists");
-    assert!(lib.starts_with("//! A greeting, and nothing else.\n\n/// Build a greeting"));
+    assert!(lib.starts_with(concat!(
+        "//! A greeting, and nothing else.\n\n",
+        "mod session;\npub use session::Session;\n\n",
+        "/// Build a greeting"
+    )));
     assert!(lib.contains("format!(\"Hello, {}!\", name.trim())"));
     assert!(lib.contains("fn greet_ignores_stray_whitespace()"));
     assert!(!lib.contains("pub mod scratch;"));

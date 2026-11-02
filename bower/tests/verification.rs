@@ -343,11 +343,13 @@ fn upholds_every_step() {
         "some claim in the book is not true:\n{stdout}\n{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    assert!(stdout.contains("25 step(s)"), "{stdout}");
+    assert!(stdout.contains("28 step(s)"), "{stdout}");
     // Step rows start two spaces in; output rows start seven.
     let steps_ok = stdout.lines().filter(|l| l.starts_with("  ok ")).count();
-    assert_eq!(steps_ok, 25, "{stdout}");
+    assert_eq!(steps_ok, 28, "{stdout}");
     // ch01's `cargo run -q`, ch04's `verify` and `check`.
     assert_eq!(stdout.matches("       ok   output=").count(), 3, "{stdout}");
+    // ch08's transcript, fed to `cargo run -q --example repl` (EPIC-25).
+    assert_eq!(stdout.matches("       ok   repl ").count(), 1, "{stdout}");
     assert!(stdout.contains("every claim holds"), "{stdout}");
 }

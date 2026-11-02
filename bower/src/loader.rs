@@ -475,6 +475,7 @@ mod loader_tests {
                 "src/ch05-supply-chain.md",
                 "src/ch06-ci.md",
                 "src/ch07-try-it-on-a-branch.md",
+                "src/ch08-talk-to-it.md",
                 "src/appendix-credits.md",
                 "src/appendix-figures.md",
             ]

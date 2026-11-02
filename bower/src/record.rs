@@ -26,17 +26,19 @@ pub struct Recording {
 }
 
 /// Which fences `--record` rewrites: every output of an upheld step that is
-/// not recorded yet or has drifted. Nothing else.
+/// not recorded yet or has drifted. Nothing else: not a REPL transcript
+/// (EPIC-25), whose inputs only the author can place.
 #[must_use]
 pub fn recordings(reports: &[VerifyReport]) -> Vec<Recording> {
     reports
         .iter()
         .flat_map(VerifyReport::outputs)
         .filter(|(_, o)| {
-            matches!(
-                o.result,
-                OutputResult::NotRecorded | OutputResult::Drifted(_)
-            )
+            !o.repl
+                && matches!(
+                    o.result,
+                    OutputResult::NotRecorded | OutputResult::Drifted(_)
+                )
         })
         .map(|(_, o)| Recording {
             chapter: o.loc.chapter.clone(),
@@ -116,6 +118,7 @@ mod record_tests {
                         run: None,
                         live: v(live),
                         result,
+                        repl: false,
                     })
                     .collect(),
             }],
@@ -146,6 +149,18 @@ mod record_tests {
             apply(&texts(), &recs).is_empty(),
             "nothing changed, nothing written"
         );
+    }
+
+    #[test]
+    fn record__never_writes_a_repl_transcript() {
+        let drifted = OutputResult::Drifted(Drift {
+            line: 1,
+            recorded: Some("Hello, Ada!".to_string()),
+            live: Some("Hi, Ada!".to_string()),
+        });
+        let mut r = report(vec![(7, drifted, &["Hi, Ada!"])]);
+        r.verdicts[0].outputs[0].repl = true;
+        assert_eq!(recordings(&[r]).len(), 0);
     }
 
     #[test]

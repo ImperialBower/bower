@@ -47,6 +47,14 @@
 023 greet-many-test expect=pass anchor=src/ch07-try-it-on-a-branch.md:64 files=src/lib.rs line=feat/greet-many parents=022
 024 changelog expect=pass anchor=src/ch07-try-it-on-a-branch.md:100 files=CHANGELOG.md
 025 merge-greet-many expect=pass anchor=src/ch07-try-it-on-a-branch.md:115 files= parents=024,023 merges=feat/greet-many
+026 session expect=pass anchor=src/ch08-talk-to-it.md:9 files=src/session.rs,src/lib.rs
+027 repl-example expect=pass anchor=src/ch08-talk-to-it.md:69 files=examples/repl.rs
+028 repl-wasm expect=pass anchor=src/ch08-talk-to-it.md:98 files=src/session.rs,Cargo.toml,rust-toolchain.toml,deny.toml
+    repl "cargo run -q --example repl" at=src/ch08-talk-to-it.md:210
+    | > Ada
+    | Hello, Ada!
+    | >
+    | Hello, world!
 
 [hello-playbook.branches]
 try/shout from=020 head=021 merged=no pr="Shout the greeting" state=open

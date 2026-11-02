@@ -15,6 +15,7 @@
 
 - [CI](ch06-ci.md)
 - [Try it on a branch](ch07-try-it-on-a-branch.md)
+- [Talk to it](ch08-talk-to-it.md)
 
 ---
 
