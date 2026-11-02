@@ -50,11 +50,23 @@
 026 session expect=pass anchor=src/ch08-talk-to-it.md:9 files=src/session.rs,src/lib.rs
 027 repl-example expect=pass anchor=src/ch08-talk-to-it.md:69 files=examples/repl.rs
 028 repl-wasm expect=pass anchor=src/ch08-talk-to-it.md:98 files=src/session.rs,Cargo.toml,rust-toolchain.toml,deny.toml
-    repl "cargo run -q --example repl" at=src/ch08-talk-to-it.md:210
+    repl "cargo run -q --example repl" at=src/ch08-talk-to-it.md:225
     | > Ada
     | Hello, Ada!
     | >
     | Hello, world!
+029 long-names expect=pass anchor=src/ch09-when-it-breaks.md:12 files=src/session.rs
+    repl "cargo run -q --example repl" at=src/ch09-when-it-breaks.md:83
+    | > Ada
+    | Hello, Ada!
+030 long-names-reply expect=pass anchor=src/ch09-when-it-breaks.md:102 files=src/session.rs
+    repl "cargo run -q --example repl" at=src/ch09-when-it-breaks.md:175
+    | > Ada
+    | Hello, Ada!
+    | > Hubert Blaine Wolfeschlegelsteinhausenbergerdorff
+    | That name is 49 characters; the most this greeter takes is 40.
+    | > Grace
+    | Hello, Grace!
 
 [hello-playbook.branches]
 try/shout from=020 head=021 merged=no pr="Shout the greeting" state=open

@@ -5,6 +5,10 @@
 // its inputs into a fresh `Session`, so the state the reader continues from is
 // the state the transcript shows, then adds a prompt under it. Whatever fails
 // here — no module on `file://`, no wasm, script off — the transcript stays.
+//
+// A panic in `Session` reaches here as an exception, and leaves the module in
+// a state nothing should call again. The prompt says what happened, in the
+// log where the reader is looking, and closes until the page is reloaded.
 
 const STYLE = `
 .bower-repl { border: 1px solid var(--quote-border, #ccc); border-radius: 4px; margin: 1em 0; }
@@ -14,6 +18,7 @@ const STYLE = `
 .bower-repl form:focus-within { outline: 2px solid var(--links, #4183c4); outline-offset: -2px; }
 .bower-repl input { flex: 1; min-width: 0; font: inherit; color: inherit;
   background: transparent; border: none; outline: none; }
+.bower-repl input:disabled { font-style: italic; opacity: 0.7; }
 `;
 
 const PROMPT = ">";
@@ -31,6 +36,37 @@ function append(log, text) {
   log.scrollTop = log.scrollHeight;
 }
 
+/**
+ * `session.eval(text)`, or a `{ panic }` holding what went wrong. A Rust panic
+ * in wasm throws only `unreachable`; the panic's own words go to
+ * `console.error`, when the crate installs `console_error_panic_hook`, so they
+ * are caught there as well and still printed.
+ */
+function evaluate(session, text) {
+  const said = [];
+  const error = console.error;
+  console.error = (...args) => {
+    said.push(args.join(" "));
+    error.apply(console, args);
+  };
+  try {
+    return { reply: session.eval(text) };
+  } catch (e) {
+    const words = said.join("\n").split("\n\nStack:")[0].trim();
+    // Without the hook there is only the exception: `unreachable`, for a panic.
+    return { panic: words || `panicked: ${(e && e.message) || e}` };
+  } finally {
+    console.error = error;
+  }
+}
+
+/** Close the prompt for good, saying why. */
+function stop(input) {
+  input.disabled = true;
+  input.value = "";
+  input.placeholder = "the session has stopped; reload the page to start again";
+}
+
 async function mount(el) {
   const log = el.querySelector(".bower-repl-log");
   let session;
@@ -42,8 +78,15 @@ async function mount(el) {
     return; // The transcript is the control.
   }
   for (const line of log.textContent.split("\n")) {
-    const input = inputOf(line);
-    if (input !== null) session.eval(input);
+    const text = inputOf(line);
+    if (text === null) continue;
+    const said = evaluate(session, text);
+    if (said.panic !== undefined) {
+      // The page's own transcript does not replay: verify would have caught
+      // it, so the module is not the one the transcript was checked against.
+      append(log, `(the page could not replay this session: ${said.panic})`);
+      return;
+    }
   }
 
   const form = document.createElement("form");
@@ -59,9 +102,17 @@ async function mount(el) {
   form.append(label, input);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
+    if (input.disabled) return;
     const text = input.value;
     input.value = "";
-    append(log, (text === "" ? PROMPT : `${PROMPT} ${text}`) + "\n" + session.eval(text));
+    const said = evaluate(session, text);
+    const echo = text === "" ? PROMPT : `${PROMPT} ${text}`;
+    if (said.panic === undefined) {
+      append(log, echo + "\n" + said.reply);
+    } else {
+      append(log, `${echo}\n${said.panic}`);
+      stop(input);
+    }
   });
   el.append(form);
 }

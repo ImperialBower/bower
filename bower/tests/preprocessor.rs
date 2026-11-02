@@ -155,7 +155,7 @@ fn a_resolvable_book_survives_planning() {
     );
 }
 
-/// The real seven chapters, wrapped in an mdBook envelope.
+/// The real numbered chapters, wrapped in an mdBook envelope.
 fn real_book_envelope() -> String {
     let src = book_root().join("src");
     let order = [
@@ -167,6 +167,7 @@ fn real_book_envelope() -> String {
         "ch06-ci.md",
         "ch07-try-it-on-a-branch.md",
         "ch08-talk-to-it.md",
+        "ch09-when-it-breaks.md",
     ];
     let sections: Vec<serde_json::Value> = order
         .iter()
@@ -237,6 +238,21 @@ fn sample_book_renders_its_repl_as_a_control() {
     );
     assert!(ch08.contains("&gt; Ada\nHello, Ada!"), "{ch08}");
     assert!(!ch08.contains("```text\n> Ada"), "{ch08}");
+}
+
+#[test]
+fn sample_book_binds_each_repl_to_its_own_step() {
+    // Two controls in one chapter, each over the module built from the step
+    // above it: the panicking one, then the one that answers.
+    let ch09 = &rendered_chapters()[8];
+    let panics = ch09
+        .find("data-module=\"repl/hello-playbook/029/session.js\"")
+        .expect("a control over step 029");
+    let answers = ch09
+        .find("data-module=\"repl/hello-playbook/030/session.js\"")
+        .expect("a control over step 030");
+    assert!(panics < answers, "{ch09}");
+    assert_eq!(ch09.matches("class=\"bower-repl\"").count(), 2, "{ch09}");
 }
 
 #[test]

@@ -63,6 +63,8 @@ pub const HELLO_PLAYBOOK_TAGS: &[&str] = &[
     "step-026-session",
     "step-027-repl-example",
     "step-028-repl-wasm",
+    "step-029-long-names",
+    "step-030-long-names-reply",
 ];
 
 /// Every path the book's main line leaves behind. The generated repository
@@ -133,6 +135,10 @@ pub fn hello_playbook() -> Fixture {
             chapter(
                 "src/ch08-talk-to-it.md",
                 include_str!("../../books/hello-playbook/src/ch08-talk-to-it.md"),
+            ),
+            chapter(
+                "src/ch09-when-it-breaks.md",
+                include_str!("../../books/hello-playbook/src/ch09-when-it-breaks.md"),
             ),
             chapter(
                 "src/appendix-credits.md",

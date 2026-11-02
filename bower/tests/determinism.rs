@@ -183,11 +183,11 @@ fn tags_match_the_planned_tags() {
     for tag in HELLO_PLAYBOOK_TAGS {
         assert!(found.contains(*tag), "missing tag {tag}");
     }
-    // Twenty-eight step tags plus one `<chapter>-end` tag per chapter with a
+    // Thirty step tags plus one `<chapter>-end` tag per chapter with a
     // main step.
     assert_eq!(
         found.len(),
-        HELLO_PLAYBOOK_TAGS.len() + 8,
+        HELLO_PLAYBOOK_TAGS.len() + 9,
         "unexpected tag set: {found:?}"
     );
 }
@@ -301,13 +301,15 @@ fn editing_a_branch_step_moves_only_what_descends_from_it() {
     build_from(&book, &after);
 
     let sha = |dir: &Path, r: &str| std::fs::read_to_string(dir.join(".git").join(r)).unwrap();
-    // The merge's descendants on main move with it: chapter 8 comes after it.
+    // The merge's descendants on main move with it: chapters 8 and 9 come after it.
     let descendants = [
         "step-023-greet-many-test",
         "step-025-merge-greet-many",
         "step-026-session",
         "step-027-repl-example",
         "step-028-repl-wasm",
+        "step-029-long-names",
+        "step-030-long-names-reply",
     ];
     for tag in HELLO_PLAYBOOK_TAGS
         .iter()

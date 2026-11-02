@@ -113,6 +113,8 @@ impl Session {
     #[cfg_attr(feature = "wasm", wasm_bindgen::prelude::wasm_bindgen(constructor))]
     #[must_use]
     pub fn new() -> Self {
+        #[cfg(feature = "wasm")]
+        console_error_panic_hook::set_once();
         Self
     }
 
@@ -141,7 +143,16 @@ mod tests {
 
 Every attribute is behind `cfg_attr(feature = "wasm", …)`. Without the feature
 the crate is exactly what it was, and the terminal shell does not pull in
-anything it does not use. The feature, and the one dependency it turns on:
+anything it does not use.
+
+The one new line in `new` is for the day something goes wrong. A panic in a
+terminal prints its message and where it happened. A panic in WebAssembly
+prints `unreachable`, and nothing else, unless something was told to keep the
+message: `console_error_panic_hook` does that, once, the first time a session
+starts. The page shows the message in place of a reply, and closes the prompt,
+because a module that has panicked cannot be trusted with another line.
+
+The feature, and the two dependencies it turns on:
 
 <!-- bower repo="hello-playbook" step="repl-wasm" file="Cargo.toml" op="append" -->
 
@@ -151,10 +162,14 @@ anything it does not use. The feature, and the one dependency it turns on:
 crate-type = ["rlib", "cdylib"]
 
 [features]
-wasm = ["dep:wasm-bindgen"]
+wasm = ["dep:wasm-bindgen", "dep:console_error_panic_hook"]
 
 [dependencies.wasm-bindgen]
 version = "0.2"
+optional = true
+
+[dependencies.console_error_panic_hook]
+version = "0.1"
 optional = true
 ```
 

@@ -144,10 +144,14 @@ fn cargo_toml_and_lib_rs_match_their_goldens() {
             "crate-type = [\"rlib\", \"cdylib\"]\n",
             "\n",
             "[features]\n",
-            "wasm = [\"dep:wasm-bindgen\"]\n",
+            "wasm = [\"dep:wasm-bindgen\", \"dep:console_error_panic_hook\"]\n",
             "\n",
             "[dependencies.wasm-bindgen]\n",
             "version = \"0.2\"\n",
+            "optional = true\n",
+            "\n",
+            "[dependencies.console_error_panic_hook]\n",
+            "version = \"0.1\"\n",
             "optional = true\n",
         )
     );
