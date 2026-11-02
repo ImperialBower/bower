@@ -87,6 +87,11 @@ pub struct RepoConfig {
     /// kills it and calls the step broken. `timeout = <seconds>` in
     /// `bower.toml`; the verifier's default applies when absent.
     pub timeout: Option<Duration>,
+    /// The command that builds a step's tree to the wasm module a REPL control
+    /// loads in the HTML book (EPIC-25), with `{out}` for the directory it
+    /// must write. Run in the step's tree like `check`. Absent means the
+    /// repo's REPL blocks render as their transcripts only.
+    pub repl_build: Option<String>,
     /// Whether the repo's files keep their region markers.
     pub keep_region_markers: bool,
     /// Whether the rendered book shows region markers. Follows
@@ -272,6 +277,7 @@ impl BookConfig {
                             verify: r.verify,
                             toolchain: r.toolchain,
                             timeout: r.timeout.map(Duration::from_secs),
+                            repl_build: r.repl_build,
                             keep_region_markers: r.keep_region_markers,
                             show_region_markers: r
                                 .show_region_markers
@@ -354,6 +360,7 @@ struct WireRepo {
     verify: Option<String>,
     toolchain: Option<String>,
     timeout: Option<u64>,
+    repl_build: Option<String>,
     #[serde(default)]
     keep_region_markers: bool,
     show_region_markers: Option<bool>,
@@ -428,6 +435,17 @@ mod config_tests {
         assert_eq!(
             cfg.repos.get("r").unwrap().links.checkout.as_deref(),
             Some("git checkout {tag}")
+        );
+    }
+
+    #[test]
+    fn config__repl_build_is_read() {
+        let text =
+            format!("{MINIMAL}[repos.r]\nrepl_build = \"wasm-pack build --out-dir {{out}}\"\n");
+        let cfg = BookConfig::parse(&text).unwrap();
+        assert_eq!(
+            cfg.repos.get("r").unwrap().repl_build.as_deref(),
+            Some("wasm-pack build --out-dir {out}")
         );
     }
 

@@ -12,11 +12,12 @@ use std::collections::BTreeMap;
 
 use bower_core::prelude::{
     BlockDisplay, BookPlan, Capture, CapturedOutput, Directive, Exercise, ExerciseForm, Expect,
-    Line, LineRange, PlannedStep, RepoPlan, ShowMark, StepId, error_codes, show_marker,
+    Line, LineRange, PlannedStep, ReplCell, RepoPlan, ShowMark, StepId, error_codes, show_marker,
 };
 
 use crate::config::{DEFAULT_CHECK, DEFAULT_VERIFY, LinkTemplates};
 use crate::publish::Target;
+use crate::repl::Repl;
 
 /// Rewrite one chapter's markdown.
 #[must_use]
@@ -48,6 +49,7 @@ impl Renders {
         let exercises = exercises_by_line(plan, chapter_path);
         let folds = folds_by_line(plan, chapter_path);
         let outputs = outputs_by_line(plan, chapter_path);
+        let mut repls = ReplAt::new(plan, chapter_path, forge, target);
         let lines: Vec<&str> = text.lines().collect();
         let mut out: Vec<String> = Vec::with_capacity(lines.len());
         let mut i = 0;
@@ -87,8 +89,12 @@ impl Renders {
             push_merge_line(&mut out, merges.get(&directive_line), forge);
             i += 1; // the directive itself never reaches the page
 
+            // A REPL block (EPIC-25) or a block-form exercise replaces its fence.
             let entry = exercises.get(&directive_line);
-            if let Some(next) = push_block_box(&mut out, entry, forge, target, &lines, i) {
+            let repl = repls.push(&mut out, &lines, i, directive_line);
+            if let Some(next) =
+                repl.or_else(|| push_block_box(&mut out, entry, forge, target, &lines, i))
+            {
                 i = next;
                 continue;
             }
@@ -345,6 +351,71 @@ fn comment_token(info: &str) -> &'static str {
         "rust" | "c" | "cpp" | "go" | "java" | "js" | "ts" | "json5" => "//",
         "sql" | "lua" | "haskell" => "--",
         _ => "#",
+    }
+}
+
+/// One chapter's REPL blocks (EPIC-25), each replaced whole: a control in
+/// HTML, text on paper.
+struct ReplAt<'a> {
+    chapter: &'a str,
+    forge: &'a BTreeMap<String, LinkTemplates>,
+    target: Target,
+    by_line: BTreeMap<usize, (String, &'a PlannedStep, &'a ReplCell)>,
+    /// The control's script loads once per page, with its first control.
+    script: bool,
+}
+
+impl<'a> ReplAt<'a> {
+    fn new(
+        plan: &'a BookPlan,
+        chapter: &'a str,
+        forge: &'a BTreeMap<String, LinkTemplates>,
+        target: Target,
+    ) -> Self {
+        Self {
+            chapter,
+            forge,
+            target,
+            by_line: Repl::by_line(plan, chapter),
+            script: false,
+        }
+    }
+
+    /// If the directive on line `directive_line` is a REPL block, put its
+    /// control in place of the fence after it (from `lines[i]`) and return
+    /// the index just past that fence. `None` for any other directive.
+    fn push(
+        &mut self,
+        out: &mut Vec<String>,
+        lines: &[&str],
+        i: usize,
+        directive_line: usize,
+    ) -> Option<usize> {
+        let (repo, step, cell) = self.by_line.get(&directive_line)?;
+        let mut j = i;
+        while j < lines.len() && lines[j].trim().is_empty() {
+            j += 1;
+        }
+        let Some(width) = fence_width(lines.get(j).copied().unwrap_or_default()) else {
+            return Some(i);
+        };
+        let mut k = j + 1;
+        while k < lines.len() && fence_width(lines[k]).is_none_or(|w| w < width) {
+            k += 1;
+        }
+        out.push(String::new());
+        out.extend(Repl::render(
+            self.chapter,
+            repo,
+            step,
+            cell,
+            self.forge.get(repo.as_str()),
+            self.target,
+            !self.script,
+        ));
+        out.push(String::new());
+        self.script = true;
+        Some(k + 1)
     }
 }
 
@@ -1951,6 +2022,54 @@ mod render_tests {
             links,
             target,
         )
+    }
+
+    /// A step, two REPL transcripts, and prose after (EPIC-25).
+    const REPL_CH: &str = concat!(
+        "<!-- bower repo=\"r\" step=\"s\" file=\"a.rs\" -->\n",
+        "```rust\nx\n```\n\n",
+        "<!-- bower repo=\"r\" repl=\"cargo run -q --example repl\" -->\n\n",
+        "```text\n> Ada\nHello, Ada!\n```\n\n",
+        "<!-- bower repo=\"r\" repl=\"cargo run -q --example repl\" -->\n",
+        "```text\n```\n\n",
+        "After.\n",
+    );
+
+    fn render_repl(target: Target) -> String {
+        chapter(
+            REPL_CH,
+            "src/ch01.md",
+            &tiny_plan(REPL_CH),
+            &github_links(),
+            target,
+        )
+    }
+
+    #[test]
+    fn render__repl_fence_becomes_a_control_in_html() {
+        let out = render_repl(Target::Html);
+        assert!(
+            out.contains(concat!(
+                "<div class=\"bower-repl\" data-module=\"repl/r/001/session.js\">\n",
+                "<pre class=\"bower-repl-log\">&gt; Ada\nHello, Ada!</pre>\n",
+                "</div>\n",
+                "<script type=\"module\" src=\"repl/repl.js\"></script>\n",
+            )),
+            "{out}"
+        );
+        assert_eq!(out.matches("<script").count(), 1, "{out}");
+        assert_eq!(out.matches("class=\"bower-repl\"").count(), 2, "{out}");
+        assert!(!out.contains("```text"), "{out}");
+        assert!(!out.contains("<!-- bower"), "{out}");
+        assert!(out.contains("After."), "{out}");
+    }
+
+    #[test]
+    fn render__repl_fence_is_text_on_paper() {
+        let out = render_repl(Target::Epub);
+        assert!(out.contains("```text\n> Ada\nHello, Ada!\n```\n"), "{out}");
+        assert!(!out.contains("bower-repl"), "{out}");
+        assert!(out.contains("After."), "{out}");
     }
 
     #[test]

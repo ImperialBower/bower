@@ -166,6 +166,7 @@ fn real_book_envelope() -> String {
         "ch05-supply-chain.md",
         "ch06-ci.md",
         "ch07-try-it-on-a-branch.md",
+        "ch08-talk-to-it.md",
     ];
     let sections: Vec<serde_json::Value> = order
         .iter()
@@ -222,6 +223,20 @@ fn sample_book_keeps_no_directive_lines() {
         rendered_chapters()[0].contains("`<!-- bower"),
         "prose about directives must survive"
     );
+}
+
+#[test]
+fn sample_book_renders_its_repl_as_a_control() {
+    // EPIC-25: the transcript becomes a prompt over the bound step's module.
+    let ch08 = &rendered_chapters()[7];
+    assert!(
+        ch08.contains(
+            "<div class=\"bower-repl\" data-module=\"repl/hello-playbook/028/session.js\">"
+        ),
+        "{ch08}"
+    );
+    assert!(ch08.contains("&gt; Ada\nHello, Ada!"), "{ch08}");
+    assert!(!ch08.contains("```text\n> Ada"), "{ch08}");
 }
 
 #[test]

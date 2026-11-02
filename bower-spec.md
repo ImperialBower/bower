@@ -141,6 +141,7 @@ Full key set:
 | `merge` | no | — | This step merges that branch; blocks on it are the resolution, applied after the branch's changes. `op="none"` for a pure merge |
 | `pr` | no | — | Declare a pull request for the branch; the fence is the body (markdown) |
 | `part` | no | — | This fence is one piece of a block written as several fences (§ 3.3). On a tree block whose op writes text it opens a part group; alone, as `<!-- bower part="…" -->` with at most `show`, it continues the open one. See `docs/EPIC-24_Parts.md` |
+| `repl` | no | — | The fence is a transcript of a session with the bound step's own program: this command, e.g. `cargo run -q --example repl`, its inputs fed on stdin. Lines `> …` (or `>` alone) are input; the lines after one are the reply. Binds like an `output` block; never repo content. See § 17.2 and `docs/EPIC-25_Repl.md` |
 
 *`file` is not required for `op="delete"` steps declared with `paths=[…]`, nor
 for pure-narrative steps (`op="none"`) that exist only to carry a commit message
@@ -983,6 +984,42 @@ recorded hand with none, its final moment).
 In *Rust for Failures*, `make bowery-fetch` and `make bowery-check` pin and
 prove the vendored build, and `make bowery-e2e` plays both of the book's
 tables in the rendered HTML.
+
+### 17.2 The REPL control: a transcript the reader continues
+
+A chapter that builds something interactive can let the reader type at it.
+The chapter writes the code as ordinary blocks: a `Session` with one method,
+`eval(&mut self, line: &str) -> String`, that does no I/O; a terminal shell
+over stdin and stdout; and `#[wasm_bindgen]` attributes behind a feature.
+Bower generates none of it (§ 15.2). Then a transcript:
+
+````markdown
+<!-- bower repo="hello-playbook" repl="cargo run -q --example repl" -->
+```text
+> Ada
+Hello, Ada!
+```
+````
+
+- **Bound like an output.** The block binds to the nearest preceding step of
+  its repo, or to `step="…"`, and carries no tree, line, cell, exercise,
+  output or claim key. Its step must compile (`ReplNeverRuns` otherwise).
+  It writes nothing, and the lock records it line by line.
+- **Checked like an output.** `bower verify` runs the command in the step's
+  tree with every input on stdin, and compares what it printed with every
+  reply. Drift fails the book at the block's line. `--record` never writes a
+  transcript: only the author can place replies between inputs.
+- **HTML gets a prompt.** `[repos.<name>] repl_build` is the command that
+  builds a step's tree to a wasm module, `{out}` its output directory. At
+  `publish --target html` bower runs it in each bound step's tree, refuses
+  output that exports no `Session`, and writes the module under
+  `repl/<repo>/<seq>/` beside a `repl/repl.js` it ships. The page replays the
+  transcript's inputs into a fresh `Session`, then adds a prompt. Without
+  `repl_build`, without the module (`file://`, plain `mdbook build`), or with
+  script off, the transcript is the control.
+- **Paper gets the transcript.** The epub and the PDF print it as text.
+- **Not a Rust REPL.** No compiler runs in the page. The reader drives the
+  chapter's own command language through one seam.
 
 ---
 

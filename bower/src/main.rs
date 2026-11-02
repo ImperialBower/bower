@@ -643,7 +643,11 @@ fn print_rows(report: &VerifyReport) {
                 .as_deref()
                 .map(|c| format!(" $ {c}"))
                 .unwrap_or_default();
-            println!("       {mark} output={:<6} {}{command}", o.capture, o.loc);
+            if o.repl {
+                println!("       {mark} repl          {}{command}", o.loc);
+            } else {
+                println!("       {mark} output={:<6} {}{command}", o.capture, o.loc);
+            }
         }
     }
 }
@@ -696,13 +700,23 @@ fn print_output_problems(reports: &[VerifyReport]) -> (usize, usize) {
         match &o.result {
             OutputResult::Drifted(d) => {
                 drifted += 1;
-                eprintln!(
-                    "\n{}: the {} output of step `{}` has drifted, at line {} of the recording.",
-                    o.loc,
-                    label(o),
-                    v.id,
-                    d.line
-                );
+                if o.repl {
+                    eprintln!(
+                        "\n{}: the {} transcript of step `{}` has drifted, at reply line {}.",
+                        o.loc,
+                        label(o),
+                        v.id,
+                        d.line
+                    );
+                } else {
+                    eprintln!(
+                        "\n{}: the {} output of step `{}` has drifted, at line {} of the recording.",
+                        o.loc,
+                        label(o),
+                        v.id,
+                        d.line
+                    );
+                }
                 eprintln!(
                     "    recorded: {}",
                     d.recorded
@@ -715,12 +729,26 @@ fn print_output_problems(reports: &[VerifyReport]) -> (usize, usize) {
                         .as_deref()
                         .unwrap_or("(nothing: not in the live output)")
                 );
-                let who = if o.run.is_some() {
-                    "program"
+                if o.repl {
+                    // --record cannot place replies between the inputs.
+                    eprintln!("    fix the transcript's replies, or the program");
                 } else {
-                    "compiler"
-                };
-                eprintln!("    if the {who} is right, run: {record}");
+                    let who = if o.run.is_some() {
+                        "program"
+                    } else {
+                        "compiler"
+                    };
+                    eprintln!("    if the {who} is right, run: {record}");
+                }
+            }
+            OutputResult::NotRecorded if o.repl => {
+                unrecorded += 1;
+                eprintln!(
+                    "\n{}: the {} transcript of step `{}` has inputs but no replies.",
+                    o.loc,
+                    label(o),
+                    v.id
+                );
             }
             OutputResult::NotRecorded => {
                 unrecorded += 1;
@@ -1034,12 +1062,22 @@ fn run_publish(book_root: &Path, cfg: &BookConfig, target: Target, out: &Path) -
         assets,
     );
 
+    // The modules the HTML book's REPL controls load (EPIC-25).
+    let repl_modules = match bower::repl::Repl::modules_for(target, &resolved, cfg, book_root) {
+        Ok(modules) => modules,
+        Err(e) => {
+            eprintln!("bower: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+
     // Every renderer is checked before anything is written, so a missing
     // binary costs nothing and says how to fix itself.
     let renderer: Box<dyn Renderer> = match target {
         Target::Epub => Box::new(PandocRenderer),
         Target::Html => Box::new(MdBookRenderer {
             book_root: book_root.to_path_buf(),
+            extra: repl_modules,
             // Only a book that ships a site needs the marker beside its HTML.
             site_marker: cfg
                 .repos

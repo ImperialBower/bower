@@ -39,6 +39,10 @@ verify = "cargo test"
 # `cargo run` prints, so which compiler builds it is part of the book. The
 # same pin the `toolchain` step writes.
 toolchain = "1.95.0"
+# How a step's tree becomes the module a REPL control loads in the HTML book
+# (chapter 8). Run in the bound step's tree, like `check`; `{out}` is where it
+# must write. `--no-pack` because nothing here publishes to npm.
+repl_build = "wasm-pack build --target web --no-typescript --no-pack --out-dir {out} -- --features wasm"
 
 [repos.hello-playbook.links]
 # Three templates, three questions a reader might have about a block: which

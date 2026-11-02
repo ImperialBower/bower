@@ -13,10 +13,11 @@
   over stdin/stdout and a `wasm-bindgen` export. A `repl` directive binds a
   transcript fence to a step. `bower verify` replays the transcript through
   the native shell, and the HTML build swaps the fence for a live prompt.
-- **Proves it:** a new `hello-playbook` chapter grows a `greet` command
-  language. Its transcript is checked by `bower verify`, a wasm smoke test
-  checks one known reply, and the 35 existing refs keep their SHAs.
-- **Status:** Planned, filed 1 November 2026 on `23d872b`. Nothing built.
+- **Proves it:** `hello-playbook` ch08 answers a name typed into the page.
+  `bower verify` feeds the transcript to `cargo run -q --example repl` and
+  fails on a changed reply. Steps 001–024 keep their SHAs.
+- **Status:** Built 1 November 2026 on `78d7d17` (uncommitted when written).
+  Every phase done but the scripted Playwright check; see the corrigendum.
 
 ---
 
@@ -86,14 +87,15 @@ rules out evcxr, the playground, rubri and rubrc
 
 | Component | Status |
 |---|---|
-| `Session` / `eval` convention, documented in the spec | Planned |
-| `repl` directive key, bound to a step like a play cell | Planned |
-| Transcript fence parsed into `(input, reply)` pairs | Planned |
-| `bower verify` replays each transcript through the native shell | Planned |
-| `repl_build` key: wasm built from the bound step's tree at publish | Planned |
-| HTML render: live prompt + transcript, one `Session` per control | Planned |
-| epub / PDF render: the checked transcript as text | Planned |
-| `hello-playbook` chapter 8: a `greet` REPL, native and in the page | Planned |
+| `Session` / `eval` convention, documented in the spec | **Complete** (spec § 17.2) |
+| `repl` directive key, bound to a step like an output block | **Complete** (`ReplCell`, `bower-core/src/plan.rs`) |
+| Transcript fence parsed into `(input, reply)` pairs | **Complete** (`ReplCell::exchanges`) |
+| `bower verify` replays each transcript through the native shell | **Complete** (`Fed::judge`, `bower/src/verify.rs`) |
+| `repl_build` key: wasm built from the bound step's tree at publish | **Complete** (`Repl::build`, `bower/src/repl.rs`) |
+| HTML render: live prompt + transcript, one `Session` per control | **Complete** (`ReplAt`, `bower/src/render.rs`; `bower/src/repl.js`) |
+| epub / PDF render: the checked transcript as text | **Complete** |
+| `hello-playbook` chapter 8: a name-only greeter, native and in the page | **Complete** (`books/hello-playbook/src/ch08-talk-to-it.md`) |
+| Scripted browser check in `make slow` | **Deferred** (checked by hand; corrigendum 9) |
 
 ---
 
@@ -550,3 +552,107 @@ prelude; the transcript became a checked expectation and the paper fallback;
 `String` was chosen over `Result`; the grammar stays per example; a
 `repl_build` command replaces the draft's "existing wasm-pack pipeline",
 which bower does not have.*
+
+---
+
+## Implementation corrigendum
+
+Built 1 November 2026 on `78d7d17`. `make ayce` (826 tests) and `make slow`
+are green; the replayed sample repo passes its own `make`.
+
+### 1. The directive names a command, not a binary
+
+The design had `repl="bin"`. Built: `repl="cargo run -q --example repl"`,
+the same shape as `run=` on an `output="run"` block, so a book can drive any
+program. The kernel normalizes whitespace as it does for `run=`.
+
+### 2. Binding follows output blocks, and errors are the REPL's own
+
+Built on the output-block rule rather than the play cell's: five new
+variants, `ReplUnbound`, `ReplUnknownStep`, `ReplConflictingKeys`,
+`ReplNeverRuns` and `ReplReplyBeforeInput` (`bower-core/src/lib.rs`), each
+with a testkit fixture (`ReplFixtures::broken`). `ReplNeverRuns` uses
+`Capture::Run.runs_under`, so a transcript may bind to a `test_fail` step,
+as a run output may.
+
+### 3. The lock records transcripts
+
+The design said the lock would not change. It does, for books that use the
+key: `repl "<command>" at=<loc>` and the transcript line by line, as output
+blocks are recorded, so a reworded reply shows up in review.
+
+### 4. No `repl` feature
+
+The design gated the render behind a `repl` feature. It needs no new
+dependency (only `std::process` and string building), so it is always on, and
+`make minimal` is unaffected.
+
+### 5. `repl_build` absent means transcript only
+
+The design had a missing `repl_build` fail the build. Built: the control
+renders without a module and degrades to its transcript, the same fallback as
+`file://` and plain `mdbook build`. A book that wants a live prompt sets the
+key; a book that only wants checked transcripts does not need wasm-pack.
+
+### 6. Modules per step, not per tree hash
+
+Modules land at `repl/<repo>/<seq>/`, one per step with a REPL block, with
+the build's JS entry copied to `session.js`. The seq, not the step id, keeps a
+book from naming a path. Deduplication by tree hash was not needed for one
+sample.
+
+### 7. `verify` judges a transcript as a run output
+
+`Program::run` gained an optional stdin; `Fed::judge` feeds the inputs and
+judges the replies with `judge_output`, so drift, timeout and "could not
+start" are reported as they are for outputs. `OutputVerdict::repl` keeps
+`--record` off transcripts and words the report for them.
+
+### 8. The SHA claim was wrong about the merge step
+
+The design said the 35 existing refs keep their SHAs. Steps 001–024, both
+branches and every chapter-end tag but ch07's keep them. `step-025` (and
+`ch07-…-end`, the same commit) moves because `STEPS.md` and `PULLS.md` are
+written into the last commit only, and 025 is no longer last. Any step
+appended to a book does this. `determinism.rs`'s blast-radius test now counts
+ch08's steps among the merge's descendants.
+
+### 9. Supply chain: the gate now sees optional dependencies
+
+`cargo deny` in the sample checked only the default build, so it never saw
+`wasm-bindgen`. Chapter 8 adds `[graph] all-features = true` to `deny.toml`,
+and with it `Unicode-3.0` (`unicode-ident`, through `syn`). Without the
+licence the gate fails; with it the scan is clean.
+
+### 10. Browser check by hand
+
+The page was driven with Playwright on 1 November 2026: the transcript
+replays, `Grace` answers `Hello, Grace!`, focus stays in the input, no console
+errors. Not yet a scripted `make` target; hello-playbook has no node harness
+the way Rust for Failures' `make bowery-e2e` does.
+
+### Phase status summary
+
+| Phase | Status | Notes |
+|---|---|---|
+| 0 (prerequisites) | Shipped | no feature flag (item 4); the wasm target comes from the sample's `rust-toolchain.toml` |
+| 1 (kernel) | Shipped | items 1–3 |
+| 2 (transcript, verify) | Shipped | item 7 |
+| 3 (build, render) | Shipped | items 5, 6 |
+| 4 (sample book) | Shipped, Playwright **Deferred** | items 8–10 |
+| 5 (docs) | Shipped | spec § 3.2 row, § 17.2 |
+
+### Compatibility, as built
+
+New public fields: `Directive::repl`, `Block::repl`, `PlannedStep::repls`,
+`RepoConfig::repl_build`, `OutputVerdict::repl`, `MdBookRenderer::extra`.
+Struct literals of those types must add them. New public items:
+`ReplCell`, `Exchange`, five `BowerError` variants, `bower::repl::Repl`. No
+public function moved.
+
+### Pre-existing debt
+
+`render.rs`, `verify.rs`, `plan.rs` and `block.rs` still hold free
+functions. New code is in `impl` blocks (`ReplCell`, `Program`, `Fed`,
+`ReplAt`, `Repl`); `verify::run` stays a free function that now delegates to
+`Program::run`.

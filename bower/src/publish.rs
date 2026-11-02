@@ -1220,6 +1220,9 @@ pub struct MdBookRenderer {
     /// The `.bower-site` contents, when this render is destined for a site
     /// branch. `None` renders HTML for local reading only.
     pub site_marker: Option<String>,
+    /// Files bower built that mdBook cannot know about, written into the
+    /// site after it builds: the REPL controls' modules (EPIC-25).
+    pub extra: Vec<RenderAsset>,
 }
 
 impl Renderer for MdBookRenderer {
@@ -1258,6 +1261,7 @@ impl Renderer for MdBookRenderer {
         }
         // Reporting 0 bytes for a file that is not there would hide exactly
         // the bug that `-d` relativity caused.
+        copy_assets(&dest, &self.extra)?;
         if let Some(marker) = &self.site_marker {
             write_site_files(&dest, marker).map_err(|source| PublishError::Read {
                 path: dest.clone(),
@@ -1958,7 +1962,7 @@ mod publish_tests {
 
         assert_eq!(fake.seen().len(), 1);
         assert_eq!(fake.seen()[0].target, Target::Epub);
-        assert_eq!(fake.seen()[0].chapters.len(), 9);
+        assert_eq!(fake.seen()[0].chapters.len(), 10);
         assert_eq!(artifact.bytes, 0, "a fake writes nothing");
     }
 
@@ -1970,6 +1974,7 @@ mod publish_tests {
         let r = MdBookRenderer {
             book_root: sample_root(),
             site_marker: None,
+            extra: Vec::new(),
         };
         assert!(r.book_root.join("book.toml").exists());
     }
@@ -2208,7 +2213,7 @@ mod publish_tests {
         let dir = std::env::temp_dir().join("bower-write-chapters");
         let files = write_chapters(&dir, &rp).unwrap();
 
-        // Nine chapters and the sample's three part dividers (EPIC-17).
+        // Ten chapters and the sample's three part dividers (EPIC-17).
         assert_eq!(
             names(&files),
             [
@@ -2222,8 +2227,9 @@ mod publish_tests {
                 "008-part.md",
                 "009-ch06-ci.md",
                 "010-ch07-try-it-on-a-branch.md",
-                "011-appendix-credits.md",
-                "012-appendix-figures.md",
+                "011-ch08-talk-to-it.md",
+                "012-appendix-credits.md",
+                "013-appendix-figures.md",
             ],
             "the appendices are last, outside Part III"
         );
@@ -2260,7 +2266,7 @@ mod publish_tests {
                 },
             ]
         );
-        assert_eq!(rp.chapters.len(), 9, "a part adds no chapter");
+        assert_eq!(rp.chapters.len(), 10, "a part adds no chapter");
     }
 
     #[test]
@@ -2298,7 +2304,7 @@ mod publish_tests {
                 "005-ch03-lints-and-format.md",
             ]
         );
-        assert_eq!(files.len(), 11);
+        assert_eq!(files.len(), 12);
         assert_eq!(
             std::fs::read_to_string(&files[3]).unwrap(),
             part_divider("Part II: *Checks*")
@@ -2320,8 +2326,9 @@ mod publish_tests {
                 "005-ch05-supply-chain.md",
                 "006-ch06-ci.md",
                 "007-ch07-try-it-on-a-branch.md",
-                "008-appendix-credits.md",
-                "009-appendix-figures.md",
+                "008-ch08-talk-to-it.md",
+                "009-appendix-credits.md",
+                "010-appendix-figures.md",
             ]
         );
     }

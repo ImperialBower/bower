@@ -183,11 +183,11 @@ fn tags_match_the_planned_tags() {
     for tag in HELLO_PLAYBOOK_TAGS {
         assert!(found.contains(*tag), "missing tag {tag}");
     }
-    // Twenty-five step tags plus one `<chapter>-end` tag per chapter with a
+    // Twenty-eight step tags plus one `<chapter>-end` tag per chapter with a
     // main step.
     assert_eq!(
         found.len(),
-        HELLO_PLAYBOOK_TAGS.len() + 7,
+        HELLO_PLAYBOOK_TAGS.len() + 8,
         "unexpected tag set: {found:?}"
     );
 }
@@ -301,9 +301,17 @@ fn editing_a_branch_step_moves_only_what_descends_from_it() {
     build_from(&book, &after);
 
     let sha = |dir: &Path, r: &str| std::fs::read_to_string(dir.join(".git").join(r)).unwrap();
+    // The merge's descendants on main move with it: chapter 8 comes after it.
+    let descendants = [
+        "step-023-greet-many-test",
+        "step-025-merge-greet-many",
+        "step-026-session",
+        "step-027-repl-example",
+        "step-028-repl-wasm",
+    ];
     for tag in HELLO_PLAYBOOK_TAGS
         .iter()
-        .filter(|t| !["step-023-greet-many-test", "step-025-merge-greet-many"].contains(t))
+        .filter(|t| !descendants.contains(t))
     {
         let r = format!("refs/tags/{tag}");
         assert_eq!(
@@ -312,7 +320,7 @@ fn editing_a_branch_step_moves_only_what_descends_from_it() {
             "{tag} does not descend from the edit"
         );
     }
-    for tag in ["step-023-greet-many-test", "step-025-merge-greet-many"] {
+    for tag in descendants {
         let r = format!("refs/tags/{tag}");
         assert_ne!(
             sha(&before, &r),
