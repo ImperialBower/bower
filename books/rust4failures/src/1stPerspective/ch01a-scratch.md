@@ -104,4 +104,175 @@ Your cards: AS
 
 ## std::io
 
-<!-- bower repo="rust4failures" step="command_line_pkio" file="examples/pkio.rs" msg="Creating example repl" part="includes" -->
+### One line in, one reply out
+
+What the program says back doesn't belong in the code that reads and prints.
+Keep it in a `Session` that takes a line and returns a line, and anything can
+drive it: a terminal, a test, a web page.
+
+<!-- bower repo="rust4failures" step="pkio_session" file="src/session.rs" msg="feat: a Session that answers one line at a time" -->
+
+```rust
+//! One line in, one reply out: the seam every shell drives.
+
+/// A conversation about the cards in your hand.
+#[derive(Debug, Default)]
+pub struct Session;
+
+impl Session {
+    /// A new conversation.
+    #[must_use]
+    pub fn new() -> Self {
+        Self
+    }
+
+    /// Answer one line. No reading, no printing.
+    pub fn eval(&mut self, line: &str) -> String {
+        format!("Your cards: {}", line.trim())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Session;
+
+    #[test]
+    fn the_hand_is_echoed_back() {
+        assert_eq!(Session::new().eval("AS KD\n"), "Your cards: AS KD");
+    }
+}
+```
+
+<!-- bower repo="rust4failures" step="pkio_session" file="src/lib.rs" op="append" -->
+
+```rust
+
+mod session;
+pub use session::Session;
+```
+
+### A terminal to type in
+
+<!-- bower repo="rust4failures" step="command_line_pkio" file="examples/pkio.rs" msg="Creating example repl" -->
+
+```rust
+use std::io;
+use std::io::{IsTerminal, Write};
+
+use rust4failures::Session;
+
+/// For this version of reading a string in from the command line, we are going to
+/// us Rust's standard library https://doc.rust-lang.org/std/io/#standard-input-and-output module,
+/// which handles input, the i, and output, the o.
+///
+/// Reading and printing live here. What to say back lives in `Session`.
+fn main() -> io::Result<()> {
+    let mut session = Session::new();
+    // Only a person at a terminal needs a prompt. When the input is piped in,
+    // a prompt is just noise in the output.
+    let interactive = io::stdin().is_terminal();
+
+    loop {
+        // Step 1: Prompt the user for his cards:
+        if interactive {
+            print!("hand> ");
+            // OK this is ugly. This is why I use libraries like `clap`.
+            io::stdout().flush()?;
+        }
+
+        // Step 2: Pass the input into the variable `input`.
+        // Our String is `mut`, which stands for mutable so that we
+        // can set a value to it later on. One of Rust's code design philosophies
+        // is that things are mutable only when they need to be, which reduces the
+        // probability of a whole lot of bugs getting through.
+        let mut input = String::new();
+
+        // `read_line` returns how many bytes it read. Zero means the input is
+        // over: Ctrl-D at a terminal.
+        if io::stdin().read_line(&mut input)? == 0 {
+            return Ok(());
+        }
+
+        // Step 3: Answer.
+        println!("{}", session.eval(&input));
+    }
+}
+```
+
+### The same code, in this page
+
+A browser can't run that loop: there is no terminal to read. It can run
+`Session`, compiled to WebAssembly, with attributes that say what JavaScript
+may call. Every one sits behind a `wasm` feature, so without it the crate is
+exactly what it was.
+
+<!-- bower repo="rust4failures" step="pkio_wasm" file="src/session.rs" op="replace" msg="feat: the same Session, compiled to wasm" -->
+
+```rust
+//! One line in, one reply out: the seam every shell drives.
+
+/// A conversation about the cards in your hand.
+#[cfg_attr(feature = "wasm", wasm_bindgen::prelude::wasm_bindgen)]
+#[derive(Debug, Default)]
+pub struct Session;
+
+#[cfg_attr(feature = "wasm", wasm_bindgen::prelude::wasm_bindgen)]
+impl Session {
+    /// A new conversation.
+    #[cfg_attr(feature = "wasm", wasm_bindgen::prelude::wasm_bindgen(constructor))]
+    #[must_use]
+    pub fn new() -> Self {
+        Self
+    }
+
+    /// Answer one line. No reading, no printing.
+    pub fn eval(&mut self, line: &str) -> String {
+        format!("Your cards: {}", line.trim())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Session;
+
+    #[test]
+    fn the_hand_is_echoed_back() {
+        assert_eq!(Session::new().eval("AS KD\n"), "Your cards: AS KD");
+    }
+}
+```
+
+<!-- bower repo="rust4failures" step="pkio_wasm" file="Cargo.toml" op="append" -->
+
+```toml
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+wasm = ["dep:wasm-bindgen"]
+
+[dependencies.wasm-bindgen]
+version = "0.2"
+optional = true
+```
+
+<!-- bower repo="rust4failures" step="pkio_wasm" file="rust-toolchain.toml" op="replace" -->
+
+```toml
+[toolchain]
+channel = "1.99.0"
+components = ["clippy", "rustfmt"]
+targets = ["wasm32-unknown-unknown"]
+```
+
+### Let's try it
+
+<!-- bower repo="rust4failures" repl="cargo run -q --example pkio" -->
+
+```text
+> AS KD
+Your cards: AS KD
+> 7C 7D
+Your cards: 7C 7D
+```

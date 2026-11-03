@@ -33,6 +33,11 @@ verify = "cargo test"
 # part of the book. A pin of its own: bower's workspace toolchain is separate
 # and may move (EPIC-21 took it to 1.99.0) without touching a recorded output.
 toolchain = "1.98.1"
+# How a step's tree becomes the module a REPL control loads in the HTML book
+# (ch01a's `pkio`). Run in the bound step's tree, like `check`; `{out}` is
+# where it must write. `--no-pack` because nothing here publishes to npm.
+# Absent, the control degrades to its checked transcript.
+repl_build = "wasm-pack build --target web --no-typescript --no-pack --out-dir {out} -- --features wasm"
 
 [repos.rust4failures.links]
 blob = "https://github.com/abstecker/rust4failures/blob/{tag}/{path}#L{start}-L{end}"
