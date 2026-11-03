@@ -32,6 +32,8 @@ clap = "4.6.7"
 But, wait a minute. Why are we skipping ahead of ourselves and using a custom library when we haven't even rolled our own? Let's
 throw away clap and do it ourselves first.
 
+## std::env
+
 There are two ways you can approach command line input. The simplest way is to just read the value in from the arguments
 passed into the program like this:
 
@@ -92,3 +94,14 @@ So basically, read in the arguments passed into the program and collect them int
     println!("Your cards: {cards}");
 }
 ```
+
+### Let's try it
+
+<!-- bower repo="rust4failures" output="run" run="cargo run -q --example pkenv -- AS" -->
+```text
+Your cards: AS
+```
+
+## std::io
+
+<!-- bower repo="rust4failures" step="command_line_pkio" file="examples/pkio.rs" msg="Creating example repl" part="includes" -->
