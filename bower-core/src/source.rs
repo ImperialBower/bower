@@ -82,8 +82,8 @@ impl BookSource {
             let lines: Vec<&str> = chapter.text.lines().collect();
             let mut i = 0_usize;
             while i < lines.len() {
-                if let Some(width) = crate::block::fence_width(lines[i]) {
-                    i = crate::block::skip_fence(&lines, i, width);
+                if let Some(width) = crate::block::Fence::width(lines[i]) {
+                    i = crate::block::Fence::skip(&lines, i, width);
                     continue;
                 }
                 if Directive::is_directive_line(lines[i]) {

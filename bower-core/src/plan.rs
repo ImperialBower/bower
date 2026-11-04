@@ -12,7 +12,7 @@ use crate::display::{self, BlockDisplay};
 use crate::source::{BookSource, Location, RepoCatalog, RepoName};
 use crate::step::{self, Step, StepId};
 use crate::tree::TreeState;
-use crate::{BowerError, Errors, block};
+use crate::{BowerError, Errors};
 
 /// The resolved plan for a whole book: one [`RepoPlan`] per repo the book
 /// actually feeds, in catalog order.
@@ -301,7 +301,7 @@ impl PlannedStep {
 pub fn plan(book: &BookSource, catalog: &RepoCatalog) -> Result<BookPlan, Errors> {
     let mut errors = Errors::default();
 
-    let (blocks, extract_errors) = block::extract(book, catalog);
+    let (blocks, extract_errors) = Block::extract(book, catalog);
     errors.extend(extract_errors);
 
     let (pr_blocks, rest): (Vec<_>, Vec<_>) = blocks.into_iter().partition(|b| b.pr_block);

@@ -315,7 +315,7 @@ pub fn rewrite(chapter_text: &str, directive_line: usize, lines: &[String]) -> S
     if directive_line == 0 {
         return chapter_text.to_string();
     }
-    let Some((open, Some(close))) = block::fence_span(&bare, directive_line) else {
+    let Some((open, Some(close))) = block::Fence::span(&bare, directive_line) else {
         return chapter_text.to_string();
     };
 
@@ -324,10 +324,10 @@ pub fn rewrite(chapter_text: &str, directive_line: usize, lines: &[String]) -> S
     } else {
         "\n"
     };
-    let width = block::fence_width(bare[open]).unwrap_or(3);
+    let width = block::Fence::width(bare[open]).unwrap_or(3);
     let needed = lines
         .iter()
-        .filter_map(|l| block::fence_width(l))
+        .filter_map(|l| block::Fence::width(l))
         .max()
         .map_or(width, |w| width.max(w + 1));
     let widen = |line: &str| {
