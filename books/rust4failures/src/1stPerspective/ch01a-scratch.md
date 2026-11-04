@@ -110,7 +110,44 @@ What the program says back doesn't belong in the code that reads and prints.
 Keep it in a `Session` that takes a line and returns a line, and anything can
 drive it: a terminal, a test, a web page.
 
-<!-- bower repo="rust4failures" step="pkio_session" file="src/session.rs" msg="feat: a Session that answers one line at a time" -->
+`Session` gets a crate of its own, `bowersess`. It is the part of the program
+that talks to the outside world, not the poker, and keeping it next door means
+the poker library never has to know a terminal or a browser exists. The
+dependency runs one way: `bowersess` may use the poker library, never the
+reverse.
+
+The repository becomes a workspace: the poker library at the root, and
+`bowersess` beside it. `default-members` makes a plain `cargo check` and
+`cargo test` cover both, so nothing about how you build changes.
+
+<!-- bower repo="rust4failures" step="pkio_session" file="Cargo.toml" op="append" msg="feat: a Session that answers one line at a time" -->
+
+```toml
+
+[workspace]
+members = ["bowersess"]
+default-members = [".", "bowersess"]
+```
+
+<!-- bower repo="rust4failures" step="pkio_session" file="bowersess/Cargo.toml" -->
+
+```toml
+[package]
+name = "bowersess"
+version = "0.1.0"
+rust-version = "1.99.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+expect_used = "warn"
+unwrap_used = "warn"
+```
+
+<!-- bower repo="rust4failures" step="pkio_session" file="bowersess/src/lib.rs" -->
 
 ```rust
 //! One line in, one reply out: the seam every shell drives.
@@ -143,23 +180,15 @@ mod tests {
 }
 ```
 
-<!-- bower repo="rust4failures" step="pkio_session" file="src/lib.rs" op="append" -->
-
-```rust
-
-mod session;
-pub use session::Session;
-```
-
 ### A terminal to type in
 
-<!-- bower repo="rust4failures" step="command_line_pkio" file="examples/pkio.rs" msg="Creating example repl" -->
+<!-- bower repo="rust4failures" step="command_line_pkio" file="bowersess/examples/pkio.rs" msg="Creating example repl" -->
 
 ```rust
 use std::io;
 use std::io::{IsTerminal, Write};
 
-use rust4failures::Session;
+use bowersess::Session;
 
 /// For this version of reading a string in from the command line, we are going to
 /// us Rust's standard library https://doc.rust-lang.org/std/io/#standard-input-and-output module,
@@ -203,10 +232,10 @@ fn main() -> io::Result<()> {
 
 A browser can't run that loop: there is no terminal to read. It can run
 `Session`, compiled to WebAssembly, with attributes that say what JavaScript
-may call. Every one sits behind a `wasm` feature, so without it the crate is
-exactly what it was.
+may call. Every one sits behind a `wasm` feature of `bowersess`, so without it
+the crate is exactly what it was, and the poker library never sees any of it.
 
-<!-- bower repo="rust4failures" step="pkio_wasm" file="src/session.rs" op="replace" msg="feat: the same Session, compiled to wasm" -->
+<!-- bower repo="rust4failures" step="pkio_wasm" file="bowersess/src/lib.rs" op="replace" msg="feat: the same Session, compiled to wasm" -->
 
 ```rust
 //! One line in, one reply out: the seam every shell drives.
@@ -242,7 +271,7 @@ mod tests {
 }
 ```
 
-<!-- bower repo="rust4failures" step="pkio_wasm" file="Cargo.toml" op="append" -->
+<!-- bower repo="rust4failures" step="pkio_wasm" file="bowersess/Cargo.toml" op="append" -->
 
 ```toml
 
@@ -268,7 +297,7 @@ targets = ["wasm32-unknown-unknown"]
 
 ### Let's try it
 
-<!-- bower repo="rust4failures" repl="cargo run -q --example pkio" -->
+<!-- bower repo="rust4failures" repl="cargo run -q -p bowersess --example pkio" -->
 
 ```text
 > AS KD

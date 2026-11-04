@@ -35,9 +35,10 @@ verify = "cargo test"
 toolchain = "1.98.1"
 # How a step's tree becomes the module a REPL control loads in the HTML book
 # (ch01a's `pkio`). Run in the bound step's tree, like `check`; `{out}` is
-# where it must write. `--no-pack` because nothing here publishes to npm.
+# where it must write. `bowersess` is the workspace member that holds
+# `Session`. `--no-pack` because nothing here publishes to npm.
 # Absent, the control degrades to its checked transcript.
-repl_build = "wasm-pack build --target web --no-typescript --no-pack --out-dir {out} -- --features wasm"
+repl_build = "wasm-pack build bowersess --target web --no-typescript --no-pack --out-dir {out} -- --features wasm"
 
 [repos.rust4failures.links]
 blob = "https://github.com/abstecker/rust4failures/blob/{tag}/{path}#L{start}-L{end}"

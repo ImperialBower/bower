@@ -23,9 +23,6 @@ Remove it, and leave an empty `mods` region behind for the modules to come.
 //! Poker library.
 // bower:begin mods
 // bower:end mods
-
-mod session;
-pub use session::Session;
 ```
 
 ## The rank itself
