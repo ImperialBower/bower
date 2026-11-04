@@ -6,17 +6,16 @@
 003 command_line_pk expect=pass anchor=src/1stPerspective/ch01a-scratch.md:40 files=examples/pkenv.rs
     output run "cargo run -q --example pkenv -- AS" at=src/1stPerspective/ch01a-scratch.md:100
     > Your cards: AS
-004 pkio_session expect=pass anchor=src/1stPerspective/ch01a-scratch.md:123 files=Cargo.toml,bowersess/Cargo.toml,bowersess/src/lib.rs
-005 command_line_pkio expect=pass anchor=src/1stPerspective/ch01a-scratch.md:185 files=bowersess/examples/pkio.rs
-006 pkio_wasm expect=pass anchor=src/1stPerspective/ch01a-scratch.md:238 files=bowersess/src/lib.rs,bowersess/Cargo.toml,rust-toolchain.toml
-    repl "cargo run -q -p bowersess --example pkio" at=src/1stPerspective/ch01a-scratch.md:300
+004 pkio_session expect=pass anchor=src/1stPerspective/ch01a-scratch.md:124 files=Cargo.toml,bowersess/Cargo.toml,bowersess/src/lib.rs,rust-toolchain.toml
+005 command_line_pkio expect=pass anchor=src/1stPerspective/ch01a-scratch.md:152 files=bowersess/examples/pkio.rs
+    repl "cargo run -q -p bowersess --example pkio" at=src/1stPerspective/ch01a-scratch.md:200
     | > AS KD
     | Your cards: AS KD
     | > 7C 7D
     | Your cards: 7C 7D
-007 clear-the-kata expect=pass anchor=src/1stPerspective/ch03-rank.md:20 files=src/lib.rs
-008 rank-enum expect=pass anchor=src/1stPerspective/ch03-rank.md:30 files=src/rank.rs,src/lib.rs
-009 from-char-broken expect=compile_fail anchor=src/1stPerspective/ch03-rank.md:84 files=src/rank.rs
+006 clear-the-kata expect=pass anchor=src/1stPerspective/ch03-rank.md:20 files=src/lib.rs
+007 rank-enum expect=pass anchor=src/1stPerspective/ch03-rank.md:30 files=src/rank.rs,src/lib.rs
+008 from-char-broken expect=compile_fail anchor=src/1stPerspective/ch03-rank.md:84 files=src/rank.rs
     exercise form=block answer=from-char task="Make this compile"
     | The compiler has named every character it is not told about. Each one needs an
     | answer — not just the thirteen on a card.
@@ -28,6 +27,6 @@
     > [...]
     > error[E0004]: non-exhaustive patterns: `'\0'..='/'`, `'1'`, `':'..='@'` and 9 more not covered
     > [...]
-010 from-char expect=pass anchor=src/1stPerspective/ch03-rank.md:144 files=src/rank.rs
-011 from-char-tested expect=pass anchor=src/1stPerspective/ch03-rank.md:180 files=Cargo.toml,src/rank.rs
-012 kata expect=pass anchor=src/2ndPerspective/ch02-cicd.md:12 files=.github/workflows/CI.yaml
+009 from-char expect=pass anchor=src/1stPerspective/ch03-rank.md:144 files=src/rank.rs
+010 from-char-tested expect=pass anchor=src/1stPerspective/ch03-rank.md:180 files=Cargo.toml,src/rank.rs
+011 kata expect=pass anchor=src/2ndPerspective/ch02-cicd.md:12 files=.github/workflows/CI.yaml

@@ -114,7 +114,8 @@ drive it: a terminal, a test, a web page.
 that talks to the outside world, not the poker, and keeping it next door means
 the poker library never has to know a terminal or a browser exists. The
 dependency runs one way: `bowersess` may use the poker library, never the
-reverse.
+reverse. Its code isn't in this chapter; it's in the repository, under
+`bowersess/`.
 
 The repository becomes a workspace: the poker library at the root, and
 `bowersess` beside it. `default-members` makes a plain `cargo check` and
@@ -129,55 +130,21 @@ members = ["bowersess"]
 default-members = [".", "bowersess"]
 ```
 
-<!-- bower repo="rust4failures" step="pkio_session" file="bowersess/Cargo.toml" -->
+<!-- bower repo="rust4failures" step="pkio_session" op="copy" src="code/bowersess/Cargo.toml" file="bowersess/Cargo.toml" -->
+<!-- bower repo="rust4failures" step="pkio_session" op="copy" src="code/bowersess/src/lib.rs" file="bowersess/src/lib.rs" -->
+
+`bowersess` also compiles to WebAssembly, so that the same `Session` can answer
+in this page. That needs the compiler's WebAssembly target, and naming it in
+the pinned toolchain means anyone who clones the repository gets it the first
+time they build:
+
+<!-- bower repo="rust4failures" step="pkio_session" file="rust-toolchain.toml" op="replace" -->
 
 ```toml
-[package]
-name = "bowersess"
-version = "0.1.0"
-rust-version = "1.99.0"
-edition = "2024"
-publish = false
-
-[dependencies]
-
-[lints.clippy]
-pedantic = { level = "warn", priority = -1 }
-expect_used = "warn"
-unwrap_used = "warn"
-```
-
-<!-- bower repo="rust4failures" step="pkio_session" file="bowersess/src/lib.rs" -->
-
-```rust
-//! One line in, one reply out: the seam every shell drives.
-
-/// A conversation about the cards in your hand.
-#[derive(Debug, Default)]
-pub struct Session;
-
-impl Session {
-    /// A new conversation.
-    #[must_use]
-    pub fn new() -> Self {
-        Self
-    }
-
-    /// Answer one line. No reading, no printing.
-    pub fn eval(&mut self, line: &str) -> String {
-        format!("Your cards: {}", line.trim())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::Session;
-
-    #[test]
-    fn the_hand_is_echoed_back() {
-        assert_eq!(Session::new().eval("AS KD\n"), "Your cards: AS KD");
-    }
-}
+[toolchain]
+channel = "1.99.0"
+components = ["clippy", "rustfmt"]
+targets = ["wasm32-unknown-unknown"]
 ```
 
 ### A terminal to type in
@@ -226,73 +193,6 @@ fn main() -> io::Result<()> {
         println!("{}", session.eval(&input));
     }
 }
-```
-
-### The same code, in this page
-
-A browser can't run that loop: there is no terminal to read. It can run
-`Session`, compiled to WebAssembly, with attributes that say what JavaScript
-may call. Every one sits behind a `wasm` feature of `bowersess`, so without it
-the crate is exactly what it was, and the poker library never sees any of it.
-
-<!-- bower repo="rust4failures" step="pkio_wasm" file="bowersess/src/lib.rs" op="replace" msg="feat: the same Session, compiled to wasm" -->
-
-```rust
-//! One line in, one reply out: the seam every shell drives.
-
-/// A conversation about the cards in your hand.
-#[cfg_attr(feature = "wasm", wasm_bindgen::prelude::wasm_bindgen)]
-#[derive(Debug, Default)]
-pub struct Session;
-
-#[cfg_attr(feature = "wasm", wasm_bindgen::prelude::wasm_bindgen)]
-impl Session {
-    /// A new conversation.
-    #[cfg_attr(feature = "wasm", wasm_bindgen::prelude::wasm_bindgen(constructor))]
-    #[must_use]
-    pub fn new() -> Self {
-        Self
-    }
-
-    /// Answer one line. No reading, no printing.
-    pub fn eval(&mut self, line: &str) -> String {
-        format!("Your cards: {}", line.trim())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::Session;
-
-    #[test]
-    fn the_hand_is_echoed_back() {
-        assert_eq!(Session::new().eval("AS KD\n"), "Your cards: AS KD");
-    }
-}
-```
-
-<!-- bower repo="rust4failures" step="pkio_wasm" file="bowersess/Cargo.toml" op="append" -->
-
-```toml
-
-[lib]
-crate-type = ["rlib", "cdylib"]
-
-[features]
-wasm = ["dep:wasm-bindgen"]
-
-[dependencies.wasm-bindgen]
-version = "0.2"
-optional = true
-```
-
-<!-- bower repo="rust4failures" step="pkio_wasm" file="rust-toolchain.toml" op="replace" -->
-
-```toml
-[toolchain]
-channel = "1.99.0"
-components = ["clippy", "rustfmt"]
-targets = ["wasm32-unknown-unknown"]
 ```
 
 ### Let's try it

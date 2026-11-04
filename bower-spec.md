@@ -128,7 +128,7 @@ Full key set:
 | `msg` | no | derived | Commit message subject for the step |
 | `expect` | no | `pass` | `pass` \| `compile_fail` \| `test_fail` \| `none` |
 | `region` | with `op="region"` | — | Named region in the file to replace |
-| `src` | with `op="copy"` | — | Book-relative asset path (binary files, fixtures) |
+| `src` | with `op="copy"` | — | Book-relative path of the file to copy into the tree, e.g. `code/session/lib.rs` (code the book does not show, binary files, fixtures). `bower` and `mdbook-bower` read exactly the files a `src` names, nothing else; one outside the book is refused, one not on disk is `AssetMissing` at the directive. The directive has no fence and renders nothing. `copy` only creates: a later change to that file is a visible block |
 | `hidden` | no | `true` | Whether mdBook `#`-hidden lines are included in the repo file |
 | `show` | no | all marked | Named display span(s) to render from this block (see § 3.4) |
 | `include` | no | — | Pull block content from the block library instead of inline (see § 14.3) |
