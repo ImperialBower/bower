@@ -451,7 +451,7 @@ pub(crate) fn fence_span(lines: &[&str], from: usize) -> Option<(usize, Option<u
 
 /// Given the index of an opening fence, return the index just past its
 /// closing fence (`CommonMark`: closer must be at least as wide).
-fn skip_fence(lines: &[&str], open: usize, width: usize) -> usize {
+pub(crate) fn skip_fence(lines: &[&str], open: usize, width: usize) -> usize {
     let mut j = open + 1;
     while j < lines.len() {
         if fence_width(lines[j]).is_some_and(|w| w >= width) {

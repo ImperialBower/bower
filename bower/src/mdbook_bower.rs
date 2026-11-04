@@ -18,6 +18,7 @@ use std::io::{Read, Write};
 use std::process::ExitCode;
 
 use bower::config::BookConfig;
+use bower::loader::BookLoader;
 use bower::mdbook;
 use bower::publish::Target;
 use bower::tables::Tables;
@@ -84,7 +85,12 @@ fn preprocess() -> Result<String, String> {
     // Resolving is not optional even though nothing is rewritten yet: a book
     // that does not plan is a book with broken annotations, and publishing it
     // would hand a reader links to states that were never computed.
-    let resolved = plan(&mdbook::book_source(&book), &config.catalog())
+    // mdBook hands over chapters, not the book's other files: the files an
+    // `op="copy"` names are read here, as `bower` reads them at load.
+    let source = BookLoader::new(&context.root)
+        .with_assets(mdbook::book_source(&book))
+        .map_err(|e| e.to_string())?;
+    let resolved = plan(&source, &config.catalog())
         .map_err(|errs| format!("the book does not resolve:\n{errs}"))?;
 
     // Every ```bowery block is checked before any chapter is rewritten

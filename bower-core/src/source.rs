@@ -2,7 +2,9 @@
 //! validates against. The caller (CLI, preprocessor, test) does all reading
 //! from disk; the kernel only ever sees these values.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::directive::{Directive, Op};
 
 /// A whole book, as text. Chapters are in reading order — the order of
 /// `SUMMARY.md` — because document order is the default step order.
@@ -67,6 +69,36 @@ impl BookSource {
             previous = Some((at, mark));
         }
         Ok(Self { parts, ..self })
+    }
+
+    /// Every book-relative path an `op="copy"` directive names in `src`, in
+    /// path order, once each. The shell reads exactly these into
+    /// [`BookSource::assets`]. A directive quoted inside a code fence is prose,
+    /// not a directive, and names nothing.
+    #[must_use]
+    pub fn copy_sources(&self) -> BTreeSet<String> {
+        let mut out = BTreeSet::new();
+        for chapter in &self.chapters {
+            let lines: Vec<&str> = chapter.text.lines().collect();
+            let mut i = 0_usize;
+            while i < lines.len() {
+                if let Some(width) = crate::block::fence_width(lines[i]) {
+                    i = crate::block::skip_fence(&lines, i, width);
+                    continue;
+                }
+                if Directive::is_directive_line(lines[i]) {
+                    let loc = Location::new(&chapter.path, i + 1);
+                    if let Ok(d) = Directive::parse(lines[i], &loc)
+                        && d.op == Some(Op::Copy)
+                        && let Some(src) = d.src
+                    {
+                        out.insert(src);
+                    }
+                }
+                i += 1;
+            }
+        }
+        out
     }
 
     /// The mark that opens at this chapter, if one does.
@@ -261,6 +293,38 @@ mod source_tests {
             Location::new("src/ch03.md", 42).to_string(),
             "src/ch03.md:42"
         );
+    }
+
+    #[test]
+    fn copy_sources__names_every_copy_src_outside_a_fence() {
+        let text = "\
+<!-- bower repo=\"r\" step=\"a\" op=\"copy\" src=\"code/a.rs\" file=\"a.rs\" -->
+
+````md
+<!-- bower repo=\"r\" op=\"copy\" src=\"code/quoted.rs\" file=\"q.rs\" -->
+````
+
+<!-- bower repo=\"r\" file=\"b.rs\" -->
+
+```rust
+fn b() {}
+```
+";
+        let book = BookSource::from_chapters(vec![
+            Chapter::new("src/one.md", text),
+            Chapter::new(
+                "src/two.md",
+                "<!-- bower repo=\"r\" op=\"copy\" src=\"code/a.rs\" file=\"again.rs\" -->\n\
+                 <!-- bower repo=\"r\" op=\"copy\" src=\"code/c.rs\" file=\"c.rs\" -->\n",
+            ),
+        ]);
+        let got: Vec<String> = book.copy_sources().into_iter().collect();
+        assert_eq!(got, ["code/a.rs", "code/c.rs"]);
+    }
+
+    #[test]
+    fn copy_sources__a_book_without_copies_names_none() {
+        assert!(three().copy_sources().is_empty());
     }
 
     fn three() -> BookSource {

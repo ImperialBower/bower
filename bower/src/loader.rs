@@ -43,6 +43,10 @@ pub enum LoadError {
     /// skipped: a book that asks to read `/etc/passwd` is not a book with a
     /// typo, and quietly omitting the chapter would hide that.
     UnsafeLink { link: String, reason: String },
+    /// An `op="copy"` directive's `src` points outside the book. Refused for
+    /// the same reason as [`LoadError::UnsafeLink`], and more so: what it
+    /// names would be committed to a public repository.
+    UnsafeAsset { src: String, reason: String },
     /// A part title with no chapter under it — almost always a heading left
     /// behind after a chapter moved. mdBook would draw a bare label; Bower
     /// refuses it, so the epub and the PDF never get a part page with
@@ -72,6 +76,12 @@ impl fmt::Display for LoadError {
             }
             Self::UnsafeLink { link, reason } => {
                 write!(f, "SUMMARY.md links outside the book: `{link}` — {reason}")
+            }
+            Self::UnsafeAsset { src, reason } => {
+                write!(
+                    f,
+                    "an op=\"copy\" src names a file outside the book: `{src}` — {reason}"
+                )
             }
             Self::EmptyPart { title } => write!(
                 f,
@@ -138,12 +148,44 @@ impl BookLoader {
             chapters.push(Chapter::new(&format!("src/{link}"), &text));
         }
 
-        // The block library (`include=`) and binary assets (`op="copy"`) are
-        // left empty: no chapter in any current book uses them, and inventing
-        // a directory convention before a book needs one would be guesswork.
-        BookSource::from_chapters(chapters)
+        // The block library (`include=`) is left empty: no chapter in any
+        // current book uses it, and inventing a directory convention before a
+        // book needs one would be guesswork.
+        let book = BookSource::from_chapters(chapters)
             .with_parts(marks)
-            .map_err(LoadError::Parts)
+            .map_err(LoadError::Parts)?;
+        self.with_assets(book)
+    }
+
+    /// The same book with every file its `op="copy"` directives name read
+    /// into [`BookSource::assets`]. A `src` is book-relative, like
+    /// `template`: `src="code/session/lib.rs"` reads
+    /// `<book>/code/session/lib.rs`. No directory is scanned; only what a
+    /// directive names is read.
+    ///
+    /// A `src` that is not on disk is left out, so the kernel reports it as
+    /// `AssetMissing` at the directive's line.
+    ///
+    /// # Errors
+    ///
+    /// [`LoadError::UnsafeAsset`] for a `src` that leaves the book, and
+    /// [`LoadError::Read`] for a file that is there but cannot be read.
+    pub fn with_assets(&self, mut book: BookSource) -> Result<BookSource, LoadError> {
+        for src in book.copy_sources() {
+            crate::materialize::check_path(&src).map_err(|e| LoadError::UnsafeAsset {
+                src: src.clone(),
+                reason: e.to_string(),
+            })?;
+            let path = self.root.join(&src);
+            match std::fs::read(&path) {
+                Ok(bytes) => {
+                    book.assets.insert(src, bytes);
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(source) => return Err(LoadError::Read { path, source }),
+            }
+        }
+        Ok(book)
     }
 }
 
@@ -504,6 +546,77 @@ mod loader_tests {
 
         let err = BookLoader::new(&dir).load().unwrap_err();
         assert!(matches!(err, LoadError::UnsafeLink { .. }), "{err:?}");
+    }
+
+    /// A temporary one-chapter book whose chapter is a single `op="copy"`
+    /// directive naming `src`, with `files` (book-relative) beside it.
+    struct CopyBook;
+
+    impl CopyBook {
+        fn at(name: &str, src: &str, files: &[(&str, &[u8])]) -> PathBuf {
+            let dir = std::env::temp_dir().join(name);
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(dir.join("src")).unwrap();
+            std::fs::write(dir.join("src/SUMMARY.md"), "# Summary\n\n- [Ch](ch.md)\n").unwrap();
+            std::fs::write(
+                dir.join("src/ch.md"),
+                format!("<!-- bower repo=\"r\" op=\"copy\" src=\"{src}\" file=\"out.rs\" -->\n"),
+            )
+            .unwrap();
+            for (path, bytes) in files {
+                let path = dir.join(path);
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(path, bytes).unwrap();
+            }
+            dir
+        }
+    }
+
+    #[test]
+    fn loader__reads_each_copy_src_into_assets() {
+        let dir = CopyBook::at(
+            "bower-loader-copy",
+            "code/lib.rs",
+            &[("code/lib.rs", b"pub struct Session;\n")],
+        );
+        let book = BookLoader::new(&dir).load().unwrap();
+        assert_eq!(
+            book.assets.get("code/lib.rs").map(Vec::as_slice),
+            Some(&b"pub struct Session;\n"[..])
+        );
+        assert_eq!(book.assets.len(), 1, "{:?}", book.assets.keys());
+    }
+
+    #[test]
+    fn loader__leaves_a_missing_copy_src_to_the_kernel() {
+        // The kernel reports `AssetMissing` at the directive's line, which is
+        // a better message than any the loader could give.
+        let dir = CopyBook::at("bower-loader-copy-missing", "code/gone.rs", &[]);
+        let book = BookLoader::new(&dir).load().unwrap();
+        assert!(book.assets.is_empty(), "{:?}", book.assets.keys());
+    }
+
+    #[test]
+    fn loader__refuses_a_copy_src_that_climbs_out() {
+        let dir = CopyBook::at("bower-loader-copy-escape", "../../../../etc/hosts", &[]);
+        let err = BookLoader::new(&dir).load().unwrap_err();
+        assert!(matches!(err, LoadError::UnsafeAsset { .. }), "{err:?}");
+        assert!(err.to_string().contains("../../../../etc/hosts"), "{err}");
+    }
+
+    #[test]
+    fn with_assets__fills_a_book_built_elsewhere() {
+        // The mdBook preprocessor gets its chapters from mdBook, not from
+        // `load`, and needs the same assets.
+        let dir = CopyBook::at(
+            "bower-loader-copy-attach",
+            "code/lib.rs",
+            &[("code/lib.rs", b"x")],
+        );
+        let text = std::fs::read_to_string(dir.join("src/ch.md")).unwrap();
+        let book = BookSource::from_chapters(vec![Chapter::new("src/ch.md", &text)]);
+        let book = BookLoader::new(&dir).with_assets(book).unwrap();
+        assert_eq!(book.assets.len(), 1);
     }
 
     /// A temporary book whose `src/` holds `files` and this `SUMMARY.md`.
