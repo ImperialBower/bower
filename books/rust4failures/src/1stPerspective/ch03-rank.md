@@ -15,7 +15,8 @@ failure you do not understand. So we are going to look at them.
 
 Chapter 1 left a `Hello` kata in `src/lib.rs`, with a test that fails. It did its
 job, which was to show the gate working, and a poker library has no use for it.
-Remove it, and leave an empty `mods` region behind for the modules to come.
+Remove it, keep `Session`, and leave an empty `mods` region behind for the
+modules to come.
 
 <!-- bower repo="rust4failures" step="clear-the-kata" file="src/lib.rs" op="replace" msg="refactor: the Hello kata has done its job" -->
 
@@ -23,6 +24,9 @@ Remove it, and leave an empty `mods` region behind for the modules to come.
 //! Poker library.
 // bower:begin mods
 // bower:end mods
+
+mod session;
+pub use session::Session;
 ```
 
 ## The rank itself

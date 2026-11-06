@@ -110,33 +110,41 @@ What the program says back doesn't belong in the code that reads and prints.
 Keep it in a `Session` that takes a line and returns a line, and anything can
 drive it: a terminal, a test, a web page.
 
-`Session` gets a crate of its own, `bowersess`. It is the part of the program
-that talks to the outside world, not the poker, and keeping it next door means
-the poker library never has to know a terminal or a browser exists. The
-dependency runs one way: `bowersess` may use the poker library, never the
-reverse. Its code isn't in this chapter; it's in the repository, under
-`bowersess/`.
+`Session` lives in the library, in `src/session.rs`. Its code isn't in this
+chapter; it's in the repository. The library hands it out:
 
-The repository becomes a workspace: the poker library at the root, and
-`bowersess` beside it. `default-members` makes a plain `cargo check` and
-`cargo test` cover both, so nothing about how you build changes.
+<!-- bower repo="rust4failures" step="pkio_session" op="copy" src="code/session.rs" file="src/session.rs" msg="feat: a Session that answers one line at a time" -->
+<!-- bower repo="rust4failures" step="pkio_session" file="src/lib.rs" op="append" -->
 
-<!-- bower repo="rust4failures" step="pkio_session" file="Cargo.toml" op="append" msg="feat: a Session that answers one line at a time" -->
+```rust
+
+mod session;
+pub use session::Session;
+```
+
+`Session` also compiles to WebAssembly, so that the same `Session` can answer
+in this page. The crate builds a second kind of library for that, a `cdylib`,
+and the `wasm-bindgen` attributes on `Session` sit behind a `wasm` feature.
+Without the feature the crate is plain Rust:
+
+<!-- bower repo="rust4failures" step="pkio_session" file="Cargo.toml" op="append" -->
 
 ```toml
 
-[workspace]
-members = ["bowersess"]
-default-members = [".", "bowersess"]
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+wasm = ["dep:wasm-bindgen"]
+
+[dependencies.wasm-bindgen]
+version = "0.2"
+optional = true
 ```
 
-<!-- bower repo="rust4failures" step="pkio_session" op="copy" src="code/bowersess/Cargo.toml" file="bowersess/Cargo.toml" -->
-<!-- bower repo="rust4failures" step="pkio_session" op="copy" src="code/bowersess/src/lib.rs" file="bowersess/src/lib.rs" -->
-
-`bowersess` also compiles to WebAssembly, so that the same `Session` can answer
-in this page. That needs the compiler's WebAssembly target, and naming it in
-the pinned toolchain means anyone who clones the repository gets it the first
-time they build:
+That needs the compiler's WebAssembly target, and naming it in the pinned
+toolchain means anyone who clones the repository gets it the first time they
+build:
 
 <!-- bower repo="rust4failures" step="pkio_session" file="rust-toolchain.toml" op="replace" -->
 
@@ -149,13 +157,13 @@ targets = ["wasm32-unknown-unknown"]
 
 ### A terminal to type in
 
-<!-- bower repo="rust4failures" step="command_line_pkio" file="bowersess/examples/pkio.rs" msg="Creating example repl" -->
+<!-- bower repo="rust4failures" step="command_line_pkio" file="examples/pkio.rs" msg="Creating example repl" -->
 
 ```rust
 use std::io;
 use std::io::{IsTerminal, Write};
 
-use bowersess::Session;
+use rust4failures::Session;
 
 /// For this version of reading a string in from the command line, we are going to
 /// us Rust's standard library https://doc.rust-lang.org/std/io/#standard-input-and-output module,
@@ -197,7 +205,7 @@ fn main() -> io::Result<()> {
 
 ### Let's try it
 
-<!-- bower repo="rust4failures" repl="cargo run -q -p bowersess --example pkio" prompt="hand>" -->
+<!-- bower repo="rust4failures" repl="cargo run -q --example pkio" prompt="hand>" -->
 
 ```text
 ```
