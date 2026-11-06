@@ -22,10 +22,10 @@ that users download, so let's make it a dev dependency:
 $> cargo add clap --dev
 ```
 
-This will add the library to our Cargo.toml in a dependencies section:
+This will add the library to our Cargo.toml in a dev-dependencies section:
 
 ```toml
-[dependencies]
+[dev-dependencies]
 clap = "4.6.7"
 ```
 
@@ -55,7 +55,7 @@ Master's Guide even though I was just a player. You can't find a better collecti
 than what is available for Rust developers.<sup id="fnref-5">[5](../FOOTNOTES.md#fn-5)</sup>
 
 `std::env` is for interacting with the environment our program is running under. **One important thing to call out** is
-that we be doing that in our actual library. This is just an example program that will be included in the repository.
+that we wouldn't be doing that in our actual library. This is just an example program that will be included in the repository.
 Normally, we would be including this as a part of another executable program as a dependency. 
 
 <!-- bower part="main" -->
@@ -110,8 +110,10 @@ What the program says back doesn't belong in the code that reads and prints.
 Keep it in a `Session` that takes a line and returns a line, and anything can
 drive it: a terminal, a test, a web page.
 
-`Session` lives in the library, in `src/session.rs`. Its code isn't in this
-chapter; it's in the repository. The library hands it out:
+`Session` lives in the library, in `src/session.rs`. That doesn't break the
+rule from `std::env`: `Session` never reads or prints, so the library still
+knows nothing about terminals. Its code isn't in this chapter; it's in the
+repository. The library hands it out:
 
 <!-- bower repo="rust4failures" step="pkio_session" op="copy" src="code/session.rs" file="src/session.rs" msg="feat: a Session that answers one line at a time" -->
 <!-- bower repo="rust4failures" step="pkio_session" file="src/lib.rs" op="append" -->
@@ -125,7 +127,9 @@ pub use session::Session;
 `Session` also compiles to WebAssembly, so that the same `Session` can answer
 in this page. The crate builds a second kind of library for that, a `cdylib`,
 and the `wasm-bindgen` attributes on `Session` sit behind a `wasm` feature.
-Without the feature the crate is plain Rust:
+Without the feature the crate is plain Rust. `wasm-bindgen` is an optional
+dependency for the same reason `clap` was a dev dependency: users who don't
+ask for the feature never download it.
 
 <!-- bower repo="rust4failures" step="pkio_session" file="Cargo.toml" op="append" -->
 

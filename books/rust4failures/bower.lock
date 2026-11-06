@@ -6,9 +6,9 @@
 003 command_line_pk expect=pass anchor=src/1stPerspective/ch01a-scratch.md:40 files=examples/pkenv.rs
     output run "cargo run -q --example pkenv -- AS" at=src/1stPerspective/ch01a-scratch.md:100
     > Your cards: AS
-004 pkio_session expect=pass anchor=src/1stPerspective/ch01a-scratch.md:116 files=src/session.rs,src/lib.rs,Cargo.toml,rust-toolchain.toml
-005 command_line_pkio expect=pass anchor=src/1stPerspective/ch01a-scratch.md:160 files=examples/pkio.rs
-    repl "cargo run -q --example pkio" at=src/1stPerspective/ch01a-scratch.md:208
+004 pkio_session expect=pass anchor=src/1stPerspective/ch01a-scratch.md:118 files=src/session.rs,src/lib.rs,Cargo.toml,rust-toolchain.toml
+005 command_line_pkio expect=pass anchor=src/1stPerspective/ch01a-scratch.md:164 files=examples/pkio.rs
+    repl "cargo run -q --example pkio" at=src/1stPerspective/ch01a-scratch.md:212
 006 clear-the-kata expect=pass anchor=src/1stPerspective/ch03-rank.md:21 files=src/lib.rs
 007 rank-enum expect=pass anchor=src/1stPerspective/ch03-rank.md:34 files=src/rank.rs,src/lib.rs
 008 from-char-broken expect=compile_fail anchor=src/1stPerspective/ch03-rank.md:88 files=src/rank.rs
