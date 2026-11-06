@@ -21,12 +21,13 @@ const STYLE = `
 .bower-repl input:disabled { font-style: italic; opacity: 0.7; }
 `;
 
+/** The prompt when the control names none: the kernel's `ReplCell::PROMPT`. */
 const PROMPT = ">";
 
-/** The input on `line`, if it is one: `>` alone, or `> ` and the text. */
-function inputOf(line) {
-  if (line === PROMPT) return "";
-  if (line.startsWith(PROMPT + " ")) return line.slice(PROMPT.length + 1);
+/** The input on `line`, if it is one: `prompt` alone, or `prompt `, then the text. */
+function inputOf(line, prompt) {
+  if (line === prompt) return "";
+  if (line.startsWith(prompt + " ")) return line.slice(prompt.length + 1);
   return null;
 }
 
@@ -69,6 +70,7 @@ function stop(input) {
 
 async function mount(el) {
   const log = el.querySelector(".bower-repl-log");
+  const prompt = el.dataset.prompt || PROMPT;
   let session;
   try {
     const mod = await import(new URL(el.dataset.module, document.baseURI).href);
@@ -78,7 +80,7 @@ async function mount(el) {
     return; // The transcript is the control.
   }
   for (const line of log.textContent.split("\n")) {
-    const text = inputOf(line);
+    const text = inputOf(line, prompt);
     if (text === null) continue;
     const said = evaluate(session, text);
     if (said.panic !== undefined) {
@@ -91,7 +93,7 @@ async function mount(el) {
 
   const form = document.createElement("form");
   const label = document.createElement("label");
-  label.textContent = PROMPT;
+  label.textContent = prompt;
   const input = document.createElement("input");
   input.type = "text";
   input.autocomplete = "off";
@@ -106,7 +108,7 @@ async function mount(el) {
     const text = input.value;
     input.value = "";
     const said = evaluate(session, text);
-    const echo = text === "" ? PROMPT : `${PROMPT} ${text}`;
+    const echo = text === "" ? prompt : `${prompt} ${text}`;
     if (said.panic === undefined) {
       append(log, echo + "\n" + said.reply);
     } else {

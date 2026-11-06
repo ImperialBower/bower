@@ -239,6 +239,10 @@ pub struct Directive {
     /// step's own program: this command, its inputs fed on stdin (EPIC-25).
     /// Never repo content.
     pub repl: Option<String>,
+    /// `prompt="hand>"` — on a `repl` block, what marks a transcript line as
+    /// input, and what the page's control shows. Defaults to `>`. Trailing
+    /// whitespace is dropped: the space after the prompt is the separator.
+    pub prompt: Option<String>,
 }
 
 impl Directive {
@@ -314,7 +318,7 @@ impl Directive {
                 "merge" => d.merge = Some(value),
                 "pr" => d.pr = Some(value),
                 // A name or a command: blank is a typo, not a value.
-                "part" | "repl" if value.trim().is_empty() => {
+                "part" | "repl" | "prompt" if value.trim().is_empty() => {
                     errors.push(BowerError::BadValue {
                         loc: loc.clone(),
                         key,
@@ -323,6 +327,7 @@ impl Directive {
                 }
                 "part" => d.part = Some(value),
                 "repl" => d.repl = Some(value),
+                "prompt" => d.prompt = Some(value.trim_end().to_string()),
                 "run" => d.run = Some(value),
                 "output" => match value.parse::<Capture>() {
                     Ok(c) => d.output = Some(c),
@@ -394,6 +399,7 @@ impl Directive {
             // A library entry is one fence; it never names a part of one.
             part: self.part.clone(),
             repl: self.repl.clone().or_else(|| defaults.repl.clone()),
+            prompt: self.prompt.clone().or_else(|| defaults.prompt.clone()),
             paths: if self.paths.is_empty() {
                 defaults.paths.clone()
             } else {
@@ -516,6 +522,21 @@ mod directive_tests {
         )
         .unwrap();
         assert_eq!(d.repl.as_deref(), Some("cargo run -q --example repl"));
+    }
+
+    #[test]
+    fn parse__prompt_key_is_read_without_trailing_space() {
+        let d = Directive::parse("<!-- bower repl=\"r\" prompt=\"hand> \" -->", &loc()).unwrap();
+        assert_eq!(d.prompt.as_deref(), Some("hand>"));
+    }
+
+    #[test]
+    fn parse__blank_prompt_is_a_bad_value() {
+        let errs = Directive::parse("<!-- bower prompt=\" \" -->", &loc()).unwrap_err();
+        assert!(
+            matches!(&errs.0[0], BowerError::BadValue { key, .. } if key == "prompt"),
+            "{errs}"
+        );
     }
 
     #[test]

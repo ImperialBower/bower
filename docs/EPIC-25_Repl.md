@@ -129,7 +129,9 @@ rules out evcxr, the playground, rubri and rubrc
    are refused, as for play cells.
 5. **The transcript.** The fence holds lines `> input` followed by the reply
    lines, up to the next `> ` line. An empty fence is legal: the page opens
-   on a bare prompt and paper prints a note saying so.
+   on a bare prompt and paper prints a note saying so. `prompt="hand>"`
+   replaces `>` as the input marker and as the control's prompt, so the
+   page can show the native shell's own prompt.
 6. **Verification.** `bower verify` materializes the bound step, runs
    `cargo run -q --bin <name>` with every input on stdin, and compares each
    reply with the transcript. A mismatch is a broken step, reported at the

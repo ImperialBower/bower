@@ -96,8 +96,8 @@ pub struct PlayCell {
 }
 
 /// One `repl="…"` block (EPIC-25): a transcript of a session with the bound
-/// step's own program. Lines that start with [`ReplCell::PROMPT`] are what the
-/// reader typed; the lines after one, up to the next, are the program's reply.
+/// step's own program. Lines that start with its [`ReplCell::prompt`] are what
+/// the reader typed; the lines after one, up to the next, are the program's reply.
 /// Never part of any tree.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ReplCell {
@@ -110,6 +110,8 @@ pub struct ReplCell {
     pub info: String,
     /// The fence body, as written.
     pub lines: Vec<String>,
+    /// What marks a line as input: `prompt="…"`, else [`ReplCell::PROMPT`].
+    pub prompt: String,
 }
 
 /// One line the reader typed, and what the program said back.
@@ -122,13 +124,14 @@ pub struct Exchange {
 }
 
 impl ReplCell {
-    /// What marks a transcript line as input: the prompt the page shows.
+    /// The prompt a transcript uses unless its directive names another.
     pub const PROMPT: &str = ">";
 
-    /// The input on `line`, if it is one: `>` alone, or `> ` and the text.
+    /// The input on `line`, if it is one: the prompt alone, or the prompt, a
+    /// space, and the text.
     #[must_use]
-    pub fn input_of(line: &str) -> Option<&str> {
-        let rest = line.strip_prefix(Self::PROMPT)?;
+    pub fn input_of<'l>(&self, line: &'l str) -> Option<&'l str> {
+        let rest = line.strip_prefix(self.prompt.as_str())?;
         if rest.is_empty() {
             Some("")
         } else {
@@ -143,7 +146,7 @@ impl ReplCell {
     pub fn exchanges(&self) -> Vec<Exchange> {
         let mut out: Vec<Exchange> = Vec::new();
         for line in &self.lines {
-            if let Some(input) = Self::input_of(line) {
+            if let Some(input) = self.input_of(line) {
                 out.push(Exchange {
                     input: input.to_string(),
                     reply: Vec::new(),
@@ -208,20 +211,22 @@ impl ReplCell {
                 });
                 continue;
             }
-            if b.content
-                .lines
-                .first()
-                .is_some_and(|l| Self::input_of(l).is_none())
-            {
-                errors.push(BowerError::ReplReplyBeforeInput { loc: b.loc.clone() });
-                continue;
-            }
-            step.repls.push(Self {
+            let cell = Self {
                 loc: b.loc.clone(),
                 command: command.clone(),
                 info: b.content.info.clone(),
                 lines: b.content.lines.clone(),
-            });
+                prompt: b.prompt.clone().unwrap_or_else(|| Self::PROMPT.to_string()),
+            };
+            if cell
+                .lines
+                .first()
+                .is_some_and(|l| cell.input_of(l).is_none())
+            {
+                errors.push(BowerError::ReplReplyBeforeInput { loc: b.loc.clone() });
+                continue;
+            }
+            step.repls.push(cell);
         }
     }
 }
@@ -1510,10 +1515,54 @@ mod plan_tests {
 
     #[test]
     fn repl__input_needs_the_prompt_and_a_space() {
-        assert_eq!(ReplCell::input_of("> Ada"), Some("Ada"));
-        assert_eq!(ReplCell::input_of(">"), Some(""));
-        assert_eq!(ReplCell::input_of(">Ada"), None);
-        assert_eq!(ReplCell::input_of("Ada"), None);
+        let p = plan(&one(REPL), &catalog()).unwrap();
+        let r = &p.repos[0].steps[0].repls[0];
+        assert_eq!(r.prompt, ReplCell::PROMPT);
+        assert_eq!(r.input_of("> Ada"), Some("Ada"));
+        assert_eq!(r.input_of(">"), Some(""));
+        assert_eq!(r.input_of(">Ada"), None);
+        assert_eq!(r.input_of("Ada"), None);
+    }
+
+    /// A step, then a transcript whose prompt is the program's own.
+    const HAND: &str = concat!(
+        "<!-- bower repo=\"failers\" step=\"s\" file=\"a.rs\" -->\n```rust\nx\n```\n",
+        "<!-- bower repo=\"failers\" repl=\"r\" prompt=\"hand>\" -->\n",
+        "```text\nhand> AS KD\nYour cards: AS KD\n> not an input\nhand>\n```\n",
+    );
+
+    #[test]
+    fn repl__prompt_key_marks_the_inputs() {
+        let p = plan(&one(HAND), &catalog()).unwrap();
+        let r = &p.repos[0].steps[0].repls[0];
+        assert_eq!(r.prompt, "hand>");
+        assert_eq!(r.stdin(), "AS KD\n\n");
+        assert_eq!(r.expected(), vec!["Your cards: AS KD", "> not an input"]);
+    }
+
+    #[test]
+    fn plan__repl_prompt_errors() {
+        type Case = (&'static str, fn(&BowerError) -> bool);
+        let cases: [Case; 2] = [
+            (
+                // The default prompt is not an input under another one.
+                concat!(
+                    "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n",
+                    "<!-- bower repo=\"failers\" repl=\"r\" prompt=\"hand>\" -->\n```text\n> a\n```\n",
+                ),
+                |e| matches!(e, BowerError::ReplReplyBeforeInput { .. }),
+            ),
+            (
+                // A prompt belongs to a transcript.
+                "<!-- bower repo=\"failers\" file=\"a.rs\" prompt=\"hand>\" -->\n```rust\nx\n```\n",
+                |e| matches!(e, BowerError::MissingKey { key, .. } if key == "repl"),
+            ),
+        ];
+        for (text, is) in cases {
+            let errs = plan(&one(text), &catalog()).unwrap_err();
+            assert!(is(&errs.0[0]), "{errs}");
+            assert_eq!(errs.0.len(), 1, "{errs}");
+        }
     }
 
     #[test]

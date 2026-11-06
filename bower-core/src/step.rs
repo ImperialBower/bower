@@ -395,6 +395,7 @@ mod step_tests {
             pr_block: false,
             parts: Vec::new(),
             repl: None,
+            prompt: None,
         }
     }
 

@@ -97,6 +97,9 @@ pub struct Block {
     /// output block it never joins a step or touches a tree; [`crate::plan`]
     /// binds it.
     pub repl: Option<String>,
+    /// `prompt="…"` on a `repl` block: what marks its inputs. `None` is the
+    /// default, [`crate::plan::ReplCell::PROMPT`].
+    pub prompt: Option<String>,
 }
 
 impl Block {
@@ -283,6 +286,7 @@ impl PartGroup {
             ("merge", d.merge.is_some()),
             ("pr", d.pr.is_some()),
             ("repl", d.repl.is_some()),
+            ("prompt", d.prompt.is_some()),
         ]
         .into_iter()
         .filter_map(|(key, set)| set.then_some(key))
@@ -646,6 +650,14 @@ impl Block {
             errors.push(BowerError::RunCommandMisplaced { loc: loc.clone() });
         }
 
+        // A prompt marks a transcript's inputs; without one it marks nothing.
+        if directive.prompt.is_some() && !transcript {
+            errors.push(BowerError::MissingKey {
+                loc: loc.clone(),
+                key: "repl".to_string(),
+            });
+        }
+
         if transcript {
             // A transcript of the bound step's program. Like an output block it
             // names its step and nothing else.
@@ -752,6 +764,7 @@ impl Block {
             repl: directive
                 .repl
                 .map(|r| r.split_whitespace().collect::<Vec<_>>().join(" ")),
+            prompt: directive.prompt,
         })
     }
 

@@ -176,7 +176,7 @@ fn main() -> io::Result<()> {
             io::stdout().flush()?;
         }
 
-        // Step 2: Pass the input into the variable `input`.
+        // Step 2: Pass the inpu`t into the variable `input`.
         // Our String is `mut`, which stands for mutable so that we
         // can set a value to it later on. One of Rust's code design philosophies
         // is that things are mutable only when they need to be, which reduces the
@@ -197,11 +197,7 @@ fn main() -> io::Result<()> {
 
 ### Let's try it
 
-<!-- bower repo="rust4failures" repl="cargo run -q -p bowersess --example pkio" -->
+<!-- bower repo="rust4failures" repl="cargo run -q -p bowersess --example pkio" prompt="hand>" -->
 
 ```text
-> AS KD
-Your cards: AS KD
-> 7C 7D
-Your cards: 7C 7D
 ```

@@ -1017,6 +1017,10 @@ Hello, Ada!
   transcript's inputs into a fresh `Session`, then adds a prompt. Without
   `repl_build`, without the module (`file://`, plain `mdbook build`), or with
   script off, the transcript is the control.
+- **The prompt is the program's.** Input lines start with `>` unless the
+  directive names another: `prompt="hand>"` makes `hand> AS KD` an input,
+  and the page's control shows `hand>`. A prompt on any other block is
+  refused (`MissingKey repl`).
 - **Paper gets the transcript.** The epub and the PDF print it as text.
 - **Not a Rust REPL.** No compiler runs in the page. The reader drives the
   chapter's own command language through one seam.

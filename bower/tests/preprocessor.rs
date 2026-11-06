@@ -232,7 +232,7 @@ fn sample_book_renders_its_repl_as_a_control() {
     let ch08 = &rendered_chapters()[7];
     assert!(
         ch08.contains(
-            "<div class=\"bower-repl\" data-module=\"repl/hello-playbook/028/session.js\">"
+            "<div class=\"bower-repl\" data-module=\"repl/hello-playbook/028/session.js\" data-prompt=\"&gt;\">"
         ),
         "{ch08}"
     );

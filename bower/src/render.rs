@@ -2050,7 +2050,7 @@ mod render_tests {
         let out = render_repl(Target::Html);
         assert!(
             out.contains(concat!(
-                "<div class=\"bower-repl\" data-module=\"repl/r/001/session.js\">\n",
+                "<div class=\"bower-repl\" data-module=\"repl/r/001/session.js\" data-prompt=\"&gt;\">\n",
                 "<pre class=\"bower-repl-log\">&gt; Ada\nHello, Ada!</pre>\n",
                 "</div>\n",
                 "<script type=\"module\" src=\"repl/repl.js\"></script>\n",

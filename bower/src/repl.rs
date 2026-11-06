@@ -75,8 +75,9 @@ impl Repl {
                 let log: Vec<String> = cell.lines.iter().map(|l| Self::escape(l)).collect();
                 // No blank line inside: `CommonMark` ends an HTML block at one.
                 out.push(format!(
-                    r#"<div class="bower-repl" data-module="{}">"#,
-                    Self::escape(&module)
+                    r#"<div class="bower-repl" data-module="{}" data-prompt="{}">"#,
+                    Self::escape(&module),
+                    Self::escape(&cell.prompt)
                 ));
                 out.push(format!(
                     r#"<pre class="bower-repl-log">{}</pre>"#,
@@ -335,7 +336,7 @@ mod repl_tests {
     fn render__html_is_a_control_over_the_escaped_transcript() {
         let html = rendered(Target::Html, true);
         assert!(
-            html.contains(r#"<div class="bower-repl" data-module="../repl/r/001/session.js">"#),
+            html.contains(r#"<div class="bower-repl" data-module="../repl/r/001/session.js" data-prompt="&gt;">"#),
             "{html}"
         );
         assert!(
@@ -350,6 +351,12 @@ mod repl_tests {
         );
         assert!(html.contains("$ cargo run -q --example repl"), "{html}");
         assert!(!html.lines().skip(2).any(str::is_empty), "{html}");
+    }
+
+    #[test]
+    fn render__html_carries_the_prompt() {
+        let html = rendered(Target::Html, true);
+        assert!(html.contains(r#" data-prompt="&gt;">"#), "{html}");
     }
 
     #[test]

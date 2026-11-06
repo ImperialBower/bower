@@ -1701,6 +1701,7 @@ mod verify_tests {
             command: "sh s.sh".to_string(),
             info: "text".to_string(),
             lines: lines.iter().map(ToString::to_string).collect(),
+            prompt: ReplCell::PROMPT.to_string(),
         }
     }
 
