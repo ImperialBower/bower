@@ -50,7 +50,7 @@ fn main() -> ExitCode {
         };
     }
 
-    match preprocess() {
+    match Preprocessor::run() {
         Ok(out) => {
             let mut stdout = std::io::stdout();
             if let Err(e) = stdout.write_all(out.as_bytes()) {
@@ -66,48 +66,53 @@ fn main() -> ExitCode {
     }
 }
 
-/// Read the `[context, book]` envelope, resolve the book through the kernel,
-/// and return the book to hand back.
-fn preprocess() -> Result<String, String> {
-    let mut input = String::new();
-    std::io::stdin()
-        .read_to_string(&mut input)
-        .map_err(|e| format!("cannot read stdin: {e}"))?;
+/// One `mdbook build` run's work, between reading stdin and writing stdout.
+struct Preprocessor;
 
-    let envelope: serde_json::Value =
-        serde_json::from_str(&input).map_err(|e| format!("stdin is not valid JSON: {e}"))?;
+impl Preprocessor {
+    /// Read the `[context, book]` envelope, resolve the book through the kernel,
+    /// and return the book to hand back.
+    fn run() -> Result<String, String> {
+        let mut input = String::new();
+        std::io::stdin()
+            .read_to_string(&mut input)
+            .map_err(|e| format!("cannot read stdin: {e}"))?;
 
-    let (context, book) = mdbook::split(envelope)?;
+        let envelope: serde_json::Value =
+            serde_json::from_str(&input).map_err(|e| format!("stdin is not valid JSON: {e}"))?;
 
-    let config = BookConfig::load(&context.root)
-        .map_err(|e| format!("cannot load {}/bower.toml: {e}", context.root.display()))?;
+        let (context, book) = mdbook::split(envelope)?;
 
-    // Resolving is not optional even though nothing is rewritten yet: a book
-    // that does not plan is a book with broken annotations, and publishing it
-    // would hand a reader links to states that were never computed.
-    // mdBook hands over chapters, not the book's other files: the files an
-    // `op="copy"` names are read here, as `bower` reads them at load.
-    let source = BookLoader::new(&context.root)
-        .with_assets(mdbook::book_source(&book))
-        .map_err(|e| e.to_string())?;
-    let resolved = plan(&source, &config.catalog())
-        .map_err(|errs| format!("the book does not resolve:\n{errs}"))?;
+        let config = BookConfig::load(&context.root)
+            .map_err(|e| format!("cannot load {}/bower.toml: {e}", context.root.display()))?;
 
-    // Every ```bowery block is checked before any chapter is rewritten
-    // (EPIC-21): a false table fails `mdbook build` with its chapter and line.
-    let tables = Tables::check(&mdbook::book_source(&book), &context.root)?;
+        // Resolving is not optional even though nothing is rewritten yet: a book
+        // that does not plan is a book with broken annotations, and publishing it
+        // would hand a reader links to states that were never computed.
+        // mdBook hands over chapters, not the book's other files: the files an
+        // `op="copy"` names are read here, as `bower` reads them at load.
+        let source = BookLoader::new(&context.root)
+            .with_assets(mdbook::book_source(&book))
+            .map_err(|e| e.to_string())?;
+        let resolved = plan(&source, &config.catalog())
+            .map_err(|errs| format!("the book does not resolve:\n{errs}"))?;
 
-    let mut book = book;
-    let links: std::collections::BTreeMap<_, _> = config
-        .repos
-        .iter()
-        .map(|(name, r)| (name.clone(), r.links.clone()))
-        .collect();
+        // Every ```bowery block is checked before any chapter is rewritten
+        // (EPIC-21): a false table fails `mdbook build` with its chapter and line.
+        let tables = Tables::check(&mdbook::book_source(&book), &context.root)?;
 
-    let renders = tables.renders(Target::Html, config.site.as_deref());
-    mdbook::map_chapters(&mut book, |path, text| {
-        renders.chapter(text, path, &resolved, &links, Target::Html)
-    });
+        let mut book = book;
+        let links: std::collections::BTreeMap<_, _> = config
+            .repos
+            .iter()
+            .map(|(name, r)| (name.clone(), r.links.clone()))
+            .collect();
 
-    serde_json::to_string(&book).map_err(|e| format!("cannot serialize the book: {e}"))
+        let renders = tables.renders(Target::Html, config.site.as_deref());
+        mdbook::map_chapters(&mut book, |path, text| {
+            renders.chapter(text, path, &resolved, &links, Target::Html)
+        });
+
+        serde_json::to_string(&book).map_err(|e| format!("cannot serialize the book: {e}"))
+    }
 }

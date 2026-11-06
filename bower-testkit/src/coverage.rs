@@ -118,7 +118,7 @@ impl CoverageReport {
     }
 
     fn absorb(&mut self, fixture: &Fixture) {
-        let (blocks, _errors) = block::extract(&fixture.book, &fixture.catalog);
+        let (blocks, _errors) = block::Block::extract(&fixture.book, &fixture.catalog);
 
         let mut repos: BTreeSet<&str> = BTreeSet::new();
         let mut step_ids: Vec<&str> = Vec::new();

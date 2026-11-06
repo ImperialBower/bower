@@ -111,9 +111,9 @@ impl BookLoader {
     /// under it.
     pub fn load(&self) -> Result<BookSource, LoadError> {
         let summary_path = self.root.join("src").join("SUMMARY.md");
-        let summary_text = read(&summary_path)?;
+        let summary_text = Self::read(&summary_path)?;
 
-        let Summary { links, parts } = summary(&summary_text);
+        let Summary { links, parts } = Summary::parse(&summary_text);
         if links.is_empty() {
             return Err(LoadError::NoChapters { path: summary_path });
         }
@@ -139,12 +139,12 @@ impl BookLoader {
             let on_disk = self.root.join("src").join(&link);
             if !on_disk.exists() {
                 return Err(LoadError::MissingChapter {
-                    line: line_of(&summary_text, &link),
-                    suggestion: suggest(&self.root.join("src"), &link),
+                    line: Self::line_of(&summary_text, &link),
+                    suggestion: Self::suggest(&self.root.join("src"), &link),
                     link,
                 });
             }
-            let text = read(&on_disk)?;
+            let text = Self::read(&on_disk)?;
             chapters.push(Chapter::new(&format!("src/{link}"), &text));
         }
 
@@ -189,69 +189,71 @@ impl BookLoader {
     }
 }
 
-fn read(path: &Path) -> Result<String, LoadError> {
-    std::fs::read_to_string(path).map_err(|source| LoadError::Read {
-        path: path.to_path_buf(),
-        source,
-    })
-}
-
-/// The 1-based `SUMMARY.md` line that first links `link`.
-fn line_of(summary: &str, link: &str) -> usize {
-    let needle = format!("]({link})");
-    summary
-        .lines()
-        .position(|l| l.contains(&needle))
-        .map_or(0, |i| i + 1)
-}
-
-/// The one `.md` file under `src` that a broken `link` most plausibly meant,
-/// or `None` when no single file fits. Two cases, both what moving a page
-/// leaves behind:
-///
-/// - the link *starts with* a file's path — a rename that pasted the new
-///   path over the old one (`prelude/intro.mdtro.md`); the longest such
-///   file wins;
-/// - a file has the link's *filename* in another directory — a page moved
-///   and its link not updated. Two such files is a guess, so neither wins.
-fn suggest(src: &Path, link: &str) -> Option<String> {
-    let mut files = Vec::new();
-    markdown_under(src, src, &mut files);
-    files.sort();
-
-    let prefixed = files
-        .iter()
-        .filter(|f| link.starts_with(f.as_str()))
-        .max_by_key(|f| f.len());
-    if let Some(found) = prefixed {
-        return Some(found.clone());
+impl BookLoader {
+    fn read(path: &Path) -> Result<String, LoadError> {
+        std::fs::read_to_string(path).map_err(|source| LoadError::Read {
+            path: path.to_path_buf(),
+            source,
+        })
     }
 
-    let name = Path::new(link).file_name()?;
-    let mut same_name = files
-        .iter()
-        .filter(|f| Path::new(f).file_name() == Some(name));
-    match (same_name.next(), same_name.next()) {
-        (Some(only), None) => Some(only.clone()),
-        _ => None,
+    /// The 1-based `SUMMARY.md` line that first links `link`.
+    fn line_of(summary: &str, link: &str) -> usize {
+        let needle = format!("]({link})");
+        summary
+            .lines()
+            .position(|l| l.contains(&needle))
+            .map_or(0, |i| i + 1)
     }
-}
 
-/// Every `.md` file under `dir`, as a `/`-separated path relative to `src`.
-/// Unreadable directories are skipped: this only feeds a suggestion.
-fn markdown_under(src: &Path, dir: &Path, out: &mut Vec<String>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            markdown_under(src, &path, out);
-        } else if let Ok(rel) = path.strip_prefix(src)
-            && let Some(rel) = rel.to_str()
-            && is_markdown(rel)
-        {
-            out.push(rel.replace('\\', "/"));
+    /// The one `.md` file under `src` that a broken `link` most plausibly meant,
+    /// or `None` when no single file fits. Two cases, both what moving a page
+    /// leaves behind:
+    ///
+    /// - the link *starts with* a file's path — a rename that pasted the new
+    ///   path over the old one (`prelude/intro.mdtro.md`); the longest such
+    ///   file wins;
+    /// - a file has the link's *filename* in another directory — a page moved
+    ///   and its link not updated. Two such files is a guess, so neither wins.
+    fn suggest(src: &Path, link: &str) -> Option<String> {
+        let mut files = Vec::new();
+        Self::markdown_under(src, src, &mut files);
+        files.sort();
+
+        let prefixed = files
+            .iter()
+            .filter(|f| link.starts_with(f.as_str()))
+            .max_by_key(|f| f.len());
+        if let Some(found) = prefixed {
+            return Some(found.clone());
+        }
+
+        let name = Path::new(link).file_name()?;
+        let mut same_name = files
+            .iter()
+            .filter(|f| Path::new(f).file_name() == Some(name));
+        match (same_name.next(), same_name.next()) {
+            (Some(only), None) => Some(only.clone()),
+            _ => None,
+        }
+    }
+
+    /// Every `.md` file under `dir`, as a `/`-separated path relative to `src`.
+    /// Unreadable directories are skipped: this only feeds a suggestion.
+    fn markdown_under(src: &Path, dir: &Path, out: &mut Vec<String>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                Self::markdown_under(src, &path, out);
+            } else if let Ok(rel) = path.strip_prefix(src)
+                && let Some(rel) = rel.to_str()
+                && Summary::is_markdown(rel)
+            {
+                out.push(rel.replace('\\', "/"));
+            }
         }
     }
 }
@@ -264,86 +266,88 @@ struct Summary {
     parts: Vec<(String, Option<String>)>,
 }
 
-/// Every local `.md` target of a markdown link, in document order, without
-/// repeats, and every part title. Deliberately not a full markdown parser:
-/// `SUMMARY.md` is a list of links by definition, and a chapter listed twice
-/// would be planned twice.
-///
-/// A part title is an `# H1`, read where mdBook reads one (measured against
-/// mdBook 0.4.52): the first H1 is the summary's own title when nothing but
-/// blank lines comes before it, and every later one is a part title. A title
-/// is pending until the next new link claims it; one still pending at the
-/// next title, or at the end of the file, is an empty part.
-fn summary(text: &str) -> Summary {
-    let mut out = Summary::default();
-    let mut pending: Option<String> = None;
-    let mut only_blanks = true;
-    for line in text.lines() {
-        if let Some(title) = h1(line)
-            && !only_blanks
-        {
-            if let Some(empty) = pending.take() {
-                out.parts.push((empty, None));
-            }
-            pending = Some(title.to_string());
-        }
-        only_blanks &= line.trim().is_empty();
-        let mut rest = line;
-        while let Some(i) = rest.find("](") {
-            let after = &rest[i + 2..];
-            let Some(j) = after.find(')') else { break };
-            let target = after[..j].trim();
-            if is_markdown(target)
-                && !target.contains("://")
-                && !out.links.iter().any(|seen| seen == target)
+impl Summary {
+    /// Every local `.md` target of a markdown link, in document order, without
+    /// repeats, and every part title. Deliberately not a full markdown parser:
+    /// `SUMMARY.md` is a list of links by definition, and a chapter listed twice
+    /// would be planned twice.
+    ///
+    /// A part title is an `# H1`, read where mdBook reads one (measured against
+    /// mdBook 0.4.52): the first H1 is the summary's own title when nothing but
+    /// blank lines comes before it, and every later one is a part title. A title
+    /// is pending until the next new link claims it; one still pending at the
+    /// next title, or at the end of the file, is an empty part.
+    fn parse(text: &str) -> Self {
+        let mut out = Self::default();
+        let mut pending: Option<String> = None;
+        let mut only_blanks = true;
+        for line in text.lines() {
+            if let Some(title) = Self::h1(line)
+                && !only_blanks
             {
-                out.links.push(target.to_string());
-                if let Some(title) = pending.take() {
-                    out.parts.push((title, Some(target.to_string())));
+                if let Some(empty) = pending.take() {
+                    out.parts.push((empty, None));
                 }
+                pending = Some(title.to_string());
             }
-            rest = &after[j + 1..];
+            only_blanks &= line.trim().is_empty();
+            let mut rest = line;
+            while let Some(i) = rest.find("](") {
+                let after = &rest[i + 2..];
+                let Some(j) = after.find(')') else { break };
+                let target = after[..j].trim();
+                if Self::is_markdown(target)
+                    && !target.contains("://")
+                    && !out.links.iter().any(|seen| seen == target)
+                {
+                    out.links.push(target.to_string());
+                    if let Some(title) = pending.take() {
+                        out.parts.push((title, Some(target.to_string())));
+                    }
+                }
+                rest = &after[j + 1..];
+            }
         }
+        if let Some(empty) = pending {
+            out.parts.push((empty, None));
+        }
+        out
     }
-    if let Some(empty) = pending {
-        out.parts.push((empty, None));
-    }
-    out
-}
 
-/// The text of an ATX level-one heading: up to three spaces, `#`, then a
-/// space or the end of the line. A closing run of `#` is dropped, as
-/// `CommonMark` drops it. `#Title` and `## Title` are not level-one headings.
-fn h1(line: &str) -> Option<&str> {
-    let indent = line.len() - line.trim_start_matches(' ').len();
-    if indent > 3 {
-        return None;
+    /// The text of an ATX level-one heading: up to three spaces, `#`, then a
+    /// space or the end of the line. A closing run of `#` is dropped, as
+    /// `CommonMark` drops it. `#Title` and `## Title` are not level-one headings.
+    fn h1(line: &str) -> Option<&str> {
+        let indent = line.len() - line.trim_start_matches(' ').len();
+        if indent > 3 {
+            return None;
+        }
+        let rest = line[indent..].strip_prefix('#')?;
+        if !(rest.is_empty() || rest.starts_with([' ', '\t'])) {
+            return None;
+        }
+        let title = rest.trim();
+        let closed = title.trim_end_matches('#');
+        Some(if closed.is_empty() || closed.ends_with([' ', '\t']) {
+            closed.trim_end()
+        } else {
+            title
+        })
     }
-    let rest = line[indent..].strip_prefix('#')?;
-    if !(rest.is_empty() || rest.starts_with([' ', '\t'])) {
-        return None;
+
+    /// Every chapter link in `SUMMARY.md`, in order, without repeats.
+    #[cfg(test)]
+    fn chapter_links(text: &str) -> Vec<String> {
+        Self::parse(text).links
     }
-    let title = rest.trim();
-    let closed = title.trim_end_matches('#');
-    Some(if closed.is_empty() || closed.ends_with([' ', '\t']) {
-        closed.trim_end()
-    } else {
-        title
-    })
-}
 
-/// Every chapter link in `SUMMARY.md`, in order, without repeats.
-#[cfg(test)]
-fn chapter_links(text: &str) -> Vec<String> {
-    summary(text).links
-}
-
-/// A `.md` target, case-insensitively — `SUMMARY.md` is hand-written, and
-/// `Chapter.MD` is a typo worth tolerating rather than silently dropping.
-fn is_markdown(target: &str) -> bool {
-    Path::new(target)
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("md"))
+    /// A `.md` target, case-insensitively — `SUMMARY.md` is hand-written, and
+    /// `Chapter.MD` is a typo worth tolerating rather than silently dropping.
+    fn is_markdown(target: &str) -> bool {
+        Path::new(target)
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("md"))
+    }
 }
 
 #[cfg(test)]
@@ -351,11 +355,15 @@ fn is_markdown(target: &str) -> bool {
 mod loader_tests {
     use super::*;
 
-    fn sample_book_root() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("books")
-            .join("hello-playbook")
+    struct Fixture;
+
+    impl Fixture {
+        fn sample_book_root() -> PathBuf {
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("..")
+                .join("books")
+                .join("hello-playbook")
+        }
     }
 
     #[test]
@@ -363,9 +371,9 @@ mod loader_tests {
         // The precondition for `LoadError::NoChapters`, tested here because
         // reaching that variant through `load` would need a temporary book.
         assert!(
-            chapter_links("# Summary\n\nNo links here.\n").is_empty(),
+            Summary::chapter_links("# Summary\n\nNo links here.\n").is_empty(),
             "{:?}",
-            chapter_links("# Summary\n\nNo links here.\n")
+            Summary::chapter_links("# Summary\n\nNo links here.\n")
         );
     }
 
@@ -381,17 +389,19 @@ mod loader_tests {
             "- [Shouty extension](ch03.MD)\n",
         );
         assert_eq!(
-            chapter_links(summary),
+            Summary::chapter_links(summary),
             vec!["ch01.md", "ch02.md", "ch03.MD"]
         );
     }
 
-    fn parts(text: &str) -> Vec<(String, Option<String>)> {
-        summary(text).parts
-    }
+    impl Fixture {
+        fn parts(text: &str) -> Vec<(String, Option<String>)> {
+            Summary::parse(text).parts
+        }
 
-    fn part(title: &str, first: Option<&str>) -> (String, Option<String>) {
-        (title.to_string(), first.map(str::to_string))
+        fn part(title: &str, first: Option<&str>) -> (String, Option<String>) {
+            (title.to_string(), first.map(str::to_string))
+        }
     }
 
     #[test]
@@ -402,7 +412,7 @@ mod loader_tests {
             "# Part I: Start\n\n- [One](ch01.md)\n\n",
             "# Part II: Finish\n\n- [Two](ch02.md)\n",
         );
-        assert_eq!(chapter_links(parted), chapter_links(flat));
+        assert_eq!(Summary::chapter_links(parted), Summary::chapter_links(flat));
     }
 
     #[test]
@@ -410,18 +420,18 @@ mod loader_tests {
         // mdBook reads the first H1 as the title whatever it says, even
         // `# Part One` with no `# Summary` above it.
         assert!(
-            parts("# Summary\n\n- [One](ch01.md)\n").is_empty(),
+            Fixture::parts("# Summary\n\n- [One](ch01.md)\n").is_empty(),
             "{:?}",
-            parts("# Summary\n\n- [One](ch01.md)\n")
+            Fixture::parts("# Summary\n\n- [One](ch01.md)\n")
         );
         assert_eq!(
-            parts("\n# Part One\n\n- [A](a.md)\n\n# Part Two\n\n- [B](b.md)\n"),
-            vec![part("Part Two", Some("b.md"))]
+            Fixture::parts("\n# Part One\n\n- [A](a.md)\n\n# Part Two\n\n- [B](b.md)\n"),
+            vec![Fixture::part("Part Two", Some("b.md"))]
         );
         // Anything but blank lines before it, and it is a part.
         assert_eq!(
-            parts("Intro.\n\n# Part One\n\n- [A](a.md)\n"),
-            vec![part("Part One", Some("a.md"))]
+            Fixture::parts("Intro.\n\n# Part One\n\n- [A](a.md)\n"),
+            vec![Fixture::part("Part One", Some("a.md"))]
         );
     }
 
@@ -434,10 +444,10 @@ mod loader_tests {
             "   # Part II: C#\n- [Three](ch03.md)\n",
         );
         assert_eq!(
-            parts(text),
+            Fixture::parts(text),
             vec![
-                part("Part I: Start", Some("ch01.md")),
-                part("Part II: C#", Some("ch03.md")),
+                Fixture::part("Part I: Start", Some("ch01.md")),
+                Fixture::part("Part II: C#", Some("ch03.md")),
             ]
         );
     }
@@ -445,28 +455,32 @@ mod loader_tests {
     #[test]
     fn summary__a_part_before_a_repeat_link_is_empty() {
         let text = "# Summary\n\n- [One](ch01.md)\n\n# Again\n\n- [One](ch01.md)\n";
-        assert_eq!(parts(text), vec![part("Again", None)]);
+        assert_eq!(Fixture::parts(text), vec![Fixture::part("Again", None)]);
     }
 
     #[test]
     fn summary__two_titles_in_a_row_leave_the_first_empty() {
         let text = "# Summary\n\n# P1\n\n# P2\n\n- [A](a.md)\n";
         assert_eq!(
-            parts(text),
-            vec![part("P1", None), part("P2", Some("a.md"))]
+            Fixture::parts(text),
+            vec![Fixture::part("P1", None), Fixture::part("P2", Some("a.md"))]
         );
     }
 
     #[test]
     fn summary__a_trailing_title_is_empty() {
         let text = "# Summary\n\n- [A](a.md)\n\n# P1\n";
-        assert_eq!(parts(text), vec![part("P1", None)]);
+        assert_eq!(Fixture::parts(text), vec![Fixture::part("P1", None)]);
     }
 
     #[test]
     fn summary__a_deeper_heading_is_not_a_part() {
         let text = "# Summary\n\n## Sub\n\n#NoSpace\n\n    # Code\n\n- [A](a.md)\n";
-        assert!(parts(text).is_empty(), "{:?}", parts(text));
+        assert!(
+            Fixture::parts(text).is_empty(),
+            "{:?}",
+            Fixture::parts(text)
+        );
     }
 
     #[test]
@@ -505,7 +519,9 @@ mod loader_tests {
 
     #[test]
     fn loader__reads_hello_playbook_in_summary_order() {
-        let book = BookLoader::new(&sample_book_root()).load().unwrap();
+        let book = BookLoader::new(&Fixture::sample_book_root())
+            .load()
+            .unwrap();
         let paths: Vec<&str> = book.chapters.iter().map(|c| c.path.as_str()).collect();
         assert_eq!(
             paths,
@@ -529,7 +545,9 @@ mod loader_tests {
     fn loader__matches_the_testkit_fixture_exactly() {
         // The one test that stops the on-disk loader and the `include_str!`
         // fixture from drifting into two different books.
-        let loaded = BookLoader::new(&sample_book_root()).load().unwrap();
+        let loaded = BookLoader::new(&Fixture::sample_book_root())
+            .load()
+            .unwrap();
         assert_eq!(loaded, bower_testkit::fixtures::hello_playbook().book);
     }
 
@@ -619,23 +637,25 @@ mod loader_tests {
         assert_eq!(book.assets.len(), 1);
     }
 
-    /// A temporary book whose `src/` holds `files` and this `SUMMARY.md`.
-    fn book_with(name: &str, files: &[&str], summary: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(name);
-        let _ = std::fs::remove_dir_all(&dir);
-        for file in files {
-            let path = dir.join("src").join(file);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, "# Chapter\n").unwrap();
+    impl Fixture {
+        /// A temporary book whose `src/` holds `files` and this `SUMMARY.md`.
+        fn book_with(name: &str, files: &[&str], summary: &str) -> PathBuf {
+            let dir = std::env::temp_dir().join(name);
+            let _ = std::fs::remove_dir_all(&dir);
+            for file in files {
+                let path = dir.join("src").join(file);
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(path, "# Chapter\n").unwrap();
+            }
+            std::fs::create_dir_all(dir.join("src")).unwrap();
+            std::fs::write(dir.join("src").join("SUMMARY.md"), summary).unwrap();
+            dir
         }
-        std::fs::create_dir_all(dir.join("src")).unwrap();
-        std::fs::write(dir.join("src").join("SUMMARY.md"), summary).unwrap();
-        dir
     }
 
     #[test]
     fn loader__missing_chapter_names_the_summary_line() {
-        let dir = book_with(
+        let dir = Fixture::book_with(
             "bower-loader-missing",
             &["a.md"],
             "# Summary\n\n- [A](a.md)\n- [Gone](gone.md)\n",
@@ -652,7 +672,7 @@ mod loader_tests {
     fn loader__missing_chapter_suggests_a_mangled_rename() {
         // What an editor's "update links on move" left behind: the new path
         // pasted over the old one, with the old tail still attached.
-        let dir = book_with(
+        let dir = Fixture::book_with(
             "bower-loader-mangled",
             &["prelude/ch00a-introduction.md"],
             "# Summary\n\n- [Intro](prelude/ch00a-introduction.mdction.md)\n",
@@ -667,7 +687,7 @@ mod loader_tests {
 
     #[test]
     fn loader__missing_chapter_suggests_a_moved_file() {
-        let dir = book_with(
+        let dir = Fixture::book_with(
             "bower-loader-moved",
             &["prelude/ch00a-introduction.md"],
             "# Summary\n\n- [Intro](ch00a-introduction.md)\n",
@@ -682,7 +702,7 @@ mod loader_tests {
 
     #[test]
     fn loader__missing_chapter_does_not_guess_between_two_moves() {
-        let dir = book_with(
+        let dir = Fixture::book_with(
             "bower-loader-ambiguous",
             &["one/intro.md", "two/intro.md"],
             "# Summary\n\n- [Intro](intro.md)\n",
