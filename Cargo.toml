@@ -1,7 +1,13 @@
 [workspace]
 resolver = "2"
 members = ["bower", "bower-core", "bower-testkit"]
-exclude = ["books/hello-playbook/figures/m7-rust-svg", "docs/spikes/figures/m6-wasm-js"]
+# `target/rust4failures` is where `make failures` replays Rust for Failures:
+# a crate of its own, run with plain `cargo` in place.
+exclude = [
+    "books/hello-playbook/figures/m7-rust-svg",
+    "docs/spikes/figures/m6-wasm-js",
+    "target/rust4failures",
+]
 
 [workspace.package]
 version = "0.2.1"
