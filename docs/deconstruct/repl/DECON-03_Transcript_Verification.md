@@ -145,15 +145,15 @@ separators that it does not print in the terminal.
 
 ## How bower does it
 
-This slice is in [`bower/src/verify.rs`](../../bower/src/verify.rs), the side-effecting verifier. It
+This slice is in [`bower/src/verify.rs`](../../../bower/src/verify.rs), the side-effecting verifier. It
 builds no new machinery: a transcript becomes a `run` output that has stdin,
 and then the ordinary output judge takes over.
 
 **1. Each step's run feeds its non-empty transcripts**
-([`verify.rs`](../../bower/src/verify.rs#L494-L504)). This happens after the
+([`verify.rs`](../../../bower/src/verify.rs#L494-L504)). This happens after the
 step's own `check`/`verify` has produced its `verdict`, in the same tree
 with the same environment. The `filter` is [SD-07](#sd-07): an empty transcript, like
-[ch01a](../../books/rust4failures/src/1stPerspective/ch01a-scratch.md)'s, never gets here.
+[ch01a](../../../books/rust4failures/src/1stPerspective/ch01a-scratch.md)'s, never gets here.
 
 ```rust
 for cell in step.repls.iter().filter(|c| !c.exchanges().is_empty()) {
@@ -170,7 +170,7 @@ for cell in step.repls.iter().filter(|c| !c.exchanges().is_empty()) {
 ```
 
 **2. `Fed::judge` disguises the transcript as a run output**
-([`verify.rs`](../../bower/src/verify.rs#L838-L872)). The "recorded lines"
+([`verify.rs`](../../../bower/src/verify.rs#L838-L872)). The "recorded lines"
 are the flattened replies, and the program only runs when the step's claim
 held:
 
@@ -203,7 +203,7 @@ Because the replies are compared as one list, there is no exchange-level
 alignment. That is [SD-05](#sd-05), and it is why a drift reports a *reply line*.
 
 **3. `Program::run` is where stdin matters**
-([`verify.rs`](../../bower/src/verify.rs#L886-L990)). It is the same runner
+([`verify.rs`](../../../bower/src/verify.rs#L886-L990)). It is the same runner
 every step command uses, with an optional stdin:
 
 ```rust
@@ -239,7 +239,7 @@ dropped, which closes stdin, and that ends `pkio`'s `read_line` loop with
 (`kill_group`), so `cargo run` and the program it started both die.
 
 **4. `judge_output` and the shared comparison decide**
-([`verify.rs`](../../bower/src/verify.rs#L125-L165)):
+([`verify.rs`](../../../bower/src/verify.rs#L125-L165)):
 
 ```rust
 let (Verdict::Upheld, Some(outcome)) = (verdict, ran) else {
@@ -256,15 +256,15 @@ let result = if recorded.lines.is_empty() {
 };
 ```
 
-`normalize` ([`bower-core/src/capture.rs`](../../bower-core/src/capture.rs#L19-L33))
+`normalize` ([`bower-core/src/capture.rs`](../../../bower-core/src/capture.rs#L19-L33))
 is the output-block normalizer. Its rule 4 drops cargo's `Compiling …` and
 `Running …` lines, and that is why `cargo run -q` noise never reaches a
-transcript comparison. `drift` ([`capture.rs`](../../bower-core/src/capture.rs#L195))
+transcript comparison. `drift` ([`capture.rs`](../../../bower-core/src/capture.rs#L195))
 is where `[...]` gets its meaning ([SD-06](#sd-06)). `ELISION` is defined at
-[`capture.rs`](../../bower-core/src/capture.rs#L173).
+[`capture.rs`](../../../bower-core/src/capture.rs#L173).
 
 **5. `--record` skips transcripts**
-([`bower/src/record.rs`](../../bower/src/record.rs#L28-L42)):
+([`bower/src/record.rs`](../../../bower/src/record.rs#L28-L42)):
 
 ```rust
 .filter(|(_, o)| {
@@ -274,7 +274,7 @@ is where `[...]` gets its meaning ([SD-06](#sd-06)). `ELISION` is defined at
 ```
 
 **6. The report words it as a transcript**
-([`bower/src/main.rs`](../../bower/src/main.rs#L698-L712)):
+([`bower/src/main.rs`](../../../bower/src/main.rs#L698-L712)):
 
 ```rust
 if o.repl {
@@ -391,20 +391,20 @@ been checked, but does not call this.
 
 At [`5a9a04d`](https://github.com/ImperialBower/bower/commit/5a9a04d370905d2e34d1cd906d6da15b8ebe0f9d):
 
-- Which transcripts are fed (empty ones filtered out): [`bower/src/verify.rs`](../../bower/src/verify.rs#L494-L504).
-- `Fed` and `Fed::judge`: [`verify.rs`](../../bower/src/verify.rs#L823-L873).
+- Which transcripts are fed (empty ones filtered out): [`bower/src/verify.rs`](../../../bower/src/verify.rs#L494-L504).
+- `Fed` and `Fed::judge`: [`verify.rs`](../../../bower/src/verify.rs#L823-L873).
 - `Program::run` (whitespace split, stdin feeder thread, merged pipe, process
-  group, timeout): [`verify.rs`](../../bower/src/verify.rs#L877-L990).
-- `judge_output`: [`verify.rs`](../../bower/src/verify.rs#L125-L165).
-  `OutputResult`: [`verify.rs`](../../bower/src/verify.rs#L81-L104).
-  `OutputVerdict::repl`: [`verify.rs`](../../bower/src/verify.rs#L116-L119).
-- `normalize`, `ELISION` and `drift`: [`bower-core/src/capture.rs`](../../bower-core/src/capture.rs#L19-L33),
-  [`capture.rs`](../../bower-core/src/capture.rs#L173),
-  [`capture.rs`](../../bower-core/src/capture.rs#L195-L253).
-- `--record` skips transcripts: [`bower/src/record.rs`](../../bower/src/record.rs#L28-L42).
-- Report lines: [`bower/src/main.rs`](../../bower/src/main.rs#L646-L650),
-  [`main.rs`](../../bower/src/main.rs#L698-L712).
-- Tests: [`verify.rs`](../../bower/src/verify.rs#L1695-L1790),
-  [`bower/tests/verification.rs`](../../bower/tests/verification.rs#L353-L354).
-- Design history: [`docs/EPIC-25_Repl.md`](../EPIC-25_Repl.md), Design § Verification
+  group, timeout): [`verify.rs`](../../../bower/src/verify.rs#L877-L990).
+- `judge_output`: [`verify.rs`](../../../bower/src/verify.rs#L125-L165).
+  `OutputResult`: [`verify.rs`](../../../bower/src/verify.rs#L81-L104).
+  `OutputVerdict::repl`: [`verify.rs`](../../../bower/src/verify.rs#L116-L119).
+- `normalize`, `ELISION` and `drift`: [`bower-core/src/capture.rs`](../../../bower-core/src/capture.rs#L19-L33),
+  [`capture.rs`](../../../bower-core/src/capture.rs#L173),
+  [`capture.rs`](../../../bower-core/src/capture.rs#L195-L253).
+- `--record` skips transcripts: [`bower/src/record.rs`](../../../bower/src/record.rs#L28-L42).
+- Report lines: [`bower/src/main.rs`](../../../bower/src/main.rs#L646-L650),
+  [`main.rs`](../../../bower/src/main.rs#L698-L712).
+- Tests: [`verify.rs`](../../../bower/src/verify.rs#L1695-L1790),
+  [`bower/tests/verification.rs`](../../../bower/tests/verification.rs#L353-L354).
+- Design history: [`docs/EPIC-25_Repl.md`](../../EPIC-25_Repl.md), Design § Verification
   ("no elision") and corrigendum 7.

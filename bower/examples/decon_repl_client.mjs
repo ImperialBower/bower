@@ -3,7 +3,7 @@
 // Runs bower's own `bower/src/repl.js`, unmodified, against a minimal stand-in
 // for the page (only what the script touches) and a stub `Session` module,
 // and writes what each scenario leaves on the page to
-// `docs/deconstruct/vectors/page-control/client.json`. Never edit the vector
+// `docs/deconstruct/repl/vectors/page-control/client.json`. Never edit the vector
 // by hand: change the script, then rerun
 //
 //     node bower/examples/decon_repl_client.mjs [<vectors-dir>]
@@ -17,7 +17,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../..");
-const vectors = resolve(process.argv[2] ?? join(root, "docs/deconstruct/vectors"));
+const vectors = resolve(process.argv[2] ?? join(root, "docs/deconstruct/repl/vectors"));
 const client = readFileSync(join(root, "bower/src/repl.js"), "utf8");
 const scratch = join(tmpdir(), "bower-decon-repl-client");
 rmSync(scratch, { recursive: true, force: true });

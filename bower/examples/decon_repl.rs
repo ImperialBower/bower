@@ -1,8 +1,8 @@
 //! Golden-vector dumper for the REPL regeneration pack
-//! (`docs/deconstruct/`, DECON-01..05).
+//! (`docs/deconstruct/repl/`, DECON-01..05).
 //!
 //! Runs bower's own code, through its public API only, and writes what it
-//! observes as JSON under `docs/deconstruct/vectors/`. Never edit a vector by
+//! observes as JSON under `docs/deconstruct/repl/vectors/`. Never edit a vector by
 //! hand: change the code, then rerun
 //!
 //! ```text
@@ -34,7 +34,7 @@ fn main() -> ExitCode {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
     let vectors = std::env::args()
         .nth(1)
-        .map_or_else(|| root.join("docs/deconstruct/vectors"), PathBuf::from);
+        .map_or_else(|| root.join("docs/deconstruct/repl/vectors"), PathBuf::from);
     let scratch = std::env::temp_dir().join("bower-decon-repl");
     let _ = std::fs::remove_dir_all(&scratch);
     let jobs: [(&str, Job); 5] = [

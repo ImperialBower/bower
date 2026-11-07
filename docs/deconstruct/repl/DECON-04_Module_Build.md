@@ -122,7 +122,7 @@ when scripts are off.
 
 ## How bower does it
 
-Everything is in [`bower/src/repl.rs`](../../bower/src/repl.rs), on the unit
+Everything is in [`bower/src/repl.rs`](../../../bower/src/repl.rs), on the unit
 struct `Repl`. Its constants carry the layout ([SD-08](#sd-08)):
 
 ```rust
@@ -137,7 +137,7 @@ pub fn module_dir(repo: &str, step: &PlannedStep) -> String {
 ```
 
 **1. The publish command asks for modules**
-([`bower/src/main.rs`](../../bower/src/main.rs#L1065-L1072)) and hands them
+([`bower/src/main.rs`](../../../bower/src/main.rs#L1065-L1072)) and hands them
 to the mdBook renderer as extra files:
 
 ```rust
@@ -150,12 +150,12 @@ let repl_modules = match bower::repl::Repl::modules_for(target, &resolved, cfg, 
 Target::Html => Box::new(MdBookRenderer { book_root: book_root.to_path_buf(), extra: repl_modules, /* … */ }),
 ```
 
-`modules_for` ([`repl.rs`](../../bower/src/repl.rs#L110-L123)) returns
+`modules_for` ([`repl.rs`](../../../bower/src/repl.rs#L110-L123)) returns
 nothing for `Epub` and `Pdf`. For `Html` it builds under the verifier's
 scratch directory.
 
 **2. `build` walks the bound steps**
-([`repl.rs`](../../bower/src/repl.rs#L136-L178)). The two `let … else
+([`repl.rs`](../../../bower/src/repl.rs#L136-L178)). The two `let … else
 continue` lines are SD-09: no repo config or no `repl_build` means skip, not
 fail.
 
@@ -187,11 +187,11 @@ if !out.is_empty() {
 ```
 
 The filter `!s.repls.is_empty()` counts empty transcripts too. That is why
-[ch01a](../../books/rust4failures/src/1stPerspective/ch01a-scratch.md)'s `command_line_pkio` step gets a module even though verify never runs
+[ch01a](../../../books/rust4failures/src/1stPerspective/ch01a-scratch.md)'s `command_line_pkio` step gets a module even though verify never runs
 it.
 
 **3. `build_one` runs the book's command in the step's tree**
-([`repl.rs`](../../bower/src/repl.rs#L182-L222)). It reuses the verifier's
+([`repl.rs`](../../../bower/src/repl.rs#L182-L222)). It reuses the verifier's
 `run_tree`, so the toolchain pin and the time limit are the ones `check`
 gets:
 
@@ -211,7 +211,7 @@ Self::collect(&built, dir)
 ```
 
 For rust4failures, `command` is the `repl_build` from
-[`books/rust4failures/bower.toml`](../../books/rust4failures/bower.toml#L36-L40):
+[`books/rust4failures/bower.toml`](../../../books/rust4failures/bower.toml#L36-L40):
 
 ```toml
 repl_build = "wasm-pack build --target web --no-typescript --no-pack --out-dir {out} -- --features wasm"
@@ -222,7 +222,7 @@ repl_build = "wasm-pack build --target web --no-typescript --no-pack --out-dir {
 with a default `init()` export, which is what the client calls ([DECON-05](DECON-05_Page_Control.md)).
 
 **4. `collect` picks the entry and checks the export**
-([`repl.rs`](../../bower/src/repl.rs#L226-L264)):
+([`repl.rs`](../../../bower/src/repl.rs#L226-L264)):
 
 ```rust
 files.sort();
@@ -340,17 +340,17 @@ transcripts). **Blocks:** [DECON-05](DECON-05_Page_Control.md) (the module the c
 
 At [`5a9a04d`](https://github.com/ImperialBower/bower/commit/5a9a04d370905d2e34d1cd906d6da15b8ebe0f9d):
 
-- `RepoConfig::repl_build`: [`bower/src/config.rs`](../../bower/src/config.rs#L90-L94).
-  The rust4failures value: [`books/rust4failures/bower.toml`](../../books/rust4failures/bower.toml#L36-L40).
-- Constants and `module_dir`: [`bower/src/repl.rs`](../../bower/src/repl.rs#L25-L44).
-- `modules_for` (HTML only): [`repl.rs`](../../bower/src/repl.rs#L103-L123). The caller:
-  [`bower/src/main.rs`](../../bower/src/main.rs#L1065-L1081).
-- `build`: [`repl.rs`](../../bower/src/repl.rs#L125-L178).
-- `build_one`: [`repl.rs`](../../bower/src/repl.rs#L180-L222).
-- `collect`: [`repl.rs`](../../bower/src/repl.rs#L224-L264).
-- `run_tree`, which is shared with the verifier: [`bower/src/verify.rs`](../../bower/src/verify.rs#L368).
-- Tests: [`repl.rs`](../../bower/src/repl.rs#L302-L485).
-- Design history: [`docs/EPIC-25_Repl.md`](../EPIC-25_Repl.md), corrigenda 5 and 6. The design
+- `RepoConfig::repl_build`: [`bower/src/config.rs`](../../../bower/src/config.rs#L90-L94).
+  The rust4failures value: [`books/rust4failures/bower.toml`](../../../books/rust4failures/bower.toml#L36-L40).
+- Constants and `module_dir`: [`bower/src/repl.rs`](../../../bower/src/repl.rs#L25-L44).
+- `modules_for` (HTML only): [`repl.rs`](../../../bower/src/repl.rs#L103-L123). The caller:
+  [`bower/src/main.rs`](../../../bower/src/main.rs#L1065-L1081).
+- `build`: [`repl.rs`](../../../bower/src/repl.rs#L125-L178).
+- `build_one`: [`repl.rs`](../../../bower/src/repl.rs#L180-L222).
+- `collect`: [`repl.rs`](../../../bower/src/repl.rs#L224-L264).
+- `run_tree`, which is shared with the verifier: [`bower/src/verify.rs`](../../../bower/src/verify.rs#L368).
+- Tests: [`repl.rs`](../../../bower/src/repl.rs#L302-L485).
+- Design history: [`docs/EPIC-25_Repl.md`](../../EPIC-25_Repl.md), corrigenda 5 and 6. The design
   had one module per tree hash and a hard failure when `repl_build` is
   missing. As built, there is one module per step, and a missing setting
   falls back to the transcript.

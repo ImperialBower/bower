@@ -7,8 +7,8 @@ a consumer would:
 
 | Dumper (in the source repo) | Writes | Runs |
 |---|---|---|
-| [`bower/examples/decon_repl.rs`](../../../bower/examples/decon_repl.rs) | everything except [`page-control/client.json`](page-control/client.json) | `cargo run -p bower --example decon_repl` |
-| [`bower/examples/decon_repl_client.mjs`](../../../bower/examples/decon_repl_client.mjs) | [`page-control/client.json`](page-control/client.json) | `node bower/examples/decon_repl_client.mjs` |
+| [`bower/examples/decon_repl.rs`](../../../../bower/examples/decon_repl.rs) | everything except [`page-control/client.json`](page-control/client.json) | `cargo run -p bower --example decon_repl` |
+| [`bower/examples/decon_repl_client.mjs`](../../../../bower/examples/decon_repl_client.mjs) | [`page-control/client.json`](page-control/client.json) | `node bower/examples/decon_repl_client.mjs` |
 
 The second dumper runs the original in-page script, unmodified, against a
 minimal stand-in page and a stub command module (see [DECON-05](../DECON-05_Page_Control.md), Test Plan).

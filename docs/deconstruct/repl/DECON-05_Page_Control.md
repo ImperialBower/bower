@@ -181,7 +181,7 @@ reader's browser.
 ### Rust: replacing the fence
 
 The chapter rewriter tries a REPL block first, at each directive
-([`bower/src/render.rs`](../../bower/src/render.rs#L92-L100)):
+([`bower/src/render.rs`](../../../bower/src/render.rs#L92-L100)):
 
 ```rust
 // A REPL block (EPIC-25) or a block-form exercise replaces its fence.
@@ -195,7 +195,7 @@ if let Some(next) =
 }
 ```
 
-`ReplAt::push` ([`render.rs`](../../bower/src/render.rs#L387-L420)) finds
+`ReplAt::push` ([`render.rs`](../../../bower/src/render.rs#L387-L420)) finds
 the fence and its true end, emits the control, and remembers that the script
 has been placed. That memory is what makes the script appear once per
 chapter:
@@ -215,8 +215,8 @@ Some(k + 1)
 ```
 
 `fence_width` counts leading backticks
-([`render.rs`](../../bower/src/render.rs#L497-L500)). `Repl::render`
-([`bower/src/repl.rs`](../../bower/src/repl.rs#L49-L101)) emits the markup:
+([`render.rs`](../../../bower/src/render.rs#L497-L500)). `Repl::render`
+([`bower/src/repl.rs`](../../../bower/src/repl.rs#L49-L101)) emits the markup:
 
 ```rust
 let mut out = vec![caption, String::new()];
@@ -242,19 +242,19 @@ match target {
 }
 ```
 
-The caption is `output_caption` ([`render.rs`](../../bower/src/render.rs#L775-L805)),
+The caption is `output_caption` ([`render.rs`](../../../bower/src/render.rs#L775-L805)),
 the same one `output="run"` blocks get. `depth` counts `/` in the chapter path
-below `src/` ([`repl.rs`](../../bower/src/repl.rs#L285-L291)). For
-[`src/1stPerspective/ch01a-scratch.md`](../../books/rust4failures/src/1stPerspective/ch01a-scratch.md) it is 1, so [ch01a](../../books/rust4failures/src/1stPerspective/ch01a-scratch.md)'s control loads
+below `src/` ([`repl.rs`](../../../bower/src/repl.rs#L285-L291)). For
+[`src/1stPerspective/ch01a-scratch.md`](../../../books/rust4failures/src/1stPerspective/ch01a-scratch.md) it is 1, so [ch01a](../../../books/rust4failures/src/1stPerspective/ch01a-scratch.md)'s control loads
 `../repl/rust4failures/005/session.js` and `../repl/repl.js` (step 005 is
 `command_line_pkio` in the lock).
 
 ### JavaScript: the client
 
-[`bower/src/repl.js`](../../bower/src/repl.js) is embedded into the binary
+[`bower/src/repl.js`](../../../bower/src/repl.js) is embedded into the binary
 with `include_str!` and published as `repl/repl.js` ([DECON-04](DECON-04_Module_Build.md)). At the bottom
 of the file, it adds its stylesheet once and mounts every control
-([`repl.js`](../../bower/src/repl.js#L122-L128)):
+([`repl.js`](../../../bower/src/repl.js#L122-L128)):
 
 ```js
 if (!document.getElementById("bower-repl-style")) {
@@ -266,7 +266,7 @@ if (!document.getElementById("bower-repl-style")) {
 document.querySelectorAll(".bower-repl").forEach(mount);
 ```
 
-`mount` ([`repl.js`](../../bower/src/repl.js#L71-L120)) loads the module,
+`mount` ([`repl.js`](../../../bower/src/repl.js#L71-L120)) loads the module,
 replays, then builds the form:
 
 ```js
@@ -311,7 +311,7 @@ async function mount(el) {
 
 `log.textContent` is the browser-decoded text of the escaped `<pre>`, so
 replay sees the transcript exactly as the author wrote it. `inputOf`
-([`repl.js`](../../bower/src/repl.js#L28-L32)) is a line-for-line port of the
+([`repl.js`](../../../bower/src/repl.js#L28-L32)) is a line-for-line port of the
 planner's `ReplCell::input_of` ([DECON-02](DECON-02_Transcript_Block.md)):
 
 ```js
@@ -322,7 +322,7 @@ function inputOf(line, prompt) {
 }
 ```
 
-`evaluate` ([`repl.js`](../../bower/src/repl.js#L46-L62)) is where [SD-13](#sd-13)
+`evaluate` ([`repl.js`](../../../bower/src/repl.js#L46-L62)) is where [SD-13](#sd-13)
 comes from. A Rust panic in wasm surfaces in JavaScript only as an
 `unreachable` exception. The readable message is whatever
 `console_error_panic_hook` writes to `console.error`, so `evaluate` captures
@@ -346,12 +346,12 @@ function evaluate(session, text) {
 ```
 
 hello-playbook ch09 installs the hook
-([`ch09-when-it-breaks.md`](../../books/hello-playbook/src/ch09-when-it-breaks.md#L34)).
+([`ch09-when-it-breaks.md`](../../../books/hello-playbook/src/ch09-when-it-breaks.md#L34)).
 The rust4failures session does not, so a panic there would show
 `panicked: unreachable`.
 
-`append` ([`repl.js`](../../bower/src/repl.js#L34-L38)) handles the newline
-rule and scrolls the log. `stop` ([`repl.js`](../../bower/src/repl.js#L65-L69))
+`append` ([`repl.js`](../../../bower/src/repl.js#L34-L38)) handles the newline
+rule and scrolls the log. `stop` ([`repl.js`](../../../bower/src/repl.js#L65-L69))
 disables the input and sets the reload placeholder.
 
 ## Perspectives
@@ -486,22 +486,22 @@ checked transcript. **Blocks:** none.
 
 At [`5a9a04d`](https://github.com/ImperialBower/bower/commit/5a9a04d370905d2e34d1cd906d6da15b8ebe0f9d):
 
-- Where the chapter rewriter dispatches: [`bower/src/render.rs`](../../bower/src/render.rs#L92-L100).
-- `ReplAt`: [`render.rs`](../../bower/src/render.rs#L357-L421). `fence_width`:
-  [`render.rs`](../../bower/src/render.rs#L497-L500).
-- `Repl::render`, `by_line`, `depth`, `escape`: [`bower/src/repl.rs`](../../bower/src/repl.rs#L46-L101),
-  [`repl.rs`](../../bower/src/repl.rs#L266-L299).
-- `output_caption`: [`render.rs`](../../bower/src/render.rs#L775-L805).
-- The client: [`bower/src/repl.js`](../../bower/src/repl.js). `inputOf`
-  [`L28`](../../bower/src/repl.js#L28-L32), `append`
-  [`L34`](../../bower/src/repl.js#L34-L38), `evaluate`
-  [`L46`](../../bower/src/repl.js#L46-L62), `stop`
-  [`L65`](../../bower/src/repl.js#L65-L69), `mount`
-  [`L71`](../../bower/src/repl.js#L71-L120), style once and mount all
-  [`L122`](../../bower/src/repl.js#L122-L128).
-- Tests: [`repl.rs`](../../bower/src/repl.rs#L335-L375),
-  [`render.rs`](../../bower/src/render.rs#L2031-L2072),
-  [`bower/tests/preprocessor.rs`](../../bower/tests/preprocessor.rs#L230-L256).
-- The rust4failures use: [`ch01a-scratch.md`](../../books/rust4failures/src/1stPerspective/ch01a-scratch.md#L194-L197).
-- Design history: [`docs/EPIC-25_Repl.md`](../EPIC-25_Repl.md), Design § The page and § Paper, and
+- Where the chapter rewriter dispatches: [`bower/src/render.rs`](../../../bower/src/render.rs#L92-L100).
+- `ReplAt`: [`render.rs`](../../../bower/src/render.rs#L357-L421). `fence_width`:
+  [`render.rs`](../../../bower/src/render.rs#L497-L500).
+- `Repl::render`, `by_line`, `depth`, `escape`: [`bower/src/repl.rs`](../../../bower/src/repl.rs#L46-L101),
+  [`repl.rs`](../../../bower/src/repl.rs#L266-L299).
+- `output_caption`: [`render.rs`](../../../bower/src/render.rs#L775-L805).
+- The client: [`bower/src/repl.js`](../../../bower/src/repl.js). `inputOf`
+  [`L28`](../../../bower/src/repl.js#L28-L32), `append`
+  [`L34`](../../../bower/src/repl.js#L34-L38), `evaluate`
+  [`L46`](../../../bower/src/repl.js#L46-L62), `stop`
+  [`L65`](../../../bower/src/repl.js#L65-L69), `mount`
+  [`L71`](../../../bower/src/repl.js#L71-L120), style once and mount all
+  [`L122`](../../../bower/src/repl.js#L122-L128).
+- Tests: [`repl.rs`](../../../bower/src/repl.rs#L335-L375),
+  [`render.rs`](../../../bower/src/render.rs#L2031-L2072),
+  [`bower/tests/preprocessor.rs`](../../../bower/tests/preprocessor.rs#L230-L256).
+- The rust4failures use: [`ch01a-scratch.md`](../../../books/rust4failures/src/1stPerspective/ch01a-scratch.md#L194-L197).
+- Design history: [`docs/EPIC-25_Repl.md`](../../EPIC-25_Repl.md), Design § The page and § Paper, and
   corrigendum 10 (the browser check was done by hand).
