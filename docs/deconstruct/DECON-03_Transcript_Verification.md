@@ -1,7 +1,7 @@
 # DECON-03: Transcript Verification
 
 > **How it works.** This epic explains one slice of bower's REPL control,
-> working from the code. The excerpts are quoted from commit `5a9a04d`, with
+> working from the code. The excerpts are quoted from commit [`5a9a04d`](https://github.com/ImperialBower/bower/commit/5a9a04d370905d2e34d1cd906d6da15b8ebe0f9d), with
 > `// …` marking cuts and some calls reflowed onto fewer lines. Links point
 > to the files in this repo, with line anchors. The golden vectors under
 > `vectors/` are what that code produces.
@@ -15,7 +15,7 @@ what its command prints now. A transcript is checked the same way, with one
 addition: the command gets the transcript's inputs on its standard input.
 
 This is what makes the transcript true. The page shows it before the reader
-types anything (DECON-05), and paper prints it. If it no longer matches the
+types anything ([DECON-05](DECON-05_Page_Control.md)), and paper prints it. If it no longer matches the
 step's own program, the book fails at the block's line.
 
 This epic does **not** cover how steps are built, how a step's claim is
@@ -53,7 +53,7 @@ transcript relies on.
 3. **How it runs.** In the step's rebuilt tree, with the same environment,
    toolchain pin, and time limit as the step's own commands. The command is
    split on whitespace and run directly, with no shell. Its standard input is
-   the fed input (DECON-02), and the stream is then closed. Standard output
+   the fed input ([DECON-02](DECON-02_Transcript_Block.md)), and the stream is then closed. Standard output
    and standard error are merged in the order they were written.
 4. **Normalization.** The merged output is normalized as for any recorded run
    output. A transcript relies on at least these rules: CRLF becomes LF,
@@ -63,9 +63,9 @@ transcript relies on.
    are scrubbed.
 5. **Comparison.** The expected output (every reply line, flattened) is
    compared with the normalized output as one stream, not exchange by
-   exchange (SD-05). Without an elision line they must be equal line for
+   exchange ([SD-05](#sd-05)). Without an elision line they must be equal line for
    line. A recorded line that is exactly `[...]` stands for zero or more live
-   lines (SD-06). The pieces between elisions must appear in order. A piece
+   lines ([SD-06](#sd-06)). The pieces between elisions must appear in order. A piece
    with no elision before it must start the output, and a piece with none
    after it must end it.
 6. **Verdicts.**
@@ -91,17 +91,17 @@ transcript relies on.
 
 | Concept | Required behavior | Vectors |
 |---|---|---|
-| Fed run | Inputs on stdin, then closed; merged streams | `judging.json` (`stderr-interleaved`, `program-ignores-stdin`) |
-| Normalized output | As rule 4 | `judging.json` (`trailing-whitespace-and-ansi`, each case's `live`) |
-| Comparison | Whole stream, with elision | `judging.json` (`matches`, `elision-in-transcript`) |
-| Drift | First differing reply line, with both sides | `judging.json` (`reply-drifts`, `missing-reply`, `extra-reply-line`) |
-| Not recorded | Inputs without replies | `judging.json` (`inputs-without-replies`) |
-| Could not run | Program absent | `judging.json` (`program-missing`) |
-| Timed out | Past the repo time limit | `judging.json` (`timeout`) |
-| Unjudged | Step claim broken | `judging.json` (`step-claim-broken`) |
-| Not run | Empty transcript | `judging.json` (`empty-transcript-not-run`: `transcripts` is `[]`) |
+| Fed run | Inputs on stdin, then closed; merged streams | [`judging.json`](vectors/transcript-verification/judging.json) (`stderr-interleaved`, `program-ignores-stdin`) |
+| Normalized output | As rule 4 | [`judging.json`](vectors/transcript-verification/judging.json) (`trailing-whitespace-and-ansi`, each case's `live`) |
+| Comparison | Whole stream, with elision | [`judging.json`](vectors/transcript-verification/judging.json) (`matches`, `elision-in-transcript`) |
+| Drift | First differing reply line, with both sides | [`judging.json`](vectors/transcript-verification/judging.json) (`reply-drifts`, `missing-reply`, `extra-reply-line`) |
+| Not recorded | Inputs without replies | [`judging.json`](vectors/transcript-verification/judging.json) (`inputs-without-replies`) |
+| Could not run | Program absent | [`judging.json`](vectors/transcript-verification/judging.json) (`program-missing`) |
+| Timed out | Past the repo time limit | [`judging.json`](vectors/transcript-verification/judging.json) (`timeout`) |
+| Unjudged | Step claim broken | [`judging.json`](vectors/transcript-verification/judging.json) (`step-claim-broken`) |
+| Not run | Empty transcript | [`judging.json`](vectors/transcript-verification/judging.json) (`empty-transcript-not-run`: `transcripts` is `[]`) |
 
-All paths are under `vectors/transcript-verification/`. Each `judging.json`
+All paths are under `vectors/transcript-verification/`. Each [`judging.json`](vectors/transcript-verification/judging.json)
 case carries `chapter` (the book text, with a shell script as the step's
 program), `repo_config` (the repo's settings, where `check` and `verify` are
 the step's own commands and `timeout` is in seconds), `step_claim` (the
@@ -129,7 +129,7 @@ normalize output ──► compare with expected replies
 ```
 
 **Why stdin is closed after the inputs.** The native driver exits at end of
-input (DECON-01). Closing the stream is what ends the conversation, so a
+input ([DECON-01](DECON-01_Session_Seam.md)). Closing the stream is what ends the conversation, so a
 correct driver always finishes, and a program that ignores its input is
 judged on what it printed anyway.
 
@@ -145,15 +145,15 @@ separators that it does not print in the terminal.
 
 ## How bower does it
 
-This slice is in `bower/src/verify.rs`, the side-effecting verifier. It
+This slice is in [`bower/src/verify.rs`](../../bower/src/verify.rs), the side-effecting verifier. It
 builds no new machinery: a transcript becomes a `run` output that has stdin,
 and then the ordinary output judge takes over.
 
 **1. Each step's run feeds its non-empty transcripts**
 ([`verify.rs`](../../bower/src/verify.rs#L494-L504)). This happens after the
 step's own `check`/`verify` has produced its `verdict`, in the same tree
-with the same environment. The `filter` is SD-07: an empty transcript, like
-ch01a's, never gets here.
+with the same environment. The `filter` is [SD-07](#sd-07): an empty transcript, like
+[ch01a](../../books/rust4failures/src/1stPerspective/ch01a-scratch.md)'s, never gets here.
 
 ```rust
 for cell in step.repls.iter().filter(|c| !c.exchanges().is_empty()) {
@@ -200,7 +200,7 @@ judged.repl = true;
 ```
 
 Because the replies are compared as one list, there is no exchange-level
-alignment. That is SD-05, and it is why a drift reports a *reply line*.
+alignment. That is [SD-05](#sd-05), and it is why a drift reports a *reply line*.
 
 **3. `Program::run` is where stdin matters**
 ([`verify.rs`](../../bower/src/verify.rs#L886-L990)). It is the same runner
@@ -260,7 +260,7 @@ let result = if recorded.lines.is_empty() {
 is the output-block normalizer. Its rule 4 drops cargo's `Compiling …` and
 `Running …` lines, and that is why `cargo run -q` noise never reaches a
 transcript comparison. `drift` ([`capture.rs`](../../bower-core/src/capture.rs#L195))
-is where `[...]` gets its meaning (SD-06). `ELISION` is defined at
+is where `[...]` gets its meaning ([SD-06](#sd-06)). `ELISION` is defined at
 [`capture.rs`](../../bower-core/src/capture.rs#L173).
 
 **5. `--record` skips transcripts**
@@ -293,7 +293,7 @@ if o.repl {
 | Author | Read the drift report and edit the transcript or the session | Get record mode to write replies for them | Only the author places replies |
 | Book operator | Set the time limit, toolchain and step commands | Exempt a transcript from checking | A non-empty transcript is always judged where its step runs |
 | Reader | N/A for this slice | | |
-| Performant *(lens)* | | | One extra program run per non-empty transcript per verified step. Informative (SD-01) |
+| Performant *(lens)* | | | One extra program run per non-empty transcript per verified step. Informative ([SD-01](MANIFEST.md#spec-decisions-index)) |
 
 ## Work Items
 
@@ -349,13 +349,13 @@ if o.repl {
 
 ## Spec decisions
 
-> **Spec decision SD-05:** Are replies compared as one stream or per
+> <a id="sd-05"></a>**Spec decision SD-05:** Are replies compared as one stream or per
 > exchange? **Options:** one stream / per exchange. **Chosen:** one stream,
 > because the program has one output and no reply boundaries. As a
 > consequence, a drift is located by its index among the reply lines, not by
-> a fence line or an exchange. This is pinned by `judging.json`.
+> a fence line or an exchange. This is pinned by [`judging.json`](vectors/transcript-verification/judging.json).
 
-> **Spec decision SD-06:** Does the elision line `[...]` work inside a
+> <a id="sd-06"></a>**Spec decision SD-06:** Does the elision line `[...]` work inside a
 > transcript? **Options:** honor it as output blocks do / refuse it.
 > **Chosen:** honor it, because the original does (`elision-in-transcript`).
 > The source repo's own design document says replies are compared "with no
@@ -363,7 +363,7 @@ if o.repl {
 > output-block comparison and honors `[...]`. A rebuild follows the code.
 > Tightening this is a later product decision, not a regeneration choice.
 
-> **Spec decision SD-07:** Is an empty transcript run, for example to prove
+> <a id="sd-07"></a>**Spec decision SD-07:** Is an empty transcript run, for example to prove
 > the program starts? **Options:** not run / run with empty input.
 > **Chosen:** not run, with no verdict. An empty transcript records nothing,
 > so there is nothing to compare. The step's own claim already proves the
@@ -371,7 +371,7 @@ if o.repl {
 
 ## Verification
 
-Any implementation must reproduce `vectors/transcript-verification/judging.json`:
+Any implementation must reproduce [`vectors/transcript-verification/judging.json`](vectors/transcript-verification/judging.json):
 
 1. For every case, `step_claim` and every transcript's `at`, `live` and
    `result` are deep-equal. Cases are independent and carry their own book
@@ -383,13 +383,13 @@ Any implementation must reproduce `vectors/transcript-verification/judging.json`
 
 ## Dependencies
 
-**Builds on:** DECON-01 (the native driver), DECON-02 (fed input, expected
-output, binding). **Blocks:** none. DECON-05 relies on transcripts having
+**Builds on:** [DECON-01](DECON-01_Session_Seam.md) (the native driver), [DECON-02](DECON-02_Transcript_Block.md) (fed input, expected
+output, binding). **Blocks:** none. [DECON-05](DECON-05_Page_Control.md) relies on transcripts having
 been checked, but does not call this.
 
 ## Code references
 
-At `5a9a04d`:
+At [`5a9a04d`](https://github.com/ImperialBower/bower/commit/5a9a04d370905d2e34d1cd906d6da15b8ebe0f9d):
 
 - Which transcripts are fed (empty ones filtered out): [`bower/src/verify.rs`](../../bower/src/verify.rs#L494-L504).
 - `Fed` and `Fed::judge`: [`verify.rs`](../../bower/src/verify.rs#L823-L873).

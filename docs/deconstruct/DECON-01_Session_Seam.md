@@ -1,7 +1,7 @@
 # DECON-01: The Session Seam
 
 > **How it works.** This epic explains one slice of bower's REPL control,
-> working from the code. The excerpts are quoted from commit `5a9a04d`, with
+> working from the code. The excerpts are quoted from commit [`5a9a04d`](https://github.com/ImperialBower/bower/commit/5a9a04d370905d2e34d1cd906d6da15b8ebe0f9d), with
 > `// …` marking cuts. Links point to the files in this repo, with line
 > anchors. The golden vectors under `vectors/` are what that code produces.
 
@@ -21,7 +21,7 @@ tool knows what it may rely on and a rebuilt sample book knows what to supply.
 This epic does **not** cover:
 
 - any particular command language. Each book owns its grammar.
-- how the tool checks or embeds a transcript (DECON-02 to DECON-05).
+- how the tool checks or embeds a transcript ([DECON-02](DECON-02_Transcript_Block.md) to [DECON-05](DECON-05_Page_Control.md)).
 - compiling reader-typed source code. The control is not a language REPL, and
   no compiler runs in the page or on a server.
 
@@ -40,7 +40,7 @@ This epic does **not** cover:
   the verifier and the page cannot drift apart.
 - Keep the seam **pure**: no reading, no printing, no clock, no browser types.
 - Make bad input a **reply**, never a crash, in the common case. When the
-  session does crash, the page control handles it (DECON-05).
+  session does crash, the page control handles it ([DECON-05](DECON-05_Page_Control.md)).
 
 ## Scope
 
@@ -53,19 +53,19 @@ This epic does **not** cover:
    network, or wait. Everything it says, it returns.
 4. **Determinism.** The same sequence of lines, given to a fresh session,
    gives the same sequence of replies. The page depends on this when it
-   replays a checked transcript into a fresh session (DECON-05).
+   replays a checked transcript into a fresh session ([DECON-05](DECON-05_Page_Control.md)).
 5. **Native driver.** A program the book ships reads its standard input one
    line at a time, evaluates each line, prints each reply on its own line, and
    exits at end of input. It must print nothing else on its output streams when
    its input is not a terminal: no prompt and no banner, because the verifier
-   compares everything printed (DECON-03). A prompt shown only to a person at a
+   compares everything printed ([DECON-03](DECON-03_Transcript_Verification.md)). A prompt shown only to a person at a
    terminal is allowed.
 6. **Browser module.** Built for the browser, the same session is reachable
    from a script module that has a default initializer and exports a
    constructor named exactly `Session` with an `eval` method. The build step
-   refuses a module that does not export `Session` (DECON-04).
+   refuses a module that does not export `Session` ([DECON-04](DECON-04_Module_Build.md)).
 7. **One reply per input in practice.** Verification compares all replies
-   against all output as one stream (SD-05). A driver that prints zero or two
+   against all output as one stream ([SD-05](DECON-03_Transcript_Verification.md#sd-05)). A driver that prints zero or two
    lines for an input still passes if the totals line up. The contract asks for
    one reply per input, and the transcript shows each reply under its input.
 
@@ -73,13 +73,13 @@ This epic does **not** cover:
 
 | Concept | Required behavior | Vectors |
 |---|---|---|
-| Session | Fresh state; `eval(line) → reply`; deterministic over a line sequence | `vectors/session-seam/sample-transcripts.json` |
-| Exchange | One input line and the reply lines that answer it | `vectors/session-seam/sample-transcripts.json` (`exchanges`) |
-| Native driver | Lines in on stdin; replies out; silent apart from replies when piped | `vectors/session-seam/sample-transcripts.json` (`stdin`, `expected_output`) |
-| Sample: greeter | `Ada` → `Hello, Ada!`; blank → `Hello, world!`; a name over 40 characters gets a refusal *reply* | `vectors/session-seam/sample-transcripts.json` (hello-playbook) |
-| Sample: hand echo | an empty transcript under the prompt `hand>` | `vectors/session-seam/sample-transcripts.json` (rust4failures) |
+| Session | Fresh state; `eval(line) → reply`; deterministic over a line sequence | [`vectors/session-seam/sample-transcripts.json`](vectors/session-seam/sample-transcripts.json) |
+| Exchange | One input line and the reply lines that answer it | [`vectors/session-seam/sample-transcripts.json`](vectors/session-seam/sample-transcripts.json) (`exchanges`) |
+| Native driver | Lines in on stdin; replies out; silent apart from replies when piped | [`vectors/session-seam/sample-transcripts.json`](vectors/session-seam/sample-transcripts.json) (`stdin`, `expected_output`) |
+| Sample: greeter | `Ada` → `Hello, Ada!`; blank → `Hello, world!`; a name over 40 characters gets a refusal *reply* | [`vectors/session-seam/sample-transcripts.json`](vectors/session-seam/sample-transcripts.json) (hello-playbook) |
+| Sample: hand echo | an empty transcript under the prompt `hand>` | [`vectors/session-seam/sample-transcripts.json`](vectors/session-seam/sample-transcripts.json) (rust4failures) |
 
-`sample-transcripts.json` fields: per book, each transcript's `repo`, `step`,
+[`sample-transcripts.json`](vectors/session-seam/sample-transcripts.json) fields: per book, each transcript's `repo`, `step`,
 `at` (chapter:line), `command`, `prompt`, `exchanges` (`input`, `reply`
 lines), `stdin` (the inputs, each followed by a newline), and
 `expected_output` (every reply line, in order).
@@ -113,7 +113,7 @@ prompt.
 
 Bower does not implement the seam. The book does, as ordinary chapter blocks,
 and bower only relies on its shape. Here is the rust4failures session, which
-ch01a copies into the generated repo as `src/session.rs`
+[ch01a](../../books/rust4failures/src/1stPerspective/ch01a-scratch.md) copies into the generated repo as `src/session.rs`
 ([`books/rust4failures/code/session.rs`](../../books/rust4failures/code/session.rs#L7-L25)):
 
 ```rust
@@ -142,7 +142,7 @@ The `cfg_attr` lines are how one type serves both drivers. Without the `wasm`
 feature they compile to nothing, so the crate is plain Rust and the native
 driver links it. With the feature, `wasm_bindgen` exports `Session`, its
 constructor, and `eval` to JavaScript. That export is the `class Session`
-that DECON-04 checks for. The same chapter turns the feature on in
+that [DECON-04](DECON-04_Module_Build.md) checks for. The same chapter turns the feature on in
 [`ch01a-scratch.md`](../../books/rust4failures/src/1stPerspective/ch01a-scratch.md#L120-L128):
 
 ```toml
@@ -185,14 +185,14 @@ fn main() -> io::Result<()> {
 ```
 
 Scope rule 5 is visible here. `is_terminal()` keeps `hand> ` out of the output
-when `bower verify` pipes inputs in (DECON-03), and end of input ends the loop.
+when `bower verify` pipes inputs in ([DECON-03](DECON-03_Transcript_Verification.md)), and end of input ends the loop.
 The prompt the driver prints is the one the directive names
-(`prompt="hand>"`, DECON-02), so the page looks like the terminal.
+(`prompt="hand>"`, [DECON-02](DECON-02_Transcript_Block.md)), so the page looks like the terminal.
 
 The hello-playbook greeter is the stateful example. Its transcripts are in
 [`ch08-talk-to-it.md`](../../books/hello-playbook/src/ch08-talk-to-it.md#L225-L232)
 and [`ch09-when-it-breaks.md`](../../books/hello-playbook/src/ch09-when-it-breaks.md#L175-L184).
-Ch09 also shows how a crash looks in the page (DECON-05).
+Ch09 also shows how a crash looks in the page ([DECON-05](DECON-05_Page_Control.md)).
 
 ## Perspectives
 
@@ -201,7 +201,7 @@ Ch09 also shows how a crash looks in the page (DECON-05).
 | Author | Define the command language, the session's state, and every reply | Hand drivers different logic | The seam is the single source of every reply |
 | Reader | Send any line, including empty or very long ones | Change the code the session runs | A line the grammar rejects gets a reply; the session stays usable |
 | Book operator | N/A for this slice | | |
-| Verifier | N/A for this slice (see DECON-03) | | |
+| Verifier | N/A for this slice (see [DECON-03](DECON-03_Transcript_Verification.md)) | | |
 
 ## Work Items
 
@@ -216,7 +216,7 @@ Ch09 also shows how a crash looks in the page (DECON-05).
 ### Phase 1: The drivers
 
 - [ ] **1a.** A native driver: stdin lines in, replies out, silent when
-  piped. Feed it `stdin` from each case in `sample-transcripts.json` and the
+  piped. Feed it `stdin` from each case in [`sample-transcripts.json`](vectors/session-seam/sample-transcripts.json) and the
   output is `expected_output`.
 - [ ] **1b.** A browser build of the same session that exports `Session`.
 
@@ -224,7 +224,7 @@ Ch09 also shows how a crash looks in the page (DECON-05).
 
 - **Given** the hello-playbook greeter, **when** it is fed `Ada\n\n`,
   **then** it prints `Hello, Ada!` then `Hello, world!`
-  (`sample-transcripts.json`, step `repl-wasm`).
+  ([`sample-transcripts.json`](vectors/session-seam/sample-transcripts.json), step `repl-wasm`).
 - **Given** a fresh greeter, **when** it is fed `Ada`, the 49-character name,
   then `Grace`, **then** the second reply is a refusal sentence and the third
   is `Hello, Grace!`. A refusal leaves the session usable (`long-names-reply`).
@@ -238,11 +238,11 @@ Ch09 also shows how a crash looks in the page (DECON-05).
 - The session's internal state representation.
 - Whether the native driver has a quit word, or any prompt at a terminal.
 - Whether the native driver is a binary, an example, or a script. The book
-  names the command (DECON-02).
+  names the command ([DECON-02](DECON-02_Transcript_Block.md)).
 
 ## Spec decisions
 
-> **Spec decision SD-02:** Does the seam return plain text, or a structured
+> <a id="sd-02"></a>**Spec decision SD-02:** Does the seam return plain text, or a structured
 > success-or-error value? **Options:** text / structured. **Chosen:** text,
 > because every driver prints the reply and every check compares text. A
 > second method can be added later without breaking the first.
@@ -252,19 +252,19 @@ Ch09 also shows how a crash looks in the page (DECON-05).
 Any implementation must reproduce every file under `vectors/session-seam/`:
 
 1. Planning both sample books yields exactly the transcripts in
-   `sample-transcripts.json`. This also exercises DECON-02.
+   [`sample-transcripts.json`](vectors/session-seam/sample-transcripts.json). This also exercises [DECON-02](DECON-02_Transcript_Block.md).
 2. Feeding each transcript's `stdin` to that book's native driver prints its
-   `expected_output`, which is the DECON-03 check.
+   `expected_output`, which is the [DECON-03](DECON-03_Transcript_Verification.md) check.
 3. The session's unit tests cover a bad line and an oversized line without a
    crash.
 
 ## Dependencies
 
-**Builds on:** none. **Blocks:** DECON-03, DECON-04, DECON-05.
+**Builds on:** none. **Blocks:** [DECON-03](DECON-03_Transcript_Verification.md), [DECON-04](DECON-04_Module_Build.md), [DECON-05](DECON-05_Page_Control.md).
 
 ## Code references
 
-At `5a9a04d`:
+At [`5a9a04d`](https://github.com/ImperialBower/bower/commit/5a9a04d370905d2e34d1cd906d6da15b8ebe0f9d):
 
 - The contract as bower states it: [`bower-spec.md` § 17.2](../../bower-spec.md#L988-L1028),
   and [`docs/EPIC-25_Repl.md`](../EPIC-25_Repl.md), Scope 1-3.

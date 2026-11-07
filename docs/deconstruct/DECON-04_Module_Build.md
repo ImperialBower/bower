@@ -1,21 +1,21 @@
 # DECON-04: Module Build
 
 > **How it works.** This epic explains one slice of bower's REPL control,
-> working from the code. The excerpts are quoted from commit `5a9a04d`, with
+> working from the code. The excerpts are quoted from commit [`5a9a04d`](https://github.com/ImperialBower/bower/commit/5a9a04d370905d2e34d1cd906d6da15b8ebe0f9d), with
 > `// …` marking cuts and some calls reflowed onto fewer lines. Links point
 > to the files in this repo, with line anchors. The golden vectors under
 > `vectors/` are what that code produces.
 
 ## Context
 
-The page control (DECON-05) runs the chapter's session in the reader's
+The page control ([DECON-05](DECON-05_Page_Control.md)) runs the chapter's session in the reader's
 browser, so the session has to be compiled into a browser module. The tool
 does not know how to compile anyone's code. Each repo's configuration supplies
 one command, and the tool runs it in each step's tree that has a transcript,
 then publishes what the command wrote next to the HTML book.
 
 This epic does **not** cover how the command compiles anything (that belongs
-to the book's toolchain), rendering the control (DECON-05), or the rest of
+to the book's toolchain), rendering the control ([DECON-05](DECON-05_Page_Control.md)), or the rest of
 the publish pipeline.
 
 ## Status
@@ -56,7 +56,7 @@ the publish pipeline.
    top level of the output directory is published there under its own name,
    in name order. The **entry**, the first `.js` file in name order whose name
    does not end in `_bg.js`, is published a second time as `session.js` in
-   the same directory. The control always loads that name (SD-08).
+   the same directory. The control always loads that name ([SD-08](#sd-08)).
 6. **The client script.** If at least one module was built, the control's
    script is published once at `repl/repl.js`, after all the modules.
 7. **Refusals.** Each one stops the publish and is reported at the first
@@ -67,7 +67,7 @@ the publish pipeline.
    - The entry does not export a `Session` constructor.
 8. **No setting.** If a repo sets no `repl_build`, nothing is built for it,
    and nothing is refused. Its controls fall back to their transcripts
-   (SD-09).
+   ([SD-09](#sd-09)).
 9. **Safe paths.** A repo name that is not safe as a path segment is
    refused. A step id never appears in a published path.
 
@@ -75,18 +75,18 @@ the publish pipeline.
 
 | Concept | Required behavior | Vectors |
 |---|---|---|
-| Bound step | Has one or more transcript blocks | `module-build/build.json` (`module_dirs`) |
-| Module directory | `repl/<repo>/<seq, 3 digits>` | `module-build/build.json` (`module_dirs[].dir`) |
-| Published files | Top-level non-hidden outputs, name order, then `session.js` | `module-build/build.json` (`result.order`, `result.published`) |
-| Entry alias | First non-`_bg` `.js`, also published as `session.js` | `module-build/build.json` (`one-step`) |
-| Client script | `repl/repl.js`, once, last | `module-build/build.json` (`result.order`) |
-| Refusals | At the block, with the reason | `module-build/build.json` (`result.refused`) |
+| Bound step | Has one or more transcript blocks | [`module-build/build.json`](vectors/module-build/build.json) (`module_dirs`) |
+| Module directory | `repl/<repo>/<seq, 3 digits>` | [`module-build/build.json`](vectors/module-build/build.json) (`module_dirs[].dir`) |
+| Published files | Top-level non-hidden outputs, name order, then `session.js` | [`module-build/build.json`](vectors/module-build/build.json) (`result.order`, `result.published`) |
+| Entry alias | First non-`_bg` `.js`, also published as `session.js` | [`module-build/build.json`](vectors/module-build/build.json) (`one-step`) |
+| Client script | `repl/repl.js`, once, last | [`module-build/build.json`](vectors/module-build/build.json) (`result.order`) |
+| Refusals | At the block, with the reason | [`module-build/build.json`](vectors/module-build/build.json) (`result.refused`) |
 
 All vector paths are under `vectors/`. Each case carries `chapter` (the step
 holds a `build.sh` stand-in for a real browser toolchain, which writes fixed
 files into `$1`), `repo_config`, `module_dirs`, and `result`. In `published`,
 each file maps to its content. The client script appears as the placeholder
-`<the shipped client script>`, because its content is DECON-05's
+`<the shipped client script>`, because its content is [DECON-05](DECON-05_Page_Control.md)'s
 specification. In refusal messages, the scratch directory appears as
 `<work>`.
 
@@ -106,9 +106,9 @@ if anything was built: publish repl/repl.js
 ```
 
 **Why per step and not per latest tree.** The transcript was checked against
-the bound step (DECON-03). A module from any other step could answer
+the bound step ([DECON-03](DECON-03_Transcript_Verification.md)). A module from any other step could answer
 differently from the page's own transcript. When the page replays that
-transcript on load (DECON-05), it would then show the reader a session that
+transcript on load ([DECON-05](DECON-05_Page_Control.md)), it would then show the reader a session that
 contradicts the checked text.
 
 **Why an alias for the entry.** Browser toolchains name their output after
@@ -123,7 +123,7 @@ when scripts are off.
 ## How bower does it
 
 Everything is in [`bower/src/repl.rs`](../../bower/src/repl.rs), on the unit
-struct `Repl`. Its constants carry the layout (SD-08):
+struct `Repl`. Its constants carry the layout ([SD-08](#sd-08)):
 
 ```rust
 pub const DIR: &str = "repl";
@@ -187,7 +187,7 @@ if !out.is_empty() {
 ```
 
 The filter `!s.repls.is_empty()` counts empty transcripts too. That is why
-ch01a's `command_line_pkio` step gets a module even though verify never runs
+[ch01a](../../books/rust4failures/src/1stPerspective/ch01a-scratch.md)'s `command_line_pkio` step gets a module even though verify never runs
 it.
 
 **3. `build_one` runs the book's command in the step's tree**
@@ -218,8 +218,8 @@ repl_build = "wasm-pack build --target web --no-typescript --no-pack --out-dir {
 ```
 
 `-- --features wasm` turns on the `cfg_attr(feature = "wasm", …)` lines in
-`session.rs` (DECON-01). `--target web` makes wasm-pack emit an ES module
-with a default `init()` export, which is what the client calls (DECON-05).
+`session.rs` ([DECON-01](DECON-01_Session_Seam.md)). `--target web` makes wasm-pack emit an ES module
+with a default `init()` export, which is what the client calls ([DECON-05](DECON-05_Page_Control.md)).
 
 **4. `collect` picks the entry and checks the export**
 ([`repl.rs`](../../bower/src/repl.rs#L226-L264)):
@@ -253,7 +253,7 @@ one.
 | Author | Supply the session and its browser export as book content | Name a published path | Published paths derive from the repo and the step number only |
 | Reader | N/A for this slice | | |
 | Verifier | N/A for this slice | | |
-| Performant *(lens)* | | | One full build per bound step, with no reuse between steps whose trees are identical. Informative (SD-01) |
+| Performant *(lens)* | | | One full build per bound step, with no reuse between steps whose trees are identical. Informative ([SD-01](MANIFEST.md#spec-decisions-index)) |
 
 ## Work Items
 
@@ -305,15 +305,15 @@ one.
 
 ## Spec decisions
 
-> **Spec decision SD-08:** Is the published layout (`repl/<repo>/<seq>/`,
+> <a id="sd-08"></a>**Spec decision SD-08:** Is the published layout (`repl/<repo>/<seq>/`,
 > `session.js`, `repl/repl.js`) normative? **Options:** pin / relax to "one
 > addressable module per bound step". **Chosen:** pin. The layout also
-> appears in the rendered HTML (DECON-05). Published books already link to
+> appears in the rendered HTML ([DECON-05](DECON-05_Page_Control.md)). Published books already link to
 > these paths, so a rebuild that wants to replace the original has to keep
-> them. A rebuild that changes the layout must change both `build.json` and
-> `render.json` together and record the change as a deviation.
+> them. A rebuild that changes the layout must change both [`build.json`](vectors/module-build/build.json) and
+> [`render.json`](vectors/page-control/render.json) together and record the change as a deviation.
 
-> **Spec decision SD-09:** What happens when the HTML book has transcript
+> <a id="sd-09"></a>**Spec decision SD-09:** What happens when the HTML book has transcript
 > blocks but the repo sets no `repl_build`? **Options:** refuse the publish /
 > render transcripts only. **Chosen:** render transcripts only, as the
 > original does. The source repo's own design document proposed refusing,
@@ -322,23 +322,23 @@ one.
 
 ## Verification
 
-Any implementation must reproduce `vectors/module-build/build.json`:
+Any implementation must reproduce [`vectors/module-build/build.json`](vectors/module-build/build.json):
 
 1. For every case, `module_dirs` is deep-equal.
 2. For every successful case, `order` and `published` are deep-equal. The
-   client script entry is the DECON-05 script.
+   client script entry is the [DECON-05](DECON-05_Page_Control.md) script.
 3. For every refused case, the build is refused at the same location. The
    message names the cause: a failed command, no module, or no `Session`.
-   The message wording is informative, as in SD-03.
+   The message wording is informative, as in [SD-03](DECON-02_Transcript_Block.md#sd-03).
 
 ## Dependencies
 
-**Builds on:** DECON-01 (the `Session` export), DECON-02 (which steps have
-transcripts). **Blocks:** DECON-05 (the module the control loads).
+**Builds on:** [DECON-01](DECON-01_Session_Seam.md) (the `Session` export), [DECON-02](DECON-02_Transcript_Block.md) (which steps have
+transcripts). **Blocks:** [DECON-05](DECON-05_Page_Control.md) (the module the control loads).
 
 ## Code references
 
-At `5a9a04d`:
+At [`5a9a04d`](https://github.com/ImperialBower/bower/commit/5a9a04d370905d2e34d1cd906d6da15b8ebe0f9d):
 
 - `RepoConfig::repl_build`: [`bower/src/config.rs`](../../bower/src/config.rs#L90-L94).
   The rust4failures value: [`books/rust4failures/bower.toml`](../../books/rust4failures/bower.toml#L36-L40).

@@ -1,7 +1,7 @@
 # DECON-02: The Transcript Block
 
 > **How it works.** This epic explains one slice of bower's REPL control,
-> working from the code. The excerpts are quoted from commit `5a9a04d`, with
+> working from the code. The excerpts are quoted from commit [`5a9a04d`](https://github.com/ImperialBower/bower/commit/5a9a04d370905d2e34d1cd906d6da15b8ebe0f9d), with
 > `// …` marking cuts. Links point to the files in this repo, with line
 > anchors. The golden vectors under `vectors/` are what that code produces.
 
@@ -15,8 +15,8 @@ conversation with that command: lines the reader typed, and the replies.
 
 This epic covers how such a block is read, which step it attaches to, which
 blocks are refused, how its lines split into exchanges, and how the
-reviewable plan records it. Running the command is DECON-03. Rendering it is
-DECON-05.
+reviewable plan records it. Running the command is [DECON-03](DECON-03_Transcript_Verification.md). Rendering it is
+[DECON-05](DECON-05_Page_Control.md).
 
 This epic does **not** cover the general directive grammar (attribute
 quoting, the other keys), how steps are formed, or the rest of the plan
@@ -64,7 +64,7 @@ format. It assumes a rebuild already has those. It specifies only what the
 6. **Exchanges.** Each input starts an exchange. The reply lines up to the
    next input belong to it, in order. A reply may be empty, or may span
    several lines. Blank lines and the elision line `[...]` are ordinary reply
-   lines at this stage (DECON-03 gives `[...]` its meaning).
+   lines at this stage ([DECON-03](DECON-03_Transcript_Verification.md) gives `[...]` its meaning).
 7. **The first line.** A non-empty transcript must start with an input. An
    empty fence is legal: no exchanges.
 8. **Fed input and expected output.** The fed input is each exchange's input
@@ -91,21 +91,21 @@ format. It assumes a rebuild already has those. It specifies only what the
 
 | Concept | Required behavior | Vectors |
 |---|---|---|
-| Prompt | Default `>`; custom via `prompt`; trailing space dropped | `vectors/transcript-block/input-marking.json` |
-| Input line | Exactly the prompt, or the prompt plus one space plus text | `vectors/transcript-block/input-marking.json` (`cases[].line` → `input`, `null` for a reply line) |
-| Exchange | Input plus following reply lines | `vectors/transcript-block/exchanges.json` (`exchanges`) |
-| Fed input | Inputs, each with a newline | `vectors/transcript-block/exchanges.json` (`stdin`) |
-| Expected output | Every reply line, flattened | `vectors/transcript-block/exchanges.json` (`expected_output`) |
-| Binding | Explicit step, or nearest preceding step of the same repo | `vectors/transcript-block/binding.json` (`result.bound`) |
-| Refusals | Located at the directive's line | `vectors/transcript-block/binding.json` (`result.refused`) |
-| Plan record | Command, location, fence lines | `vectors/transcript-block/lock.json` |
+| Prompt | Default `>`; custom via `prompt`; trailing space dropped | [`vectors/transcript-block/input-marking.json`](vectors/transcript-block/input-marking.json) |
+| Input line | Exactly the prompt, or the prompt plus one space plus text | [`vectors/transcript-block/input-marking.json`](vectors/transcript-block/input-marking.json) (`cases[].line` → `input`, `null` for a reply line) |
+| Exchange | Input plus following reply lines | [`vectors/transcript-block/exchanges.json`](vectors/transcript-block/exchanges.json) (`exchanges`) |
+| Fed input | Inputs, each with a newline | [`vectors/transcript-block/exchanges.json`](vectors/transcript-block/exchanges.json) (`stdin`) |
+| Expected output | Every reply line, flattened | [`vectors/transcript-block/exchanges.json`](vectors/transcript-block/exchanges.json) (`expected_output`) |
+| Binding | Explicit step, or nearest preceding step of the same repo | [`vectors/transcript-block/binding.json`](vectors/transcript-block/binding.json) (`result.bound`) |
+| Refusals | Located at the directive's line | [`vectors/transcript-block/binding.json`](vectors/transcript-block/binding.json) (`result.refused`) |
+| Plan record | Command, location, fence lines | [`vectors/transcript-block/lock.json`](vectors/transcript-block/lock.json) |
 
 Notes on the vector fields:
 
-- `binding.json` cases carry the whole chapter text and the repo list. A
+- [`binding.json`](vectors/transcript-block/binding.json) cases carry the whole chapter text and the repo list. A
   `bound` entry gives the repo, step id, step sequence number, the
   directive's `chapter:line`, and the normalized command.
-- `exchanges.json` cases carry the fence body (`fence`), the directive's
+- [`exchanges.json`](vectors/transcript-block/exchanges.json) cases carry the fence body (`fence`), the directive's
   `repl` and `prompt` attributes (`directive`), and the derived fields.
 
 ## Design
@@ -203,7 +203,7 @@ if transcript {
 
 When `prompt` appears without `repl`, the block is not a transcript, so it
 also fails the tree-block checks. That is where the extra missing-`file`
-refusal in `binding.json` (`prompt-without-repl`) comes from.
+refusal in [`binding.json`](vectors/transcript-block/binding.json) (`prompt-without-repl`) comes from.
 
 **3. The planner splits transcripts off and binds them**
 ([`plan.rs`](../../bower-core/src/plan.rs#L314)):
@@ -297,12 +297,12 @@ pub fn expected(&self) -> Vec<String> {
 }
 ```
 
-`stdin` and `expected` are what DECON-03 feeds and compares. `lines` and
-`prompt` are what DECON-05 renders.
+`stdin` and `expected` are what [DECON-03](DECON-03_Transcript_Verification.md) feeds and compares. `lines` and
+`prompt` are what [DECON-05](DECON-05_Page_Control.md) renders.
 
 **The lock record** ([`plan.rs`](../../bower-core/src/plan.rs#L754-L759))
 writes the command and location, then every fence line. It never writes the
-prompt, which is the SD-04 gap:
+prompt, which is the [SD-04](#sd-04) gap:
 
 ```rust
 for r in &s.repls {
@@ -313,7 +313,7 @@ for r in &s.repls {
 }
 ```
 
-For ch01a this produces
+For [ch01a](../../books/rust4failures/src/1stPerspective/ch01a-scratch.md) this produces
 [`books/rust4failures/bower.lock`](../../books/rust4failures/bower.lock#L10-L11):
 `repl "cargo run -q --example pkio" at=…ch01a-scratch.md:212`, with no `|`
 lines because the fence is empty. The `:212` is stale; the block is at line
@@ -325,7 +325,7 @@ lines because the fence is empty. The `:212` is stale; the block is at line
 |---|---|---|---|
 | Author | Choose the command, the prompt, the step, and every line of the transcript | Bind a transcript where its program cannot run; put a transcript in a repository's tree | Every accepted transcript is checkable at its step |
 | Book operator | N/A for this slice | | |
-| Reader | N/A for this slice (reads the rendered result, DECON-05) | | |
+| Reader | N/A for this slice (reads the rendered result, [DECON-05](DECON-05_Page_Control.md)) | | |
 | Verifier | Read the record in the plan | Change it | Planning is a pure function of the book text |
 
 ## Work Items
@@ -334,39 +334,39 @@ lines because the fence is empty. The `:212` is stale; the block is at line
 
 - [ ] **0a.** Read `repl` and `prompt`: blank values refused, whitespace in
   the command collapsed, trailing space dropped from the prompt. Proven by
-  `binding.json` (`blank-repl`, `blank-prompt`) and `exchanges.json`
+  [`binding.json`](vectors/transcript-block/binding.json) (`blank-repl`, `blank-prompt`) and [`exchanges.json`](vectors/transcript-block/exchanges.json)
   (`command-whitespace-normalized`, `custom-prompt-trailing-space`).
-- [ ] **0b.** `input_of`: pass every case in `input-marking.json`.
+- [ ] **0b.** `input_of`: pass every case in [`input-marking.json`](vectors/transcript-block/input-marking.json).
 
 ### Phase 1: Exchanges
 
 - [ ] **1a.** Split a fence into exchanges, fed input, and expected output.
-  Pass `exchanges.json`.
+  Pass [`exchanges.json`](vectors/transcript-block/exchanges.json).
 
 ### Phase 2: Binding and refusals
 
 - [ ] **2a.** Binding by explicit step and by nearest same-repo step. Pass
-  the `bound` cases in `binding.json`.
+  the `bound` cases in [`binding.json`](vectors/transcript-block/binding.json).
 - [ ] **2b.** Every refusal, at the directive's line. Pass the `refused`
-  cases (see SD-03 on wording).
+  cases (see [SD-03](#sd-03) on wording).
 - [ ] **2c.** A transcript changes no tree.
 
 ### Phase 3: The record
 
 - [ ] **3a.** Record each transcript in the plan's text form. Pass
-  `lock.json` (see SD-04).
+  [`lock.json`](vectors/transcript-block/lock.json) (see [SD-04](#sd-04)).
 
 ## Test Plan
 
 - **Given** the prompt `hand>`, **when** the line is `hand>AS`, **then** it
   is a reply line. **When** it is `hand>  AS`, **then** the input is ` AS`
-  (`input-marking.json`).
+  ([`input-marking.json`](vectors/transcript-block/input-marking.json)).
 - **Given** a transcript of `> quietly`, `> Ada`, `Hello, Ada!`, **then** the
   first exchange has no reply and the fed input is `quietly\nAda\n`
-  (`exchanges.json`, `input-without-reply`).
+  ([`exchanges.json`](vectors/transcript-block/exchanges.json), `input-without-reply`).
 - **Given** two steps of repo `r`, **when** a block follows them with no
   `step`, **then** it binds to the second. **When** it names `step="one"`,
-  **then** it binds to the first (`binding.json`).
+  **then** it binds to the first ([`binding.json`](vectors/transcript-block/binding.json)).
 - **Given** a block whose nearest earlier step belongs to repo `q`, **then**
   it binds to the nearest earlier step of its own repo `r`
   (`nearest-step-of-its-own-repo`).
@@ -377,7 +377,7 @@ lines because the fence is empty. The `:212` is stale; the block is at line
 - **Given** a chapter with a transcript, **then** the record lists the
   command, the location, and each fence line. **Given** the same chapter
   without it, **then** the step's record is otherwise identical
-  (`lock.json`).
+  ([`lock.json`](vectors/transcript-block/lock.json)).
 
 ## Not specified (implementer's choice)
 
@@ -385,13 +385,13 @@ lines because the fence is empty. The `:212` is stale; the block is at line
 - Whether exchanges are computed when planning or on demand.
 - How refusals are collected (all at once or first only), provided each
   refused block is reported at its own line.
-- The plan record's exact text, within SD-04.
+- The plan record's exact text, within [SD-04](#sd-04).
 
 ## Spec decisions
 
-> **Spec decision SD-03:** Is the refusal text normative? **Options:** pin
+> <a id="sd-03"></a>**Spec decision SD-03:** Is the refusal text normative? **Options:** pin
 > the messages / pin the refusal kind and location only. **Chosen:** kind
-> and location only. `binding.json`'s `refused` strings are **informative**.
+> and location only. [`binding.json`](vectors/transcript-block/binding.json)'s `refused` strings are **informative**.
 > A rebuild must refuse exactly the cases that are refused, at the same
 > `chapter:line`. The original has two quirks that show why the text is not
 > pinned. The reply-before-input message always names `> `, even under a
@@ -399,12 +399,12 @@ lines because the fence is empty. The `:212` is stale; the block is at line
 > `repl` also produces a missing-`file` refusal, because the block is then
 > read as a tree block (`prompt-without-repl`).
 
-> **Spec decision SD-04:** Is the plan record's exact text normative?
+> <a id="sd-04"></a>**Spec decision SD-04:** Is the plan record's exact text normative?
 > **Options:** pin / relax to properties. **Chosen:** relax. These properties
 > are normative: (a) changing any transcript line, the command, or the
 > block's location changes the record; (b) a book without transcripts gets
 > no added record lines; (c) the record never affects the generated
-> repositories. `lock.json` is **informative** about the format. The original
+> repositories. [`lock.json`](vectors/transcript-block/lock.json) is **informative** about the format. The original
 > does not record the prompt itself, only the lines, so changing the prompt
 > alone without touching any line would not show. The original also writes a
 > blank fence line as `    | `, with a trailing space.
@@ -412,24 +412,24 @@ lines because the fence is empty. The `:212` is stale; the block is at line
 ## Verification
 
 Any implementation must reproduce every file under `vectors/transcript-block/`,
-within SD-03 and SD-04:
+within [SD-03](#sd-03) and [SD-04](#sd-04):
 
-1. `input-marking.json`: every case's `input` matches exactly.
-2. `exchanges.json`: `prompt`, `command`, `exchanges`, `stdin`, and
+1. [`input-marking.json`](vectors/transcript-block/input-marking.json): every case's `input` matches exactly.
+2. [`exchanges.json`](vectors/transcript-block/exchanges.json): `prompt`, `command`, `exchanges`, `stdin`, and
    `expected_output` match exactly.
-3. `binding.json`: every `bound` case binds to the same repo, step, sequence
+3. [`binding.json`](vectors/transcript-block/binding.json): every `bound` case binds to the same repo, step, sequence
    number and location. Every `refused` case is refused, at the same
    location, with the same number of refusals.
-4. `lock.json`: the properties in SD-04 hold.
+4. [`lock.json`](vectors/transcript-block/lock.json): the properties in [SD-04](#sd-04) hold.
 
 ## Dependencies
 
-**Builds on:** DECON-01 (what a transcript records). **Blocks:** DECON-03,
-DECON-04, DECON-05.
+**Builds on:** [DECON-01](DECON-01_Session_Seam.md) (what a transcript records). **Blocks:** [DECON-03](DECON-03_Transcript_Verification.md),
+[DECON-04](DECON-04_Module_Build.md), [DECON-05](DECON-05_Page_Control.md).
 
 ## Code references
 
-At `5a9a04d`:
+At [`5a9a04d`](https://github.com/ImperialBower/bower/commit/5a9a04d370905d2e34d1cd906d6da15b8ebe0f9d):
 
 - `Directive::repl` and `Directive::prompt`: [`bower-core/src/directive.rs`](../../bower-core/src/directive.rs#L238-L245).
   Parsing: [`directive.rs`](../../bower-core/src/directive.rs#L321-L330).

@@ -1,7 +1,7 @@
 # DECON-05: Page Control
 
 > **How it works.** This epic explains one slice of bower's REPL control,
-> working from the code. The excerpts are quoted from commit `5a9a04d`, with
+> working from the code. The excerpts are quoted from commit [`5a9a04d`](https://github.com/ImperialBower/bower/commit/5a9a04d370905d2e34d1cd906d6da15b8ebe0f9d), with
 > `// …` marking cuts and some calls reflowed onto fewer lines. Links point
 > to the files in this repo, with line anchors. The golden vectors under
 > `vectors/` are what that code produces.
@@ -20,8 +20,8 @@ For rust4failures chapter 1a the transcript is empty and the prompt is
 shows an empty listing.
 
 This epic does **not** cover the rest of chapter rendering (step headers,
-other blocks, footnotes), the book theme, or the module's contents (DECON-01,
-DECON-04).
+other blocks, footnotes), the book theme, or the module's contents ([DECON-01](DECON-01_Session_Seam.md),
+[DECON-04](DECON-04_Module_Build.md)).
 
 ## Status
 
@@ -67,8 +67,8 @@ DECON-04).
    passes it through as a single HTML block.
 4. **Paper.** After the caption and a blank line, a text-fenced listing of
    the transcript lines exactly as written. An empty transcript gives an
-   empty listing (SD-11). The fence must be one the transcript cannot close
-   (SD-10).
+   empty listing ([SD-11](#sd-11)). The fence must be one the transcript cannot close
+   ([SD-10](#sd-10)).
 
 ### The client (one script per page)
 
@@ -77,7 +77,7 @@ DECON-04).
 6. **Load.** For each control, load its module (the path is relative to the
    page), run its default initializer, and create a new `Session`. If any of
    that fails, stop. The transcript stays and there is no prompt.
-7. **Replay.** Feed each input line of the log, read with DECON-02's
+7. **Replay.** Feed each input line of the log, read with [DECON-02](DECON-02_Transcript_Block.md)'s
    input-marking rule and the control's prompt (default `>`), to the session,
    in order. Discard the replies. Replay only rebuilds the session's state to
    match what the page shows.
@@ -99,7 +99,7 @@ DECON-04).
 12. **Failure words.** Whatever the module wrote to the error console during
     that evaluation, cut at the first blank line followed by `Stack:` and
     trimmed. If it wrote nothing, `panicked: <the exception's message>`
-    (SD-13).
+    ([SD-13](#sd-13)).
 13. **Appending.** Text joins the log on a new line. No separator is added
     when the log is empty or already ends with a newline. The log then
     scrolls to its end.
@@ -110,25 +110,25 @@ DECON-04).
 
 15. With scripts off, with the module missing (a plain Markdown-renderer
     build, or the page opened from disk), or when `repl_build` is not set
-    (DECON-04), the control is its transcript: the escaped log, and no prompt.
+    ([DECON-04](DECON-04_Module_Build.md)), the control is its transcript: the escaped log, and no prompt.
 
 ## Domain map
 
 | Concept | Required behavior | Vectors |
 |---|---|---|
-| HTML control | Markup, escaping, relative paths, script once per chapter | `page-control/render.json` (`rendered.html`) |
-| Paper listing | Caption plus text listing | `page-control/render.json` (`rendered.epub`, `rendered.pdf`) |
-| Replay | Inputs only, by prompt, into a fresh session | `page-control/client.json` (`replay-input-rules*`, `session_received`) |
-| Prompt form | Label, input attributes | `page-control/client.json` (`after[].input`, `prompt_label`, `label_names_input`) |
-| Echo and reply | Prompt-only echo for empty input; untrimmed text | `page-control/client.json` (`replay-then-prompt`) |
-| Append | Newline rule, scroll to end | `page-control/client.json` (`log-ending-in-newline`, `log_scrolled_to_end`) |
-| Failure | Replay note; submit closes the prompt | `page-control/client.json` (`panic-*`) |
-| Fallback | No module, no prompt, transcript kept | `page-control/client.json` (`module-cannot-load`) |
-| Independence | Separate sessions | `page-control/client.json` (`two-controls-separate-sessions`) |
+| HTML control | Markup, escaping, relative paths, script once per chapter | [`page-control/render.json`](vectors/page-control/render.json) (`rendered.html`) |
+| Paper listing | Caption plus text listing | [`page-control/render.json`](vectors/page-control/render.json) (`rendered.epub`, `rendered.pdf`) |
+| Replay | Inputs only, by prompt, into a fresh session | [`page-control/client.json`](vectors/page-control/client.json) (`replay-input-rules*`, `session_received`) |
+| Prompt form | Label, input attributes | [`page-control/client.json`](vectors/page-control/client.json) (`after[].input`, `prompt_label`, `label_names_input`) |
+| Echo and reply | Prompt-only echo for empty input; untrimmed text | [`page-control/client.json`](vectors/page-control/client.json) (`replay-then-prompt`) |
+| Append | Newline rule, scroll to end | [`page-control/client.json`](vectors/page-control/client.json) (`log-ending-in-newline`, `log_scrolled_to_end`) |
+| Failure | Replay note; submit closes the prompt | [`page-control/client.json`](vectors/page-control/client.json) (`panic-*`) |
+| Fallback | No module, no prompt, transcript kept | [`page-control/client.json`](vectors/page-control/client.json) (`module-cannot-load`) |
+| Independence | Separate sessions | [`page-control/client.json`](vectors/page-control/client.json) (`two-controls-separate-sessions`) |
 
-All vector paths are under `vectors/`. `render.json` cases carry
+All vector paths are under `vectors/`. [`render.json`](vectors/page-control/render.json) cases carry
 `chapter_path`, `chapter` (the book text), and the rendered Markdown per
-target. `client.json` cases carry the controls as rendered (`log` as the page
+target. [`client.json`](vectors/page-control/client.json) cases carry the controls as rendered (`log` as the page
 text, `prompt`, and a description of `module`), the `submits` in order
 (`control` index, `text`), the number of `page_loads`, and the result:
 `styles_injected` (ids) and, per control, the final `log`, whether a prompt
@@ -170,7 +170,7 @@ where the reader is looking, and closing the prompt, is more honest than
 replies that might be corrupted.
 
 **Why the script appears once per chapter.** Every control on the page is
-mounted by one load. A second load would mount every control again (SD-12).
+mounted by one load. A second load would mount every control again ([SD-12](#sd-12)).
 
 ## How bower does it
 
@@ -245,14 +245,14 @@ match target {
 The caption is `output_caption` ([`render.rs`](../../bower/src/render.rs#L775-L805)),
 the same one `output="run"` blocks get. `depth` counts `/` in the chapter path
 below `src/` ([`repl.rs`](../../bower/src/repl.rs#L285-L291)). For
-`src/1stPerspective/ch01a-scratch.md` it is 1, so ch01a's control loads
+[`src/1stPerspective/ch01a-scratch.md`](../../books/rust4failures/src/1stPerspective/ch01a-scratch.md) it is 1, so [ch01a](../../books/rust4failures/src/1stPerspective/ch01a-scratch.md)'s control loads
 `../repl/rust4failures/005/session.js` and `../repl/repl.js` (step 005 is
 `command_line_pkio` in the lock).
 
 ### JavaScript: the client
 
 [`bower/src/repl.js`](../../bower/src/repl.js) is embedded into the binary
-with `include_str!` and published as `repl/repl.js` (DECON-04). At the bottom
+with `include_str!` and published as `repl/repl.js` ([DECON-04](DECON-04_Module_Build.md)). At the bottom
 of the file, it adds its stylesheet once and mounts every control
 ([`repl.js`](../../bower/src/repl.js#L122-L128)):
 
@@ -312,7 +312,7 @@ async function mount(el) {
 `log.textContent` is the browser-decoded text of the escaped `<pre>`, so
 replay sees the transcript exactly as the author wrote it. `inputOf`
 ([`repl.js`](../../bower/src/repl.js#L28-L32)) is a line-for-line port of the
-planner's `ReplCell::input_of` (DECON-02):
+planner's `ReplCell::input_of` ([DECON-02](DECON-02_Transcript_Block.md)):
 
 ```js
 function inputOf(line, prompt) {
@@ -322,7 +322,7 @@ function inputOf(line, prompt) {
 }
 ```
 
-`evaluate` ([`repl.js`](../../bower/src/repl.js#L46-L62)) is where SD-13
+`evaluate` ([`repl.js`](../../bower/src/repl.js#L46-L62)) is where [SD-13](#sd-13)
 comes from. A Rust panic in wasm surfaces in JavaScript only as an
 `unreachable` exception. The readable message is whatever
 `console_error_panic_hook` writes to `console.error`, so `evaluate` captures
@@ -360,22 +360,22 @@ disables the input and sets the reload placeholder.
 |---|---|---|---|
 | Reader | Type any line into any control; reload to restart | Alter the checked transcript or the module; run code other than the session; affect another control | What a control shows before input is the checked transcript |
 | Author | Choose the prompt the control shows | Make the page show something other than the checked transcript | The page's starting text equals the verified fence |
-| Book operator | N/A for this slice (DECON-04 decides whether a module exists) | | |
+| Book operator | N/A for this slice ([DECON-04](DECON-04_Module_Build.md) decides whether a module exists) | | |
 | Verifier | N/A for this slice | | |
-| Flexibility *(lens)* | | | Works as a live prompt in a browser with modules, and as plain text with scripts off, from disk, in epub and in PDF. Informative (SD-01) |
-| Performant *(lens)* | | | Replay on load is linear in the transcript's inputs and delays the prompt by that much evaluation. Informative (SD-01) |
+| Flexibility *(lens)* | | | Works as a live prompt in a browser with modules, and as plain text with scripts off, from disk, in epub and in PDF. Informative ([SD-01](MANIFEST.md#spec-decisions-index)) |
+| Performant *(lens)* | | | Replay on load is linear in the transcript's inputs and delays the prompt by that much evaluation. Informative ([SD-01](MANIFEST.md#spec-decisions-index)) |
 
 ## Work Items
 
 ### Phase 0: Rendering
 
 - [ ] **0a.** HTML markup with escaping and depth-relative paths. Pass
-  `render.json` (`one-control-top-level`, `nested-chapter-escapes`, and
+  [`render.json`](vectors/page-control/render.json) (`one-control-top-level`, `nested-chapter-escapes`, and
   `custom-prompt-empty-transcript`, all `html`).
 - [ ] **0b.** Script once per chapter, and a longer fence holding a shorter
   fence line. Pass `two-controls-script-once` (`html`).
 - [ ] **0c.** Paper listing. Pass every `epub` and `pdf` rendering except the
-  one SD-10 marks informative.
+  one [SD-10](#sd-10) marks informative.
 
 ### Phase 1: Client
 
@@ -384,10 +384,10 @@ disables the input and sets the reload placeholder.
   `no-prompt-attribute-defaults`.
 - [ ] **1b.** Submit, echo, append. Pass `custom-prompt-empty-transcript`,
   `multi-line-reply`, and `log-ending-in-newline`.
-- [ ] **1c.** Failures. Pass the four `panic-*` cases (within SD-13).
+- [ ] **1c.** Failures. Pass the four `panic-*` cases (within [SD-13](#sd-13)).
 - [ ] **1d.** Fallback and independence. Pass `module-cannot-load`,
   `two-controls-separate-sessions`, and `script-loaded-twice-styles-once`
-  (styles only, SD-12).
+  (styles only, [SD-12](#sd-12)).
 
 ### Phase 2: In a real browser
 
@@ -424,27 +424,27 @@ disables the input and sets the reload placeholder.
 - How the label is tied to the input (any unique id).
 - The client's language and structure. It must be a script the page loads
   once, and it must not depend on any library.
-- How the client captures failure words, within SD-13.
+- How the client captures failure words, within [SD-13](#sd-13).
 
 ## Spec decisions
 
-> **Spec decision SD-10:** On paper, the original always opens the listing
+> <a id="sd-10"></a>**Spec decision SD-10:** On paper, the original always opens the listing
 > with a three-backtick fence. A transcript containing a three-backtick line
 > (legal inside a longer fence) then closes the listing early and corrupts
 > the rest of the chapter. **Options:** reproduce / fix. **Chosen:** fix. A
 > rebuild must choose a fence the transcript cannot close. The `epub` and
-> `pdf` outputs of `render.json` case `two-controls-script-once` are
+> `pdf` outputs of [`render.json`](vectors/page-control/render.json) case `two-controls-script-once` are
 > therefore **informative**: they record the defect. All other outputs of
 > that case are normative.
 
-> **Spec decision SD-11:** How does paper show an empty transcript?
+> <a id="sd-11"></a>**Spec decision SD-11:** How does paper show an empty transcript?
 > **Options:** an empty listing, as the original does / a note saying the
 > control is live only in HTML, as the source repo's design document
 > proposed. **Chosen:** the empty listing. It is what the original does
 > (`custom-prompt-empty-transcript`). Adding a note is a product change, not
 > regeneration.
 
-> **Spec decision SD-12:** Is loading the client script twice on one page
+> <a id="sd-12"></a>**Spec decision SD-12:** Is loading the client script twice on one page
 > safe? **Options:** must be idempotent / one load per page guaranteed by
 > the renderer. **Chosen:** the renderer guarantees one load per chapter
 > (rule 3), and that is normative. In the original, a second load adds no
@@ -452,7 +452,7 @@ disables the input and sets the reload placeholder.
 > `script-loaded-twice-styles-once` is normative only for
 > `styles_injected`.
 
-> **Spec decision SD-13:** Are the failure words normative? They depend on
+> <a id="sd-13"></a>**Spec decision SD-13:** Are the failure words normative? They depend on
 > how the module's toolchain reports a crash: one crash-reporting hook writes to the
 > error console in a format that has a `Stack:` section. **Options:** pin /
 > relax. **Chosen:** split. The fallback form `panicked: <message>`, the
@@ -464,12 +464,12 @@ disables the input and sets the reload placeholder.
 ## Verification
 
 Any implementation must reproduce every file under `vectors/page-control/`,
-within SD-10, SD-12 and SD-13:
+within [SD-10](#sd-10), [SD-12](#sd-12) and [SD-13](#sd-13):
 
-1. `render.json`: every target's Markdown is identical, except the SD-10
+1. [`render.json`](vectors/page-control/render.json): every target's Markdown is identical, except the [SD-10](#sd-10)
    informative outputs. A rebuild instead produces paper listings that the
    transcript cannot close.
-2. `client.json`: for every scenario, `styles_injected` and every control's
+2. [`client.json`](vectors/page-control/client.json): for every scenario, `styles_injected` and every control's
    `log`, `prompt_shown`, `prompt_label`, `label_names_input`,
    `log_scrolled_to_end`, `input`, and `session_received` are deep-equal,
    within the SD notes.
@@ -478,13 +478,13 @@ within SD-10, SD-12 and SD-13:
 
 ## Dependencies
 
-**Builds on:** DECON-02 (input marking, binding), DECON-04 (module layout).
-DECON-01 and DECON-03 are assumed: a session that meets the contract, and a
+**Builds on:** [DECON-02](DECON-02_Transcript_Block.md) (input marking, binding), [DECON-04](DECON-04_Module_Build.md) (module layout).
+[DECON-01](DECON-01_Session_Seam.md) and [DECON-03](DECON-03_Transcript_Verification.md) are assumed: a session that meets the contract, and a
 checked transcript. **Blocks:** none.
 
 ## Code references
 
-At `5a9a04d`:
+At [`5a9a04d`](https://github.com/ImperialBower/bower/commit/5a9a04d370905d2e34d1cd906d6da15b8ebe0f9d):
 
 - Where the chapter rewriter dispatches: [`bower/src/render.rs`](../../bower/src/render.rs#L92-L100).
 - `ReplAt`: [`render.rs`](../../bower/src/render.rs#L357-L421). `fence_width`:

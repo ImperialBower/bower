@@ -1,15 +1,15 @@
 # Appendix: Engineering Constraints
 
 > How the REPL control was built, tested and tuned, as background to the
-> code walkthroughs in DECON-01 to DECON-05.
+> code walkthroughs in [DECON-01](DECON-01_Session_Seam.md) to [DECON-05](DECON-05_Page_Control.md).
 
 ## The original's shape
 
 - **Two layers.** A pure planning core (no I/O and no dependencies, checked
   by a `purity` gate) reads the directive, binds the block, splits
-  exchanges, and writes the plan text (DECON-02). An outer layer with side
-  effects runs programs (DECON-03), runs builds (DECON-04), and renders
-  (DECON-05). The REPL control added nothing to the core's dependencies.
+  exchanges, and writes the plan text ([DECON-02](DECON-02_Transcript_Block.md)). An outer layer with side
+  effects runs programs ([DECON-03](DECON-03_Transcript_Verification.md)), runs builds ([DECON-04](DECON-04_Module_Build.md)), and renders
+  ([DECON-05](DECON-05_Page_Control.md)). The REPL control added nothing to the core's dependencies.
 - **No feature flag.** The control needs only process spawning and string
   building, so it is always compiled in. The design proposed a flag, but the
   implementation dropped it.
@@ -44,7 +44,7 @@
 - The slow lane (`make slow`, run in CI by `slow.yml`) replays the sample
   books and runs the transcript checks against the real compiled programs.
 - **No scripted browser test.** The in-page client was checked by hand in a
-  real browser on 1 November 2026. The pack's `client.json` vectors come from
+  real browser on 1 November 2026. The pack's [`client.json`](vectors/page-control/client.json) vectors come from
   running the original script against a minimal stand-in page under Node.
   They cover the script's logic, not a real browser's layout, focus or
   module loading.
@@ -63,10 +63,10 @@
 ## Known gaps in the original (as of the pinned commit)
 
 - On paper, a transcript containing a three-backtick line breaks the
-  listing (SD-10).
+  listing ([SD-10](DECON-05_Page_Control.md#sd-10)).
 - The reply-before-input refusal names `> ` even when a custom prompt is set
-  (SD-03).
-- The plan record does not include the prompt (SD-04).
-- rust4failures' committed `bower.lock` places the ch01a REPL block at line
+  ([SD-03](DECON-02_Transcript_Block.md#sd-03)).
+- The plan record does not include the prompt ([SD-04](DECON-02_Transcript_Block.md#sd-04)).
+- rust4failures' committed [`bower.lock`](../../books/rust4failures/bower.lock) places the [ch01a](../../books/rust4failures/src/1stPerspective/ch01a-scratch.md) REPL block at line
   212. The chapter now has it at line 194. Re-planning that book refreshes
   the lock.
