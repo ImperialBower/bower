@@ -16,6 +16,28 @@ The Rust book has a [whole chapter on doing this](https://doc.rust-lang.org/book
 
 ### <a id="fn-3"></a>3
 
+```shell
+$> cargo add clap
+```
+
+~~NOPE!~~ Scratch that. We're writing a library, so we don't want command line parsing to be a part of the dependencies
+that users download, so let's make it a dev dependency:
+
+```shell
+$> cargo add clap --dev
+```
+
+This will add the library to our Cargo.toml in a dev-dependencies section:
+
+```toml
+[dev-dependencies]
+clap = "4.6.7"
+```
+
+[↩](1stPerspective/ch01a-scratch.md#fnref-3)
+
+### <a id="fn-4"></a>4
+
 IDK why I am always using militaristic references when I talk about code. Clearly it's some sort of trauma
 response to feelings of inferiority I had as a child, but there you have it. And let's be real... Batman was a
 significant part of the problem. His families hording of wealth, and exploitation of the masses of Gotham City
@@ -26,17 +48,17 @@ he put in Arkham Asylum is a clear sign of just how broken he was as a person. S
 actions but a personal feeling of satisfaction. Bruce Wayne, however, was a bottomless pit of unfulfillable need
 that stands as the warning symbol of our times.
 
-[↩](1stPerspective/ch01a-scratch.md#fnref-3)
+[↩](1stPerspective/ch01a-scratch.md#fnref-4)
 
-### <a id="fn-4"></a>4
+### <a id="fn-5"></a>5
 
 One of my favorite programming books is [Joshua Bloch's Effective Java](https://www.oreilly.com/library/view/effective-java-3rd/9780134686097/)
 The frankness with which he goes over the mistakes they made early on when developing libraries for the language had a
 profound effect on me.
 
-[↩](1stPerspective/ch01a-scratch.md#fnref-4)
+[↩](1stPerspective/ch01a-scratch.md#fnref-5)
 
-### <a id="fn-5"></a>5
+### <a id="fn-6"></a>6
 
 Here are the classics:
 
@@ -47,9 +69,9 @@ Here are the classics:
 - [The Rustonomicon](https://doc.rust-lang.org/nomicon/)
 - [The Rust Reference](https://doc.rust-lang.org/reference/)
 
-[↩](1stPerspective/ch01a-scratch.md#fnref-5)
+[↩](1stPerspective/ch01a-scratch.md#fnref-6)
 
-### <a id="fn-6"></a>6
+### <a id="fn-7"></a>7
 
 As someone who got their start coding in Perl, PHP and Java, it took me a long time to get used to immutable variables.
 It felt like a needless pain in the ass. Over time I started to realize that this `pain in the ass` eliminated a lot of
@@ -58,29 +80,29 @@ hard to debug problems.
 The big thing I've learned to love in Rust is that it forces you to consiously do what you want the program to do. There
 is much less secret, under the hood magic like JavaScript or Ruby. 
 
-[↩](1stPerspective/ch01a-scratch.md#fnref-6)
-
-### <a id="fn-7"></a>7
-
-- [The Mathematics Of Playing Cards.](https://niobelive.medium.com/the-mathematics-of-playing-cards-72807aa9656d)
-- [Is a Deck of Cards Secretly a Calendar? The Math Works. The History Doesn't](https://klondikesolitaire.com/blog/is-a-deck-of-cards-a-calendar/)
-
-[↩](1stPerspective/ch02-cards.md#fnref-7)
+[↩](1stPerspective/ch01a-scratch.md#fnref-7)
 
 ### <a id="fn-8"></a>8
 
-An Elon is the wealth of the current world's richest man, Elon Musk as 
-[measured](https://www.forbes.com/real-time-billionaires/) at the time of writing. 
+- [The Mathematics Of Playing Cards.](https://niobelive.medium.com/the-mathematics-of-playing-cards-72807aa9656d)
+- [Is a Deck of Cards Secretly a Calendar? The Math Works. The History Doesn't](https://klondikesolitaire.com/blog/is-a-deck-of-cards-a-calendar/)
 
 [↩](1stPerspective/ch02-cards.md#fnref-8)
 
 ### <a id="fn-9"></a>9
 
-We will care about the order of the cards later on when we deal with sorting how the cards are displayed later on.
+An Elon is the wealth of the current world's richest man, Elon Musk as 
+[measured](https://www.forbes.com/real-time-billionaires/) at the time of writing. 
 
 [↩](1stPerspective/ch02-cards.md#fnref-9)
 
 ### <a id="fn-10"></a>10
+
+We will care about the order of the cards later on when we deal with sorting how the cards are displayed later on.
+
+[↩](1stPerspective/ch02-cards.md#fnref-10)
+
+### <a id="fn-11"></a>11
 
 One thing that I was surprised to learn about when researching this section was that there's beef in mathematics
 circles about how this is notated. 
@@ -129,9 +151,9 @@ $$
 13 ranks, 4 suits,
 all easily stored and shuffled and thrown.
 
-[↩](1stPerspective/ch02-cards.md#fnref-10)
+[↩](1stPerspective/ch02-cards.md#fnref-11)
 
-### <a id="fn-11"></a>11
+### <a id="fn-12"></a>12
 
 At first I thought that I would try to organize this, weaving in theory into the code as we code together, demonstrating
 a planned, rational journey together. I find it extremely inspiring how developers can plan out what they want to
@@ -173,4 +195,4 @@ I started this because I like watching poker shows, and I was curious about all 
 show, and about the poker solvers that they talk about. I wanted to take the game, and try to distill it down to
 it's essence, and then see how the types that make it up can be shaped into more complex things.
 
-[↩](1stPerspective/ch02-cards.md#fnref-11)
+[↩](1stPerspective/ch02-cards.md#fnref-12)
