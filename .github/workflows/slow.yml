@@ -54,7 +54,21 @@ jobs:
       # reporting it.
       - uses: taiki-e/install-action@v2
         with:
-          tool: mdbook,cargo-audit,cargo-deny
+          tool: mdbook,cargo-audit,cargo-deny,wasm-pack
+
+      # `make book` builds the REPL in ch08 with `repl_build` from
+      # books/hello-playbook/bower.toml: `wasm-pack build`, which needs the
+      # wasm target on the toolchain as well as the wasm-pack binary.
+      #
+      # The REPL is built inside the bound step's tree, under the toolchain the
+      # book pins for it (`toolchain =` in bower.toml), not the one this repo
+      # pins — so the target goes on both, the pin read from the file rather
+      # than copied here.
+      - name: add the wasm target
+        run: |
+          pin=$(sed -n 's/^toolchain = "\(.*\)"/\1/p' books/hello-playbook/bower.toml | head -1)
+          rustup target add wasm32-unknown-unknown
+          rustup toolchain install "$pin" --profile minimal --target wasm32-unknown-unknown
 
       # Typst is not in install-action's tool list, and its cargo-binstall
       # fallback cannot stand in: the `typst` crate on crates.io is the

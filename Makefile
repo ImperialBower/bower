@@ -1,8 +1,13 @@
-.PHONY: bowery-fetch bowery-check bowery-e2e default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity minimal plan slow book epub pdf figures figures-check serve-hello ship-hello ship-hello-execute branch-report-hello failures-book failures-epub failures-pdf serve-failures failures ship-failures ship-failures-execute branch-report-failures hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute branch-report-hell
+.PHONY: open bowery-fetch bowery-check bowery-e2e default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity minimal plan slow book epub pdf figures figures-check serve-hello ship-hello ship-hello-execute branch-report-hello failures-book failures-epub failures-pdf serve-failures failures ship-failures ship-failures-execute branch-report-failures hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute branch-report-hell
 default: help
 
 help:  ## self-documenting: every target has a '## comment' printed here
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  make %-20s %s\n", $$1, $$2}'
+
+open: ## open the repo's website (its origin remote on GitHub) in the default browser
+	@url=$$(git remote get-url origin | sed -E 's#^git@([^:]+):#https://\1/#; s#\.git$$##'); \
+	echo "opening $$url"; \
+	if command -v open >/dev/null 2>&1; then open "$$url"; else xdg-open "$$url"; fi
 
 check-dependencies: ## assert every external tool this repo needs is installed
 	./bin/check-dependencies
