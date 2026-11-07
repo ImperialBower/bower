@@ -1,0 +1,21 @@
+{
+  "behavior": "lock",
+  "data": [
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"one\" file=\"a.txt\" -->\n```text\nx\n```\n<!-- bower repo=\"r\" repl=\"cargo  run -q\" prompt=\"hand>\" -->\n```text\nhand> AS\nYour cards: AS\n\n```\n",
+      "lock": "# bower.lock — generated; review, don't edit\n\n[r]\n001 one expect=pass anchor=ch.md:1 files=a.txt\n    repl \"cargo run -q\" at=ch.md:5\n    | hand> AS\n    | Your cards: AS\n    | \n",
+      "name": "with-transcript"
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"one\" file=\"a.txt\" -->\n```text\nx\n```\n<!-- bower repo=\"r\" repl=\"cargo run -q\" -->\n```text\n```\n",
+      "lock": "# bower.lock — generated; review, don't edit\n\n[r]\n001 one expect=pass anchor=ch.md:1 files=a.txt\n    repl \"cargo run -q\" at=ch.md:5\n",
+      "name": "empty-transcript"
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"one\" file=\"a.txt\" -->\n```text\nx\n```\n",
+      "lock": "# bower.lock — generated; review, don't edit\n\n[r]\n001 one expect=pass anchor=ch.md:1 files=a.txt\n",
+      "name": "without-transcript"
+    }
+  ],
+  "epic": "DECON-02"
+}

@@ -1,0 +1,247 @@
+{
+  "behavior": "exchanges",
+  "data": [
+    {
+      "at": "ch.md:5",
+      "command": "cargo run -q --example repl",
+      "directive": "repl=\"cargo run -q --example repl\"",
+      "exchanges": [
+        {
+          "input": "Ada",
+          "reply": [
+            "Hello, Ada!"
+          ]
+        }
+      ],
+      "expected_output": [
+        "Hello, Ada!"
+      ],
+      "fence": "> Ada\nHello, Ada!\n",
+      "name": "one-exchange",
+      "prompt": ">",
+      "stdin": "Ada\n"
+    },
+    {
+      "at": "ch.md:5",
+      "command": "cargo run -q --example repl",
+      "directive": "repl=\"cargo run -q --example repl\"",
+      "exchanges": [
+        {
+          "input": "Ada",
+          "reply": [
+            "Hello, Ada!"
+          ]
+        },
+        {
+          "input": "",
+          "reply": [
+            "Hello, world!"
+          ]
+        }
+      ],
+      "expected_output": [
+        "Hello, Ada!",
+        "Hello, world!"
+      ],
+      "fence": "> Ada\nHello, Ada!\n>\nHello, world!\n",
+      "name": "blank-input",
+      "prompt": ">",
+      "stdin": "Ada\n\n"
+    },
+    {
+      "at": "ch.md:5",
+      "command": "cargo run -q --example repl",
+      "directive": "repl=\"cargo run -q --example repl\"",
+      "exchanges": [
+        {
+          "input": "help",
+          "reply": [
+            "greet <name>",
+            "count",
+            "help"
+          ]
+        },
+        {
+          "input": "count",
+          "reply": [
+            "1"
+          ]
+        }
+      ],
+      "expected_output": [
+        "greet <name>",
+        "count",
+        "help",
+        "1"
+      ],
+      "fence": "> help\ngreet <name>\ncount\nhelp\n> count\n1\n",
+      "name": "multi-line-reply",
+      "prompt": ">",
+      "stdin": "help\ncount\n"
+    },
+    {
+      "at": "ch.md:5",
+      "command": "cargo run -q --example repl",
+      "directive": "repl=\"cargo run -q --example repl\"",
+      "exchanges": [
+        {
+          "input": "quietly",
+          "reply": []
+        },
+        {
+          "input": "Ada",
+          "reply": [
+            "Hello, Ada!"
+          ]
+        }
+      ],
+      "expected_output": [
+        "Hello, Ada!"
+      ],
+      "fence": "> quietly\n> Ada\nHello, Ada!\n",
+      "name": "input-without-reply",
+      "prompt": ">",
+      "stdin": "quietly\nAda\n"
+    },
+    {
+      "at": "ch.md:5",
+      "command": "cargo run -q --example repl",
+      "directive": "repl=\"cargo run -q --example repl\"",
+      "exchanges": [],
+      "expected_output": [],
+      "fence": "",
+      "name": "empty-fence",
+      "prompt": ">",
+      "stdin": ""
+    },
+    {
+      "at": "ch.md:5",
+      "command": "cargo run -q --example repl",
+      "directive": "repl=\"cargo run -q --example repl\" prompt=\"hand>\"",
+      "exchanges": [
+        {
+          "input": "AS KD",
+          "reply": [
+            "Your cards: AS KD"
+          ]
+        }
+      ],
+      "expected_output": [
+        "Your cards: AS KD"
+      ],
+      "fence": "hand> AS KD\nYour cards: AS KD\n",
+      "name": "custom-prompt",
+      "prompt": "hand>",
+      "stdin": "AS KD\n"
+    },
+    {
+      "at": "ch.md:5",
+      "command": "cargo run -q --example repl",
+      "directive": "repl=\"cargo run -q --example repl\" prompt=\"hand> \"",
+      "exchanges": [
+        {
+          "input": "AS",
+          "reply": [
+            "Your cards: AS"
+          ]
+        }
+      ],
+      "expected_output": [
+        "Your cards: AS"
+      ],
+      "fence": "hand> AS\nYour cards: AS\n",
+      "name": "custom-prompt-trailing-space",
+      "prompt": "hand>",
+      "stdin": "AS\n"
+    },
+    {
+      "at": "ch.md:5",
+      "command": "cargo run -q --example repl",
+      "directive": "repl=\"cargo run -q --example repl\" prompt=\"hand>\"",
+      "exchanges": [
+        {
+          "input": "AS",
+          "reply": [
+            "> not an input"
+          ]
+        }
+      ],
+      "expected_output": [
+        "> not an input"
+      ],
+      "fence": "hand> AS\n> not an input\n",
+      "name": "default-marker-is-reply-under-custom-prompt",
+      "prompt": "hand>",
+      "stdin": "AS\n"
+    },
+    {
+      "at": "ch.md:5",
+      "command": "cargo run -q --example repl",
+      "directive": "repl=\"cargo run -q --example repl\"",
+      "exchanges": [
+        {
+          "input": "list",
+          "reply": [
+            "first",
+            "[...]",
+            "last"
+          ]
+        }
+      ],
+      "expected_output": [
+        "first",
+        "[...]",
+        "last"
+      ],
+      "fence": "> list\nfirst\n[...]\nlast\n",
+      "name": "elision-line-in-reply",
+      "prompt": ">",
+      "stdin": "list\n"
+    },
+    {
+      "at": "ch.md:5",
+      "command": "cargo run -q --example repl",
+      "directive": "repl=\"cargo run -q --example repl\"",
+      "exchanges": [
+        {
+          "input": "two",
+          "reply": [
+            "line one",
+            "",
+            "line three"
+          ]
+        }
+      ],
+      "expected_output": [
+        "line one",
+        "",
+        "line three"
+      ],
+      "fence": "> two\nline one\n\nline three\n",
+      "name": "blank-line-in-reply",
+      "prompt": ">",
+      "stdin": "two\n"
+    },
+    {
+      "at": "ch.md:5",
+      "command": "cargo run -q --example repl",
+      "directive": "repl=\"cargo   run  -q\t--example repl\"",
+      "exchanges": [
+        {
+          "input": "a",
+          "reply": [
+            "b"
+          ]
+        }
+      ],
+      "expected_output": [
+        "b"
+      ],
+      "fence": "> a\nb\n",
+      "name": "command-whitespace-normalized",
+      "prompt": ">",
+      "stdin": "a\n"
+    }
+  ],
+  "epic": "DECON-02"
+}

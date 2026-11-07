@@ -1,0 +1,104 @@
+{
+  "behavior": "sample-transcripts",
+  "data": [
+    {
+      "book": "hello-playbook",
+      "transcripts": [
+        {
+          "at": "src/ch08-talk-to-it.md:225",
+          "command": "cargo run -q --example repl",
+          "exchanges": [
+            {
+              "input": "Ada",
+              "reply": [
+                "Hello, Ada!"
+              ]
+            },
+            {
+              "input": "",
+              "reply": [
+                "Hello, world!"
+              ]
+            }
+          ],
+          "expected_output": [
+            "Hello, Ada!",
+            "Hello, world!"
+          ],
+          "prompt": ">",
+          "repo": "hello-playbook",
+          "stdin": "Ada\n\n",
+          "step": "repl-wasm"
+        },
+        {
+          "at": "src/ch09-when-it-breaks.md:83",
+          "command": "cargo run -q --example repl",
+          "exchanges": [
+            {
+              "input": "Ada",
+              "reply": [
+                "Hello, Ada!"
+              ]
+            }
+          ],
+          "expected_output": [
+            "Hello, Ada!"
+          ],
+          "prompt": ">",
+          "repo": "hello-playbook",
+          "stdin": "Ada\n",
+          "step": "long-names"
+        },
+        {
+          "at": "src/ch09-when-it-breaks.md:175",
+          "command": "cargo run -q --example repl",
+          "exchanges": [
+            {
+              "input": "Ada",
+              "reply": [
+                "Hello, Ada!"
+              ]
+            },
+            {
+              "input": "Hubert Blaine Wolfeschlegelsteinhausenbergerdorff",
+              "reply": [
+                "That name is 49 characters; the most this greeter takes is 40."
+              ]
+            },
+            {
+              "input": "Grace",
+              "reply": [
+                "Hello, Grace!"
+              ]
+            }
+          ],
+          "expected_output": [
+            "Hello, Ada!",
+            "That name is 49 characters; the most this greeter takes is 40.",
+            "Hello, Grace!"
+          ],
+          "prompt": ">",
+          "repo": "hello-playbook",
+          "stdin": "Ada\nHubert Blaine Wolfeschlegelsteinhausenbergerdorff\nGrace\n",
+          "step": "long-names-reply"
+        }
+      ]
+    },
+    {
+      "book": "rust4failures",
+      "transcripts": [
+        {
+          "at": "src/1stPerspective/ch01a-scratch.md:194",
+          "command": "cargo run -q --example pkio",
+          "exchanges": [],
+          "expected_output": [],
+          "prompt": "hand>",
+          "repo": "rust4failures",
+          "stdin": "",
+          "step": "command_line_pkio"
+        }
+      ]
+    }
+  ],
+  "epic": "DECON-01"
+}

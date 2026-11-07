@@ -1,0 +1,273 @@
+{
+  "behavior": "binding",
+  "data": [
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"one\" file=\"a.txt\" -->\n```text\nx\n```\n<!-- bower repo=\"r\" step=\"two\" file=\"b.txt\" -->\n```text\ny\n```\n<!-- bower repo=\"r\" repl=\"r\" -->\n```text\n> a\n```\n",
+      "name": "nearest-preceding-step",
+      "repos": [
+        "r"
+      ],
+      "result": {
+        "bound": [
+          {
+            "at": "ch.md:9",
+            "command": "r",
+            "repo": "r",
+            "seq": 2,
+            "step": "two"
+          }
+        ]
+      }
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"one\" file=\"a.txt\" -->\n```text\nx\n```\n<!-- bower repo=\"r\" step=\"two\" file=\"b.txt\" -->\n```text\ny\n```\n<!-- bower repo=\"r\" repl=\"r\" step=\"one\" -->\n```text\n> a\n```\n",
+      "name": "explicit-step",
+      "repos": [
+        "r"
+      ],
+      "result": {
+        "bound": [
+          {
+            "at": "ch.md:9",
+            "command": "r",
+            "repo": "r",
+            "seq": 1,
+            "step": "one"
+          }
+        ]
+      }
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"one\" file=\"a.txt\" -->\n```text\nx\n```\n<!-- bower repo=\"q\" step=\"other\" file=\"c.txt\" -->\n```text\nz\n```\n<!-- bower repo=\"r\" repl=\"r\" -->\n```text\n> a\n```\n",
+      "name": "nearest-step-of-its-own-repo",
+      "repos": [
+        "r",
+        "q"
+      ],
+      "result": {
+        "bound": [
+          {
+            "at": "ch.md:9",
+            "command": "r",
+            "repo": "r",
+            "seq": 1,
+            "step": "one"
+          }
+        ]
+      }
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"one\" file=\"a.txt\" -->\n```text\nx\n```\n<!-- bower repo=\"r\" repl=\"first\" -->\n```text\n> a\n```\n<!-- bower repo=\"r\" repl=\"second\" -->\n```text\n> b\n```\n",
+      "name": "two-blocks-one-step-document-order",
+      "repos": [
+        "r"
+      ],
+      "result": {
+        "bound": [
+          {
+            "at": "ch.md:5",
+            "command": "first",
+            "repo": "r",
+            "seq": 1,
+            "step": "one"
+          },
+          {
+            "at": "ch.md:9",
+            "command": "second",
+            "repo": "r",
+            "seq": 1,
+            "step": "one"
+          }
+        ]
+      }
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" repl=\"r\" -->\n```text\n> a\n```\n<!-- bower repo=\"r\" step=\"one\" file=\"a.txt\" -->\n```text\nx\n```\n",
+      "name": "before-any-step",
+      "repos": [
+        "r"
+      ],
+      "result": {
+        "refused": [
+          "ch.md:1: repl block has no preceding step to attach to"
+        ]
+      }
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"one\" file=\"a.txt\" -->\n```text\nx\n```\n<!-- bower repo=\"r\" repl=\"r\" step=\"ghost\" -->\n```text\n> a\n```\n",
+      "name": "unknown-step",
+      "repos": [
+        "r"
+      ],
+      "result": {
+        "refused": [
+          "ch.md:5: repl block names step `ghost`, which does not exist"
+        ]
+      }
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"one\" file=\"a.txt\" -->\n```text\nx\n```\n<!-- bower repo=\"r\" repl=\"r\" file=\"a.rs\" -->\n```text\n> a\n```\n",
+      "name": "tree-key",
+      "repos": [
+        "r"
+      ],
+      "result": {
+        "refused": [
+          "ch.md:5: repl block carries keys of another kind of block; it names only its repo, step, and command"
+        ]
+      }
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"one\" file=\"a.txt\" -->\n```text\nx\n```\n<!-- bower repo=\"r\" repl=\"r\" output=\"run\" run=\"x\" -->\n```text\n> a\n```\n",
+      "name": "output-key",
+      "repos": [
+        "r"
+      ],
+      "result": {
+        "refused": [
+          "ch.md:5: repl block carries keys of another kind of block; it names only its repo, step, and command"
+        ]
+      }
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"one\" file=\"a.txt\" -->\n```text\nx\n```\n<!-- bower repo=\"r\" repl=\"r\" expect=\"pass\" -->\n```text\n> a\n```\n",
+      "name": "expect-key",
+      "repos": [
+        "r"
+      ],
+      "result": {
+        "refused": [
+          "ch.md:5: repl block carries keys of another kind of block; it names only its repo, step, and command"
+        ]
+      }
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"one\" file=\"a.txt\" -->\n```text\nx\n```\n<!-- bower repo=\"r\" repl=\"r\" exercise=\"x\" -->\n```text\n> a\n```\n",
+      "name": "exercise-key",
+      "repos": [
+        "r"
+      ],
+      "result": {
+        "refused": [
+          "ch.md:5: repl block carries keys of another kind of block; it names only its repo, step, and command"
+        ]
+      }
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"broken\" file=\"a.txt\" expect=\"compile_fail\" -->\n```text\nx\n```\n<!-- bower repo=\"r\" repl=\"r\" -->\n```text\n> a\n```\n",
+      "name": "step-claims-compile-fail",
+      "repos": [
+        "r"
+      ],
+      "result": {
+        "refused": [
+          "ch.md:5: repl block is bound to step `broken`, which claims `compile_fail`, so its program never runs; bind it to a step that compiles"
+        ]
+      }
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"red\" file=\"a.txt\" expect=\"test_fail\" -->\n```text\nx\n```\n<!-- bower repo=\"r\" repl=\"r\" -->\n```text\n> a\n```\n",
+      "name": "step-claims-test-fail",
+      "repos": [
+        "r"
+      ],
+      "result": {
+        "bound": [
+          {
+            "at": "ch.md:5",
+            "command": "r",
+            "repo": "r",
+            "seq": 1,
+            "step": "red"
+          }
+        ]
+      }
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"idle\" file=\"a.txt\" expect=\"none\" -->\n```text\nx\n```\n<!-- bower repo=\"r\" repl=\"r\" -->\n```text\n> a\n```\n",
+      "name": "step-claims-none",
+      "repos": [
+        "r"
+      ],
+      "result": {
+        "refused": [
+          "ch.md:5: repl block is bound to step `idle`, which claims `none`, so its program never runs; bind it to a step that compiles"
+        ]
+      }
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"one\" file=\"a.txt\" -->\n```text\nx\n```\n<!-- bower repo=\"r\" repl=\"r\" -->\n```text\nhello\n> a\n```\n",
+      "name": "reply-before-first-input",
+      "repos": [
+        "r"
+      ],
+      "result": {
+        "refused": [
+          "ch.md:5: repl transcript has a reply before its first `> ` input line"
+        ]
+      }
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"one\" file=\"a.txt\" -->\n```text\nx\n```\n<!-- bower repo=\"r\" repl=\"r\" prompt=\"hand>\" -->\n```text\n> a\n```\n",
+      "name": "default-marker-under-custom-prompt",
+      "repos": [
+        "r"
+      ],
+      "result": {
+        "refused": [
+          "ch.md:5: repl transcript has a reply before its first `> ` input line"
+        ]
+      }
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"one\" file=\"a.txt\" -->\n```text\nx\n```\n<!-- bower repo=\"r\" prompt=\"hand>\" -->\n```text\n> a\n```\n",
+      "name": "prompt-without-repl",
+      "repos": [
+        "r"
+      ],
+      "result": {
+        "refused": [
+          "ch.md:5: directive missing key `repl`",
+          "ch.md:5: directive missing key `file`"
+        ]
+      }
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"one\" file=\"a.txt\" -->\n```text\nx\n```\n<!-- bower repo=\"r\" repl=\" \" -->\n```text\n> a\n```\n",
+      "name": "blank-repl",
+      "repos": [
+        "r"
+      ],
+      "result": {
+        "refused": [
+          "ch.md:5: bad value ` ` for key `repl`"
+        ]
+      }
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"one\" file=\"a.txt\" -->\n```text\nx\n```\n<!-- bower repo=\"r\" repl=\"r\" prompt=\" \" -->\n```text\n> a\n```\n",
+      "name": "blank-prompt",
+      "repos": [
+        "r"
+      ],
+      "result": {
+        "refused": [
+          "ch.md:5: bad value ` ` for key `prompt`"
+        ]
+      }
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"one\" file=\"a.txt\" -->\n```text\nx\n```\n<!-- bower repo=\"r\" repl=\"r\" -->\n\nprose\n",
+      "name": "no-fence",
+      "repos": [
+        "r"
+      ],
+      "result": {
+        "refused": [
+          "ch.md:5: directive is not followed by a fenced code block"
+        ]
+      }
+    }
+  ],
+  "epic": "DECON-02"
+}

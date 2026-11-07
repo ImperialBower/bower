@@ -1,0 +1,58 @@
+# Golden vectors: format contract
+
+Every file under `vectors/` was extracted by a machine from the source repo at
+the commit pinned in `../MANIFEST.md`, by running the original code. Nobody
+wrote a value by hand. There are two dumpers, and both import the original as
+a consumer would:
+
+| Dumper (in the source repo) | Writes | Runs |
+|---|---|---|
+| `bower/examples/decon_repl.rs` | everything except `page-control/client.json` | `cargo run -p bower --example decon_repl` |
+| `bower/examples/decon_repl_client.mjs` | `page-control/client.json` | `node bower/examples/decon_repl_client.mjs` |
+
+The second dumper runs the original in-page script, unmodified, against a
+minimal stand-in page and a stub command module (see DECON-05, Test Plan).
+Running both dumpers again at the same commit reproduces every file byte for
+byte. This was checked when the pack was generated.
+
+## Envelope
+
+```json
+{ "epic": "DECON-NN", "behavior": "<slug>", "data": … }
+```
+
+## Determinism rules
+
+UTF-8, LF line endings, 2-space indent, trailing newline. The Rust dumper
+sorts object keys; the Node dumper keeps them in insertion order. No
+timestamps and no machine paths: a scratch directory appears as `<work>`.
+Arrays are in domain order (document order, step order, call order). No
+vector uses randomness. The client's control ids are random in the original,
+so the vector records only that the label names its input.
+
+## Consuming
+
+An implementation passes a vector when computing the described behavior gives
+data deep-equal to the file's `data` field. Every case carries its own input
+(the chapter text, the repo configuration, the transcript), so no vector needs
+the source repo. Field names inside `data` describe the domain and are defined
+in the owning epic's Domain map. They do not prescribe your API.
+
+Some cases are marked **informative** in their epic: they record the
+original's behavior, including a defect, and a rebuild may differ from them.
+The epic's Spec decisions section names each one. Every other case is
+normative.
+
+## Files
+
+| File | Epic | Behavior |
+|---|---|---|
+| `session-seam/sample-transcripts.json` | DECON-01 | The checked transcripts both sample books ship, as exchanges |
+| `transcript-block/input-marking.json` | DECON-02 | Which transcript lines count as input, for a given prompt |
+| `transcript-block/exchanges.json` | DECON-02 | A transcript body as exchanges, plus the stdin it feeds and the output it expects |
+| `transcript-block/binding.json` | DECON-02 | Which step a transcript block binds to, or the refusals it gets |
+| `transcript-block/lock.json` | DECON-02 | How the reviewable plan records a transcript |
+| `transcript-verification/judging.json` | DECON-03 | Verification verdicts: match, drift, elision, not recorded, cannot run, unjudged, timed out |
+| `module-build/build.json` | DECON-04 | The published module files per bound step, and the build refusals |
+| `page-control/render.json` | DECON-05 | A chapter rendered for HTML, epub and PDF |
+| `page-control/client.json` | DECON-05 | The in-page control after load and after reader submissions |

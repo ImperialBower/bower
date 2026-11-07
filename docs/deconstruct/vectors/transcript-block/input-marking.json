@@ -1,0 +1,93 @@
+{
+  "behavior": "input-marking",
+  "data": [
+    {
+      "cases": [
+        {
+          "input": "",
+          "line": ">"
+        },
+        {
+          "input": "",
+          "line": "> "
+        },
+        {
+          "input": "Ada",
+          "line": "> Ada"
+        },
+        {
+          "input": null,
+          "line": ">Ada"
+        },
+        {
+          "input": " two spaces",
+          "line": ">  two spaces"
+        },
+        {
+          "input": null,
+          "line": " > indented"
+        },
+        {
+          "input": null,
+          "line": "Hello"
+        },
+        {
+          "input": "> nested",
+          "line": "> > nested"
+        },
+        {
+          "input": null,
+          "line": ""
+        }
+      ],
+      "prompt": ">"
+    },
+    {
+      "cases": [
+        {
+          "input": "",
+          "line": "hand>"
+        },
+        {
+          "input": "AS KD",
+          "line": "hand> AS KD"
+        },
+        {
+          "input": null,
+          "line": "hand>AS"
+        },
+        {
+          "input": null,
+          "line": "> AS"
+        },
+        {
+          "input": " AS",
+          "line": "hand>  AS"
+        },
+        {
+          "input": null,
+          "line": "hand"
+        }
+      ],
+      "prompt": "hand>"
+    },
+    {
+      "cases": [
+        {
+          "input": "ls",
+          "line": "$ ls"
+        },
+        {
+          "input": "",
+          "line": "$"
+        },
+        {
+          "input": null,
+          "line": "$$ x"
+        }
+      ],
+      "prompt": "$"
+    }
+  ],
+  "epic": "DECON-02"
+}

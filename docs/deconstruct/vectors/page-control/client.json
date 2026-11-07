@@ -1,0 +1,606 @@
+{
+  "epic": "DECON-05",
+  "behavior": "client",
+  "data": [
+    {
+      "name": "replay-then-prompt",
+      "controls": [
+        {
+          "log": "> Ada\nHello, Ada!\n>\nHello, world!",
+          "prompt": ">",
+          "module": "<a module exporting Session>"
+        }
+      ],
+      "submits": [
+        {
+          "control": 0,
+          "text": "Grace"
+        },
+        {
+          "control": 0,
+          "text": ""
+        },
+        {
+          "control": 0,
+          "text": "  spaced  "
+        }
+      ],
+      "page_loads": 1,
+      "styles_injected": [
+        "bower-repl-style"
+      ],
+      "after": [
+        {
+          "log": "> Ada\nHello, Ada!\n>\nHello, world!\n> Grace\n#3 Grace\n>\n#4 (blank)\n>   spaced  \n#5   spaced  ",
+          "log_scrolled_to_end": true,
+          "prompt_shown": true,
+          "prompt_label": ">",
+          "label_names_input": true,
+          "input": {
+            "type": "text",
+            "autocomplete": "off",
+            "spellcheck": false,
+            "autocapitalize": "off",
+            "aria_label": "Type a line and press Enter",
+            "disabled": false,
+            "value": "",
+            "placeholder": ""
+          },
+          "session_received": [
+            "Ada",
+            "",
+            "Grace",
+            "",
+            "  spaced  "
+          ]
+        }
+      ]
+    },
+    {
+      "name": "custom-prompt-empty-transcript",
+      "controls": [
+        {
+          "log": "",
+          "prompt": "hand>",
+          "module": "<a module exporting Session>"
+        }
+      ],
+      "submits": [
+        {
+          "control": 0,
+          "text": "AS KD"
+        }
+      ],
+      "page_loads": 1,
+      "styles_injected": [
+        "bower-repl-style"
+      ],
+      "after": [
+        {
+          "log": "hand> AS KD\n#1 AS KD",
+          "log_scrolled_to_end": true,
+          "prompt_shown": true,
+          "prompt_label": "hand>",
+          "label_names_input": true,
+          "input": {
+            "type": "text",
+            "autocomplete": "off",
+            "spellcheck": false,
+            "autocapitalize": "off",
+            "aria_label": "Type a line and press Enter",
+            "disabled": false,
+            "value": "",
+            "placeholder": ""
+          },
+          "session_received": [
+            "AS KD"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "replay-input-rules",
+      "controls": [
+        {
+          "log": ">\n> \n>x\n> > nested\n > indented\nreply\n>  two",
+          "prompt": ">",
+          "module": "<a module exporting Session>"
+        }
+      ],
+      "submits": [],
+      "page_loads": 1,
+      "styles_injected": [
+        "bower-repl-style"
+      ],
+      "after": [
+        {
+          "log": ">\n> \n>x\n> > nested\n > indented\nreply\n>  two",
+          "log_scrolled_to_end": true,
+          "prompt_shown": true,
+          "prompt_label": ">",
+          "label_names_input": true,
+          "input": {
+            "type": "text",
+            "autocomplete": "off",
+            "spellcheck": false,
+            "autocapitalize": "off",
+            "aria_label": "Type a line and press Enter",
+            "disabled": false,
+            "value": "",
+            "placeholder": ""
+          },
+          "session_received": [
+            "",
+            "",
+            "> nested",
+            " two"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "replay-input-rules-custom-prompt",
+      "controls": [
+        {
+          "log": "hand> AS\n> not input\nhand>\nhand>KD",
+          "prompt": "hand>",
+          "module": "<a module exporting Session>"
+        }
+      ],
+      "submits": [],
+      "page_loads": 1,
+      "styles_injected": [
+        "bower-repl-style"
+      ],
+      "after": [
+        {
+          "log": "hand> AS\n> not input\nhand>\nhand>KD",
+          "log_scrolled_to_end": true,
+          "prompt_shown": true,
+          "prompt_label": "hand>",
+          "label_names_input": true,
+          "input": {
+            "type": "text",
+            "autocomplete": "off",
+            "spellcheck": false,
+            "autocapitalize": "off",
+            "aria_label": "Type a line and press Enter",
+            "disabled": false,
+            "value": "",
+            "placeholder": ""
+          },
+          "session_received": [
+            "AS",
+            ""
+          ]
+        }
+      ]
+    },
+    {
+      "name": "no-prompt-attribute-defaults",
+      "controls": [
+        {
+          "log": "> Ada\n#1 Ada",
+          "prompt": null,
+          "module": "<a module exporting Session>"
+        }
+      ],
+      "submits": [
+        {
+          "control": 0,
+          "text": "Bo"
+        }
+      ],
+      "page_loads": 1,
+      "styles_injected": [
+        "bower-repl-style"
+      ],
+      "after": [
+        {
+          "log": "> Ada\n#1 Ada\n> Bo\n#2 Bo",
+          "log_scrolled_to_end": true,
+          "prompt_shown": true,
+          "prompt_label": ">",
+          "label_names_input": true,
+          "input": {
+            "type": "text",
+            "autocomplete": "off",
+            "spellcheck": false,
+            "autocapitalize": "off",
+            "aria_label": "Type a line and press Enter",
+            "disabled": false,
+            "value": "",
+            "placeholder": ""
+          },
+          "session_received": [
+            "Ada",
+            "Bo"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "module-cannot-load",
+      "controls": [
+        {
+          "log": "> Ada\nHello, Ada!",
+          "prompt": ">",
+          "module": "<a module that cannot load>"
+        }
+      ],
+      "submits": [
+        {
+          "control": 0,
+          "text": "Grace"
+        }
+      ],
+      "page_loads": 1,
+      "styles_injected": [
+        "bower-repl-style"
+      ],
+      "after": [
+        {
+          "log": "> Ada\nHello, Ada!",
+          "log_scrolled_to_end": true,
+          "prompt_shown": false,
+          "prompt_label": null,
+          "label_names_input": false,
+          "input": null,
+          "session_received": null
+        }
+      ]
+    },
+    {
+      "name": "multi-line-reply",
+      "controls": [
+        {
+          "log": "",
+          "prompt": ">",
+          "module": "<a module exporting Session>"
+        }
+      ],
+      "submits": [
+        {
+          "control": 0,
+          "text": "two-lines"
+        },
+        {
+          "control": 0,
+          "text": "after"
+        }
+      ],
+      "page_loads": 1,
+      "styles_injected": [
+        "bower-repl-style"
+      ],
+      "after": [
+        {
+          "log": "> two-lines\nfirst\nsecond\n> after\n#2 after",
+          "log_scrolled_to_end": true,
+          "prompt_shown": true,
+          "prompt_label": ">",
+          "label_names_input": true,
+          "input": {
+            "type": "text",
+            "autocomplete": "off",
+            "spellcheck": false,
+            "autocapitalize": "off",
+            "aria_label": "Type a line and press Enter",
+            "disabled": false,
+            "value": "",
+            "placeholder": ""
+          },
+          "session_received": [
+            "two-lines",
+            "after"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "log-ending-in-newline",
+      "controls": [
+        {
+          "log": "> Ada\n#1 Ada\n",
+          "prompt": ">",
+          "module": "<a module exporting Session>"
+        }
+      ],
+      "submits": [
+        {
+          "control": 0,
+          "text": "Bo"
+        }
+      ],
+      "page_loads": 1,
+      "styles_injected": [
+        "bower-repl-style"
+      ],
+      "after": [
+        {
+          "log": "> Ada\n#1 Ada\n> Bo\n#2 Bo",
+          "log_scrolled_to_end": true,
+          "prompt_shown": true,
+          "prompt_label": ">",
+          "label_names_input": true,
+          "input": {
+            "type": "text",
+            "autocomplete": "off",
+            "spellcheck": false,
+            "autocapitalize": "off",
+            "aria_label": "Type a line and press Enter",
+            "disabled": false,
+            "value": "",
+            "placeholder": ""
+          },
+          "session_received": [
+            "Ada",
+            "Bo"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "panic-during-replay-with-hook",
+      "controls": [
+        {
+          "log": "> Ada\n#1 Ada\n> boom-hook\nboom\n> later",
+          "prompt": ">",
+          "module": "<a module exporting Session>"
+        }
+      ],
+      "submits": [],
+      "page_loads": 1,
+      "styles_injected": [
+        "bower-repl-style"
+      ],
+      "after": [
+        {
+          "log": "> Ada\n#1 Ada\n> boom-hook\nboom\n> later\n(the page could not replay this session: panicked at src/session.rs:9:5:\nboom)",
+          "log_scrolled_to_end": true,
+          "prompt_shown": false,
+          "prompt_label": null,
+          "label_names_input": false,
+          "input": null,
+          "session_received": [
+            "Ada",
+            "boom-hook"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "panic-during-replay-without-hook",
+      "controls": [
+        {
+          "log": "> boom-bare",
+          "prompt": ">",
+          "module": "<a module exporting Session>"
+        }
+      ],
+      "submits": [],
+      "page_loads": 1,
+      "styles_injected": [
+        "bower-repl-style"
+      ],
+      "after": [
+        {
+          "log": "> boom-bare\n(the page could not replay this session: panicked: unreachable)",
+          "log_scrolled_to_end": true,
+          "prompt_shown": false,
+          "prompt_label": null,
+          "label_names_input": false,
+          "input": null,
+          "session_received": [
+            "boom-bare"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "panic-on-submit-with-hook",
+      "controls": [
+        {
+          "log": "",
+          "prompt": ">",
+          "module": "<a module exporting Session>"
+        }
+      ],
+      "submits": [
+        {
+          "control": 0,
+          "text": "Ada"
+        },
+        {
+          "control": 0,
+          "text": "boom-hook"
+        },
+        {
+          "control": 0,
+          "text": "after"
+        }
+      ],
+      "page_loads": 1,
+      "styles_injected": [
+        "bower-repl-style"
+      ],
+      "after": [
+        {
+          "log": "> Ada\n#1 Ada\n> boom-hook\npanicked at src/session.rs:9:5:\nboom",
+          "log_scrolled_to_end": true,
+          "prompt_shown": true,
+          "prompt_label": ">",
+          "label_names_input": true,
+          "input": {
+            "type": "text",
+            "autocomplete": "off",
+            "spellcheck": false,
+            "autocapitalize": "off",
+            "aria_label": "Type a line and press Enter",
+            "disabled": true,
+            "value": "after",
+            "placeholder": "the session has stopped; reload the page to start again"
+          },
+          "session_received": [
+            "Ada",
+            "boom-hook"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "panic-on-submit-without-hook",
+      "controls": [
+        {
+          "log": "",
+          "prompt": "hand>",
+          "module": "<a module exporting Session>"
+        }
+      ],
+      "submits": [
+        {
+          "control": 0,
+          "text": "boom-bare"
+        }
+      ],
+      "page_loads": 1,
+      "styles_injected": [
+        "bower-repl-style"
+      ],
+      "after": [
+        {
+          "log": "hand> boom-bare\npanicked: unreachable",
+          "log_scrolled_to_end": true,
+          "prompt_shown": true,
+          "prompt_label": "hand>",
+          "label_names_input": true,
+          "input": {
+            "type": "text",
+            "autocomplete": "off",
+            "spellcheck": false,
+            "autocapitalize": "off",
+            "aria_label": "Type a line and press Enter",
+            "disabled": true,
+            "value": "",
+            "placeholder": "the session has stopped; reload the page to start again"
+          },
+          "session_received": [
+            "boom-bare"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "two-controls-separate-sessions",
+      "controls": [
+        {
+          "log": "> a\n#1 a",
+          "prompt": ">",
+          "module": "<a module exporting Session>"
+        },
+        {
+          "log": "",
+          "prompt": ">",
+          "module": "<a module exporting Session>"
+        }
+      ],
+      "submits": [
+        {
+          "control": 0,
+          "text": "b"
+        },
+        {
+          "control": 1,
+          "text": "c"
+        },
+        {
+          "control": 0,
+          "text": "d"
+        }
+      ],
+      "page_loads": 1,
+      "styles_injected": [
+        "bower-repl-style"
+      ],
+      "after": [
+        {
+          "log": "> a\n#1 a\n> b\n#2 b\n> d\n#3 d",
+          "log_scrolled_to_end": true,
+          "prompt_shown": true,
+          "prompt_label": ">",
+          "label_names_input": true,
+          "input": {
+            "type": "text",
+            "autocomplete": "off",
+            "spellcheck": false,
+            "autocapitalize": "off",
+            "aria_label": "Type a line and press Enter",
+            "disabled": false,
+            "value": "",
+            "placeholder": ""
+          },
+          "session_received": [
+            "a",
+            "b",
+            "d"
+          ]
+        },
+        {
+          "log": "> c\n#1 c",
+          "log_scrolled_to_end": true,
+          "prompt_shown": true,
+          "prompt_label": ">",
+          "label_names_input": true,
+          "input": {
+            "type": "text",
+            "autocomplete": "off",
+            "spellcheck": false,
+            "autocapitalize": "off",
+            "aria_label": "Type a line and press Enter",
+            "disabled": false,
+            "value": "",
+            "placeholder": ""
+          },
+          "session_received": [
+            "c"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "script-loaded-twice-styles-once",
+      "controls": [
+        {
+          "log": "",
+          "prompt": ">",
+          "module": "<a module exporting Session>"
+        }
+      ],
+      "submits": [],
+      "page_loads": 2,
+      "styles_injected": [
+        "bower-repl-style"
+      ],
+      "after": [
+        {
+          "log": "",
+          "log_scrolled_to_end": true,
+          "prompt_shown": true,
+          "prompt_label": ">",
+          "label_names_input": true,
+          "input": {
+            "type": "text",
+            "autocomplete": "off",
+            "spellcheck": false,
+            "autocapitalize": "off",
+            "aria_label": "Type a line and press Enter",
+            "disabled": false,
+            "value": "",
+            "placeholder": ""
+          },
+          "session_received": []
+        }
+      ]
+    }
+  ]
+}

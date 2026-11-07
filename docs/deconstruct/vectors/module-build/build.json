@@ -1,0 +1,174 @@
+{
+  "behavior": "build",
+  "data": [
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"s\" file=\"build.sh\" -->\n```sh\nprintf 'export class Session {}' > \"$1/m.js\"\nprintf 'wasm' > \"$1/m_bg.wasm\"\nprintf 'x' > \"$1/m_bg.js\"\nprintf '*' > \"$1/.gitignore\"\n```\n<!-- bower repo=\"r\" repl=\"sh x\" -->\n```text\n> a\n```\n",
+      "module_dirs": [
+        {
+          "dir": "repl/r/001",
+          "seq": 1,
+          "step": "s"
+        }
+      ],
+      "name": "one-step",
+      "repo_config": "repl_build = \"sh build.sh {out}\"\n",
+      "result": {
+        "order": [
+          "repl/r/001/m.js",
+          "repl/r/001/m_bg.js",
+          "repl/r/001/m_bg.wasm",
+          "repl/r/001/session.js",
+          "repl/repl.js"
+        ],
+        "published": {
+          "repl/r/001/m.js": "export class Session {}",
+          "repl/r/001/m_bg.js": "x",
+          "repl/r/001/m_bg.wasm": "wasm",
+          "repl/r/001/session.js": "export class Session {}",
+          "repl/repl.js": "<the shipped client script>"
+        }
+      }
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"s\" file=\"build.sh\" -->\n```sh\nprintf 'export class Session {}' > \"$1/m.js\"\nprintf 'wasm' > \"$1/m_bg.wasm\"\nprintf 'x' > \"$1/m_bg.js\"\nprintf '*' > \"$1/.gitignore\"\n```\n<!-- bower repo=\"r\" repl=\"sh x\" -->\n```text\n> a\n```\n<!-- bower repo=\"r\" repl=\"sh x\" -->\n```text\n> a\n```\n",
+      "module_dirs": [
+        {
+          "dir": "repl/r/001",
+          "seq": 1,
+          "step": "s"
+        }
+      ],
+      "name": "two-blocks-one-step",
+      "repo_config": "repl_build = \"sh build.sh {out}\"\n",
+      "result": {
+        "order": [
+          "repl/r/001/m.js",
+          "repl/r/001/m_bg.js",
+          "repl/r/001/m_bg.wasm",
+          "repl/r/001/session.js",
+          "repl/repl.js"
+        ],
+        "published": {
+          "repl/r/001/m.js": "export class Session {}",
+          "repl/r/001/m_bg.js": "x",
+          "repl/r/001/m_bg.wasm": "wasm",
+          "repl/r/001/session.js": "export class Session {}",
+          "repl/repl.js": "<the shipped client script>"
+        }
+      }
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"s\" file=\"build.sh\" -->\n```sh\nprintf 'export class Session {}' > \"$1/m.js\"\nprintf 'wasm' > \"$1/m_bg.wasm\"\nprintf 'x' > \"$1/m_bg.js\"\nprintf '*' > \"$1/.gitignore\"\n```\n<!-- bower repo=\"r\" repl=\"sh x\" -->\n```text\n> a\n```\n<!-- bower repo=\"r\" step=\"t\" file=\"note.txt\" -->\n```text\nn\n```\n<!-- bower repo=\"r\" step=\"u\" file=\"note2.txt\" -->\n```text\nn\n```\n<!-- bower repo=\"r\" repl=\"sh x\" -->\n```text\n> a\n```\n",
+      "module_dirs": [
+        {
+          "dir": "repl/r/001",
+          "seq": 1,
+          "step": "s"
+        },
+        {
+          "dir": "repl/r/003",
+          "seq": 3,
+          "step": "u"
+        }
+      ],
+      "name": "two-bound-steps",
+      "repo_config": "repl_build = \"sh build.sh {out}\"\n",
+      "result": {
+        "order": [
+          "repl/r/001/m.js",
+          "repl/r/001/m_bg.js",
+          "repl/r/001/m_bg.wasm",
+          "repl/r/001/session.js",
+          "repl/r/003/m.js",
+          "repl/r/003/m_bg.js",
+          "repl/r/003/m_bg.wasm",
+          "repl/r/003/session.js",
+          "repl/repl.js"
+        ],
+        "published": {
+          "repl/r/001/m.js": "export class Session {}",
+          "repl/r/001/m_bg.js": "x",
+          "repl/r/001/m_bg.wasm": "wasm",
+          "repl/r/001/session.js": "export class Session {}",
+          "repl/r/003/m.js": "export class Session {}",
+          "repl/r/003/m_bg.js": "x",
+          "repl/r/003/m_bg.wasm": "wasm",
+          "repl/r/003/session.js": "export class Session {}",
+          "repl/repl.js": "<the shipped client script>"
+        }
+      }
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"s\" file=\"build.sh\" -->\n```sh\nprintf 'export class Session {}' > \"$1/m.js\"\nprintf 'wasm' > \"$1/m_bg.wasm\"\nprintf 'x' > \"$1/m_bg.js\"\nprintf '*' > \"$1/.gitignore\"\n```\n<!-- bower repo=\"r\" repl=\"sh x\" -->\n```text\n> a\n```\n",
+      "module_dirs": [
+        {
+          "dir": "repl/r/001",
+          "seq": 1,
+          "step": "s"
+        }
+      ],
+      "name": "no-repl-build",
+      "repo_config": "",
+      "result": {
+        "order": [],
+        "published": {}
+      }
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"s\" file=\"build.sh\" -->\n```sh\nprintf 'export class Session {}' > \"$1/m.js\"\nprintf 'wasm' > \"$1/m_bg.wasm\"\nprintf 'x' > \"$1/m_bg.js\"\nprintf '*' > \"$1/.gitignore\"\n```\n",
+      "module_dirs": [],
+      "name": "no-repl-block",
+      "repo_config": "repl_build = \"sh build.sh {out}\"\n",
+      "result": {
+        "order": [],
+        "published": {}
+      }
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"s\" file=\"build.sh\" -->\n```sh\necho cannot build >&2\nexit 3\n```\n<!-- bower repo=\"r\" repl=\"sh x\" -->\n```text\n> a\n```\n",
+      "module_dirs": [
+        {
+          "dir": "repl/r/001",
+          "seq": 1,
+          "step": "s"
+        }
+      ],
+      "name": "build-fails",
+      "repo_config": "repl_build = \"sh build.sh {out}\"\n",
+      "result": {
+        "refused": "src/ch.md:6: repl_build `sh build.sh <work>/out/repl/r/001` failed in the bound step's tree:\n    cannot build"
+      }
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"s\" file=\"build.sh\" -->\n```sh\nprintf 'wasm' > \"$1/m_bg.wasm\"\n```\n<!-- bower repo=\"r\" repl=\"sh x\" -->\n```text\n> a\n```\n",
+      "module_dirs": [
+        {
+          "dir": "repl/r/001",
+          "seq": 1,
+          "step": "s"
+        }
+      ],
+      "name": "no-js-module",
+      "repo_config": "repl_build = \"sh build.sh {out}\"\n",
+      "result": {
+        "refused": "src/ch.md:5: repl_build wrote no JS module into {out}"
+      }
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"s\" file=\"build.sh\" -->\n```sh\nprintf 'export class Other {}' > \"$1/m.js\"\n```\n<!-- bower repo=\"r\" repl=\"sh x\" -->\n```text\n> a\n```\n",
+      "module_dirs": [
+        {
+          "dir": "repl/r/001",
+          "seq": 1,
+          "step": "s"
+        }
+      ],
+      "name": "no-session-export",
+      "repo_config": "repl_build = \"sh build.sh {out}\"\n",
+      "result": {
+        "refused": "src/ch.md:5: the module repl_build wrote (<work>/out/repl/r/001/m.js) does not export `Session`"
+      }
+    }
+  ],
+  "epic": "DECON-04"
+}

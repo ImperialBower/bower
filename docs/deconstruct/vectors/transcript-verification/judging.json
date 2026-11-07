@@ -1,0 +1,230 @@
+{
+  "behavior": "judging",
+  "data": [
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"s\" file=\"g.sh\" -->\n```sh\nwhile IFS= read -r l; do if [ -z \"$l\" ]; then l=world; fi; echo \"Hello, $l!\"; done\n```\n<!-- bower repo=\"r\" repl=\"sh g.sh\" -->\n```text\n> Ada\nHello, Ada!\n>\nHello, world!\n```\n",
+      "name": "matches",
+      "repo_config": "check = \"true\"\nverify = \"true\"\n",
+      "step_claim": "upheld",
+      "transcripts": [
+        {
+          "at": "ch.md:5",
+          "live": [
+            "Hello, Ada!",
+            "Hello, world!"
+          ],
+          "result": {
+            "kind": "matches"
+          }
+        }
+      ]
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"s\" file=\"g.sh\" -->\n```sh\nwhile IFS= read -r l; do if [ -z \"$l\" ]; then l=world; fi; echo \"Hello, $l!\"; done\n```\n<!-- bower repo=\"r\" repl=\"sh g.sh\" -->\n```text\n> Ada\nHello, Ada!\n> Grace\nHi, Grace!\n```\n",
+      "name": "reply-drifts",
+      "repo_config": "check = \"true\"\nverify = \"true\"\n",
+      "step_claim": "upheld",
+      "transcripts": [
+        {
+          "at": "ch.md:5",
+          "live": [
+            "Hello, Ada!",
+            "Hello, Grace!"
+          ],
+          "result": {
+            "kind": "drifted",
+            "live": "Hello, Grace!",
+            "recorded": "Hi, Grace!",
+            "reply_line": 2
+          }
+        }
+      ]
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"s\" file=\"g.sh\" -->\n```sh\nwhile IFS= read -r l; do if [ -z \"$l\" ]; then l=world; fi; echo \"Hello, $l!\"; done\n```\n<!-- bower repo=\"r\" repl=\"sh g.sh\" -->\n```text\n> Ada\nHello, Ada!\n> Grace\n```\n",
+      "name": "missing-reply",
+      "repo_config": "check = \"true\"\nverify = \"true\"\n",
+      "step_claim": "upheld",
+      "transcripts": [
+        {
+          "at": "ch.md:5",
+          "live": [
+            "Hello, Ada!",
+            "Hello, Grace!"
+          ],
+          "result": {
+            "kind": "drifted",
+            "live": "Hello, Grace!",
+            "recorded": null,
+            "reply_line": 2
+          }
+        }
+      ]
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"s\" file=\"g.sh\" -->\n```sh\nwhile IFS= read -r l; do if [ -z \"$l\" ]; then l=world; fi; echo \"Hello, $l!\"; done\n```\n<!-- bower repo=\"r\" repl=\"sh g.sh\" -->\n```text\n> Ada\nHello, Ada!\nand more\n```\n",
+      "name": "extra-reply-line",
+      "repo_config": "check = \"true\"\nverify = \"true\"\n",
+      "step_claim": "upheld",
+      "transcripts": [
+        {
+          "at": "ch.md:5",
+          "live": [
+            "Hello, Ada!"
+          ],
+          "result": {
+            "kind": "drifted",
+            "live": null,
+            "recorded": "and more",
+            "reply_line": 2
+          }
+        }
+      ]
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"s\" file=\"p.sh\" -->\n```sh\ncat > /dev/null\nprintf 'one\\ntwo\\nthree\\n'\n```\n<!-- bower repo=\"r\" repl=\"sh p.sh\" -->\n```text\n> go\none\n[...]\nthree\n```\n",
+      "name": "elision-in-transcript",
+      "repo_config": "check = \"true\"\nverify = \"true\"\n",
+      "step_claim": "upheld",
+      "transcripts": [
+        {
+          "at": "ch.md:6",
+          "live": [
+            "one",
+            "two",
+            "three"
+          ],
+          "result": {
+            "kind": "matches"
+          }
+        }
+      ]
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"s\" file=\"p.sh\" -->\n```sh\nprintf 'one\\ntwo\\n'\n```\n<!-- bower repo=\"r\" repl=\"sh p.sh\" -->\n```text\n> anything\none\ntwo\n```\n",
+      "name": "program-ignores-stdin",
+      "repo_config": "check = \"true\"\nverify = \"true\"\n",
+      "step_claim": "upheld",
+      "transcripts": [
+        {
+          "at": "ch.md:5",
+          "live": [
+            "one",
+            "two"
+          ],
+          "result": {
+            "kind": "matches"
+          }
+        }
+      ]
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"s\" file=\"p.sh\" -->\n```sh\ncat > /dev/null\nprintf 'one   \\n\\033[1mtwo\\033[0m\\n'\n```\n<!-- bower repo=\"r\" repl=\"sh p.sh\" -->\n```text\n> go\none\ntwo\n```\n",
+      "name": "trailing-whitespace-and-ansi",
+      "repo_config": "check = \"true\"\nverify = \"true\"\n",
+      "step_claim": "upheld",
+      "transcripts": [
+        {
+          "at": "ch.md:6",
+          "live": [
+            "one",
+            "two"
+          ],
+          "result": {
+            "kind": "matches"
+          }
+        }
+      ]
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"s\" file=\"p.sh\" -->\n```sh\nwhile IFS= read -r l; do echo \"out $l\"; echo \"err $l\" >&2; done\n```\n<!-- bower repo=\"r\" repl=\"sh p.sh\" -->\n```text\n> a\nout a\nerr a\n> b\nout b\nerr b\n```\n",
+      "name": "stderr-interleaved",
+      "repo_config": "check = \"true\"\nverify = \"true\"\n",
+      "step_claim": "upheld",
+      "transcripts": [
+        {
+          "at": "ch.md:5",
+          "live": [
+            "out a",
+            "err a",
+            "out b",
+            "err b"
+          ],
+          "result": {
+            "kind": "matches"
+          }
+        }
+      ]
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"s\" file=\"g.sh\" -->\n```sh\nwhile IFS= read -r l; do if [ -z \"$l\" ]; then l=world; fi; echo \"Hello, $l!\"; done\n```\n<!-- bower repo=\"r\" repl=\"sh g.sh\" -->\n```text\n```\n",
+      "name": "empty-transcript-not-run",
+      "repo_config": "check = \"true\"\nverify = \"true\"\n",
+      "step_claim": "upheld",
+      "transcripts": []
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"s\" file=\"g.sh\" -->\n```sh\nwhile IFS= read -r l; do if [ -z \"$l\" ]; then l=world; fi; echo \"Hello, $l!\"; done\n```\n<!-- bower repo=\"r\" repl=\"sh g.sh\" -->\n```text\n> Ada\n```\n",
+      "name": "inputs-without-replies",
+      "repo_config": "check = \"true\"\nverify = \"true\"\n",
+      "step_claim": "upheld",
+      "transcripts": [
+        {
+          "at": "ch.md:5",
+          "live": [
+            "Hello, Ada!"
+          ],
+          "result": {
+            "kind": "not-recorded"
+          }
+        }
+      ]
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"s\" file=\"g.sh\" -->\n```sh\nwhile IFS= read -r l; do if [ -z \"$l\" ]; then l=world; fi; echo \"Hello, $l!\"; done\n```\n<!-- bower repo=\"r\" repl=\"no-such-program-for-decon\" -->\n```text\n> Ada\nHello, Ada!\n```\n",
+      "name": "program-missing",
+      "repo_config": "check = \"true\"\nverify = \"true\"\n",
+      "step_claim": "upheld",
+      "transcripts": [
+        {
+          "at": "ch.md:5",
+          "live": [],
+          "result": {
+            "kind": "could-not-run"
+          }
+        }
+      ]
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"s\" file=\"g.sh\" -->\n```sh\nwhile IFS= read -r l; do if [ -z \"$l\" ]; then l=world; fi; echo \"Hello, $l!\"; done\n```\n<!-- bower repo=\"r\" repl=\"sh g.sh\" -->\n```text\n> Ada\nHello, Ada!\n```\n",
+      "name": "step-claim-broken",
+      "repo_config": "verify = \"true\"\ncheck = \"false\"\n",
+      "step_claim": "broken",
+      "transcripts": [
+        {
+          "at": "ch.md:5",
+          "live": [],
+          "result": {
+            "kind": "unjudged"
+          }
+        }
+      ]
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"s\" file=\"slow.sh\" -->\n```sh\nsleep 5\n```\n<!-- bower repo=\"r\" repl=\"sh slow.sh\" -->\n```text\n> Ada\nHello, Ada!\n```\n",
+      "name": "timeout",
+      "repo_config": "check = \"true\"\nverify = \"true\"\ntimeout = 1\n",
+      "step_claim": "upheld",
+      "transcripts": [
+        {
+          "at": "ch.md:5",
+          "live": [],
+          "result": {
+            "kind": "timed-out"
+          }
+        }
+      ]
+    }
+  ],
+  "epic": "DECON-03"
+}
