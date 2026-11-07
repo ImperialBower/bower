@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/ImperialBower/bower/actions/workflows/ci.yml/badge.svg)](https://github.com/ImperialBower/bower/actions/workflows/ci.yml)
 [![slow](https://github.com/ImperialBower/bower/actions/workflows/slow.yml/badge.svg)](https://github.com/ImperialBower/bower/actions/workflows/slow.yml)
+[![AI-BOM](https://img.shields.io/badge/AI--BOM-declared-8A2BE2)](AI-BOM.md)
 
 **Book-driven repository generation and publishing.**
 
