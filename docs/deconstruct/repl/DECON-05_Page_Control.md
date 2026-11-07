@@ -6,6 +6,35 @@
 > to the files in this repo, with line anchors. The golden vectors under
 > `vectors/` are what that code produces.
 
+## In plain words
+
+- This is the part the reader sees.
+- **Rust side: rendering.** Bower replaces the transcript's fenced block
+  with:
+  - for HTML, a `<div class="bower-repl">` that says which module to load
+    and which prompt to show, holding a `<pre>` with the transcript text,
+    plus one `<script>` tag per chapter that loads bower's client;
+  - for epub and PDF, a plain text listing;
+  - either way, the same caption a recorded-output block gets.
+- **JavaScript side: in the browser.** The client finds each
+  `<div class="bower-repl">` and, for each one:
+  1. loads the module and creates a `Session`;
+  2. **replays** the transcript: reads the log, picks out the input lines
+     by the prompt, feeds each one to the session, and ignores the replies.
+     The session is now in the state the printed text shows;
+  3. adds a prompt under the log;
+  4. on Enter, echoes the line with the prompt in front, asks the session
+     for a reply, and appends both.
+- **When something goes wrong**, the control gives up on its own and says
+  so where the reader is looking:
+  - the module cannot load: the transcript stays, and no prompt appears;
+  - the session crashes during replay: a note says so, and no prompt
+    appears;
+  - the session crashes on a line the reader typed: the crash message is
+    appended, and the input box is disabled with a hint to reload.
+- Each control has its own session. A crash in one does not touch another
+  on the same page.
+
 ## Context
 
 This is the part the reader sees. In the HTML book, a transcript block

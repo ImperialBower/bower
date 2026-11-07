@@ -5,6 +5,38 @@
 > `// …` marking cuts. Links point to the files in this repo, with line
 > anchors. The golden vectors under `vectors/` are what that code produces.
 
+## In plain words
+
+- This epic is about reading the block the author wrote, before anything
+  runs.
+- A **transcript block** is an HTML comment carrying `repl="<command>"`,
+  followed by a fenced code block holding the conversation.
+- Bower works out four things from it:
+  1. which lines are inputs and which are the program's replies;
+  2. which **step** of the repository the conversation belongs to;
+  3. whether the block is acceptable at all;
+  4. what to write into the reviewable plan file, so a reviewer sees the
+     conversation in a diff.
+- **Inputs are marked by the prompt.**
+  - By default a line is an input if it is `>` on its own or starts with
+    `> `.
+  - `prompt="hand>"` changes the marker.
+  - Every other line is a reply.
+  - Each input, with the replies under it, is an **exchange**.
+- From the exchanges bower derives two lists:
+  - what to type into the program: the inputs, one per line;
+  - what the program must print: every reply line, in order.
+- **The block attaches to a step** the same way a recorded-output block
+  does:
+  - `step="id"` if given;
+  - otherwise the nearest step of the same repository above it in the book.
+- That step's program must be runnable: the step claims `pass` or
+  `test_fail`. A conversation with code that does not compile cannot be
+  checked.
+- A block that fails any check is refused at its own line, so the author
+  sees the error where they wrote it.
+- A transcript never adds a file to the repository.
+
 ## Context
 
 The tool turns a book into a sequence of **steps**. A step is a numbered

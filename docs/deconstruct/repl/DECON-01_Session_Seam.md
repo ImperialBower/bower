@@ -5,6 +5,31 @@
 > `// …` marking cuts. Links point to the files in this repo, with line
 > anchors. The golden vectors under `vectors/` are what that code produces.
 
+## In plain words
+
+- The chapter's program has to be written one particular way for the rest
+  of this pack to work.
+- All of its "what do I say back?" logic sits in one place, a **session**:
+  given one line of text, it returns one reply, and does nothing else. No
+  reading, no printing, no clock.
+- Everything that wants a conversation with the program wraps that session:
+  - the terminal program, in a read-print loop;
+  - the verifier, by feeding lines to the terminal program;
+  - the web page, behind a prompt.
+- All three go through the same `eval`, so they cannot answer the same line
+  differently. That one shared point is the **seam**.
+- Bower writes none of this. The author writes the session, the terminal
+  loop, and the lines that export the session to the browser, as ordinary
+  code blocks in the chapter. Bower relies on their shape.
+- This epic spells out the shape: what a rebuilt bower may assume, and what
+  a book must supply.
+- Easy to miss:
+  - When the terminal program's input is piped in rather than typed, it
+    must print nothing but replies. No prompt, no banner. The verifier
+    compares everything printed.
+  - Bad input should get a reply (`that is not a card`), not a crash. A
+    crash in the browser closes the prompt.
+
 ## Context
 
 A book chapter can let the reader type at the code the chapter just built.

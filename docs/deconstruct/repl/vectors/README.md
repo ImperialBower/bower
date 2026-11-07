@@ -1,5 +1,16 @@
 # Golden vectors: format contract
 
+> **In plain words.**
+>
+> - A vector is a JSON file of worked examples.
+> - Each case holds an input (a chapter's text, a repo's configuration, a
+>   transcript) and what the original bower produced from it.
+> - They were made by running the real code, never written by hand.
+> - A rebuild passes a vector when, given the same input, it produces the
+>   same output.
+> - Each epic's Domain map says which vector proves which rule. Its Spec
+>   decisions say which cases record a quirk a rebuild may improve on.
+
 Every file under `vectors/` was extracted by a machine from the source repo at
 the commit pinned in [`../MANIFEST.md`](../MANIFEST.md), by running the original code. Nobody
 wrote a value by hand. There are two dumpers, and both import the original as

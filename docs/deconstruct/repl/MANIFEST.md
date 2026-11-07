@@ -13,6 +13,9 @@ were produced by running that code (see [`vectors/README.md`](vectors/README.md)
 exactly what each rule does to concrete inputs. Where the code and its design
 document ([`docs/EPIC-25_Repl.md`](../../EPIC-25_Repl.md)) disagree, a spec decision (SD-NN) records
 the disagreement and which side the vectors follow.
+**New to bower?** [`README.md`](README.md) tells the same story in plain
+words, walks one block from the chapter to the browser, and defines the
+words the epics use. Each epic also opens with an **In plain words** section.
 
 **Reading order for [ch01a](../../../books/rust4failures/src/1stPerspective/ch01a-scratch.md):** [DECON-01](DECON-01_Session_Seam.md) (the `Session` and `pkio` the chapter
 writes) → [DECON-02](DECON-02_Transcript_Block.md) (what `repl="…" prompt="hand>"` means to the planner) →

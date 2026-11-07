@@ -6,6 +6,35 @@
 > to the files in this repo, with line anchors. The golden vectors under
 > `vectors/` are what that code produces.
 
+## In plain words
+
+- For the page to answer the reader, the chapter's program has to exist in
+  a form a browser can run.
+- Bower does not know how to compile anyone's code. The book's
+  configuration gives it one command per repository, `repl_build`, with
+  `{out}` standing for "write your files here".
+- When bower publishes the HTML, for every step that has a transcript block
+  it:
+  1. writes that step's files into a fresh directory;
+  2. runs the command there;
+  3. copies the output into the site under `repl/<repo>/<step number>/`.
+- Two details make that usable by the page:
+  - The main JavaScript file the build wrote is copied a second time as
+    `session.js`, so the page can refer to a fixed name whatever the
+    toolchain called it.
+  - Bower looks inside that file for a `class Session` and refuses the
+    publish if it is missing. A module without a `Session` would make every
+    control on the page fall back to plain text without saying why.
+- The build happens **per step**, not once for the latest code. The
+  transcript was checked against the step it is attached to, and the page
+  replays that transcript into the module on load. A module built from a
+  later step could answer differently from the printed text above the
+  prompt.
+- A repository with no `repl_build`: nothing is built, nothing is refused.
+  Its controls show their transcripts and no prompt, which is what a reader
+  gets with scripts off.
+- Epub and PDF never build anything.
+
 ## Context
 
 The page control ([DECON-05](DECON-05_Page_Control.md)) runs the chapter's session in the reader's

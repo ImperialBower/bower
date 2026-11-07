@@ -6,6 +6,39 @@
 > to the files in this repo, with line anchors. The golden vectors under
 > `vectors/` are what that code produces.
 
+## In plain words
+
+- `bower verify` is the command that proves a book's claims. For every step
+  it rebuilds the repository in a scratch directory and runs the repo's
+  check and test commands.
+- This epic adds one thing. For every transcript with at least one
+  exchange, it also:
+  1. runs the transcript's command in that same directory;
+  2. types the inputs into it;
+  3. compares what the program printed with the replies written in the
+     book.
+- The output and the replies must match line for line, after some
+  cleaning: Windows line endings, color codes, trailing spaces and
+  machine-specific paths are stripped.
+- A line `[...]` in the book stands for any number of lines.
+- The verdicts:
+  - **matches**: they agree.
+  - **drifted**: they differ. The report points at the block and names the
+    first reply line that differs, showing what the book says and what the
+    program said.
+  - **not recorded**: the transcript has inputs but no replies.
+  - **could not run**: the program would not start.
+  - **timed out**: it ran past the time limit.
+  - **unjudged**: the step's own check already failed, so the transcript
+    was never tried.
+- Two rules surprise people:
+  - A transcript with no exchanges, like ch01a's, is not run and gets no
+    verdict. There is nothing to type.
+  - `--record` mode, which fills empty output blocks with what a program
+    printed, never fills a transcript. The author places the replies
+    between the inputs by hand, because only the author knows where one
+    reply ends and the next input begins.
+
 ## Context
 
 The book's verifier rebuilds every step's repository in a scratch directory

@@ -3,6 +3,18 @@
 > How the REPL control was built, tested and tuned, as background to the
 > code walkthroughs in [DECON-01](DECON-01_Session_Seam.md) to [DECON-05](DECON-05_Page_Control.md).
 
+## In plain words
+
+- This is the "how it was built" background:
+  - how the original is layered;
+  - which toolchain it needs;
+  - which tests exist, and which do not;
+  - what the control costs at verify time, at publish time, and on page
+    load.
+- None of it is a rule a rebuild has to follow. The rules are in the epics.
+- Read it to know what the original assumed, so that a rebuild on another
+  platform or in another language knows what it has to replace.
+
 ## The original's shape
 
 - **Two layers.** A pure planning core (no I/O and no dependencies, checked
