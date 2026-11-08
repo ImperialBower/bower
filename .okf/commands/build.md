@@ -3,7 +3,7 @@ type: CLI Command
 title: bower build
 description: Replays the plan into a real git repository with gix — one commit per step, annotated tags, trailers linking back to the book, and byte-identical SHAs across runs.
 tags: [command, git, replay, determinism]
-timestamp: '2026-09-09T00:00:00Z'
+timestamp: '2026-11-07T00:00:00Z'
 ---
 
 # Usage
@@ -39,6 +39,14 @@ removes a class of drift bugs.
 5. **A materialized worktree and index**, so the result is `cd`-able and
    `git status`-clean rather than a bare repository.
 
+# Branches and merges (EPIC-09)
+
+A [branch](/model/branch.md) step is committed to `refs/heads/<branch>`, a
+main or merge step to `refs/heads/main`. A step's parents are plan values,
+resolved to commit ids here, so a merge step is a real two-parent commit. The
+generated files land on the last step of the main line: `STEPS.md` always, and
+`PULLS.md` when the book declares a [pull request](/model/pull-request.md).
+
 # How the SHAs stay identical
 
 ```
@@ -70,4 +78,4 @@ real, fixed defect — see `docs/DEFECT_Path_Traversal.md`.
 # Citations
 
 [1] `bower/src/replay.rs`, `bower/src/trailers.rs`
-[2] [`bower-spec.md` §5.1–§5.3](/references/bower-spec.md), `docs/EPIC-01_Replay.md`
+[2] [`bower-spec.md` §5.1–§5.3](/references/bower-spec.md), `docs/EPIC-01_Replay.md`, `docs/EPIC-09_Branches.md`

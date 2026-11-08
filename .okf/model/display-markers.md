@@ -3,7 +3,7 @@ type: Domain Concept
 title: Display markers and elision
 description: Which part of a block the rendered book shows — and the one rule where HTML and epub/PDF are allowed to differ.
 tags: [model, kernel, rendering]
-timestamp: '2026-09-09T00:00:00Z'
+timestamp: '2026-11-07T00:00:00Z'
 ---
 
 # What they are
@@ -91,7 +91,23 @@ If a displayed span cannot be located in the materialized tree, the kernel
 raises `SpanNotInTree` — documented as "a kernel invariant violation surfaced as
 an error rather than a panic."
 
+# Blocks written in parts
+
+A block split into [fence parts](/model/parts.md) gets one `BlockDisplay` per
+fence. Each part carries its own `show=` — a continuation does not inherit its
+head's — and `BlockDisplay.part = Some((k, n))` marks it. Ranges are resolved
+in order with `resolve_ranges_from(floor)`, each part searching only after the
+previous one's last line, so a short part cannot bind to an earlier match.
+
+# Region markers on the page
+
+Region markers are a separate matter from display markers. Whether they reach
+the *repo* is `keep_region_markers`; whether they reach the *page* is
+`show_region_markers`, which defaults to the first. Unless a book shows them,
+the renderer drops every marker line (`RepoPlan::strips_line`). See
+[book source](/model/book.md).
+
 # Citations
 
-[1] `bower-core/src/display.rs`, `bower/src/render.rs`
+[1] `bower-core/src/display.rs`, `bower-core/src/plan.rs`, `bower/src/render.rs`
 [2] [`bower-spec.md` §3.4](/references/bower-spec.md)

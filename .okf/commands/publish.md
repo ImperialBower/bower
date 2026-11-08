@@ -3,7 +3,7 @@ type: CLI Command
 title: bower publish
 description: Folds the book into one render plan and hands it to a renderer — html, epub, or pdf — with every external tool checked by name before anything is written.
 tags: [command, rendering, pdf, epub]
-timestamp: '2026-09-09T00:00:00Z'
+timestamp: '2026-11-07T00:00:00Z'
 ---
 
 # Usage
@@ -19,7 +19,7 @@ bower --book <DIR> publish --target <html|epub|pdf> [-o|--out <DIR>]
 Publishing is a pure fold, the same discipline the kernel applies to trees:
 
 ```rust
-RenderPlan { target, meta, version, chapters, assets }
+RenderPlan { target, meta, version, chapters, parts, assets }
 ```
 
 `RenderedChapter { path, title, markdown }`, where the title comes from the
@@ -28,6 +28,43 @@ first `#` ATX heading, else the path. Because the fold is pure, most of
 
 All targets share one display-marker engine and differ in exactly one rule — see
 [display markers and elision](/model/display-markers.md).
+
+# Parts on paper (EPIC-17)
+
+`parts: Vec<RenderedPart { title, before }>` carries the `# Part` titles of
+`SUMMARY.md`, each naming the chapter it precedes. epub and PDF get a divider
+page from `part_divider` — the title as a level-1 heading between two Typst
+`#pagebreak(weak: true)` fences, which epub simply drops. The HTML target
+ignores parts: mdBook draws its own. Dividers share the chapter count when
+files are named, so a book without parts keeps its file names. (Not to be
+confused with a block's `part=` key, which splits one file across several
+fences — see [the directive](/model/directive.md).)
+
+# Assets, and nested chapters
+
+`assets` lists every non-markdown file under `src/`. mdBook copies them itself,
+so HTML ignores the list; pandoc and Typst are handed only what Bower writes,
+and would otherwise render a book with holes in it.
+
+A chapter in a subdirectory (`src/prelude/…`) links its images relative to
+itself, but pandoc and Typst see one flattened document based at `src/`.
+`rebase_asset_links` rewrites those links so they resolve from `src/` — only
+links that land on a known asset; URLs, `#` anchors, `/`-rooted paths, and links
+to other chapters are left alone, and a top-level chapter is untouched. Not
+applied for HTML (cb6063f).
+
+# Embedded apps: live on the page, still on paper
+
+Two kinds of block are a program in HTML and a picture everywhere else:
+
+| Block | HTML | epub / PDF |
+|---|---|---|
+| A ```` ```bowery ```` table (the `tables` feature, EPIC-21) | A live `<bowery-table>` | A drawn still |
+| A [REPL control](/model/repl.md) (EPIC-25) | The transcript with a live prompt, backed by a wasm module the repo's `repl_build` command builds in the bound step's tree | The transcript, as text |
+
+See [the bowery block](/architecture/bowery-block.md). A failing `repl_build`
+fails the HTML render with `repl_build \`…\` failed in the bound step's tree`;
+a repo with no `repl_build` renders its transcripts only.
 
 # Preflight: every tool named before anything is written
 
@@ -66,8 +103,8 @@ standard library, while Ubuntu 24.04's pandoc emits `#blockquote[…]` and
 have** — an exercise box is a block quote outside HTML. An unused `#let` emits
 no content, so defining a helper the installed pandoc never calls cannot move a
 byte of the PDF.
- Every font it names is
-checked against `typst fonts` output first; a miss is reported as a missing
+
+Every font the template names is checked against `typst fonts` output first; a miss is reported as a missing
 tool. That check exists because silent font substitution had already hidden a
 real bug — see [display markers](/model/display-markers.md).
 
@@ -99,5 +136,6 @@ hello-playbook.epub
 
 # Citations
 
-[1] `bower/src/publish.rs`, `bower/src/render.rs`
-[2] `docs/EPIC-06_Publish.md`, `docs/EPIC-07_Pdf.md`, [`bower-spec.md` §13](/references/bower-spec.md)
+[1] `bower/src/publish.rs`, `bower/src/render.rs`, `bower/src/repl.rs`, `bower/src/tables.rs`
+[2] `docs/EPIC-06_Publish.md`, `docs/EPIC-07_Pdf.md`, `docs/EPIC-17_Chapter_Grouping.md`, `docs/EPIC-21_Bowery_Block.md`, `docs/EPIC-25_Repl.md`, [`bower-spec.md` §13, §17](/references/bower-spec.md)
+[3] Commits 0871549 (parts), cb6063f (nested asset links)

@@ -3,7 +3,7 @@ type: Domain Concept
 title: Step
 description: One commit-to-be in one target repository, grouping one or more annotated blocks, carrying its own complete tree state.
 tags: [model, kernel, git]
-timestamp: '2026-09-09T00:00:00Z'
+timestamp: '2026-11-07T00:00:00Z'
 ---
 
 # What it is
@@ -26,6 +26,14 @@ The public type is `PlannedStep` (the internal `Step` is not exported):
 | `displays` | Per-block [display](/model/display-markers.md) information. |
 | `play_cells` | Bound [play cells](/model/play-cell.md). |
 | `exercise` | `Option<Exercise>` — at most one. See [exercises](/model/exercise.md). |
+| `outputs` | Every bound [captured output](/model/captured-output.md), in document order. |
+| `repls` | Every bound [REPL transcript](/model/repl.md), in document order (EPIC-25). |
+| `line` | The [line](/model/branch.md) the commit sits on — main or a branch. |
+| `parents` | Parent seqs: `0` is the scaffolding commit; two for a merge (main's head, then the branch's). |
+| `merges` | The branch this step merges, when it is a merge. |
+
+None of the bound blocks — cells, outputs, transcripts, exercises — touches the
+tree, so binding one never moves a SHA.
 
 Note that `tree` is the *whole* tree, not a diff. Every step carries a complete,
 materializable file tree, which is what makes verification of any single step
@@ -41,6 +49,9 @@ Within one step, whole-file ops (`create`, `replace`, `delete`, `copy`) may
 never share a file with anything else, and two `region` ops may not target the
 same region — that is `DuplicateFileInStep`. Distinct regions and appends
 compose fine.
+
+A block written as several [fence parts](/model/parts.md) is still one block
+here: the parts are joined before grouping, so it is one write in one step.
 
 # Auto ids
 

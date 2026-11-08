@@ -3,7 +3,7 @@ type: Reference
 title: Getting started — orienting in this repository
 description: The shortest path to a working mental model of Bower, and the daily loop for changing it.
 tags: [getting-started, orientation]
-timestamp: '2026-09-14T00:00:00Z'
+timestamp: '2026-11-07T00:00:00Z'
 ---
 
 # The one-sentence model
@@ -29,9 +29,10 @@ page and code to each other in both directions. Start at
 # The daily loop
 
 ```
-make ayce                 # the gate; also the default target
-make help                 # every target, self-documented
+make ayce                 # the gate
+make                      # every target, self-documented (`default: help`)
 make slow                 # the tool-dependent lanes
+make serve-hello          # render the sample book and serve it on localhost:3000
 ```
 
 See [make ayce](/operations/make-ayce.md) for what is folded in where, and
@@ -42,10 +43,15 @@ See [make ayce](/operations/make-ayce.md) for what is folded in where, and
 ```
 cargo run -p bower -- --book books/hello-playbook plan
 cargo run -p bower -- --book books/hello-playbook build  -o /tmp/hello-playbook
-cargo run -p bower -- --book books/hello-playbook verify
+cargo run -p bower -- --book books/hello-playbook verify --jobs 4
 cargo run -p bower -- --book books/hello-playbook status -o /tmp/hello-playbook
 cargo run -p bower -- --book books/hello-playbook publish --target epub -o published
+cargo run -p bower -- --book books/hello-playbook branch-report
 ```
+
+Bower is not installed anywhere; it is always run from this workspace, which is
+why [`bower status`](/commands/status.md) prints its fix hints as `cargo run`
+lines.
 
 # The trap that catches everyone once
 
@@ -54,7 +60,9 @@ Editing chapter prose shifts the line numbers that
 reports the lock `STALE` and `bower/tests/status.rs` fails. That is the drift
 report working. Run [`bower plan`](/commands/plan.md) — or just `make build`,
 which does it for the sample book — and commit the lock diff. *Rust for
-Failures* is outside every gate; `make failures` re-plans it.
+Failures* and *Hell in a Cell* are outside every gate: re-plan them with
+`make hell-plan`, or `bower plan` by hand for *Rust for Failures* (`make
+failures` builds and verifies, but `build` never writes the lock).
 
 # Where to look when
 

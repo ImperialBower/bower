@@ -3,7 +3,7 @@ type: Domain Concept
 title: The bower directive
 description: An HTML comment carrying TOML-flavored key-values, placed immediately before a fenced code block, that binds that block to a file in a target repository.
 tags: [model, syntax, authoring]
-timestamp: '2026-09-13T00:00:00Z'
+timestamp: '2026-11-07T00:00:00Z'
 ---
 
 # What it is
@@ -51,11 +51,18 @@ directives are simply comments.
 | `include` | no | — | Pull block content from the block library instead of inline |
 | `notebook` | no | — | `play`: a live [notebook cell](/model/play-cell.md), not repo content |
 | `exercise` | no | — | A "your turn" task on this step. See [exercises](/model/exercise.md) |
-| `output` | no | — | `check` \| `verify`: what that command printed at the bound step. See [captured output](/model/captured-output.md) |
+| `output` | no | — | `check` \| `verify` \| `run`: what that command printed at the bound step. See [captured output](/model/captured-output.md) |
+| `run` | with `output="run"` | — | The program a run output records, as typed at a prompt. Whitespace-split, no shell |
 | `branch` | no | — | The step's commit sits on this branch, not on main. See [branches](/model/branch.md) |
 | `from` | on a branch's first step | the main step before it | Fork the branch at this main step instead |
 | `merge` | no | — | This main step merges that branch; its blocks are the resolution |
 | `pr` | no | — | Declare a [pull request](/model/pull-request.md) for a branch; with no tree keys, the fence is the description |
+| `part` | no | — | One fence of a block written as several. See [fence parts](/model/parts.md) |
+| `repl` | no | — | The fence is a transcript of a session with the bound step's program, this command. See [REPL transcripts](/model/repl.md) |
+| `prompt` | only on a `repl` block | `>` | What marks a transcript line as input; trailing whitespace dropped |
+
+24 keys in all. A blank `part`, `repl` or `prompt` is a `BadValue`, not an
+empty name.
 
 \* `file` is not required for `op="delete"` steps declared with `paths=[…]`, nor
 for pure-narrative steps (`op="none"`) that exist only to carry a commit message
@@ -73,6 +80,8 @@ for pure-narrative steps (`op="none"`) that exist only to carry a commit message
   module" without requiring markers.
 - `delete` — remove a path.
 - `copy` — copy a book-relative asset named by `src` (binary files, fixtures).
+  The loader reads exactly those files into the book source; see
+  [book source](/model/book.md).
 - `none` — a prose-only step that exists only to carry a commit message.
 
 # Multi-file steps
@@ -106,4 +115,5 @@ and [authoring bridges](/roadmap/authoring-bridges.md).
 
 # Citations
 
-[1] [`bower-spec.md` §3.1–§3.2, §3.5, §14.3](/references/bower-spec.md)
+[1] [`bower-spec.md` §3.1–§3.2, §3.5, §14.3, §17.2](/references/bower-spec.md)
+[2] `bower-core/src/directive.rs` (the `Directive` fields and the key match in `Directive::parse`)

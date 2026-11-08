@@ -15,7 +15,11 @@ and exits non-zero in every command — empty output plus exit 0 reads as succes
 # Shipping
 
 * [bower publish](publish.md) - render the book: `--target html | epub | pdf`.
-* [bower push](push.md) - publish the repository, its site, and its release. Dry run unless `--execute`.
+* [bower push](push.md) - publish the repository, its branches and pull requests, its site, and its release. Dry run unless `--execute`.
+
+# After shipping
+
+* [bower branch-report](branch-report.md) - fetch every branch and tag on the published remote and check each against the book's own commands. Read-only.
 
 # Not yet built
 

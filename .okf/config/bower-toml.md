@@ -3,7 +3,7 @@ type: Configuration
 title: bower.toml
 description: The book's configuration at its root — epoch, identity, and per-repo remotes, templates, commands and link templates. Unknown fields are a load-time error.
 tags: [config, toml]
-timestamp: '2026-09-12T00:00:00Z'
+timestamp: '2026-11-07T00:00:00Z'
 ---
 
 # Where it lives
@@ -27,9 +27,12 @@ at load time, not a setting silently ignored.
 | | `assets` | Book-relative directory holding release downloads. |
 | | `template` | Book-relative step-0 scaffolding. |
 | | `check`, `verify` | The commands [`bower verify`](/commands/verify.md) runs. |
-| | `toolchain` | Optional. The rustup toolchain for a step whose tree pins none. A tree's own `rust-toolchain.toml` wins. |
-| | `keep_region_markers` | Bool, default false. **The only key that crosses into the kernel.** |
-| `[repos.<name>.links]` | `blob`, `tree`, `commit`, `fork`, `error_code` | URL templates. |
+| | `toolchain` | Optional. The rustup toolchain for a step whose tree pins none. A tree's own `rust-toolchain.toml` wins. Each book pins its own: `hello-playbook` 1.95.0, `rust4failures` and `hellbook` 1.98.1 — none of them the workspace's 1.99.0. |
+| | `timeout` | Optional, seconds. How long one command may run under [`bower verify`](/commands/verify.md) or [`branch-report`](/commands/branch-report.md) before it is killed; default 600. |
+| | `repl_build` | Optional. The command that builds a step's tree into the wasm module a [REPL control](/model/repl.md) loads in the HTML book, with `{out}` for where it must write. Run in the bound step's tree, like `check`. Absent means transcripts only. |
+| | `keep_region_markers` | Bool, default false. Whether the repo's files keep their region markers. Crosses into the kernel. |
+| | `show_region_markers` | Bool, defaults to `keep_region_markers`. Whether the **page** shows them. Crosses into the kernel. |
+| `[repos.<name>.links]` | `blob`, `tree`, `commit`, `fork`, `error_code`, `compare`, `branch` | URL templates. |
 
 # Derived, not declared
 
@@ -43,6 +46,11 @@ drift from what the tool actually does:
   `https://doc.rust-lang.org/error_codes/{code}.html` when `check`'s first word
   is `cargo` — the link each error code gets in a
   [captured output](/model/captured-output.md)'s caption
+- `links.compare` = the declared value, else
+  `https://github.com/{github}/compare/{from}...{to}` — what a merged
+  [branch](/model/branch.md) did since its fork
+- `links.branch` = the declared value, else
+  `https://github.com/{github}/tree/{branch}`
 - `links.check` / `links.verify` fall back to `DEFAULT_CHECK` (`cargo check`)
   and `DEFAULT_VERIFY` (`cargo test`) — **the same defaults the verifier uses**,
   so an [exercise](/model/exercise.md) box can never print a command
@@ -52,10 +60,11 @@ drift from what the tool actually does:
 
 `BookConfig::catalog()` is the only crossing into
 [`bower-core`](/architecture/crate-bower-core.md). It projects `RepoName` and
-`RepoSpec { keep_region_markers }` and drops everything else — remotes,
-identities, commands, links. A test named
-`config__catalog_carries_only_kernel_settings` pins that by equality on a
-one-field struct. See [the domain kernel pattern](/architecture/domain-kernel.md).
+`RepoSpec { keep_region_markers, show_region_markers }` — the two settings that
+change pure computation, the tree and the page — and drops everything else:
+remotes, identities, commands, links, timeouts. A test named
+`config__catalog_carries_only_kernel_settings` pins that by equality. See
+[the domain kernel pattern](/architecture/domain-kernel.md).
 
 # A real example
 
@@ -65,7 +74,7 @@ one-field struct. See [the domain kernel pattern](/architecture/domain-kernel.md
 [book]
 epoch = 2026-09-01T00:00:00Z
 site = "https://abstecker.github.io/hello-playbook"
-version = "0.1.0"
+version = "0.2.0"
 
 [identity]
 name = "ImperialBower Bower"
@@ -77,8 +86,11 @@ site_branch = "gh-pages"
 assets = "published"
 template = "template"
 keep_region_markers = false
+show_region_markers = true     # this book teaches regions; the page shows the markers
 check = "cargo check"
 verify = "cargo test"
+toolchain = "1.95.0"
+repl_build = "wasm-pack build --target web --no-typescript --no-pack --out-dir {out} -- --features wasm"
 
 [repos.hello-playbook.links]
 blob = "https://github.com/abstecker/hello-playbook/blob/{tag}/{path}#L{start}-L{end}"

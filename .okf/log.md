@@ -1,5 +1,54 @@
 # Update Log
 
+## 2026-11-07
+
+Brought the bundle up to `84dd727`, 152 commits after its last entry: EPICs 17–25, `output="run"`, verify parallelism, site-branch hardening, and a third book.
+
+* **Creation**: [Fence parts](/model/parts.md) — EPIC-24's `part="name"`. One block written as several fences is still one write, one step and one commit, so no SHA moves. The page warns against confusing these with EPIC-17's book parts.
+* **Creation**: [REPL transcript](/model/repl.md) — EPIC-25's `repl="cmd"` and `prompt=`. `bower verify` judges it, `--record` never writes it, and HTML turns it into a live prompt through `repl_build`.
+* **Creation**: [The bowery block](/architecture/bowery-block.md) — EPIC-21's ```` ```bowery ```` fence, checked against pkcore at build time behind the `tables` feature. It never reaches the kernel or the lock.
+* **Creation**: [bower branch-report](/commands/branch-report.md) — EPIC-22 (PRs #18, #19). It fetches every branch and tag on a book's remote and runs the book's own `check`/`verify` on each.
+* **Creation**: [Figures](/operations/figures.md) — EPIC-18's figures, committed the way the lock is: `make figures`, `make figures-check`, and the path-filtered `figures.yml`.
+* **Creation**: [Hell in a Cell: Rust Edition](/books/hellbook.md) — the kata book (PR #13): 15 steps, `verify = "make ci"` as the referee, three AI contenders on branches. It is a draft and outside every gate.
+* **Creation**: Five [decisions](/decisions/index.md):
+  * [book parts are marks](/decisions/book-parts-are-marks.md) (EPIC-17);
+  * [the figures method](/decisions/figures-method.md) (EPIC-18);
+  * [run-output rules](/decisions/run-output-rules.md);
+  * [embeds named by bower](/decisions/embeds-named-by-bower.md) (EPIC-21, which reverses EPIC-19);
+  * [the REPL seam is `Session::eval`](/decisions/repl-seam-is-eval.md) (EPIC-25).
+* **Update**: [errors](/model/errors.md) and [the directive](/model/directive.md):
+  * Errors count 61 variants and 59 broken fixtures, with new Parts, Run and REPL groups.
+  * The directive has 24 keys. `run`, `part`, `repl` and `prompt` are new, and `output` gains `run`.
+* **Update**: [captured output](/model/captured-output.md) gains `output="run"`. [Book source](/model/book.md), [step](/model/step.md), [plan](/model/plan.md), [display markers](/model/display-markers.md), [bower-core](/architecture/crate-bower-core.md), [the preprocessor](/architecture/mdbook-bower.md) and [invariants](/architecture/invariants.md) are brought up to the current types and property tests.
+* **Update**: [bower verify](/commands/verify.md):
+  * It runs on a worker pool (`--jobs`) and stops on the first error.
+  * Each command has a `timeout`, enforced with a process-group kill.
+  * The "sequential" gap is closed.
+* **Update**: [bower push](/commands/push.md) and [releases and the site](/operations/releases-and-site.md):
+  * Branches and main move by the EPIC-09 schedule, in one atomic push.
+  * `site_branch_problem` and the refspec-only `site_push_args` (a3be000).
+  * Pages is retried while it is not serving the branch (129c5ff).
+* **Update**: [bower.toml](/config/bower-toml.md) gains `timeout`, `repl_build`, `show_region_markers` and `links.compare`/`links.branch`. [bower.lock](/config/bower-lock.md) gets its full grammar.
+* **Update**: [make ayce](/operations/make-ayce.md), [CI lanes](/operations/ci-lanes.md) and [getting started](/getting-started.md):
+  * `default` is `help`, not `ayce`.
+  * `make plan` covers the sample book only.
+  * There are three workflows.
+  * `slow.yml` installs wasm-pack and the wasm target.
+* **Update**: [publish](/commands/publish.md) and [status](/commands/status.md) gain EPIC-17 part dividers, `rebase_asset_links`, the wider site fingerprint, and the `cargo run` fix hint.
+* **Update**: [Hello, Playbook](/books/hello-playbook.md) and [Rust for Failures](/books/rust4failures.md):
+  * Hello, Playbook has 30 steps.
+  * Rust for Failures has 11 steps, the bowery block and the `pkio` REPL, and has been pushed.
+* **Update**: [The build plan](/roadmap/phases.md) and [open work](/roadmap/open-work.md):
+  * The build plan carries an EPIC-01–25 status table.
+  * Technical debt stands at 44 open and 18 closed.
+* **Update**: [bower-spec.md](/references/bower-spec.md) is now 1037 lines, with §17 mapped. [Design docs](/references/design-docs.md) adds the new doc families and `AI-BOM.md`. [compile_fail asserts failure](/decisions/failure-only-diagnostics.md) records its EPIC-11 amendment.
+* **Note**: Drift outside the bundle, found while writing:
+  * `README.md` still shows the `⋯` elision leader and calls `ayce` the default target.
+  * The `Makefile` `slow` comment says 25 steps.
+  * The EPIC-11, 17, 19 and 22 headers are stale.
+  * `bower/src/repl.rs` cites spec §15.2 for what is §17.2.
+  * `kill_group` in `bower/src/verify.rs` is a free function.
+
 ## 2026-09-14
 
 * **Creation**: [EPICs are proven on the sample book](/decisions/epics-use-the-sample-book.md) — no EPIC and no gate depends on *Rust for Failures*; `make plan` plans `hello-playbook` only and `slow.yml` no longer runs `make failures`. Recorded in [CI lanes](/operations/ci-lanes.md), [bower plan](/commands/plan.md), [bower.lock](/config/bower-lock.md), [getting started](/getting-started.md), and [Rust for Failures](/books/rust4failures.md).

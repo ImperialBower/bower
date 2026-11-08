@@ -1,9 +1,9 @@
 ---
 type: Domain Concept
 title: Errors — located and collected
-description: One non-exhaustive enum of 50 variants, each carrying the chapter and line that caused it, reported all at once rather than one rebuild at a time.
+description: One non-exhaustive enum of 61 variants, each carrying the chapter and line that caused it, reported all at once rather than one rebuild at a time.
 tags: [model, kernel, errors]
-timestamp: '2026-09-14T00:00:00Z'
+timestamp: '2026-11-07T00:00:00Z'
 ---
 
 # The posture
@@ -21,7 +21,7 @@ Failures."* The tool for a book about failing well is itself built to fail well.
 # The type
 
 `BowerError` — `#[non_exhaustive]`, `Clone + Debug + Eq + Hash + PartialEq`,
-implements `Display` and `std::error::Error`. **50 variants**, grouped by what
+implements `Display` and `std::error::Error`. **61 variants**, grouped by what
 goes wrong:
 
 | Group | Variants |
@@ -32,10 +32,17 @@ goes wrong:
 | Tree folding | `FileAlreadyExists`, `FileNotCreated`, `RegionMissing`, `RegionUnbalanced`, `RegionNested` |
 | [Ordering](/model/ordering.md) | `OrphanAfter`, `OrderingCycle` |
 | [Display spans](/model/display-markers.md) | `UnclosedShowSpan`, `NestedShowSpan`, `OrphanShowEnd`, `UnknownShowSpan`, `SpanNotInTree` |
+| [Fence parts](/model/parts.md) | `PartWithoutHead`, `DuplicatePart`, `PartForeignKey`, `PartLanguageMismatch` |
 | [Play cells](/model/play-cell.md) | `PlayCellUnbound`, `PlayCellUnknownStep`, `PlayCellConflictingKeys` |
 | [Exercises](/model/exercise.md) | `ExerciseUnbound`, `ExerciseUnknownStep`, `ExerciseDuplicate`, `ExerciseWithoutAnswer`, `ExerciseConflictingKeys` |
 | [Captured output](/model/captured-output.md) | `OutputUnbound`, `OutputUnknownStep`, `OutputConflictingKeys`, `OutputDuplicate`, `OutputNeverRuns` |
+| [Run outputs](/model/captured-output.md) | `RunCommandMissing`, `RunCommandMisplaced` |
+| [REPL transcripts](/model/repl.md) | `ReplUnbound`, `ReplUnknownStep`, `ReplConflictingKeys`, `ReplNeverRuns`, `ReplReplyBeforeInput` |
 | [Branches](/model/branch.md) and [pull requests](/model/pull-request.md) | `InvalidBranchName`, `ConflictingLineInStep`, `UnknownFrom`, `FromNotOnMain`, `FromOnLaterStep`, `MergeUnknownBranch`, `MergeOnBranch`, `BranchAlreadyMerged`, `MergeConflict`, `PrWithoutBranch`, `PrUnknownBranch`, `PrDuplicate` |
+
+Two misuses reuse older variants rather than adding new ones: a blank
+`part`, `repl` or `prompt` is `BadValue`, and a `prompt=` on anything but a
+`repl` block is `MissingKey { key: "repl" }`.
 
 # Location
 
@@ -73,13 +80,17 @@ pub struct Errors(pub Vec<BowerError>);
   guessing: a notebook cell that also names `file`/`op`/`region`/`src`/`paths`
   is not a cell with extra keys, it is a mistake about what a cell *is*.
 
-# Every variant has a fixture
+# Almost every variant has a fixture
 
-[`bower-testkit`](/architecture/crate-bower-testkit.md) ships roughly 31 broken
-fixtures, each named for the variant it must produce. "Errors, not surprises" is
-an [invariant](/architecture/invariants.md) with a test behind it.
+[`bower-testkit`](/architecture/crate-bower-testkit.md)'s `fixtures::broken()`
+yields **59** broken books, each named for the variant it must produce — 59 of
+the 61. The two without one: `SpanNotInTree`, unreachable by design, and
+`ConflictingRepoInStep`, which is raised (`step.rs`) but has no fixture yet.
+"Errors, not surprises" is an [invariant](/architecture/invariants.md) with a
+test behind it.
 
 # Citations
 
-[1] `bower-core/src/lib.rs`
+[1] `bower-core/src/lib.rs`, `bower-core/src/block.rs`, `bower-testkit/src/fixtures.rs`
 [2] [`bower-spec.md` §6.1](/references/bower-spec.md)
+[3] Commits `7ce8f68` (parts), `986f21e` (run outputs), `d134f24` (REPL)

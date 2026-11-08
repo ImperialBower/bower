@@ -3,7 +3,7 @@ type: Component
 title: mdbook-bower — the preprocessor
 description: The mdBook preprocessor that strips directives, applies display markers, injects step anchors, and hangs line-anchored links under every annotated block.
 tags: [component, mdbook, rendering]
-timestamp: '2026-09-09T00:00:00Z'
+timestamp: '2026-11-07T00:00:00Z'
 ---
 
 # Wiring
@@ -42,17 +42,39 @@ like success, which is exactly the class of bug this project designs against.
    `diff` / `browse` links.
 5. **Adds a checkout line below the fence**, with the `$>` prompt *outside* the
    code span, so copying yields a runnable command.
+6. **Drops region-marker lines** from the page unless the repo sets
+   `show_region_markers` (`RepoPlan::strips_line`).
 
-Fences not opened by a directive pass through untouched — a book that quotes
-directives as examples survives its own preprocessor.
+A block written in [fence parts](/model/parts.md) gets a header on every
+fence — a continuation's says `part k of n` — and the checkout line only after
+the last part. In HTML each part header is followed by a hidden
+`<span class="bower-whole-file" data-file data-lang data-lines data-code>`,
+which the book's `theme/whole-file.js` turns into a whole-file popup on hover
+(`23d872b`).
+
+Two kinds of fence are replaced rather than annotated:
+
+- A [`repl` transcript](/model/repl.md) becomes
+  `<div class="bower-repl" data-module data-prompt>` plus a
+  `<pre class="bower-repl-log">` — the live control, or the transcript alone
+  when no module was built.
+- A bare ```` ```bowery ```` fence becomes a checked `<bowery-table>` — see
+  [the bowery block](/architecture/bowery-block.md). It is the one fence with
+  no directive that the preprocessor touches.
+
+Every other fence not opened by a directive passes through untouched — a book
+that quotes directives as examples survives its own preprocessor.
 
 When a link template is missing, it emits plain text. It never invents a URL.
 
 # Failure is loud
 
-`preprocess()` runs the full [plan](/model/plan.md). If the book does not
-resolve, it prints `mdbook-bower: the book does not resolve:` followed by every
-collected error, and exits failure — so `mdbook build` fails.
+`preprocess()` reads the book's `op="copy"` assets
+(`BookLoader::with_assets`), runs the full [plan](/model/plan.md), then checks
+every bowery table (`Tables::check`). If the book does not resolve, it prints
+`mdbook-bower: the book does not resolve:` followed by every collected error,
+and exits failure — so `mdbook build` fails. A false table fails it the same
+way, with its chapter and line.
 
 A directive naming an unknown repo therefore breaks the book build. Annotation
 rot is caught by book CI rather than discovered by a reader.
@@ -66,5 +88,5 @@ fail fast. EPIC-06 recorded the decision not to unify these paths.
 
 # Citations
 
-[1] `bower/src/mdbook.rs`, `bower/src/mdbook_bower.rs`, `bower/src/render.rs`
-[2] [`bower-spec.md` §5.4](/references/bower-spec.md), `docs/EPIC-03_Preprocessor.md`
+[1] `bower/src/mdbook.rs`, `bower/src/mdbook_bower.rs`, `bower/src/render.rs`, `bower/src/repl.rs`, `bower/src/tables.rs`
+[2] [`bower-spec.md` §5.4, §17](/references/bower-spec.md), `docs/EPIC-03_Preprocessor.md`, `docs/EPIC-21_Bowery_Block.md`, `docs/EPIC-24_Parts.md`, `docs/EPIC-25_Repl.md`

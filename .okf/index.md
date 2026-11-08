@@ -15,15 +15,15 @@ replays them into deterministic git repositories — one commit per teaching ste
 
 # The domain
 
-* [The domain model](model/) - the vocabulary the kernel thinks in: directives, steps, plans, tree states, display markers, expectations, errors.
-* [Architecture](architecture/) - the pipeline, the domain-kernel pattern, the four crates, and the invariants each test suite proves.
+* [The domain model](model/) - the vocabulary the kernel thinks in: directives, steps, plans, tree states, display markers, fence parts, captured and run outputs, REPL transcripts, expectations, errors.
+* [Architecture](architecture/) - the pipeline, the domain-kernel pattern, the crates, the bowery block, and the invariants each test suite proves.
 
 # Using it
 
-* [The command surface](commands/) - `plan`, `build`, `verify`, `status`, `publish`, `push`.
+* [The command surface](commands/) - `plan`, `build`, `verify`, `status`, `publish`, `push`, `branch-report`.
 * [Configuration](config/) - `bower.toml` written by hand, `bower.lock` generated and reviewed.
-* [The books](books/) - the sample fixture, and the real book in flight.
-* [Operations](operations/) - the `make ayce` gate, the CI lanes, releases and the site branch.
+* [The books](books/) - the sample fixture, the real book in flight, and *Hell in a Cell*.
+* [Operations](operations/) - the `make ayce` gate, the CI lanes, figures, releases and the site branch.
 
 # Context
 

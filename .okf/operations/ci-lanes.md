@@ -1,17 +1,18 @@
 ---
 type: Playbook
-title: CI — the fast lane and the slow lane
-description: ci.yml splits the gate into five parallel jobs on every PR; slow.yml runs the tool-dependent lanes on main only, with fonts pinned by hand.
+title: CI — the fast lane, the slow lane, and figures
+description: ci.yml splits the gate into five parallel jobs on every PR; slow.yml runs the tool-dependent lanes on main only, with fonts pinned by hand; figures.yml re-proves the sample book's figures when their sources change.
 tags: [operations, ci, github-actions]
-timestamp: '2026-09-14T00:00:00Z'
+timestamp: '2026-11-07T00:00:00Z'
 ---
 
-# Two workflows
+# Three workflows
 
 | Workflow | Triggers | Contents |
 |---|---|---|
 | `ci.yml` | push to `main`, **every PR**, Mondays 06:30 UTC, dispatch | Five parallel jobs, each calling the Makefile target it mirrors. |
 | `slow.yml` | push to `main`, Mondays 06:00 UTC, dispatch — **not on PRs** | The tool-dependent lanes. |
+| `figures.yml` | push to `main` and PRs, **only when a figure's source changes**; dispatch; never scheduled | One job, `figures-check`. See [figures](/operations/figures.md). |
 
 Concurrency cancels superseded runs.
 
@@ -27,13 +28,25 @@ definition and a contributor's local sweep is the same sweep.
 
 # The slow lane
 
-`slow.yml` installs `mdbook`, `cargo-audit` and `cargo-deny` through
-`taiki-e/install-action`, **`pandoc` 3.11 pinned from its own release**,
+`slow.yml` installs `mdbook`, `cargo-audit`, `cargo-deny` and `wasm-pack`
+through `taiki-e/install-action`, **`pandoc` 3.11 pinned from its own release**,
 `typst` from its own release
 (see below), and **Libertinus 7.051 pinned from a GitHub release** — Ubuntu
 24.04 has no `fonts-libertinus` package. It sets `TYPST_FONT_PATHS`, asserts
 `typst fonts` can see `Libertinus Serif` and `DejaVu Sans Mono`, then runs
 `make check-dependencies`, `make slow`, and `make book`.
+
+`make book` builds chapter 8's [REPL](/model/repl.md) with the repo's
+`repl_build` — `wasm-pack build` — inside the bound step's tree, under the
+toolchain **the book** pins, not the one this repository pins. So the lane adds
+`wasm32-unknown-unknown` to both: it reads the pin out of
+`books/hello-playbook/bower.toml` with `sed` and installs that toolchain with
+the target, rather than copying the version into the workflow (7561c99).
+
+The book's pin matters to the test suite too: every test that runs a compiler
+first calls `Toolchain::ready()`, because two tests racing to install the pinned
+toolchain on a fresh rustup turned this lane red from 19 October 2026 until
+9ff8292. See [bower verify](/commands/verify.md).
 
 It does **not** build *Rust for Failures*. `make slow` verifies every
 `hello-playbook` step against a real compiler, recorded outputs included, so a
@@ -85,7 +98,18 @@ flaky or slow to fix:
 
 - `bin/check-dependencies` — one definition of what the repo needs, each with
   its install command. Required: `cargo`, `git`, `pandoc`, `typst`,
-  `cargo-audit`, `cargo-deny`. Optional (warn only): `mdbook`, `gh`.
+  `cargo-audit`, `cargo-deny`. Optional (warn only): `mdbook`, `gh`, `node`
+  (24.14.1), `mmdc`, `wasm-pack`, `npm` — the figures, the local servers, and
+  the bowery proof.
+- `bin/check-branches [--remote] [branch…]` — does every branch of **bower
+  itself** still build and pass its tests? Each branch's committed tree is
+  exported with `git archive | tar -m` into one scratch directory
+  (`$CHECK_BRANCHES_DIR`, default `$TMPDIR/bower-check-branches`): no checkout,
+  no worktree, no stash, and uncommitted changes are not what is tested.
+  `target/` survives between branches so dependencies compile once. The scratch
+  directory sits outside the repository because the verifier refuses a tree
+  nested in another cargo workspace. Its remote, per-book sibling is
+  [`bower branch-report`](/commands/branch-report.md).
 - `bin/security-scan` — `cargo audit`, then
   `cargo deny check advisories bans licenses sources`.
 - `bin/bookfiles` — walks the `<!-- bower … -->` markers under `books/` in
@@ -102,4 +126,5 @@ registries and git sources are denied; multiple versions warn.
 
 # Citations
 
-[1] `.github/workflows/ci.yml`, `.github/workflows/slow.yml`, `bin/`, `deny.toml`
+[1] `.github/workflows/ci.yml`, `.github/workflows/slow.yml`, `.github/workflows/figures.yml`, `bin/`, `deny.toml`
+[2] Commits 7561c99 (wasm-pack and the wasm target), 9ff8292 (`Toolchain::ready`), 4ad5e31 (`bin/check-branches`)

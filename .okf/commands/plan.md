@@ -19,7 +19,7 @@ prints one line per [step](/model/step.md), and writes
 [`bower.lock`](/config/bower-lock.md) to the book root.
 
 ```
-hello-playbook — 20 steps
+hello-playbook — 30 steps
   step-001-cargo-init          pass feat: a package that builds
   step-011-test-that-fails     test_fail test: greet should ignore stray whitespace (failing)
   step-013-wont-compile        compile_fail feat: scratch module (does not compile)

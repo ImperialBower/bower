@@ -3,7 +3,7 @@ type: Architecture
 title: The invariants
 description: The properties the system promises, each with the test suite that proves it — determinism, line-map exactness, verified failure, visible drift.
 tags: [architecture, invariants, testing]
-timestamp: '2026-09-09T00:00:00Z'
+timestamp: '2026-11-07T00:00:00Z'
 ---
 
 # Why this list matters
@@ -15,8 +15,12 @@ suite that would go red if the property stopped holding.
 |---|---|
 | **Determinism** — equal book in, byte-identical plan out. | `bower-testkit/tests/properties.rs` |
 | **Line-map exactness** — every displayed span's `LineRange` covers exactly that span's text in the materialized tree. | `bower-testkit/tests/properties.rs` |
-| **Errors, not surprises** — every broken fixture produces its named error, with chapter and line attached. | `bower-testkit/tests/corpus.rs` |
-| **Full state coverage** — the corpus exercises every op, expectation, and mechanism, and the report proves it. | `corpus_state_coverage_is_complete` |
+| **Errors, not surprises** — every broken fixture (59, covering 59 of 61 variants) produces its named error, with chapter and line attached. | `bower-testkit/tests/corpus.rs` |
+| **Full state coverage** — the corpus exercises every op, expectation, and mechanism (11 mechanisms), plus the exercise, capture × expect and line × expect axes, and the report proves it. Fence parts and REPL transcripts are not yet a mechanism, so that gap goes unflagged. | `corpus_state_coverage_is_complete` |
+| **Fence parts change nothing but the page** — cutting any `create` fence into parts leaves every tree the same; book parts never reach the plan. | `a_fence_cut_into_parts_is_the_same_write`, `plan_ignores_parts` |
+| **Captured output is stable** — `normalize` is idempotent and ignores ANSI and CRLF; `rewrite` round-trips through `plan` and touches nothing outside its fence. | `bower-testkit/tests/properties.rs` |
+| **Branches fold soundly** — every parent precedes its child; a branch head is the last step on its line; a merge with nothing new on main is the branch head. | `bower-testkit/tests/properties.rs` |
+| **A run output is the program's real output** — verified end to end, timeout and all. | `bower/tests/run_outputs.rs` |
 | **Replay determinism** — two `bower build` runs of an unchanged book produce identical SHAs, and a replay over a dirty directory matches one over an empty directory. | `bower/tests/determinism.rs` |
 | **Declared failures really fail** — `compile_fail` does not compile; `test_fail` compiles but fails its tests. An untrue expectation fails the build, naming chapter and line. | `bower/tests/verification.rs` |
 | **Drift is visible** — edit a chapter, delete a file, or drop a tag, and `bower status` names exactly what changed. | `bower/tests/status.rs` |

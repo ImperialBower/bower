@@ -1,11 +1,12 @@
 # Roadmap
 
 Where the project is, and where the spec says it is going. Phases 1 to 4 are
-built; everything below M1 on the publishing ladder is design, not code.
+built, plus EPICs 09–25's surfaces; everything below M1 on the publishing
+ladder is design, not code.
 
 # Status
 
-* [The build plan — phases 1 to 6](phases.md) - what is built, which EPICs closed, and where Phase 5 actually stands.
+* [The build plan — phases 1 to 6, and the EPICs](phases.md) - what is built, the status of EPIC-01 to EPIC-25, and where Phase 5 actually stands.
 * [Open work — backlog and technical debt](open-work.md) - a dated snapshot; the live files move faster.
 
 # Designed, not built

@@ -3,7 +3,7 @@ type: CLI Command
 title: bower status
 description: The drift report between book, lock, built repository, and rendered site — with absence carefully distinguished from drift so it is safe in CI on a fresh checkout.
 tags: [command, drift, ci]
-timestamp: '2026-09-09T00:00:00Z'
+timestamp: '2026-11-07T00:00:00Z'
 ---
 
 # Usage
@@ -54,18 +54,36 @@ That is what makes the command safe to run in CI on a fresh checkout: an
 unplanned book and an unbuilt repo report themselves and exit 0. Real drift
 prints `something is out of date` on stderr and exits non-zero.
 
-# The site fingerprint covers prose
+# The site fingerprint covers everything the site is made from
 
 ```
-site_fingerprint(book, lock) = digest(lock_text ++ each chapter.path ++ chapter.text)
+site_fingerprint(book, lock, assets) = digest(
+    lock_text
+ ++ each chapter.path ++ chapter.text
+ ++ each part's title ++ first chapter      (only when the book has parts)
+ ++ each asset's path ++ bytes)             (only when it has assets)
 ```
+
+`assets` comes from `site_assets`: every non-chapter file under `src/` (the
+figures, images), then `book.toml` and `theme/**`, which only the HTML book
+loads. Parts and assets go last, and only when present, so a book without them
+keeps the fingerprint it had before they were counted.
 
 Deliberately **not the lock alone**. The lock omits commit subjects and prose,
 so before this was fixed, editing a paragraph or changing a `msg=` left the site
 reporting in-sync while serving different text — found live on 2 September 2026.
+The same reasoning later pulled in the assets (e090537) and `book.toml` plus
+the theme (547bac1): a figure or a stylesheet edit now turns the site `STALE`.
 
 The asymmetry is stated in the source: a false "stale" costs a re-render; a
 false "in sync" serves the wrong book.
+
+# The fix hint
+
+When something is stale, `status` prints the commands that fix it — as
+`cargo run -q -p bower -- --book <dir> plan` (or `build -o …`, `publish
+--target html -o …`), not `bower …`. Bower is not installed anywhere; it is run
+from this workspace, so the hint is the command that works there (58f3afb).
 
 # Reading tags without gix
 
@@ -75,5 +93,5 @@ a bug with it."* The cost is the honest `TagsPacked` admission.
 
 # Citations
 
-[1] `bower/src/status.rs`, `bower/tests/status.rs`, `bower/tests/site.rs`
+[1] `bower/src/status.rs`, `bower/src/publish.rs` (`site_fingerprint`, `site_assets`), `bower/src/main.rs`, `bower/tests/status.rs`, `bower/tests/site.rs`
 [2] `docs/EPIC-04_Status.md`, `docs/EPIC-08_Site.md`

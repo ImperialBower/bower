@@ -3,7 +3,7 @@ type: CLI Command
 title: bower push
 description: Publishes a built repository, its rendered site, and its release — reporting and changing nothing without --execute, and refusing to force-push over anything it did not generate.
 tags: [command, publishing, safety, github]
-timestamp: '2026-09-09T00:00:00Z'
+timestamp: '2026-11-07T00:00:00Z'
 ---
 
 # Usage
@@ -42,13 +42,63 @@ and what is checked.
 Under `--execute`:
 
 1. Create the remote repository, if needed.
-2. Push the code and tags.
-3. Publish the site to `site_branch`, then enable Pages **only if the branch was
-   created this run, or Pages is not yet serving it** — so a run that pushed
-   the branch and then failed to enable Pages is finished by the next one. The
-   plan reads Pages after the gate, and the dry run says what will be done.
+2. Run the **schedule** — the code, branches, pull requests, and tags (below).
+3. Publish the site to `site_branch`, then settle Pages (below).
 4. Create the release **last** — *"because a release pointing at a tag nobody
    can fetch is worse than no release."*
+
+The dry run prints every one of these — the schedule's lines and a
+`pages <action>` line included — and sends nothing.
+
+# The schedule (EPIC-09)
+
+`bower/src/schedule.rs` is pure: the plan, what the remote's branches point at,
+what the built repository's branches point at, and what the forge says about
+pull requests go in; an ordered list of `Move`s comes out.
+
+| Move | Does |
+|---|---|
+| `Branch { name }` | Push a book branch to the remote branch of the same name. |
+| `Main { at, stone_for }` | Move the remote's `main` to the commit tagged `at` — its head, or a stepping stone so `stone_for`'s PR opens against the right base. |
+| `DefaultMain` | Make `main` the repository's default branch. |
+| `OpenPr` / `EditPr` | Open or edit a declared [pull request](/model/pull-request.md). |
+| `Tags` | Push every tag, forced. **Always last.** |
+
+A run of branch moves plus the `Main` move right after it go out as **one
+atomic push** (`atomic_batch`), each ref leased with `--force-with-lease`
+against what the remote held when planned: an open PR survives a rebuild only
+when head and base move together. A failure mid-run puts `main` back, or
+reports it stranded.
+
+# The site branch, and Pages
+
+**Refused before any forge call** (`site_branch_problem`, a3be000): a
+`site_branch` that is `main` or one of the book's branches, since the site
+would replace that branch on every push; and any name `branch_name_problem`
+refuses in a chapter — `--mirror`, `-x`, names with spaces or `..`.
+
+**Never a bare argument to git.** The site is staged in a scratch repository on
+a local branch with the fixed name `site`, and pushed by `site_push_args` as
+`push --force <url> HEAD:refs/heads/<branch>`, so the configured name reaches
+git only inside a refspec. A bare `--mirror` would be read as the option and
+delete every remote ref the staging repository lacks — the guard behind the
+refusal, should the refusal ever be bypassed.
+
+**Pages** (`pages_action`): the rule is *never take a served site away from its
+owner*.
+
+| Pages state | `PagesAction` |
+|---|---|
+| Not set up | `Create`, pointing at the site branch |
+| Set up, never built | `Repoint` — nobody's yet |
+| Already serving this branch | `BuildOnly` |
+| Serving anything else | `LeaveAlone { serving }`, and say so |
+
+A branch this run creates gets whatever that decides. A branch that already
+exists gets a call **only while Pages is not serving it** (`Create` or
+`Repoint`), so a run that pushed the branch and then failed to enable Pages is
+finished by the next one (`planned_pages`, 129c5ff). A branch Pages already
+serves gets nothing: the push itself triggers the build.
 
 # Half-configured is an error, not a silence
 
@@ -73,7 +123,9 @@ The site is likewise Blocked when it was never rendered or is
 
 `NotConfigured { repo }` (no `github` key — it says the book does not publish
 that repo and never dials out) | `Blocked { repo, reason }` |
-`Ready { repo, remote, branch, tags, create, site, release }`.
+`Ready { repo, remote, branch, tags, schedule, remote_heads, create, site, release }`,
+where `remote_heads` is what the remote's branches pointed at when planned —
+the first lease of every ref the run pushes.
 
 # Known gaps
 
@@ -83,5 +135,6 @@ ignores lock drift. All three are open items in `docs/TECHNICAL_DEBT.md`.
 
 # Citations
 
-[1] `bower/src/push.rs`, `bower/src/forge.rs`, `bower/src/trailers.rs`
-[2] `docs/EPIC-05_Push.md`, `docs/EPIC-08_Site.md`
+[1] `bower/src/push.rs`, `bower/src/schedule.rs`, `bower/src/forge.rs`, `bower/src/trailers.rs`
+[2] `docs/EPIC-05_Push.md`, `docs/EPIC-08_Site.md`, `docs/EPIC-09_Branches.md`
+[3] Commits a3be000 (site branch hardening), 129c5ff (Pages retry)
