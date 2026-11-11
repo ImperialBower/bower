@@ -141,6 +141,29 @@ fn run__a_broken_claim_leaves_the_run_unjudged() {
     assert!(!stderr.contains("has drifted"), "{stderr}");
 }
 
+/// `--record` never writes a REPL transcript (only the author can place
+/// replies between inputs), so a drifted one must still fail the run.
+#[test]
+fn record__a_drifted_transcript_still_fails() {
+    let root = scratch("record-repl");
+    let b = root.join("b");
+    book(
+        &b,
+        "",
+        "# Greet\n\n\
+         <!-- bower repo=\"deck\" step=\"greet\" file=\"greet.sh\" -->\n\n\
+         ```sh\nwhile read name; do echo \"Hi, $name!\"; done\n```\n\n\
+         <!-- bower repo=\"deck\" repl=\"sh greet.sh\" -->\n\n\
+         ```text\n> Ada\nHello, Ada!\n```\n",
+    );
+    let out = verify(&b, &root.join("w"), &["--record"]);
+    let (stdout, stderr) = texts(&out);
+    assert!(!out.status.success(), "{stdout}\n{stderr}");
+    assert!(!stdout.contains("every claim holds"), "{stdout}");
+    assert!(stderr.contains("transcript"), "{stderr}");
+    assert!(stderr.contains("has drifted"), "{stderr}");
+}
+
 #[test]
 fn run__record_fills_an_empty_fence() {
     let root = scratch("record");

@@ -304,7 +304,8 @@ impl Tables {
             .map(|c| c.as_os_str().to_string_lossy())
             .collect::<Vec<_>>()
             .join("/");
-        let text = std::fs::read_to_string(root.join(&path))
+        let text = crate::materialize::BookFile::read(root, &name)
+            .and_then(|bytes| String::from_utf8(bytes).map_err(std::io::Error::other))
             .map_err(|e| fail(format!("cannot read {value}: {e}")))?;
         let hand = pkcore::hand_history::HandHistory::from_yaml(&text)
             .map_err(|e| (Some(name.clone()), Self::problem("hand", e.to_string())))?;
@@ -627,6 +628,27 @@ mod tables_tests {
         let problems = Fixture::problems(&[("src/prelude/why.md", &text)]);
         let shown = problems[0].to_string();
         assert!(shown.contains("outside src/"), "{shown}");
+    }
+
+    /// Lexically under `src/`, but a symlink to a file outside the book.
+    #[cfg(unix)]
+    #[test]
+    fn find__a_hand_symlinked_out_of_the_book_is_refused() {
+        let root = std::env::temp_dir().join("bower-tables-hand-symlink");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("src/hands")).unwrap();
+        std::fs::create_dir_all(root.join("src/bowery")).unwrap();
+        std::fs::copy(
+            Fixture::root().join("src/bowery/package.json"),
+            root.join("src/bowery/package.json"),
+        )
+        .unwrap();
+        let outside = std::env::temp_dir().join("bower-tables-hand-outside.yaml");
+        std::fs::copy(Fixture::root().join("src/hands/the_hand.yaml"), &outside).unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("src/hands/the_hand.yaml")).unwrap();
+        let problems = Tables::find([("src/prelude/why.md", THE_HAND)], &root).unwrap_err();
+        let shown = problems[0].to_string();
+        assert!(shown.contains("leaves the book"), "{shown}");
     }
 
     #[test]

@@ -168,7 +168,8 @@ impl BookLoader {
     ///
     /// # Errors
     ///
-    /// [`LoadError::UnsafeAsset`] for a `src` that leaves the book, and
+    /// [`LoadError::UnsafeAsset`] for a `src` that leaves the book, by its
+    /// spelling or through a symlink, and
     /// [`LoadError::Read`] for a file that is there but cannot be read.
     pub fn with_assets(&self, mut book: BookSource) -> Result<BookSource, LoadError> {
         for src in book.copy_sources() {
@@ -177,11 +178,17 @@ impl BookLoader {
                 reason: e.to_string(),
             })?;
             let path = self.root.join(&src);
-            match std::fs::read(&path) {
+            match crate::materialize::BookFile::read(&self.root, &src) {
                 Ok(bytes) => {
                     book.assets.insert(src, bytes);
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) if e.kind() == std::io::ErrorKind::InvalidInput => {
+                    return Err(LoadError::UnsafeAsset {
+                        src,
+                        reason: e.to_string(),
+                    });
+                }
                 Err(source) => return Err(LoadError::Read { path, source }),
             }
         }
@@ -621,6 +628,39 @@ mod loader_tests {
         let err = BookLoader::new(&dir).load().unwrap_err();
         assert!(matches!(err, LoadError::UnsafeAsset { .. }), "{err:?}");
         assert!(err.to_string().contains("../../../../etc/hosts"), "{err}");
+    }
+
+    /// `check_path` judges the spelling; a symlink in a cloned book spells a
+    /// safe path and points anywhere. Its bytes would land in the pushed repo.
+    #[cfg(unix)]
+    #[test]
+    fn loader__refuses_a_copy_src_that_is_a_symlink_out_of_the_book() {
+        let secret = std::env::temp_dir().join("bower-loader-copy-secret.txt");
+        std::fs::write(&secret, b"not the book's\n").unwrap();
+        let dir = CopyBook::at("bower-loader-copy-symlink", "code/lib.rs", &[]);
+        std::fs::create_dir_all(dir.join("code")).unwrap();
+        std::os::unix::fs::symlink(&secret, dir.join("code/lib.rs")).unwrap();
+        let err = BookLoader::new(&dir).load().unwrap_err();
+        assert!(matches!(err, LoadError::UnsafeAsset { .. }), "{err:?}");
+        assert!(err.to_string().contains("code/lib.rs"), "{err}");
+    }
+
+    /// A link that stays inside the book is the author's own business.
+    #[cfg(unix)]
+    #[test]
+    fn loader__reads_a_copy_src_symlinked_inside_the_book() {
+        let dir = CopyBook::at(
+            "bower-loader-copy-symlink-in",
+            "code/lib.rs",
+            &[("shared/lib.rs", b"pub struct Session;\n")],
+        );
+        std::fs::create_dir_all(dir.join("code")).unwrap();
+        std::os::unix::fs::symlink("../shared/lib.rs", dir.join("code/lib.rs")).unwrap();
+        let book = BookLoader::new(&dir).load().unwrap();
+        assert_eq!(
+            book.assets.get("code/lib.rs").map(Vec::as_slice),
+            Some(&b"pub struct Session;\n"[..])
+        );
     }
 
     #[test]

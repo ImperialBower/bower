@@ -112,6 +112,35 @@ pub fn check_path(path: &str) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Reading a file a chapter names, from inside the book.
+pub struct BookFile;
+
+impl BookFile {
+    /// The bytes of `rel` under `root`, refused when it resolves outside
+    /// `root`. [`check_path`] judges how a path is spelled; a symlink in a
+    /// cloned book spells a safe path and points anywhere, and what is read
+    /// here can end up in a pushed repository. A link that stays inside the
+    /// book is followed.
+    ///
+    /// # Errors
+    ///
+    /// [`std::io::ErrorKind::InvalidInput`] for a path that leaves the book,
+    /// and any read error, `NotFound` included, as it comes.
+    pub fn read(root: &Path, rel: &str) -> std::io::Result<Vec<u8>> {
+        let resolved = root.join(rel).canonicalize()?;
+        if !resolved.starts_with(root.canonicalize()?) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!(
+                    "`{rel}` leaves the book through a symlink, to {}",
+                    resolved.display()
+                ),
+            ));
+        }
+        std::fs::read(resolved)
+    }
+}
+
 /// [`check_path`] for every path in a tree.
 ///
 /// # Errors

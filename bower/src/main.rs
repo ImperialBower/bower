@@ -588,11 +588,9 @@ fn run_verify(
         }
     }
 
-    let (drifted, unrecorded) = if record {
-        (0, 0)
-    } else {
-        print_output_problems(&reports)
-    };
+    // `--record` has just written every output it can; a REPL transcript is
+    // not one of them (`Recording::from_reports`), so its problems still count.
+    let (drifted, unrecorded) = print_output_problems(&reports, record);
     let (unstarted, timed_out) = print_run_failures(&reports);
     if broken_total + drifted + unrecorded + unstarted + timed_out == 0 && !false_tables {
         println!("\nevery claim holds");
@@ -692,10 +690,15 @@ fn warn_unpinned(report: &VerifyReport) {
 }
 
 /// The report for every output that is not what the book holds. Returns
-/// (drifted, not recorded).
-fn print_output_problems(reports: &[VerifyReport]) -> (usize, usize) {
+/// (drifted, not recorded). After `--record` (`recorded`), only REPL
+/// transcripts, which recording never writes.
+fn print_output_problems(reports: &[VerifyReport], recorded: bool) -> (usize, usize) {
     let (mut drifted, mut unrecorded) = (0, 0);
-    for (v, o) in reports.iter().flat_map(VerifyReport::outputs) {
+    for (v, o) in reports
+        .iter()
+        .flat_map(VerifyReport::outputs)
+        .filter(|(_, o)| !recorded || o.repl)
+    {
         let record = format!("bower verify --record --step {}", v.id);
         match &o.result {
             OutputResult::Drifted(d) => {

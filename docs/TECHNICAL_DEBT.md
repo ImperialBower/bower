@@ -400,8 +400,11 @@ was not shown to occur.
 
 **Verdicts that lie**
 
-- [ ] 🤖 **`verify --record` says "every claim holds" over a drifted REPL
-  transcript.** With `--record`, `(drifted, unrecorded)` is set to `(0, 0)`
+- [x] 🤖 ~~**`verify --record` says "every claim holds" over a drifted REPL
+  transcript.**~~ Closed 11 November 2026, test first
+  (`record__a_drifted_transcript_still_fails`): after recording,
+  `print_output_problems` still reports the REPL transcripts it could not
+  write. With `--record`, `(drifted, unrecorded)` is set to `(0, 0)`
   and the problems are not printed (`bower/src/main.rs:591`), on the
   assumption that recording fixed them. `Recording::from_reports` skips
   `repl` outputs by design (`bower/src/record.rs:38`), so a changed reply is
@@ -462,7 +465,12 @@ was not shown to occur.
 
 **Book input reaching a file, a command or a page**
 
-- [ ] 🤖 **`op="copy"` `src=` and a table's `hand:` follow symlinks.** Both
+- [x] 🤖 ~~**`op="copy"` `src=` and a table's `hand:` follow symlinks.**~~
+  Closed 11 November 2026, test first: both read through
+  `materialize::BookFile::read`, which canonicalises and refuses a path
+  that resolves outside the book; a link inside the book still works.
+  (`loader__refuses_a_copy_src_that_is_a_symlink_out_of_the_book`,
+  `find__a_hand_symlinked_out_of_the_book_is_refused`.) Both
   pass a lexical check (`check_path`, `normal` + `starts_with("src")`), then
   read through `root.join(…)` (`bower/src/loader.rs:180`,
   `bower/src/tables.rs:307`). A symlink in a cloned book
