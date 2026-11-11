@@ -35,6 +35,11 @@
 > REPL control's unscripted browser check, and the free-function count. No
 > other item was re-read against the code; the deep review was not re-run.
 >
+> 11 November 2026 at `0f14e80`: the deep review re-ran over the whole
+> workspace — twenty-seven new 🤖 items under § Deep review, 11 November
+> 2026, and new evidence on `ConflictingRepoInStep` (it cannot fire). Older
+> items were not re-read.
+>
 > There are **no `TODO`, `FIXME`, `HACK`, or `XXX` markers anywhere in this
 > codebase**, so nothing here came from a code comment. (The one `TODO` in the
 > repo is book prose — `books/rust4failures/src/prelude/ch00e-the_plan.md:46` —
@@ -379,6 +384,197 @@
 
 <!-- Promote good ones up to "Tracked debt", delete the rest. -->
 
+### Deep review, 11 November 2026
+
+The whole workspace at `0f14e80`, split four ways as on 15 September
+(kernel and testkit; push, forge and branch report; publish, render and the
+REPL; replay, verify and `main`), with this file as the do-not-repeat list
+and `bower-spec.md` plus the EPICs as the standard. Aimed at what landed
+since: parts, `output="run"`, the REPL control, `op="copy"`, the bowery
+block, branch reports. Twenty-nine findings came back; every one was
+re-read against the cited lines. Two (the REPL reply side, from two
+reviewers) are merged into one; one is new evidence on an existing item
+(`ConflictingRepoInStep`, above). Nothing was run or reproduced. *Confirmed*
+means the mechanism was read in the code; *plausible* means the trigger
+was not shown to occur.
+
+**Verdicts that lie**
+
+- [ ] 🤖 **`verify --record` says "every claim holds" over a drifted REPL
+  transcript.** With `--record`, `(drifted, unrecorded)` is set to `(0, 0)`
+  and the problems are not printed (`bower/src/main.rs:591`), on the
+  assumption that recording fixed them. `Recording::from_reports` skips
+  `repl` outputs by design (`bower/src/record.rs:38`), so a changed reply is
+  neither written nor counted: exit 0 where a plain `verify` fails.
+  Suggested: after recording, still count and print the drifted outputs it
+  did not write. No test runs `--record` over a REPL cell. *Confirmed.*
+- [ ] 🤖 **A REPL transcript is judged with `[...]` elision and untidied
+  replies.** EPIC-25 (line 293) says replies are compared "with no elision";
+  Decision 7 routed them through `judge_output` → `drift`, so a `[...]` reply
+  is a wildcard, and replies are flattened into one list, so a reply under
+  the wrong input still matches. `ReplCell::expected()`
+  (`bower-core/src/plan.rs:174`) is never `capture::tidy`'d, unlike
+  `bind_outputs` (`plan.rs:698`), so a trailing blank line or a trailing
+  space an editor strips is permanent drift. Suggested: tidy the reply list's
+  ends at plan time; refuse `[...]` in a reply and judge per exchange — or
+  write the departure into EPIC-25's corrigendum. *Confirmed.*
+- [ ] 🤖 **`Verifier` with `jobs == 0` verifies nothing and passes.**
+  `jobs.min(steps.len())` spawns no worker (`bower/src/verify.rs:570`),
+  `run_steps` returns no results and the `zip` at 678 yields an empty,
+  clean report. The CLI guards `--jobs 1..`; `Verifier::jobs` is a `pub`
+  field. Suggested: `jobs.max(1)`, and an error if fewer results than steps
+  come back. *Confirmed; library API only.*
+- [ ] 🤖 **Any I/O fault while running a program is blamed on the author's
+  command.** `Program::run` maps `pipe()`, `try_wait` and reader failures to
+  the same `VerifyError::Io` as a failed spawn; `Fed::judge`
+  (`verify.rs:856`) and `run_step` turn every `Io` into `CouldNotRun`, worded
+  as "split on spaces and started without a shell". Suggested: only
+  `NotFound`/`PermissionDenied` at spawn is `CouldNotRun`; the rest is fatal.
+  *Confirmed; rare.*
+- [ ] 🤖 **`--record` writes by line numbers from a plan that may be
+  stale.** Verification takes minutes; `Recording::apply` re-reads the
+  chapters afterwards and rewrites at the old line. A chapter saved in
+  between gets an unrelated fence rewritten, or nothing, while "recorded n
+  output(s)" counts `recs.len()`. `e537dc7` fixed a torn write, not this.
+  Suggested: check that `r.line` still holds an `output=` directive, or
+  refuse when a chapter's text changed. (`bower/src/main.rs:361`)
+  *Plausible.*
+- [ ] 🤖 **The timeout does not bound the output drain.** The deadline is
+  polled against `try_wait` only; `drain.join()` (`verify.rs:958`) waits
+  without one. A process outside the group (`setsid`, a daemonised helper)
+  that inherited the pipe keeps it open and `verify` hangs — the hang the
+  timeout exists to stop. Suggested: receive the drain on a channel with a
+  grace period; test with `setsid sleep 30 &`. *Plausible.*
+- [ ] 🤖 **The site fingerprint ignores `bower.toml`.** `site_fingerprint`
+  (`bower/src/publish.rs:1105`) hashes the lock, chapters, parts and
+  `src/**`, `book.toml`, `theme/**`. Editing a link template (`blob`,
+  `commit`, `error_code`, …) or `repl_build` changes every footer or the
+  shipped wasm, and `status` still calls the site in sync. Suggested: fold
+  the link templates and `repl_build` (or the file's bytes) into the
+  fingerprint, keeping old fingerprints for unchanged books. *Confirmed.*
+- [ ] 🤖 **`status` drift is wrong after `git gc`.** `TagsPacked` fires only
+  when no loose tag exists (`bower/src/status.rs:156`); packed tags plus one
+  loose one report every packed tag missing. Branches (172–181) have no
+  packed-refs check at all. The file walk at 194 reads all of `.git/objects`
+  into memory before filtering `.git/` out at 211. Suggested: treat refs as
+  unknowable (or parse them) whenever `packed-refs` exists; skip `.git` in
+  the walk. *Confirmed.*
+
+**Book input reaching a file, a command or a page**
+
+- [ ] 🤖 **`op="copy"` `src=` and a table's `hand:` follow symlinks.** Both
+  pass a lexical check (`check_path`, `normal` + `starts_with("src")`), then
+  read through `root.join(…)` (`bower/src/loader.rs:180`,
+  `bower/src/tables.rs:307`). A symlink in a cloned book
+  (`code/x -> ~/.ssh/id_rsa`) is copied into the generated repo and pushed.
+  The path is chosen by chapter text, so this is in the scope of
+  `DEFECT_Path_Traversal.md` and worse than the open `template/` symlink item.
+  Suggested: one helper beside `check_path` that refuses symlinks
+  (`symlink_metadata`) or canonicalises and checks the root; a traversal
+  test. *Confirmed.*
+- [ ] 🤖 **`read_dir_recursive` follows symlinks in a fetched tree.**
+  `branch_report::run_branch` (`bower/src/branch_report.rs:712`) walks a tree
+  extracted from the remote with `path.is_dir()` + `fs::read`
+  (`bower/src/materialize.rs:50`). A dangling link turns the row into
+  `ERROR`; a link to `/` reads the machine into memory; a FIFO hangs. Only
+  the toolchain files are needed. Suggested: `entry.file_type()`, never
+  follow; read only the pin files. *Confirmed.*
+- [ ] 🤖 **The site push stages in a predictable directory and leaks it.**
+  `temp_dir()/bower-site-<pid>` (`bower/src/forge.rs:842`): on a shared
+  `/tmp`, a pre-created `.git/config` or hook runs under `git commit`.
+  Every early return before 893 skips the cleanup. `fresh_work_dir`
+  (`branch_report.rs:246`) already closes this. Suggested: use it, with a
+  drop guard. *Confirmed; exploit plausible.*
+- [ ] 🤖 **The site commit picks up the user's global git config.**
+  `git add -A` honours `core.excludesFile`, so a globally ignored `*.map` or
+  `build/` is silently not committed while `count_files` still counts the
+  staging dir; `commit.gpgsign` and `core.hooksPath` apply to the
+  `bower@invalid` commit (`forge.rs:861–879`). Suggested:
+  `-c commit.gpgsign=false -c core.hooksPath=/dev/null -c core.excludesFile=`,
+  and count from `git ls-files`. *Confirmed.*
+- [ ] 🤖 **A `run=`/`repl=` command reaches inline HTML raw.** The caption
+  `format!("$ {command}")` sits inside `<span><sub>…</sub></span>`
+  (`bower/src/render.rs:792`), parsed as inline markdown: `<name>` vanishes,
+  `a*b*c` becomes emphasis. The branch-name fix's class. Suggested: a code
+  span sized to the content, or escape. *Confirmed by reading.*
+- [ ] 🤖 **File paths in link URLs are not percent-encoded.** `subst` and
+  `full_file_url` (`render.rs:603–619`, `1029`) put `{path}` in raw; a space,
+  `)` or `#` in a step file name breaks the link. `branch_link` got
+  `encode_url_unsafe`; paths did not. The table's `[Play this table]` link
+  (`tables.rs:441–462`) has the same gap for a chapter stem. *Confirmed.*
+- [ ] 🤖 **A blank line in a REPL transcript breaks its HTML block.** The
+  log is one `<pre>` inside a `<div>` (`bower/src/repl.rs:83`); CommonMark
+  ends the block at a blank line, so the rest of the log renders as
+  markdown and `repl.js` replays a truncated log. The comment at 76 knows
+  the rule. Suggested: escape newlines into an attribute as
+  `WholeFile::attr` does. *Plausible — depends on blank reply lines being
+  kept.*
+- [ ] 🤖 **`rebase_asset_links` is not markdown-aware.** It scans for `](`
+  up to the first `)` (`bower/src/publish.rs:634`): an image link shown
+  inside a fence is rewritten, `a_(1).png` is cut short, and `[x]: …`
+  references and `<img src>` are never rebased. Suggested: skip fences
+  (`render::fence_width`), balance parentheses, handle reference lines.
+  *Confirmed by reading.*
+- [ ] 🤖 **Branch-report failure output can break its fence.** A ` ``` `
+  line in compiler or test output closes the ` ```text ` fence
+  (`branch_report.rs:978`), and later `###` headings render as prose.
+  Suggested: a fence longer than any backtick run in the output. *Plausible.*
+- [ ] 🤖 **`read_site_marker` interpolates the branch raw into a URL.**
+  `contents/.bower-site?ref={branch}` (`forge.rs:775`); `site_branch_problem`
+  allows `& # % ? +`. Suggested: percent-encode or refuse them. *Low.*
+- [ ] 🤖 **wasm-bindgen `snippets/` are not copied.** `Repl::collect` keeps
+  top-level files only (`repl.rs:226`, `is_file()`); a crate with `inline_js`
+  imports `./snippets/…`, the import 404s, and `repl.js:79` falls back to
+  the static log without a word. *Plausible.*
+
+**Kernel**
+
+- [ ] 🤖 **`copy_sources` misses an `op="copy"` that arrives by
+  `include=`.** It reads only the chapter's own directive
+  (`bower-core/src/source.rs:91`); `Block::resolve` later overlays the
+  library's `op`/`src`, and `apply_copy` raises `AssetMissing` for a file
+  that exists. Suggested: parse include defaults too, or refuse `src` in a
+  library default. *Confirmed.*
+- [ ] 🤖 **An explicit `step=` equal to an earlier auto id makes a duplicate
+  step id.** `group()` (`bower-core/src/step.rs:76`) ignores
+  `used_ids.insert`'s result; `by_id`, `order()` and the fold keep the last,
+  so `after=`/`from=` resolve ambiguously. The reverse order is handled.
+  Suggested: error on the collision, or reserve explicit ids first.
+  *Confirmed; rare and silent.*
+- [ ] 🤖 **A later part can anchor inside an earlier part's elided tail.**
+  The floor (`bower-core/src/plan.rs:357`) is the end of the previous part's
+  *shown* span, not its whole fence; with `show=` the next part's
+  `find_window` can match a hidden line. Neither property test compares
+  ranges. Suggested: floor at the fence's last repo line; a property that
+  part ranges increase. *Plausible.*
+- [ ] 🤖 **Blank free-text values pass.** Only `part`, `repl` and `prompt`
+  refuse `""` (`bower-core/src/directive.rs:321`): `file=""`, `step=""`
+  (every such block one step), `exercise=""`, `pr=""` go through; a
+  duplicate key is last-wins. Suggested: extend the check; a duplicate-key
+  error. *Low.*
+- [ ] 🤖 **`ReplReplyBeforeInput` names `> ` whatever `prompt=` says.**
+  (`bower-core/src/lib.rs:609`.) Suggested: carry the prompt in the
+  variant. *Low.*
+
+**Scratch and coverage**
+
+- [ ] 🤖 **A branch report keeps its scratch directory on every real
+  run.** The default `--work` is removed only when nothing FAILs
+  (`bower/src/main.rs:268`); *Rust for Failures* always has declared-FAIL
+  rows, so one tree and one full `target-NNN` per ref stays in `$TMPDIR`
+  each run. Suggested: always delete `target-*`; keep only ERROR trees.
+  *Confirmed.*
+- [ ] 🤖 **Coverage counts REPL blocks as tree blocks and knows no new
+  mechanism.** `absorb` (`bower-testkit/src/coverage.rs:133`) skips play,
+  exercise, PR and output blocks but not `repl`; `Mechanism::all()` has no
+  Parts, Repl or Copy, so deleting every fixture of those leaves
+  `is_complete()` green. *Confirmed.*
+- [ ] 🤖 **Untested public behaviour from the new work.** REPL: no CLI test,
+  none for `prompt=`, a panic, a timed-out transcript or `--record`.
+  `Repl::collect`: dotfiles, subdirectories. `traversal.rs`: no symlink
+  case for `op="copy"`. `Verifier::run` with `jobs` 0 or above the step
+  count.
+
 ### Sweep, 10 November 2026
 
 A `/backlog` sweep, not a code review.
@@ -591,6 +787,11 @@ eleven are open.
   variant to have a broken fixture. Suggested: add a two-repo `broken()`
   fixture, and have the corpus fail when a variant has none.
   (`bower-core/src/step.rs:115`)
+  *11 November 2026:* no fixture can reach it. `group()` keys `by_key` on
+  `(repo, id)` (`step.rs:76`), so `merge_into` only ever sees one repo and
+  the `block.repo != step.repo` branch is dead; one id in two repos makes two
+  steps, silently. Either delete the variant or key on id alone. See
+  § Deep review, 11 November 2026.
 - [ ] 🤖 **`push_tree` reports a file count as `PushOutcome::tags`.**
   (`bower/src/forge.rs:837`). `FakeForge::push_tree` returns `tags: 0`, so
   nothing notices, and the only reader (`bower/src/main.rs:809`) knows the
