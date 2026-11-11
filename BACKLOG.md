@@ -198,7 +198,7 @@ Carried from the EPIC corrigenda. Detail and file references in
 - [ ] Nothing reports whether a *published artifact* is current — `status` covers the lock, the repo, and the site, but not the PDF or epub
 - [ ] An SVG epub cover is legal but unevenly supported; no reader has been tested
 - [ ] 🤖 Two notes on the verify worker pool: Ctrl-C no longer reaches a running step (the price of the timeout's process group), and old work directories keep a stale `target/`
-- [ ] 🤖 Ten open findings from the 15 September 2026 deep review ([`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md) § Automated review findings). The worst: `verify --record` rewriting chapters in place (the timeout finding closed 18 September)
+- [ ] 🤖 Nine open findings from the 15 September 2026 deep review ([`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md) § Automated review findings). The timeout finding closed 18 September; `verify --record` rewriting chapters in place closed 10 November (staged, then renamed)
 - [ ] EPIC-09 left thirteen debt items. Two can strand a live repository: a push interrupted while main stands on a stepping stone leaves the remote failing the marker gate for good, and the gate reads `STEPS.md` from the forge's default branch rather than `main`. Most of the rest are edges no book reaches yet: an all-branch book, a branch named like a `-end` tag, unescaped `|` and `)` in branch names and PR titles, and one mistake reported twice. One is nearly free since slice 2: naming remote branches the book dropped, because `schedule` already reads every remote head.
 
 ## Open questions — decisions, not code

@@ -7,7 +7,7 @@
 //! (EPIC-11 Decision 5). A broken step's output is never written (Decision 6).
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use bower_core::prelude::rewrite;
 
@@ -77,17 +77,83 @@ pub fn apply(texts: &BTreeMap<String, String>, recs: &[Recording]) -> BTreeMap<S
 /// anything is written: chapter paths come from the book, which is not trusted
 /// to name only its own files (`docs/DEFECT_Path_Traversal.md`).
 ///
+/// This is the only code path that edits an author's source, so no chapter is
+/// ever truncated in place. Every chapter is first written in full to a
+/// temporary sibling; only when all of them are written is each renamed over
+/// its chapter. A failed write leaves every chapter as it was, and a process
+/// killed partway leaves each chapter either old or new, never cut short.
+///
 /// # Errors
 ///
-/// An unsafe path (`InvalidInput`), or a failed write.
+/// An unsafe path (`InvalidInput`), or a failed write or rename.
 pub fn write_chapters(book_root: &Path, changed: &BTreeMap<String, String>) -> std::io::Result<()> {
     for path in changed.keys() {
         check_path(path)?;
     }
+    let mut staged = Vec::with_capacity(changed.len());
     for (path, text) in changed {
-        std::fs::write(book_root.join(path), text)?;
+        match StagedChapter::stage(&book_root.join(path), text) {
+            Ok(s) => staged.push(s),
+            Err(e) => {
+                staged.iter().for_each(StagedChapter::discard);
+                return Err(e);
+            }
+        }
+    }
+    let mut pending = staged.iter();
+    while let Some(s) = pending.next() {
+        if let Err(e) = s.commit() {
+            s.discard();
+            pending.for_each(StagedChapter::discard);
+            return Err(e);
+        }
     }
     Ok(())
+}
+
+/// A chapter's new text, written in full beside it and not yet in place.
+struct StagedChapter {
+    tmp: PathBuf,
+    dest: PathBuf,
+}
+
+impl StagedChapter {
+    /// Write `text` to a hidden sibling of `dest`, in the same directory so
+    /// the rename that commits it never crosses a filesystem. The chapter's
+    /// permissions carry over, since the rename replaces the file.
+    fn stage(dest: &Path, text: &str) -> std::io::Result<Self> {
+        let name = dest
+            .file_name()
+            .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::InvalidInput))?
+            .to_string_lossy();
+        let tmp = dest.with_file_name(format!(".{name}.{}.bower-record", std::process::id()));
+        let staged = Self {
+            tmp,
+            dest: dest.to_path_buf(),
+        };
+        let written = std::fs::write(&staged.tmp, text).and_then(|()| {
+            match std::fs::metadata(&staged.dest) {
+                Ok(meta) => std::fs::set_permissions(&staged.tmp, meta.permissions()),
+                Err(_) => Ok(()),
+            }
+        });
+        match written {
+            Ok(()) => Ok(staged),
+            Err(e) => {
+                staged.discard();
+                Err(e)
+            }
+        }
+    }
+
+    fn commit(&self) -> std::io::Result<()> {
+        std::fs::rename(&self.tmp, &self.dest)
+    }
+
+    /// Remove the temporary file, if it is still there.
+    fn discard(&self) {
+        let _ = std::fs::remove_file(&self.tmp);
+    }
 }
 
 #[cfg(test)]
@@ -216,5 +282,84 @@ mod record_tests {
         let err = write_chapters(&dir, &changed).unwrap_err();
         assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
         assert!(!dir.parent().unwrap().join("ESCAPED.md").exists());
+    }
+
+    /// Scratch books on disk for the `write_chapters` tests.
+    struct ScratchBook;
+
+    impl ScratchBook {
+        /// A fresh book root under the system temp directory, with `src/a.md`.
+        fn with_a(name: &str) -> std::path::PathBuf {
+            let dir = std::env::temp_dir().join(name);
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(dir.join("src")).unwrap();
+            std::fs::write(dir.join("src/a.md"), "# A\n\nold\n").unwrap();
+            dir
+        }
+
+        /// The names in `dir`, sorted.
+        fn entries(dir: &Path) -> Vec<String> {
+            let mut names: Vec<String> = std::fs::read_dir(dir)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                .collect();
+            names.sort();
+            names
+        }
+    }
+
+    #[test]
+    fn write_chapters__a_failed_chapter_leaves_every_chapter_as_it_was() {
+        // `src/missing/` does not exist, so the second chapter cannot be
+        // written. The first must not have been rewritten either: the lock
+        // is only written after every chapter is, and a half-recorded book
+        // would disagree with it.
+        let dir = ScratchBook::with_a("bower-record-partial");
+        let changed = BTreeMap::from([
+            ("src/a.md".to_string(), "# A\n\nnew\n".to_string()),
+            ("src/missing/b.md".to_string(), "# B\n".to_string()),
+        ]);
+
+        assert!(write_chapters(&dir, &changed).is_err());
+        assert_eq!(
+            std::fs::read_to_string(dir.join("src/a.md")).unwrap(),
+            "# A\n\nold\n"
+        );
+        assert_eq!(
+            ScratchBook::entries(&dir.join("src")),
+            ["a.md"],
+            "no temp file left"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_chapters__keeps_the_chapters_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = ScratchBook::with_a("bower-record-mode");
+        let a = dir.join("src/a.md");
+        std::fs::set_permissions(&a, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let changed = BTreeMap::from([("src/a.md".to_string(), "# A\n\nnew\n".to_string())]);
+
+        write_chapters(&dir, &changed).unwrap();
+        let mode = std::fs::metadata(&a).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "the rename must not reset the chapter's mode");
+    }
+
+    #[test]
+    fn write_chapters__leaves_only_the_chapters_behind() {
+        let dir = ScratchBook::with_a("bower-record-clean");
+        let changed = BTreeMap::from([("src/a.md".to_string(), "# A\n\nnew\n".to_string())]);
+
+        write_chapters(&dir, &changed).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(dir.join("src/a.md")).unwrap(),
+            "# A\n\nnew\n"
+        );
+        assert_eq!(
+            ScratchBook::entries(&dir.join("src")),
+            ["a.md"],
+            "no temp file left"
+        );
     }
 }

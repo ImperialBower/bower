@@ -492,7 +492,22 @@ eleven are open.
   from Pages' own state. Call `enable_pages` on every site push and let
   `pages_action`, which already leaves a served site alone, choose.
   (`bower/src/main.rs:817`)
-- [ ] 🤖 **`verify --record` rewrites chapters in place, one at a time.**
+- [x] 🤖 ~~**`verify --record` rewrites chapters in place, one at a time.**~~
+  Closed 10 November 2026, test first. `write_chapters`
+  (`bower/src/record.rs`) writes every changed chapter in full to a hidden
+  sibling (`StagedChapter::stage`), and renames them over their chapters only
+  once all are written. A failed write removes the staged files and leaves
+  every chapter as it was; a kill leaves each chapter old or new, never cut
+  short. The rename keeps the chapter's permissions. Tests:
+  `write_chapters__a_failed_chapter_leaves_every_chapter_as_it_was` (failed
+  before the fix: the first chapter was already rewritten),
+  `write_chapters__keeps_the_chapters_permissions` (fails without the
+  carry-over), `write_chapters__leaves_only_the_chapters_behind`. Not
+  covered: a rename failing after an earlier rename has landed. Same-directory
+  renames rarely fail, but that chapter would still be new while the lock is
+  old. A symlinked chapter is replaced by a plain file, where before it was
+  written through. The original finding follows.
+
   `write_chapters` runs `std::fs::write` on each changed chapter
   (`bower/src/record.rs:86`): truncate, then write. If it is killed partway,
   the author's chapter is left cut short. If one chapter fails in a
