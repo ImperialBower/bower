@@ -33,6 +33,7 @@ pub mod branch;
 pub mod capture;
 pub mod directive;
 pub mod display;
+pub mod home;
 pub mod plan;
 pub mod source;
 pub mod step;
@@ -46,8 +47,9 @@ pub mod prelude {
     pub use crate::block::{Block, BlockContent};
     pub use crate::branch::{BranchSummary, Line, PrState, PullRequest};
     pub use crate::capture::{Drift, ELISION, Scrub, drift, error_codes, normalize, rewrite, tidy};
-    pub use crate::directive::{Capture, Directive, Expect, Op};
+    pub use crate::directive::{Capture, Directive, Expect, HomeKind, Op};
     pub use crate::display::{BlockDisplay, DisplaySpan, LineRange};
+    pub use crate::home::HomeBlock;
     pub use crate::plan::{
         BookPlan, CapturedOutput, Exchange, Exercise, ExerciseForm, PlannedStep, PlayCell,
         ReplCell, RepoPlan, lock_text, plan,
@@ -194,6 +196,9 @@ pub enum BowerError {
     /// `pr`) — a category confusion the kernel refuses: play cells never
     /// touch a repo tree.
     PlayCellConflictingKeys { loc: Location },
+    /// A `home="…"` directive carries another key. A home block is whole in
+    /// its one key: it takes no fence, step, repo, or tree (EPIC-28).
+    HomeConflictingKeys { loc: Location },
     /// A block-form exercise has no preceding step of its repo to attach
     /// to, and names none explicitly.
     ExerciseUnbound { loc: Location },
@@ -350,6 +355,7 @@ impl BowerError {
             | Self::PlayCellUnbound { loc }
             | Self::PlayCellUnknownStep { loc, .. }
             | Self::PlayCellConflictingKeys { loc }
+            | Self::HomeConflictingKeys { loc }
             | Self::ExerciseUnbound { loc }
             | Self::ExerciseUnknownStep { loc, .. }
             | Self::ExerciseDuplicate { loc, .. }
@@ -525,6 +531,10 @@ impl std::fmt::Display for BowerError {
             Self::PlayCellConflictingKeys { loc } => write!(
                 f,
                 "{loc}: play cell carries tree-affecting keys; a notebook cell never touches the repo"
+            ),
+            Self::HomeConflictingKeys { loc } => write!(
+                f,
+                "{loc}: home block carries another key; `home` takes no fence, repo, step, or tree"
             ),
             Self::ExerciseUnbound { loc } => {
                 write!(f, "{loc}: exercise has no preceding step to attach to")

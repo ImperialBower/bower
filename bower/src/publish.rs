@@ -111,6 +111,9 @@ pub struct BookMeta {
     pub title: String,
     pub authors: Vec<String>,
     pub language: String,
+    /// `[book] description`, mdBook's own key: one sentence saying what the
+    /// book is. The home page's cover block shows it (EPIC-28).
+    pub description: Option<String>,
     /// The composed cover, when the book ships one. `None` is a normal book:
     /// every book that existed before covers did publishes unchanged.
     pub cover: Option<Cover>,
@@ -139,6 +142,7 @@ impl BookMeta {
             title: wire.book.title,
             authors: wire.book.authors,
             language: wire.book.language,
+            description: wire.book.description.filter(|d| !d.trim().is_empty()),
             cover: load_cover(book_root)?,
         })
     }
@@ -444,6 +448,8 @@ struct WireBookTable {
     authors: Vec<String>,
     #[serde(default = "default_language")]
     language: String,
+    #[serde(default)]
+    description: Option<String>,
 }
 
 fn default_language() -> String {
@@ -1610,6 +1616,10 @@ mod publish_tests {
         assert_eq!(meta.title, "Hello, Playbook");
         assert_eq!(meta.authors, vec!["ImperialBower".to_string()]);
         assert_eq!(meta.language, "en");
+        assert_eq!(
+            meta.description.as_deref(),
+            Some("A Rust project foundation, taught as a book that builds its own repository.")
+        );
     }
 
     #[test]

@@ -9,6 +9,7 @@ use crate::branch::{self, BranchSummary, Fold, Line};
 use crate::capture;
 use crate::directive::{Capture, Expect, Op};
 use crate::display::{self, BlockDisplay};
+use crate::home::HomeBlock;
 use crate::source::{BookSource, Location, RepoCatalog, RepoName};
 use crate::step::{self, Step, StepId};
 use crate::tree::TreeState;
@@ -19,6 +20,9 @@ use crate::{BowerError, Errors};
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct BookPlan {
     pub repos: Vec<RepoPlan>,
+    /// Every `home="…"` directive, in document order (EPIC-28). Never part
+    /// of a repo, a step, or the lock: the renderer fills them in.
+    pub homes: Vec<HomeBlock>,
 }
 
 impl BookPlan {
@@ -308,6 +312,7 @@ pub fn plan(book: &BookSource, catalog: &RepoCatalog) -> Result<BookPlan, Errors
 
     let (blocks, extract_errors) = Block::extract(book, catalog);
     errors.extend(extract_errors);
+    let homes = HomeBlock::locate(book, &mut errors);
 
     let (pr_blocks, rest): (Vec<_>, Vec<_>) = blocks.into_iter().partition(|b| b.pr_block);
     let (play_blocks, rest): (Vec<_>, Vec<_>) = rest.into_iter().partition(|b| b.play);
@@ -412,7 +417,7 @@ pub fn plan(book: &BookSource, catalog: &RepoCatalog) -> Result<BookPlan, Errors
     }
 
     if errors.is_empty() {
-        Ok(BookPlan { repos })
+        Ok(BookPlan { repos, homes })
     } else {
         Err(errors)
     }

@@ -188,6 +188,12 @@ impl Block {
                         PartGroup::close(&mut group, blocks, errors);
                         group = Some(PartGroup::absorbing());
                     }
+                    Ok(directive) if directive.home.is_some() => {
+                        // A home block (EPIC-28) takes no fence and is never a
+                        // block; `HomeBlock::locate` finds it. It still ends
+                        // the open group.
+                        PartGroup::close(&mut group, blocks, errors);
+                    }
                     Ok(directive) if PartGroup::is_continuation(&directive) => {
                         let (content, next) = Self::capture_block(&lines, i + 1, &loc, errors);
                         PartGroup::continue_open(&mut group, &directive, content, &loc, errors);

@@ -187,6 +187,54 @@ impl std::str::FromStr for Capture {
     }
 }
 
+/// `home="…"` — a fact about the whole book that the renderer puts where the
+/// author placed the directive, on the book's front page (EPIC-28). It plans
+/// to nothing: no step, no tree, no lock line.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum HomeKind {
+    /// The composed cover, the title, the authors, the description.
+    Cover,
+    /// The current edition, its downloads, and its repository.
+    Editions,
+    /// Parts and chapters, each with its step count.
+    Contents,
+    /// What can be listened to (EPIC-26). Empty without media.
+    Media,
+}
+
+impl HomeKind {
+    /// Every kind, in the order the EPIC lists them.
+    #[must_use]
+    pub fn all() -> [HomeKind; 4] {
+        [Self::Cover, Self::Editions, Self::Contents, Self::Media]
+    }
+}
+
+impl std::fmt::Display for HomeKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.pad(match self {
+            Self::Cover => "cover",
+            Self::Editions => "editions",
+            Self::Contents => "contents",
+            Self::Media => "media",
+        })
+    }
+}
+
+impl std::str::FromStr for HomeKind {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "cover" => Ok(Self::Cover),
+            "editions" => Ok(Self::Editions),
+            "contents" => Ok(Self::Contents),
+            "media" => Ok(Self::Media),
+            other => Err(other.to_string()),
+        }
+    }
+}
+
 /// One parsed directive, keys as written. Nothing is defaulted or validated
 /// against the catalog yet — that happens in [`crate::block`] where the
 /// directive meets its code block and the repo catalog.
@@ -243,9 +291,25 @@ pub struct Directive {
     /// input, and what the page's control shows. Defaults to `>`. Trailing
     /// whitespace is dropped: the space after the prompt is the separator.
     pub prompt: Option<String>,
+    /// `home="cover"|"editions"|"contents"|"media"` — a generated block on
+    /// the book's home page (EPIC-28). Takes no fence and no other key.
+    pub home: Option<HomeKind>,
 }
 
 impl Directive {
+    /// Does this directive carry `home` and nothing else? A home block is
+    /// whole in its one key; any other key is a different kind of block
+    /// written on the same line.
+    #[must_use]
+    pub fn only_home(&self) -> bool {
+        self.home.is_some()
+            && *self
+                == Self {
+                    home: self.home,
+                    ..Self::default()
+                }
+    }
+
     /// Is this trimmed line a directive comment? (Cheap pre-check.)
     #[must_use]
     pub fn is_directive_line(line: &str) -> bool {
@@ -280,24 +344,10 @@ impl Directive {
             match key.as_str() {
                 "repo" => d.repo = Some(value),
                 "file" => d.file = Some(value),
-                "op" => match value.parse::<Op>() {
-                    Ok(op) => d.op = Some(op),
-                    Err(v) => errors.push(BowerError::BadValue {
-                        loc: loc.clone(),
-                        key: "op".to_string(),
-                        value: v,
-                    }),
-                },
+                "op" => d.op = Self::typed(&key, &value, loc, &mut errors),
                 "step" => d.step = Some(value),
                 "msg" => d.msg = Some(value),
-                "expect" => match value.parse::<Expect>() {
-                    Ok(e) => d.expect = Some(e),
-                    Err(v) => errors.push(BowerError::BadValue {
-                        loc: loc.clone(),
-                        key: "expect".to_string(),
-                        value: v,
-                    }),
-                },
+                "expect" => d.expect = Self::typed(&key, &value, loc, &mut errors),
                 "region" => d.region = Some(value),
                 "src" => d.src = Some(value),
                 "hidden" => match value.as_str() {
@@ -329,14 +379,8 @@ impl Directive {
                 "repl" => d.repl = Some(value),
                 "prompt" => d.prompt = Some(value.trim_end().to_string()),
                 "run" => d.run = Some(value),
-                "output" => match value.parse::<Capture>() {
-                    Ok(c) => d.output = Some(c),
-                    Err(v) => errors.push(BowerError::BadValue {
-                        loc: loc.clone(),
-                        key: "output".to_string(),
-                        value: v,
-                    }),
-                },
+                "home" => d.home = Self::typed(&key, &value, loc, &mut errors),
+                "output" => d.output = Self::typed(&key, &value, loc, &mut errors),
                 "notebook" => {
                     if value == "play" {
                         d.notebook = Some(value);
@@ -370,6 +414,26 @@ impl Directive {
         }
     }
 
+    /// A key whose value names one of a closed set: parsed, or reported as
+    /// [`BowerError::BadValue`] and left unset.
+    fn typed<T: std::str::FromStr<Err = String>>(
+        key: &str,
+        value: &str,
+        loc: &Location,
+        errors: &mut Errors,
+    ) -> Option<T> {
+        value
+            .parse::<T>()
+            .map_err(|value| {
+                errors.push(BowerError::BadValue {
+                    loc: loc.clone(),
+                    key: key.to_string(),
+                    value,
+                });
+            })
+            .ok()
+    }
+
     /// Overlay `self` on `defaults`: any key set here wins; unset keys fall
     /// through. Used when a chapter directive includes a library block that
     /// carries its own defaults.
@@ -400,6 +464,8 @@ impl Directive {
             part: self.part.clone(),
             repl: self.repl.clone().or_else(|| defaults.repl.clone()),
             prompt: self.prompt.clone().or_else(|| defaults.prompt.clone()),
+            // A library entry is a fence; a home block has none to share.
+            home: self.home,
             paths: if self.paths.is_empty() {
                 defaults.paths.clone()
             } else {
@@ -639,6 +705,32 @@ mod directive_tests {
     }
 
     #[test]
+    fn parse__home_key_is_read() {
+        for kind in HomeKind::all() {
+            let d = Directive::parse(&format!("<!-- bower home=\"{kind}\" -->"), &loc()).unwrap();
+            assert_eq!(d.home, Some(kind));
+        }
+    }
+
+    #[test]
+    fn parse__home_with_an_unknown_value_is_refused() {
+        let errs = Directive::parse("<!-- bower home=\"blurb\" -->", &loc()).unwrap_err();
+        assert!(matches!(
+            errs.0.first(),
+            Some(BowerError::BadValue { key, value, .. }) if key == "home" && value == "blurb"
+        ));
+    }
+
+    #[test]
+    fn only_home__is_false_beside_any_other_key() {
+        let alone = Directive::parse("<!-- bower home=\"cover\" -->", &loc()).unwrap();
+        assert!(alone.only_home());
+        let paired = Directive::parse("<!-- bower home=\"cover\" repo=\"r\" -->", &loc()).unwrap();
+        assert!(!paired.only_home());
+        assert!(!Directive::default().only_home());
+    }
+
+    #[test]
     fn parse__unterminated_value_is_an_error() {
         let errs = Directive::parse("<!-- bower repo=\"r -->", &loc()).unwrap_err();
         assert_eq!(errs.len(), 1);
@@ -654,6 +746,9 @@ mod directive_tests {
         }
         for c in Capture::all() {
             assert_eq!(c.to_string().parse::<Capture>().unwrap(), c);
+        }
+        for h in HomeKind::all() {
+            assert_eq!(h.to_string().parse::<HomeKind>().unwrap(), h);
         }
     }
 
