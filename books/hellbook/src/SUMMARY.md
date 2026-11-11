@@ -43,3 +43,4 @@
 ---
 
 [Appendix: Resources](appendix-resources.md)
+[Footnotes](FOOTNOTES.md)

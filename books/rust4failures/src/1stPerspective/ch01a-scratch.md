@@ -1,18 +1,8 @@
 # The Command Line Perspective - scratch
 
-When I code, it's not enough for me to write tests. While I am a fanatic about testing, there<sup id="fnref-2">[2](../FOOTNOTES.md#fn-2)</sup>
-is a fundamental weakness in unit testing: all unit tests are self fulfilling prophecies.As a 
-developer, you need to conceive it, to create it. The thing is, visualizing things is something
-that can be rather challenging. We have so many built in preconceived notions, and
-compound on top of the fact that the human brain can be very bad at picturing things it has 
-never seen before. This is why I always have a command line perspective on my core libraries. 
-
-As a [100x Hackerman](https://www.youtube.com/watch?v=1uvr7CJazqE) (aka lazy), I don't usually want to take the time to write my own
-command line parser, so I look for the standard for whatever language I am coding in at th
-moment. For Rust, I would use a libraryb like [clap](https://github.com/clap-rs/clap) and let it do the hard work.<sup id="fnref-3">[3](../FOOTNOTES.md#fn-3)</sup>
-
-But, wait a minute. Why are we skipping ahead of ourselves and using a custom library when we haven't even rolled our own? Let's
-throw away clap and do it ourselves first.
+Let's start with the command line. When I'm writing a library I need it to have a command line tool so that I can 
+play with the code as I am writing it. Unit tests<sup id="fnref-2">[2](../FOOTNOTES.md#fn-2)</sup> are all well and good, but there's nothing like having a simple tool
+that lets you kick the tires.<sup id="fnref-3">[3](../FOOTNOTES.md#fn-3)</sup>
 
 ## std::env
 

@@ -16,23 +16,11 @@ The Rust book has a [whole chapter on doing this](https://doc.rust-lang.org/book
 
 ### <a id="fn-3"></a>3
 
-```shell
-$> cargo add clap
-```
-
-~~NOPE!~~ Scratch that. We're writing a library, so we don't want command line parsing to be a part of the dependencies
-that users download, so let's make it a dev dependency:
-
-```shell
-$> cargo add clap --dev
-```
-
-This will add the library to our Cargo.toml in a dev-dependencies section:
-
-```toml
-[dev-dependencies]
-clap = "4.6.7"
-```
+All unit tests are self fulfilling prophecies. As a
+developer, you need to conceive it to write it. The thing is, visualizing things is something
+that can be rather challenging. We have so many built in preconceived notions, and
+compound on top of the fact that the human brain can be very bad at picturing things it has
+never seen before. This is why I always have a command line perspective on my core libraries.
 
 [↩](1stPerspective/ch01a-scratch.md#fnref-3)
 
@@ -196,3 +184,25 @@ show, and about the poker solvers that they talk about. I wanted to take the gam
 it's essence, and then see how the types that make it up can be shaped into more complex things.
 
 [↩](1stPerspective/ch02-cards.md#fnref-12)
+
+## Unreferenced
+
+### <a id="fn-orphan1"></a>orphan 1
+
+```shell
+$> cargo add clap
+```
+
+~~NOPE!~~ Scratch that. We're writing a library, so we don't want command line parsing to be a part of the dependencies
+that users download, so let's make it a dev dependency:
+
+```shell
+$> cargo add clap --dev
+```
+
+This will add the library to our Cargo.toml in a dev-dependencies section:
+
+```toml
+[dev-dependencies]
+clap = "4.6.7"
+```
