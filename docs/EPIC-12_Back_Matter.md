@@ -599,6 +599,21 @@ Phase 4: `error_codes__reads_every_bracketed_code_once`,
   edition's back matter is frozen with its edition), `--target ipynb`
   (Phase 6).
 
+### Alignment, 11 November 2026
+
+From the ordering of EPIC-12 to 16 with EPIC-26 to 28
+([`BACKLOG.md`](../BACKLOG.md) § Order and seams). The seam names S1–S5
+are the backlog's.
+
+- **Order:** second, after EPIC-28 Part A. This EPIC opens the reader
+  track (12 → 13 → 14 → 15).
+- **S5, generated blocks:** EPIC-28's `home=` is substituted in the same
+  place as `index=`: `render::chapter` (`bower/src/render.rs:24`, reached by
+  the preprocessor at `mdbook_bower.rs:98`). If EPIC-28 Part A lands first,
+  `index=` reuses its substitution instead of building one. EPIC-16's errata
+  chapter and EPIC-26's proposed media index (a fourth index) go through the
+  same seam.
+
 ## Verification
 
 ```bash

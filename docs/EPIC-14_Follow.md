@@ -607,6 +607,20 @@ reader's tree accepted.
   list of good `start --from` points.
 - **Defers:** C7 reader signals, and C3 classroom, which consumes Phase 4d.
 
+### Alignment, 11 November 2026
+
+From the ordering of EPIC-12 to 16 with EPIC-26 to 28
+([`BACKLOG.md`](../BACKLOG.md) § Order and seams). The seam names S1–S5
+are the backlog's.
+
+- **Order:** fifth, after EPIC-13.
+- **S4, one line format:** `.bower/steps` is one of four small line-oriented
+  files, with EPIC-26's media sheet, EPIC-16's `EditionManifest` and
+  EPIC-27's `media.lock`. EPIC-26's sheet already cites this EPIC's
+  `format 1` header. In the planned order EPIC-26 ships first and writes the
+  shared header and parse convention, and `.bower/steps` follows it instead
+  of defining its own.
+
 ## Verification
 
 ```bash

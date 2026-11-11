@@ -614,6 +614,33 @@ Render: `render__frozen_targets_link_edition_tags_in_cut`,
 - **Unblocks:** B4 (the toolchain board), B1 (DOIs over immutable
   releases), C5 (the living-free, frozen-paid split).
 
+### Alignment, 11 November 2026
+
+From the ordering of EPIC-12 to 16 with EPIC-26 to 28
+([`BACKLOG.md`](../BACKLOG.md) § Order and seams). The seam names S1–S5
+are the backlog's.
+
+- **Order:** seventh, after EPIC-26 and EPIC-27, so that an edition pins
+  its recordings along with its text.
+- **S1, `digest`:** EPIC-26 also promotes `publish.rs`'s FNV-1a `digest`
+  into the kernel. In the planned order it ships first, and this EPIC
+  reuses the function: the Status row "`digest` moved in" becomes a reuse.
+  EPIC-26's per-section text digest asks the same question as errata do
+  ("what changed since X"), so `bower diff --edition` could report errata by
+  section.
+- **S2, frozen artifacts and the listen link (open):** EPIC-26 gives the
+  epub and PDF a "listen" line linking to the hosted HTML page. `TagScope`
+  makes those files frozen and the HTML living, so an edition's epub would
+  play whatever was recorded *later*. Two options, not decided:
+  (a) scope the link to an edition URL of the page — but this EPIC keeps
+  HTML living and plans no frozen page; (b) link EPIC-27's content-addressed
+  key, which is never overwritten, so the epub plays what it shipped with,
+  but the reader gets the file without the page around it.
+- **S4, one line format:** `EditionManifest` follows the line convention
+  EPIC-26's media sheet sets.
+- **S5, generated blocks:** the errata chapter goes through the same
+  `render::chapter` seam as EPIC-12's `index=` and EPIC-28's `home=`.
+
 ## Verification
 
 ```bash

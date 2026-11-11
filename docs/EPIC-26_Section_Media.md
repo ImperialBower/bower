@@ -380,6 +380,29 @@ Kernel:
   a natural fourth index. EPIC-16 (editions): a frozen edition must keep the
   recordings it shipped with, which EPIC-27's content-addressed keys allow.
 
+### Alignment, 11 November 2026
+
+From the ordering of EPIC-12 to 16 with EPIC-26 to 28
+([`BACKLOG.md`](../BACKLOG.md) § Order and seams). The seam names S1–S5
+are the backlog's.
+
+- **Order:** fourth. It is independent of the reader track and can run
+  beside EPIC-12 and 13.
+- **S1, `digest`:** EPIC-16 plans the same promotion of `publish.rs`'s
+  `digest`. It happens once, here, and EPIC-16 reuses it.
+- **S2, the listen link:** the epub and PDF "listen" line links a living
+  page from files EPIC-16 will freeze. Build the link in one function, so
+  that EPIC-16 can scope it later to an edition URL or to EPIC-27's key. That
+  choice is EPIC-16's.
+- **S3, page scripts:** `media.js` follows `repl.js` (`bower/src/repl.rs:31`).
+  EPIC-15's scrubber is aligned to the same convention.
+- **S4, one line format:** this EPIC ships first of the four line-oriented
+  files (`.bower/steps`, `EditionManifest` and `media.lock` are the others),
+  so the sheet's `format 1` header and parse rules are written here as the
+  shared convention, not borrowed from an unbuilt EPIC-14.
+- **S5, generated blocks:** a media index, if built, is a fourth EPIC-12
+  index and goes through the same `render::chapter` seam.
+
 ## Risks and open questions
 
 | # | Question |

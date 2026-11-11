@@ -370,6 +370,22 @@ site fingerprint. A book edited is an imprint stale.
   end of the book. Idea C6 ("Bower Press, hosted") is what an imprint
   becomes if other authors' books join it.
 
+### Alignment, 11 November 2026
+
+From the ordering of EPIC-12 to 16 with EPIC-26 to 28
+([`BACKLOG.md`](../BACKLOG.md) § Order and seams). The seam names S1–S5
+are the backlog's.
+
+- **Order:** Part A is first in the order. Part B is last, after
+  EPIC-27.
+- **S5, generated blocks:** Part A builds the substitution seam in
+  `render::chapter` (`bower/src/render.rs:24`) that EPIC-12's `index=`,
+  EPIC-16's errata chapter and EPIC-26's media index then reuse. Build it as
+  a general block substitution, not one specific to `home=`.
+- **Relocatable test:** it guards every link the later EPICs add. EPIC-26's
+  listen links and EPIC-16's edition links go through `[book] site`
+  (Decision 6), not a path assumed by the page.
+
 ## Risks and open questions
 
 | # | Question |

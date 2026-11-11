@@ -573,6 +573,22 @@ every `data-lines` range lies inside that blob at that step.
   wants a kernel diff it is `diff::lines`. EPIC-16 — a frozen edition's site
   carries its own payload, so pinning costs nothing.
 
+### Alignment, 11 November 2026
+
+From the ordering of EPIC-12 to 16 with EPIC-26 to 28
+([`BACKLOG.md`](../BACKLOG.md) § Order and seams). The seam names S1–S5
+are the backlog's.
+
+- **Order:** eighth, after EPIC-12 (`FileBiography`) and EPIC-13
+  (`reveal="never"`).
+- **S3, page scripts:** § Context's "This EPIC writes the project's first
+  JavaScript" is out of date. `bower/src/repl.js` shipped with EPIC-25,
+  embedded with `include_str!` (`bower/src/repl.rs:31`), and the books
+  carry `theme/figures.js` and `theme/whole-file.js`. EPIC-26's `media.js`
+  copies `repl.js`. Ship `scrubber.js` the same way, as `bower/src/scrubber.js`
+  rather than `bower/assets/`. Revise Decision 7 and § Key Files when work
+  starts.
+
 ## Verification
 
 ```bash
