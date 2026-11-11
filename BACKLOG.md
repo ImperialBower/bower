@@ -55,14 +55,18 @@
 > *Rust for Failures*' `SUMMARY.md`, so that 🤖 check is closed. No open
 > issues or PRs. Workspace is 0.2.0.
 
+> 10 November 2026, at `aabeeea`: EPIC-24 (parts, PR #21) and EPIC-25 (the
+> REPL control, PR #23) shipped — moved to § Recently completed. Four
+> unnumbered features landed with them: `show_region_markers` and the
+> whole-file hover (PR #22), a REPL panic shown in the page (`d871ce0`),
+> `op="copy"` reading its source from the book (`df98587`), and `prompt=` on
+> a REPL block (`64c697b`). All three books now end on a `FOOTNOTES.md` page;
+> the sample book's tests were updated for it the same day. No `TODO`/`FIXME`
+> markers in code; no open issues or PRs. The 🤖 sweep found ~380
+> module-level free functions against the house rule — see § Known gaps.
+
 ## In flight
 
-- **[EPIC-25 — the REPL control](docs/EPIC-25_Repl.md)** (built 1 November
-  2026 on `78d7d17`, awaiting its commit). `repl="<command>"` binds a
-  transcript to a step; `bower verify` feeds its inputs to the step's program
-  and judges the replies; HTML gets a live prompt over a wasm `Session` built
-  with `repl_build`; paper gets the transcript. Proven in `hello-playbook`
-  ch08. Deferred: a scripted browser check.
 - **Migration — *Rust for Failures*** (spec § 11 Phase 5). The book lives in
   `books/rust4failures/`, beside the sample, and publishes both its code and
   its rendered site to `abstecker/rust4failures`. `SUMMARY.md` lists
@@ -88,6 +92,9 @@
   prelude's table replays The Hand. `prelude/ch00e-the_plan.md:46` still ends
   on `TODO: More about the project plan` — the one `TODO` in the repo, and it
   is prose, not code; `ch00e` is not in `SUMMARY.md` yet.
+  Since 3 November: ch01a carries a live `pkio` REPL (EPIC-25's control),
+  its `Session` lives in the book's own `code/` crate, kept out of bower's
+  workspace (`a486b1f`), and is copied onto the page with `op="copy"`.
   🤖 *Branch report:* `BRANCH_REPORT.md` lists tags on the remote that no
   current chapter makes (`ch01-worlds_simplest_kata-end`, `ch02-init-end`,
   `step-001-cargo-new`, …) — left behind by earlier plans, and pushed tags
@@ -97,8 +104,9 @@
 - **Hell in a Cell — `books/hellbook/`** (PR #13, 19 September 2026). Four
   parts; the kata replayed, and Part IV's Copilot, Fable and ChatGPT
   contender chapters each replayed on its own branch with a PR. The Gemini
-  chapter (`p4-05-gemini.md`) is in `SUMMARY.md` but has no `branch=`
-  directive, so it is the one contender not replayed. This backlog never
+  chapter (`p4-05-gemini.md`) is in `SUMMARY.md` but is still two
+  `✍️ EDITOR:` placeholders (untouched since 19 September), so it is the one
+  contender not replayed. This backlog never
   tracked the book before, so its finish line is not written down anywhere. `make hell`, `ship-hell`,
   `branch-report-hell`.
 
@@ -183,6 +191,8 @@ Carried from the EPIC corrigenda. Detail and file references in
 - [ ] `bower verify` does not run the book's own gate — the defect it found was caught by eye, not by the tool
 - [ ] `GitHubForge` is untested, releases included — every `gh` and `git push` call is the acknowledged last inch. It has now cost two real defects (the lease, and the garbled release refusal); `push_ref_args` and `push_refs_args` (which replaced `push_branch_args` in EPIC-09 slice 2) are the first pieces pulled out into something testable
 - [ ] Play cells (spec § 15) are neither rendered nor verified
+- [ ] The REPL control's browser side has no scripted check — EPIC-25 corrigendum 10 drove it with Playwright by hand once; `hello-playbook` has no node harness to make it a `make slow` lane
+- [ ] 🤖 ~380 module-level free functions (outside `#[test]`) break the house rule that every Rust fn lives in an `impl`. `89dcc04` cleared `block`, `loader` and `mdbook_bower`; the heaviest left are `publish.rs` (35), `render.rs` (34), `testkit/fixtures.rs` (25), `forge.rs` and `main.rs` (23 each). Moving a public one is a breaking change, and the repo has no CHANGELOG yet
 - [ ] Exercises have no place for a *reader's* answer — a per-exercise link to a Discussion or similar (exercises spec § 2) — EPIC-14's `follow check` judges a reader's answer but gives it no place; this narrows the gap and does not close it
 - [ ] Exercises cannot carry a hidden solution the book does not print; the answer is always the next step (exercises spec § 2) — EPIC-13's `reveal="never"` closes this
 - [ ] Nothing reports whether a *published artifact* is current — `status` covers the lock, the repo, and the site, but not the PDF or epub
@@ -305,6 +315,22 @@ repository. See `bower-spec.md` § 12.
 
 ## Recently completed
 
+- **[EPIC-25 — the REPL control](docs/EPIC-25_Repl.md)** (1 November 2026,
+  PR #23) — `repl="<command>"` binds a transcript to a step; `bower verify`
+  feeds its inputs to the step's program and judges the replies; HTML gets a
+  live prompt over a wasm `Session` built with `repl_build`; paper gets the
+  transcript. Proven in `hello-playbook` ch08–09. Followed by a panic shown
+  in place of a reply (`d871ce0`) and `prompt="…"` (`64c697b`). Deferred: the
+  scripted browser check (§ Known gaps).
+- **`op="copy"`** (3 November 2026, `df98587`) — a block's file is read from
+  the book (`src=`) rather than the fence, so a crate the book owns can reach
+  the generated repo without living on the page.
+- **Hover and `show_region_markers`** (1 November 2026, PR #22) — a repo can
+  hide region markers on the page that it strips from the repository, and a
+  partial block offers its whole file on hover (`theme/whole-file.js`).
+- **[EPIC-24 — `part="name"`](docs/EPIC-24_Parts.md)** (31 October 2026,
+  PR #21) — one file written as several fences; `hello-playbook` ch04's
+  `src/lib.rs` is two parts, every replayed SHA unchanged.
 - **[EPIC-22 — branch reports](docs/EPIC-22_Branch_Reports.md)** (25
   October 2026, PR #18; tags in PR #19) — `bower branch-report --out …`
   lists every branch and tag on a book's remote, annotated tags peeled, and
@@ -394,18 +420,19 @@ repository. See `bower-spec.md` § 12.
 - **[EPIC-06 — `bower publish`](docs/EPIC-06_Publish.md)** — 9/9 components. One render plan, two targets: mdBook HTML and a pandoc epub.
 - **[EPIC-07 — `--target pdf`](docs/EPIC-07_Pdf.md)** — 6/6 components. Typst, chosen by measurement; the PDF is byte-identical across runs.
 - **[EPIC-08 — the site branch](docs/EPIC-08_Site.md)** — 6/6 components. `bower push` ships the rendered book, gated like the code branch, and `status` catches a stale site.
-- **The sample book** — `books/hello-playbook/`, seven chapters, twenty steps.
+- **The sample book** — `books/hello-playbook/`, nine chapters, two appendices and a footnotes page, thirty steps.
 
 ## Health
 
 | Signal | State |
 |---|---|
-| Tests | 757 passing, 0 failing (`cargo test --workspace`, 26 October 2026) |
+| Tests | 838 passing, 0 failing (`cargo test --workspace`, 10 November 2026, after `aabeeea` fixed the seven the footnotes page broke) |
 | Slow lanes | 12 `#[ignore]`d today, not re-run this refresh; 11 were all green 18 September 2026 (`make slow`, the 25-step sweep in about 17 s) |
 | Clippy | 0 warnings, pedantic, `--all-features` |
 | Kernel purity | `cargo tree -p bower-core -e normal` prints one line |
 | Code markers | none in code. One prose `TODO` in *Rust for Failures* (`prelude/ch00e-the_plan.md:46`) |
-| Stale EPIC headers | EPIC-11 says *In progress*, EPIC-19 *last commit pending*, EPIC-22 *Planned* — all three shipped |
+| Stale EPIC headers | EPIC-11 says *In progress*, EPIC-19 *last commit pending*, EPIC-22 *Planned*, EPIC-25 *uncommitted when written* — all four shipped |
+| Free functions | ~380 module-level, outside `#[test]` (🤖 count, 10 November 2026) |
 | Open GitHub issues | none |
 | `make ayce` | green: clean, fmt, build, test, lint, security-scan, docs |
 | CI | GitHub Actions: `ci.yml` (the `ayce` lanes, in parallel) on every push and PR; `slow.yml` (the `#[ignore]`d lanes and the sample book rendered) on `main`, weekly, and on demand |

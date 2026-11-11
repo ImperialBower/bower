@@ -30,6 +30,11 @@
 > (PRs #18, #19) added two 🤖 notes from its first real report. Nothing else
 > was re-read against the code; the deep review was not re-run.
 >
+> Re-checked 10 November 2026 at `aabeeea`, after EPIC-24 and EPIC-25: still
+> no code markers. Two 🤖 notes added under § Sweep, 10 November 2026 — the
+> REPL control's unscripted browser check, and the free-function count. No
+> other item was re-read against the code; the deep review was not re-run.
+>
 > There are **no `TODO`, `FIXME`, `HACK`, or `XXX` markers anywhere in this
 > codebase**, so nothing here came from a code comment. (The one `TODO` in the
 > repo is book prose — `books/rust4failures/src/prelude/ch00e-the_plan.md:46` —
@@ -373,6 +378,29 @@
 ## 🤖 Automated review findings
 
 <!-- Promote good ones up to "Tracked debt", delete the rest. -->
+
+### Sweep, 10 November 2026
+
+A `/backlog` sweep, not a code review.
+
+- [ ] 🤖 **The REPL control's browser side is checked by hand only.**
+  EPIC-25 corrigendum 10: the live prompt was driven with Playwright once,
+  on 1 November. Since then a panic path (`d871ce0`) and `prompt=`
+  (`64c697b`) changed the page script, and nothing has driven either in a
+  browser. `hello-playbook` has no node harness; *Rust for Failures*' `make
+  bowery-e2e` is the shape to copy. Suggested: a `make repl-e2e` lane in
+  `slow.yml` that types into ch08's and ch09's prompts and asserts the
+  replies, the panic message, and the closed prompt.
+- [ ] 🤖 **About 380 module-level free functions break the house rule.**
+  Every Rust fn belongs in an `impl` (a unit struct named for the module's
+  job when no type fits). Counted outside `#[test]`/`proptest!`, so helpers
+  inside `mod tests` blocks are extra. `89dcc04` cleared `block`, `loader`
+  and `mdbook_bower`; the most are in `bower/src/publish.rs` (35),
+  `bower/src/render.rs` (34), `bower-testkit/src/fixtures.rs` (25),
+  `bower/src/forge.rs` and `bower/src/main.rs` (23 each), and
+  `branch_report.rs` and `push.rs` (18 each). Suggested: one module per
+  commit, as `89dcc04` did. Moving a `pub fn` is a breaking change, and the
+  repo has no CHANGELOG to record it in yet.
 
 ### Branch report, 26 October 2026
 
