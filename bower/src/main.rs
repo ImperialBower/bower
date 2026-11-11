@@ -363,7 +363,7 @@ fn record_outputs(
     cfg: &BookConfig,
     reports: &[VerifyReport],
 ) -> Result<usize, String> {
-    let recs = bower::record::recordings(reports);
+    let recs = bower::record::Recording::from_reports(reports);
     if recs.is_empty() {
         return Ok(0);
     }
@@ -375,8 +375,8 @@ fn record_outputs(
         .iter()
         .map(|c| (c.path.clone(), c.text.clone()))
         .collect();
-    let changed = bower::record::apply(&texts, &recs);
-    bower::record::write_chapters(book_root, &changed).map_err(|e| e.to_string())?;
+    let changed = bower::record::Recording::apply(&texts, &recs);
+    bower::record::ChapterWriter::write(book_root, &changed).map_err(|e| e.to_string())?;
     let resolved = resolve(book_root, cfg).ok_or("the book no longer resolves after recording")?;
     write_lock(book_root, &resolved)?;
     Ok(recs.len())

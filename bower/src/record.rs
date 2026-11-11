@@ -25,90 +25,98 @@ pub struct Recording {
     pub lines: Vec<String>,
 }
 
-/// Which fences `--record` rewrites: every output of an upheld step that is
-/// not recorded yet or has drifted. Nothing else: not a REPL transcript
-/// (EPIC-25), whose inputs only the author can place.
-#[must_use]
-pub fn recordings(reports: &[VerifyReport]) -> Vec<Recording> {
-    reports
-        .iter()
-        .flat_map(VerifyReport::outputs)
-        .filter(|(_, o)| {
-            !o.repl
-                && matches!(
-                    o.result,
-                    OutputResult::NotRecorded | OutputResult::Drifted(_)
-                )
-        })
-        .map(|(_, o)| Recording {
-            chapter: o.loc.chapter.clone(),
-            line: o.loc.line,
-            lines: o.live.clone(),
-        })
-        .collect()
-}
-
-/// Fold the recordings into the chapter texts. Bottom-up within a chapter: a
-/// fence that grows moves every line below it, and none above. Returns only
-/// the chapters whose text changed.
-#[must_use]
-pub fn apply(texts: &BTreeMap<String, String>, recs: &[Recording]) -> BTreeMap<String, String> {
-    let mut by_chapter: BTreeMap<&str, Vec<&Recording>> = BTreeMap::new();
-    for r in recs {
-        by_chapter.entry(r.chapter.as_str()).or_default().push(r);
-    }
-    let mut changed = BTreeMap::new();
-    for (chapter, mut list) in by_chapter {
-        let Some(original) = texts.get(chapter) else {
-            continue;
-        };
-        list.sort_by_key(|r| std::cmp::Reverse(r.line));
-        let text = list
+impl Recording {
+    /// Which fences `--record` rewrites: every output of an upheld step that is
+    /// not recorded yet or has drifted. Nothing else: not a REPL transcript
+    /// (EPIC-25), whose inputs only the author can place.
+    #[must_use]
+    pub fn from_reports(reports: &[VerifyReport]) -> Vec<Self> {
+        reports
             .iter()
-            .fold(original.clone(), |t, r| rewrite(&t, r.line, &r.lines));
-        if &text != original {
-            changed.insert(chapter.to_string(), text);
-        }
+            .flat_map(VerifyReport::outputs)
+            .filter(|(_, o)| {
+                !o.repl
+                    && matches!(
+                        o.result,
+                        OutputResult::NotRecorded | OutputResult::Drifted(_)
+                    )
+            })
+            .map(|(_, o)| Self {
+                chapter: o.loc.chapter.clone(),
+                line: o.loc.line,
+                lines: o.live.clone(),
+            })
+            .collect()
     }
-    changed
+
+    /// Fold the recordings into the chapter texts. Bottom-up within a chapter: a
+    /// fence that grows moves every line below it, and none above. Returns only
+    /// the chapters whose text changed.
+    #[must_use]
+    pub fn apply(texts: &BTreeMap<String, String>, recs: &[Self]) -> BTreeMap<String, String> {
+        let mut by_chapter: BTreeMap<&str, Vec<&Self>> = BTreeMap::new();
+        for r in recs {
+            by_chapter.entry(r.chapter.as_str()).or_default().push(r);
+        }
+        let mut changed = BTreeMap::new();
+        for (chapter, mut list) in by_chapter {
+            let Some(original) = texts.get(chapter) else {
+                continue;
+            };
+            list.sort_by_key(|r| std::cmp::Reverse(r.line));
+            let text = list
+                .iter()
+                .fold(original.clone(), |t, r| rewrite(&t, r.line, &r.lines));
+            if &text != original {
+                changed.insert(chapter.to_string(), text);
+            }
+        }
+        changed
+    }
 }
 
-/// Write each changed chapter under `book_root`. Every path is checked before
-/// anything is written: chapter paths come from the book, which is not trusted
-/// to name only its own files (`docs/DEFECT_Path_Traversal.md`).
-///
-/// This is the only code path that edits an author's source, so no chapter is
-/// ever truncated in place. Every chapter is first written in full to a
-/// temporary sibling; only when all of them are written is each renamed over
-/// its chapter. A failed write leaves every chapter as it was, and a process
-/// killed partway leaves each chapter either old or new, never cut short.
-///
-/// # Errors
-///
-/// An unsafe path (`InvalidInput`), or a failed write or rename.
-pub fn write_chapters(book_root: &Path, changed: &BTreeMap<String, String>) -> std::io::Result<()> {
-    for path in changed.keys() {
-        check_path(path)?;
-    }
-    let mut staged = Vec::with_capacity(changed.len());
-    for (path, text) in changed {
-        match StagedChapter::stage(&book_root.join(path), text) {
-            Ok(s) => staged.push(s),
-            Err(e) => {
-                staged.iter().for_each(StagedChapter::discard);
+/// Writes recorded chapters back into the book.
+#[derive(Clone, Copy, Debug)]
+pub struct ChapterWriter;
+
+impl ChapterWriter {
+    /// Write each changed chapter under `book_root`. Every path is checked before
+    /// anything is written: chapter paths come from the book, which is not trusted
+    /// to name only its own files (`docs/DEFECT_Path_Traversal.md`).
+    ///
+    /// This is the only code path that edits an author's source, so no chapter is
+    /// ever truncated in place. Every chapter is first written in full to a
+    /// temporary sibling; only when all of them are written is each renamed over
+    /// its chapter. A failed write leaves every chapter as it was, and a process
+    /// killed partway leaves each chapter either old or new, never cut short.
+    ///
+    /// # Errors
+    ///
+    /// An unsafe path (`InvalidInput`), or a failed write or rename.
+    pub fn write(book_root: &Path, changed: &BTreeMap<String, String>) -> std::io::Result<()> {
+        for path in changed.keys() {
+            check_path(path)?;
+        }
+        let mut staged = Vec::with_capacity(changed.len());
+        for (path, text) in changed {
+            match StagedChapter::stage(&book_root.join(path), text) {
+                Ok(s) => staged.push(s),
+                Err(e) => {
+                    staged.iter().for_each(StagedChapter::discard);
+                    return Err(e);
+                }
+            }
+        }
+        let mut pending = staged.iter();
+        while let Some(s) = pending.next() {
+            if let Err(e) = s.commit() {
+                s.discard();
+                pending.for_each(StagedChapter::discard);
                 return Err(e);
             }
         }
+        Ok(())
     }
-    let mut pending = staged.iter();
-    while let Some(s) = pending.next() {
-        if let Err(e) = s.commit() {
-            s.discard();
-            pending.for_each(StagedChapter::discard);
-            return Err(e);
-        }
-    }
-    Ok(())
 }
 
 /// A chapter's new text, written in full beside it and not yet in place.
@@ -205,14 +213,14 @@ mod record_tests {
 
     #[test]
     fn record__keeps_a_trim_that_still_matches() {
-        let recs = recordings(&[report(vec![(
+        let recs = Recording::from_reports(&[report(vec![(
             1,
             OutputResult::Matches,
             &["a", "error: kept", "b"],
         )])]);
         assert!(recs.is_empty(), "{recs:?}");
         assert!(
-            apply(&texts(), &recs).is_empty(),
+            Recording::apply(&texts(), &recs).is_empty(),
             "nothing changed, nothing written"
         );
     }
@@ -226,7 +234,7 @@ mod record_tests {
         });
         let mut r = report(vec![(7, drifted, &["Hi, Ada!"])]);
         r.verdicts[0].outputs[0].repl = true;
-        assert_eq!(recordings(&[r]).len(), 0);
+        assert_eq!(Recording::from_reports(&[r]).len(), 0);
     }
 
     #[test]
@@ -236,8 +244,9 @@ mod record_tests {
             recorded: Some("error: kept".to_string()),
             live: None,
         });
-        let recs = recordings(&[report(vec![(1, drifted, &["a", "error: new", "b"])])]);
-        let changed = apply(&texts(), &recs);
+        let recs =
+            Recording::from_reports(&[report(vec![(1, drifted, &["a", "error: new", "b"])])]);
+        let changed = Recording::apply(&texts(), &recs);
         assert!(
             changed["src/ch.md"].starts_with(
                 "<!-- bower repo=\"r\" output=\"check\" -->\n```text\na\nerror: new\nb\n```\n"
@@ -249,19 +258,19 @@ mod record_tests {
     #[test]
     fn record__never_writes_an_unjudged_output() {
         assert!(
-            recordings(&[report(vec![(7, OutputResult::Unjudged, &[])])]).is_empty(),
+            Recording::from_reports(&[report(vec![(7, OutputResult::Unjudged, &[])])]).is_empty(),
             "{:?}",
-            recordings(&[report(vec![(7, OutputResult::Unjudged, &[])])])
+            Recording::from_reports(&[report(vec![(7, OutputResult::Unjudged, &[])])])
         );
     }
 
     #[test]
     fn record__rewrites_bottom_up_so_both_fences_land() {
-        let recs = recordings(&[report(vec![
+        let recs = Recording::from_reports(&[report(vec![
             (1, OutputResult::NotRecorded, &["one", "two", "three"]),
             (7, OutputResult::NotRecorded, &["four"]),
         ])]);
-        let changed = apply(&texts(), &recs);
+        let changed = Recording::apply(&texts(), &recs);
         assert_eq!(
             changed["src/ch.md"],
             concat!(
@@ -279,12 +288,12 @@ mod record_tests {
         let _ = std::fs::remove_dir_all(dir.parent().unwrap());
         std::fs::create_dir_all(&dir).unwrap();
         let changed = BTreeMap::from([("../ESCAPED.md".to_string(), "no".to_string())]);
-        let err = write_chapters(&dir, &changed).unwrap_err();
+        let err = ChapterWriter::write(&dir, &changed).unwrap_err();
         assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
         assert!(!dir.parent().unwrap().join("ESCAPED.md").exists());
     }
 
-    /// Scratch books on disk for the `write_chapters` tests.
+    /// Scratch books on disk for the `ChapterWriter` tests.
     struct ScratchBook;
 
     impl ScratchBook {
@@ -309,7 +318,7 @@ mod record_tests {
     }
 
     #[test]
-    fn write_chapters__a_failed_chapter_leaves_every_chapter_as_it_was() {
+    fn chapter_writer__a_failed_chapter_leaves_every_chapter_as_it_was() {
         // `src/missing/` does not exist, so the second chapter cannot be
         // written. The first must not have been rewritten either: the lock
         // is only written after every chapter is, and a half-recorded book
@@ -320,7 +329,7 @@ mod record_tests {
             ("src/missing/b.md".to_string(), "# B\n".to_string()),
         ]);
 
-        assert!(write_chapters(&dir, &changed).is_err());
+        assert!(ChapterWriter::write(&dir, &changed).is_err());
         assert_eq!(
             std::fs::read_to_string(dir.join("src/a.md")).unwrap(),
             "# A\n\nold\n"
@@ -334,24 +343,24 @@ mod record_tests {
 
     #[cfg(unix)]
     #[test]
-    fn write_chapters__keeps_the_chapters_permissions() {
+    fn chapter_writer__keeps_the_chapters_permissions() {
         use std::os::unix::fs::PermissionsExt;
         let dir = ScratchBook::with_a("bower-record-mode");
         let a = dir.join("src/a.md");
         std::fs::set_permissions(&a, std::fs::Permissions::from_mode(0o600)).unwrap();
         let changed = BTreeMap::from([("src/a.md".to_string(), "# A\n\nnew\n".to_string())]);
 
-        write_chapters(&dir, &changed).unwrap();
+        ChapterWriter::write(&dir, &changed).unwrap();
         let mode = std::fs::metadata(&a).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o600, "the rename must not reset the chapter's mode");
     }
 
     #[test]
-    fn write_chapters__leaves_only_the_chapters_behind() {
+    fn chapter_writer__leaves_only_the_chapters_behind() {
         let dir = ScratchBook::with_a("bower-record-clean");
         let changed = BTreeMap::from([("src/a.md".to_string(), "# A\n\nnew\n".to_string())]);
 
-        write_chapters(&dir, &changed).unwrap();
+        ChapterWriter::write(&dir, &changed).unwrap();
         assert_eq!(
             std::fs::read_to_string(dir.join("src/a.md")).unwrap(),
             "# A\n\nnew\n"
