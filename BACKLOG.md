@@ -65,6 +65,13 @@
 > markers in code; no open issues or PRs. The 🤖 sweep found ~380
 > module-level free functions against the house rule — see § Known gaps.
 
+> 11 November 2026, at `135df1e`: three EPICs filed as one arc —
+> [EPIC-26 section media](docs/EPIC-26_Section_Media.md),
+> [EPIC-27 media hosting](docs/EPIC-27_Media_Hosting.md) and
+> [EPIC-28 the book's home and the imprint](docs/EPIC-28_Book_Home.md) — all
+> Planned, nothing built; added under § Next up. `e6dc4f9` cleared the free
+> functions from `record`. Still no `TODO`/`FIXME` in code, no open issues.
+
 ## In flight
 
 - **Migration — *Rust for Failures*** (spec § 11 Phase 5). The book lives in
@@ -114,6 +121,9 @@
 
 | Work | Source | Note |
 |---|---|---|
+| **Section media** | [`docs/EPIC-26_Section_Media.md`](docs/EPIC-26_Section_Media.md) | Filed 10 November 2026. A media sheet per chapter binds author-supplied audio/video to a section or step with a start time; HTML gets a play button per heading and one player per page; `bower media` reports narrated, unnarrated and stale-since-recorded sections. Kernel learns `Section`; `digest` moves out of `bower::publish`. No lock, tag or SHA moves. Proven on `hello-playbook` ch01. First of three. |
+| **Media hosting** | [`docs/EPIC-27_Media_Hosting.md`](docs/EPIC-27_Media_Hosting.md) | After EPIC-26. A `MediaHost` beside `Forge`, content-addressed keys, `media.lock`, `[media]` in `bower.toml`; `bower push` uploads first and `status` reports `MediaDrift`. Tested end to end against a directory store. Keeps audio out of `gh-pages`. |
+| **Book home and the imprint** | [`docs/EPIC-28_Book_Home.md`](docs/EPIC-28_Book_Home.md) | Spec § 13 M4. Part A — a `home="…"` directive and a relocatable site — needs neither EPIC-26 nor 27 and can go first. Part B — `imprint.toml`, a catalog fold, `bower imprint build/status/push` — puts all three books under one root. |
 | **`--target ipynb`** | spec § 15 | The fourth publishing target. Needs play cells, which nothing renders yet. A Python proof of concept at `docs/spikes/bower-jupyter/bower-ipynb-poc/` renders one chapter to a notebook and verifies it headless, against the `pkcore.py` wheel, not a book-grown `bindings/` crate. It exercises the three play-cell plan errors and `expect="raises"` (open question 8). |
 | **Back matter** | [`docs/EPIC-12_Back_Matter.md`](docs/EPIC-12_Back_Matter.md) | Idea A9. A step index, a failure index, and a file index, placed by an author-written `<!-- bower index="…" -->`. Built on EPIC-11 for error codes and failing test names. The step, by-step failure, and file indices can ship first. Found that the PDF drops step anchors today, so Phase 3 fixes print links. Seven phases; seven open questions. |
 | **Exercises, finished** | [`docs/EPIC-13_Exercises.md`](docs/EPIC-13_Exercises.md) | Idea A4. Exercises already ship (PR #4, `fdcd09b`). This EPIC adds `tests=`, `solution=`, and `reveal=`. Verify then checks that exactly the named tests fail, then pass (today any non-zero exit counts). `reveal="never"` closes the *hidden solution* gap below. Six phases; six open questions. |
@@ -192,7 +202,7 @@ Carried from the EPIC corrigenda. Detail and file references in
 - [ ] `GitHubForge` is untested, releases included — every `gh` and `git push` call is the acknowledged last inch. It has now cost two real defects (the lease, and the garbled release refusal); `push_ref_args` and `push_refs_args` (which replaced `push_branch_args` in EPIC-09 slice 2) are the first pieces pulled out into something testable
 - [ ] Play cells (spec § 15) are neither rendered nor verified
 - [ ] The REPL control's browser side has no scripted check — EPIC-25 corrigendum 10 drove it with Playwright by hand once; `hello-playbook` has no node harness to make it a `make slow` lane
-- [ ] 🤖 ~380 module-level free functions (outside `#[test]`) break the house rule that every Rust fn lives in an `impl`. `89dcc04` cleared `block`, `loader` and `mdbook_bower`; the heaviest left are `publish.rs` (35), `render.rs` (34), `testkit/fixtures.rs` (25), `forge.rs` and `main.rs` (23 each). Moving a public one is a breaking change, and the repo has no CHANGELOG yet
+- [ ] 🤖 ~380 module-level free functions (outside `#[test]`) break the house rule that every Rust fn lives in an `impl`. `89dcc04` cleared `block`, `loader` and `mdbook_bower`, `e6dc4f9` cleared `record`; the heaviest left are `publish.rs` (35), `render.rs` (34), `testkit/fixtures.rs` (25), `forge.rs` and `main.rs` (23 each). Moving a public one is a breaking change, and the repo has no CHANGELOG yet
 - [ ] Exercises have no place for a *reader's* answer — a per-exercise link to a Discussion or similar (exercises spec § 2) — EPIC-14's `follow check` judges a reader's answer but gives it no place; this narrows the gap and does not close it
 - [ ] Exercises cannot carry a hidden solution the book does not print; the answer is always the next step (exercises spec § 2) — EPIC-13's `reveal="never"` closes this
 - [ ] Nothing reports whether a *published artifact* is current — `status` covers the lock, the repo, and the site, but not the PDF or epub

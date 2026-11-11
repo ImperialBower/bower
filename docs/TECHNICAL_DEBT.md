@@ -395,7 +395,7 @@ A `/backlog` sweep, not a code review.
   Every Rust fn belongs in an `impl` (a unit struct named for the module's
   job when no type fits). Counted outside `#[test]`/`proptest!`, so helpers
   inside `mod tests` blocks are extra. `89dcc04` cleared `block`, `loader`
-  and `mdbook_bower`; the most are in `bower/src/publish.rs` (35),
+  and `mdbook_bower`; `e6dc4f9` cleared `record` (11 November). The most are in `bower/src/publish.rs` (35),
   `bower/src/render.rs` (34), `bower-testkit/src/fixtures.rs` (25),
   `bower/src/forge.rs` and `bower/src/main.rs` (23 each), and
   `branch_report.rs` and `push.rs` (18 each). Suggested: one module per
