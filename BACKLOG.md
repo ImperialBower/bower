@@ -136,6 +136,30 @@
 | **Forges** | [`docs/DESIGN_Forges.md`](docs/DESIGN_Forges.md) | A `forgejo` `Forge` kind, named forges in `bower.toml`, per-forge link templates and rendering, and `bower forge up/down/status` over a three-service compose file. Also the first way to test the `Forge` trait end to end — the known gap below. Design written, not scheduled; five open questions of its own (§ 11), one of them EPIC-09's: whether Forgejo marks a PR merged when main is pushed past it. |
 | **Voice** | [`docs/EPIC-10_Voice.md`](docs/EPIC-10_Voice.md) | The book as the source of truth for the ear: `<!-- voice … -->` cues in the prose, a `bower-voice` kernel beside `bower-core` that folds them into a narrator's script, a breakdown, and a palette fit (which characters a narrator can reach, and which two collide). Spike at `docs/spikes/bower-voice-spike/` — 41 tests, three mutations caught. Filed 10 September 2026; Phase 1 not started; five open questions (§ Open questions). |
 
+### Order and seams: EPIC-12 to 16 and EPIC-26 to 28
+
+Aligned 11 November 2026. There are two tracks, and they meet at editions.
+
+| # | EPIC | After | Why here |
+|---|---|---|---|
+| 1 | **28 Part A**, the home page | — | Needs nothing. Its relocatable-site test guards every link the later EPICs add. Builds the generated-block seam (S5). |
+| 2 | **12**, back matter | — | Foundation of the reader track: `FileBiography` (EPIC-15), the generated chapter (EPIC-16 errata), and print anchors. |
+| 3 | **13**, exercises | — | Blocks 14. Its `reveal="never"` binds 15. |
+| 4 | **26**, section media | — | Independent of the reader track; can run beside 2–3. Takes `digest` into the kernel (S1). |
+| 5 | **14**, `bower follow` | 13 | Sets the `.bower/steps` format, unless 26 got there first (S4). |
+| 6 | **27**, media hosting | 26 | Content-addressed keys are what let an edition pin its recordings. |
+| 7 | **16**, editions | 26, 27 | Pins text and media together. Decides S2. |
+| 8 | **15**, the scrubber | 12, 13 | Reuses 12's fold; respects `reveal="never"`. |
+| 9 | **28 Part B**, the imprint | 27 | Shared `[media]` needs 27. |
+
+Seams. Each one is the same thing planned twice, or a rule one EPIC breaks for another. Each needs a line in both EPICs:
+
+- **S1 — `digest` moves into the kernel twice.** EPIC-16 (Status row "`digest` moved in") and EPIC-26 (Kernel row) both promote `publish.rs`'s FNV-1a `digest`. The first one to ship moves it; the other reuses it. EPIC-26's section digest is also what EPIC-16's errata ask ("what changed since X"), so errata could be reported per section.
+- **S2 — A frozen epub links to a living page.** EPIC-26's epub and PDF "listen" line links to the hosted HTML page. EPIC-16's `TagScope` makes the epub and PDF frozen and the HTML living, so an edition's epub would play whatever was recorded *later*. EPIC-16 has to scope the listen link too, either to an edition URL or to EPIC-27's never-overwritten key.
+- **S3 — Page scripts have two conventions.** EPIC-15 still says it writes "the project's first JavaScript" and plans `bower/assets/scrubber.js`. Since then `repl.js` has shipped as `bower/src/repl.js` + `include_str!` (`bower/src/repl.rs:31`), and EPIC-26's `media.js` copies that. EPIC-15 should copy it too.
+- **S4 — One line format, four files.** These four are all small line-oriented text files: `.bower/steps` (EPIC-14), the media sheet (EPIC-26, which cites 14's `format 1` header), `EditionManifest` (EPIC-16) and `media.lock` (EPIC-27). The first to ship sets the shared header/parse convention. In this order that is EPIC-26, citing an unbuilt EPIC-14.
+- **S5 — Generated blocks.** These go through the same seam, `render::chapter` (`bower/src/render.rs:24`, reached by the preprocessor): `home=` (EPIC-28), `index=` (EPIC-12), EPIC-16's errata chapter and EPIC-26's proposed media index (a fourth EPIC-12 index). EPIC-12 assumes it builds that seam. With 28A first, it reuses it instead.
+
 ## Ideas — not yet EPICs
 
 From [`docs/bower-ideas.md`](docs/bower-ideas.md) (concept doc 0.1, 10
