@@ -78,14 +78,12 @@ impl Renders {
             // on a cursor that has since advanced.
             let directive_line = i + 1;
 
-            if let Some(id) = anchors.get(&directive_line) {
-                out.push(format!("<a id=\"step-{id}\"></a>"));
-                // Only add a separator if the book has not already left one.
-                if !lines.get(i + 1).is_some_and(|l| l.trim().is_empty()) {
-                    out.push(String::new());
-                }
+            if self.push_generated(&mut out, plan, chapter_path, directive_line) {
+                i += 1;
+                continue;
             }
 
+            Self::push_anchor(&mut out, anchors.get(&directive_line), lines.get(i + 1));
             push_merge_line(&mut out, merges.get(&directive_line), forge);
             i += 1; // the directive itself never reaches the page
 
@@ -179,6 +177,38 @@ impl Renders {
         let mut rendered = out.join("\n");
         rendered.push('\n');
         rendered
+    }
+
+    /// The `#step-<id>` anchor for the step a directive opens, if it opens
+    /// one. `next` is the line after the directive.
+    fn push_anchor(out: &mut Vec<String>, id: Option<&String>, next: Option<&&str>) {
+        if let Some(id) = id {
+            out.push(format!("<a id=\"step-{id}\"></a>"));
+            // Only add a separator if the book has not already left one.
+            if !next.is_some_and(|l| l.trim().is_empty()) {
+                out.push(String::new());
+            }
+        }
+    }
+
+    /// A generated block (EPIC-28's `home=`, and every later directive the
+    /// renderer fills in): its render takes the place of the directive at
+    /// `line`, and nothing after it is the directive's. A home block with no
+    /// render shows nothing. Returns whether the directive was one.
+    fn push_generated(
+        &self,
+        out: &mut Vec<String>,
+        plan: &BookPlan,
+        chapter_path: &str,
+        line: usize,
+    ) -> bool {
+        if let Some(text) = self.get(chapter_path, line) {
+            out.push(text.to_string());
+            return true;
+        }
+        plan.homes
+            .iter()
+            .any(|h| h.loc.chapter == chapter_path && h.loc.line == line)
     }
 
     /// Copy the fence opening at `lines[i]` through untouched, or put this
@@ -467,23 +497,31 @@ impl BareFence {
     }
 }
 
-/// What [`chapter`] puts in place of a bare fence, keyed by chapter and the
-/// fence's opening line. Empty for a book without tables (EPIC-21), and
-/// always empty without the `tables` feature, so such a book renders
+/// What [`chapter`] puts in place of a bare fence or a generated directive,
+/// keyed by chapter and the line it opens on: a table (EPIC-21), a home block
+/// (EPIC-28). Empty for a book with neither, so such a book renders
 /// byte-identically.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Renders(BTreeMap<(String, usize), String>);
 
 impl Renders {
-    /// Replace the bare fence opening at `line` of `chapter` with `text`.
+    /// Replace the bare fence opening at `line` of `chapter` with `text` — or,
+    /// when `line` holds a directive, that directive (a generated block).
     pub fn insert(&mut self, chapter: &str, line: usize, text: String) {
         self.0.insert((chapter.to_string(), line), text);
     }
 
-    /// The replacement for the fence at `line` of `chapter`, if any.
+    /// The replacement for the fence or directive at `line` of `chapter`, if
+    /// any.
     #[must_use]
     pub fn get(&self, chapter: &str, line: usize) -> Option<&str> {
         self.0.get(&(chapter.to_string(), line)).map(String::as_str)
+    }
+
+    /// Add every replacement `other` holds; where both have one for a line,
+    /// `other`'s wins.
+    pub fn extend(&mut self, other: Renders) {
+        self.0.extend(other.0);
     }
 
     /// No replacements at all.
@@ -682,7 +720,7 @@ pub fn checkout_line(step: &PlannedStep, links: Option<&LinkTemplates>) -> Optio
     Some(format!("<span class=\"step-checkout\">$> `{cmd}`</span>"))
 }
 
-fn escape_link_text(name: &str) -> String {
+pub(crate) fn escape_link_text(name: &str) -> String {
     let mut out = String::with_capacity(name.len());
     for c in name.chars() {
         if matches!(c, '\\' | '[' | ']') {
@@ -1260,6 +1298,32 @@ mod render_tests {
         let plan = tiny_plan(TABLE_CH);
         let out = renders.chapter(TABLE_CH, "src/ch01.md", &plan, &no_links(), Target::Html);
         assert_eq!(out, "# A\n\nProse.\n<table/>\nafter\n");
+    }
+
+    const HOME_CH: &str = "# Home\n\n<!-- bower home=\"cover\" -->\n\nProse.\n\n<!-- bower home=\"media\" -->\n\n```rust\nfn shown() {}\n```\n";
+
+    #[test]
+    fn render__a_directive_with_a_render_is_replaced_by_it() {
+        // The generated-block seam (EPIC-28, backlog S5): a render keyed by a
+        // directive's line takes the directive's place, and consumes nothing
+        // after it.
+        let mut renders = Renders::default();
+        renders.insert("src/ch01.md", 3, "<div>cover</div>".to_string());
+        let plan = tiny_plan(HOME_CH);
+        let out = renders.chapter(HOME_CH, "src/ch01.md", &plan, &no_links(), Target::Html);
+        assert_eq!(
+            out,
+            "# Home\n\n<div>cover</div>\n\nProse.\n\n\n```rust\nfn shown() {}\n```\n"
+        );
+    }
+
+    #[test]
+    fn render__a_home_directive_without_a_render_leaves_the_fence_after_it_alone() {
+        // No render is an empty block: the directive goes, and the fence after
+        // it is ordinary content, not a block the directive owns.
+        let plan = tiny_plan(HOME_CH);
+        let out = chapter(HOME_CH, "src/ch01.md", &plan, &no_links(), Target::Html);
+        assert_eq!(out, "# Home\n\n\nProse.\n\n\n```rust\nfn shown() {}\n```\n");
     }
 
     #[test]

@@ -416,7 +416,7 @@ fn attrs_of(inner: &str) -> Vec<(String, String)> {
 ///
 /// Same call as the FNV-1a digest below: a dependency for forty lines of table
 /// lookup is a dependency this project has declined before.
-fn base64(bytes: &[u8]) -> String {
+pub(crate) fn base64(bytes: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let at = |i: usize| char::from(ALPHABET[i & 63]);
 
@@ -594,9 +594,13 @@ impl Renders {
         version: Option<String>,
         assets: Vec<RenderAsset>,
     ) -> RenderPlan {
+        // A home page is HTML only (EPIC-28): paper has its own front matter.
+        let html_only =
+            |path: &str| target != Target::Html && plan.homes.iter().any(|h| h.loc.chapter == path);
         let chapters = book
             .chapters
             .iter()
+            .filter(|c| !html_only(&c.path))
             .map(|c| {
                 let markdown = self.chapter(&c.text, &c.path, plan, links, target);
                 RenderedChapter {
@@ -723,7 +727,7 @@ fn percent_decode(s: &str) -> String {
 /// Only a top-level `# `: a `##` is a section within the chapter, and naming a
 /// chapter after its second subsection would be worse than naming it after its
 /// file.
-fn heading_of(text: &str) -> Option<String> {
+pub(crate) fn heading_of(text: &str) -> Option<String> {
     text.lines()
         .find_map(|l| l.strip_prefix("# "))
         .map(|h| h.trim().to_string())
@@ -1818,6 +1822,36 @@ mod publish_tests {
         assert_eq!(paths[0], "src/ch01-a-repo-that-builds.md");
         assert_eq!(paths[5], "src/ch06-ci.md");
         assert_eq!(rp.chapters[3].title, "Tests, and failing on purpose");
+    }
+
+    #[test]
+    fn render__home_chapter_is_not_in_the_epub() {
+        // Paper has its own cover and contents (EPIC-28 Decision 4): a chapter
+        // holding a home block is HTML only.
+        let (mut book, _) = sample_plan();
+        book.chapters.insert(
+            0,
+            Chapter::new("src/home.md", "# Home\n\n<!-- bower home=\"cover\" -->\n"),
+        );
+        let plan = plan(&book, &RepoCatalog::from_names(&["hello-playbook"])).unwrap();
+        let meta = BookMeta::load(&sample_root()).unwrap();
+        let first = |target| {
+            render_plan(
+                &book,
+                &plan,
+                meta.clone(),
+                target,
+                &links(),
+                None,
+                Vec::new(),
+            )
+            .chapters[0]
+                .path
+                .clone()
+        };
+        assert_eq!(first(Target::Epub), "src/ch01-a-repo-that-builds.md");
+        assert_eq!(first(Target::Pdf), "src/ch01-a-repo-that-builds.md");
+        assert_eq!(first(Target::Html), "src/home.md");
     }
 
     #[test]

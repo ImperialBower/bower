@@ -15,6 +15,7 @@
 pub mod branch_report;
 pub mod config;
 pub mod forge;
+pub mod home;
 pub mod loader;
 pub mod materialize;
 pub mod publish;

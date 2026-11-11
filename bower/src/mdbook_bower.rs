@@ -18,8 +18,10 @@ use std::io::{Read, Write};
 use std::process::ExitCode;
 
 use bower::config::BookConfig;
+use bower::home::Home;
 use bower::loader::BookLoader;
 use bower::mdbook;
+use bower::publish::BookMeta;
 use bower::publish::Target;
 use bower::tables::Tables;
 use bower_core::prelude::plan;
@@ -108,7 +110,11 @@ impl Preprocessor {
             .map(|(name, r)| (name.clone(), r.links.clone()))
             .collect();
 
-        let renders = tables.renders(Target::Html, config.site.as_deref());
+        // The home page's blocks (EPIC-28), from the same `book.toml` and
+        // `bower.toml` `bower publish` reads.
+        let meta = BookMeta::load(&context.root).map_err(|e| e.to_string())?;
+        let mut renders = tables.renders(Target::Html, config.site.as_deref());
+        renders.extend(Home::new(meta, &config).renders(&source, &resolved));
         mdbook::map_chapters(&mut book, |path, text| {
             renders.chapter(text, path, &resolved, &links, Target::Html)
         });

@@ -1055,7 +1055,10 @@ fn run_publish(book_root: &Path, cfg: &BookConfig, target: Target, out: &Path) -
     // than found, so paper's link to it is rebased with the rest.
     let mut assets = bower::publish::book_assets(book_root);
     assets.extend(tables.stills());
-    let plan: RenderPlan = tables.renders(target, cfg.site.as_deref()).render_plan(
+    // The home page's blocks (EPIC-28) go through the same seam as a table.
+    let mut renders = tables.renders(target, cfg.site.as_deref());
+    renders.extend(bower::home::Home::new(meta.clone(), cfg).renders(&book, &resolved));
+    let plan: RenderPlan = renders.render_plan(
         &book,
         &resolved,
         meta,
