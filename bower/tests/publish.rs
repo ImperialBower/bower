@@ -89,7 +89,8 @@ fn epub_plan_elides_chapter_four() {
 #[test]
 fn html_plan_keeps_the_toggle() {
     let html = plan_for(Target::Html);
-    let ch4 = &html.chapters[3].markdown;
+    // Past the home page, which only the HTML has (EPIC-28).
+    let ch4 = &html.chapters[4].markdown;
 
     assert!(
         ch4.contains("# mod tests {"),
@@ -108,16 +109,20 @@ fn epub_plan_carries_the_exercise_without_a_toggle() {
     assert!(!ch4.contains("<details"), "{ch4}");
     assert!(!ch4.contains("step-exercise"), "{ch4}");
 
-    let html = &plan_for(Target::Html).chapters[3].markdown;
+    let html = &plan_for(Target::Html).chapters[4].markdown;
     assert!(html.contains("<details class=\"step-answer\">"), "{html}");
 }
 
 #[test]
 fn both_targets_carry_every_chapter_and_its_metadata() {
     for target in [Target::Html, Target::Epub] {
-        let p = plan_for(target);
+        let mut p = plan_for(target);
         assert_eq!(p.target, target);
         assert_eq!(p.meta.title, "Hello, Playbook");
+        // The home page leads the HTML and is no part of paper (EPIC-28).
+        if target == Target::Html {
+            assert_eq!(p.chapters.remove(0).path, "src/home.md");
+        }
         assert_eq!(
             p.chapters.len(),
             12,

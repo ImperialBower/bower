@@ -462,3 +462,74 @@ fn mdbook_build_shows_part_titles() {
     assert_eq!(toc.matches("class=\"part-title\"").count(), 1, "{toc}");
     assert!(toc.contains(">Part II: The rest</li>"), "{toc}");
 }
+
+/// Where a rendered site points at itself by an absolute path or URL: the
+/// thing that stops it being served from anywhere but its own root (EPIC-28).
+struct SelfLinks;
+
+impl SelfLinks {
+    /// What marks an absolute link to this site. `="//` is protocol-relative
+    /// and names another host, so `="/` is checked as `="/` not followed by `/`.
+    const ROOTED: [&'static str; 4] = ["href=\"/", "src=\"/", "action=\"/", "url(/"];
+
+    /// Every `(file, line)` in the site under `dir` that links to the site by
+    /// an absolute path, or by `site`, its published URL.
+    fn find(dir: &Path, site: &str) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        Self::walk(dir, dir, site, &mut out);
+        out.sort();
+        out
+    }
+
+    fn walk(root: &Path, dir: &Path, site: &str, out: &mut Vec<(String, String)>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                Self::walk(root, &path, site, out);
+                continue;
+            }
+            let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+            if !matches!(ext, "html" | "css" | "js") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            let rel = path.strip_prefix(root).unwrap().display().to_string();
+            for line in text.lines() {
+                let rooted = Self::ROOTED.iter().any(|m| {
+                    line.match_indices(m)
+                        .any(|(i, _)| !line[i + m.len()..].starts_with('/'))
+                });
+                if rooted || line.contains(site) {
+                    out.push((rel.clone(), line.trim().to_string()));
+                }
+            }
+        }
+    }
+}
+
+/// The site works wherever it is served: at a domain's root, or under a path
+/// in an imprint (EPIC-28 Decision 5). The test is what keeps every link
+/// relative. Ignored for the same reason as the build above.
+#[test]
+#[ignore = "needs mdbook installed and mdbook-bower on PATH"]
+fn site_has_no_absolute_self_links() {
+    let summary = std::fs::read_to_string(book_root().join("src").join("SUMMARY.md")).unwrap();
+    let root = sample_copy("relocatable", &summary);
+    mdbook_toc(&root);
+    let site = "abstecker.github.io/hello-playbook";
+
+    // The home page is the site's front door.
+    let index = std::fs::read_to_string(root.join("book").join("index.html")).unwrap();
+    assert!(index.contains("class=\"bower-home-cover\""), "{index}");
+    assert!(index.contains("class=\"bower-home-contents\""), "{index}");
+
+    // mdBook's 404 page is served for any missing path, at any depth, so no
+    // relative link can serve it: it carries `<base href>` from `site-url`.
+    // That one line is mdBook's, and it is the only one allowed.
+    let found = SelfLinks::find(&root.join("book"), site);
+    assert_eq!(
+        found,
+        vec![("404.html".to_string(), "<base href=\"/\">".to_string())],
+        "an absolute link to the site itself"
+    );
+}

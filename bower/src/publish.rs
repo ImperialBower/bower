@@ -1817,7 +1817,9 @@ mod publish_tests {
         let meta = BookMeta::load(&sample_root()).unwrap();
         let rp = render_plan(&book, &plan, meta, Target::Epub, &links(), None, Vec::new());
 
-        assert_eq!(rp.chapters.len(), book.chapters.len());
+        // Every chapter but the home page, which is HTML only (EPIC-28).
+        assert_eq!(book.chapters[0].path, "src/home.md");
+        assert_eq!(rp.chapters.len(), book.chapters.len() - 1);
         let paths: Vec<&str> = rp.chapters.iter().map(|c| c.path.as_str()).collect();
         assert_eq!(paths[0], "src/ch01-a-repo-that-builds.md");
         assert_eq!(paths[5], "src/ch06-ci.md");
@@ -1894,14 +1896,19 @@ mod publish_tests {
         );
         let epub = render_plan(&book, &plan, meta, Target::Epub, &links(), None, Vec::new());
 
+        // The home page is HTML only; past it, the two list the same chapters.
+        assert_eq!(html.chapters[0].path, "src/home.md");
+        let html = &html.chapters[1..];
+        assert_eq!(html.len(), epub.chapters.len());
+
         // Chapters without display markers render identically.
         assert_eq!(
-            html.chapters[0].markdown, epub.chapters[0].markdown,
+            html[0].markdown, epub.chapters[0].markdown,
             "an unmarked chapter must not vary by target"
         );
 
         // Chapter 4 is the marked one, and only there do they diverge.
-        let h4 = &html.chapters[3].markdown;
+        let h4 = &html[3].markdown;
         let e4 = &epub.chapters[3].markdown;
         assert_ne!(h4, e4);
         assert!(h4.contains("# mod tests {"), "html keeps the toggle");

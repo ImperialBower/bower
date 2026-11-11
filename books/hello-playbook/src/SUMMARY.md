@@ -1,5 +1,7 @@
 # Summary
 
+[Home](home.md)
+
 # Part I: A repo and its gate
 
 - [A repo that builds](ch01-a-repo-that-builds.md)

@@ -105,6 +105,10 @@ pub fn hello_playbook() -> Fixture {
         "hello-playbook",
         BookSource::from_chapters(vec![
             chapter(
+                "src/home.md",
+                include_str!("../../books/hello-playbook/src/home.md"),
+            ),
+            chapter(
                 "src/ch01-a-repo-that-builds.md",
                 include_str!("../../books/hello-playbook/src/ch01-a-repo-that-builds.md"),
             ),

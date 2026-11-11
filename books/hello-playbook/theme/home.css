@@ -1,0 +1,27 @@
+/* The home page's generated blocks (EPIC-28): `<!-- bower home="…" -->`. */
+
+.bower-home-cover {
+    text-align: center;
+    margin: 1em 0 2em;
+}
+
+.bower-home-cover img {
+    max-width: min(320px, 70%);
+    height: auto;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+}
+
+.bower-home-title {
+    font-size: 2em;
+    font-weight: bold;
+    margin: 0.8em 0 0.2em;
+}
+
+.bower-home-authors {
+    font-style: italic;
+    margin: 0 0 1em;
+}
+
+.bower-home-description {
+    font-size: 1.15em;
+}

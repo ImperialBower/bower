@@ -17,7 +17,8 @@
 - **Proves it:** `hello-playbook` opens on a home page. One `bower imprint
   build` puts `hello-playbook`, `hellbook` and `rust4failures` under one
   root with a catalog, and each still publishes alone, unchanged.
-- **Status:** Planned, filed 10 November 2026. Nothing built.
+- **Status:** Part A built 11 November 2026 (Phases 0–3, see § Corrigenda).
+  Part B planned, after EPIC-27.
 
 Third of three, after [EPIC-26](EPIC-26_Section_Media.md) and
 [EPIC-27](EPIC-27_Media_Hosting.md). Part A (the home page) needs neither.
@@ -74,10 +75,10 @@ facing half.
 
 | Component | Status |
 |---|---|
-| **A.** `home="…"` directive and its four blocks | **Planned** |
-| **A.** `BookMeta` gains `description`; cover as a site asset | **Planned** |
-| **A.** A relocatable site, asserted by a test | **Planned** |
-| **A.** `hello-playbook` opens on a home page | **Planned** |
+| **A.** `home="…"` directive and its four blocks | **Done** — `media` renders empty until EPIC-26 |
+| **A.** `BookMeta` gains `description`; cover inlined on the page | **Done** — corrigendum 3 |
+| **A.** A relocatable site, asserted by a test | **Done** — one mdBook exception, corrigendum 5 |
+| **A.** `hello-playbook` opens on a home page | **Done** |
 | **B.** `imprint.toml` and `Imprint` | **Planned** |
 | **B.** `catalog()`: the pure fold to a page | **Planned** |
 | **B.** `bower imprint build` / `status` / `push` | **Planned** |
@@ -266,29 +267,29 @@ site fingerprint. A book edited is an imprint stale.
 
 ### Phase 0 — Prerequisites
 
-- [ ] **0a.** `make` green at the starting commit.
-- [ ] **0b.** Read mdBook's handling of prefix chapters and of `index.html`
+- [x] **0a.** `make` green at the starting commit.
+- [x] **0b.** Read mdBook's handling of prefix chapters and of `index.html`
   against a real build; record what it does in the corrigendum.
 
 ### Phase 1 — The home directive (A)
 
-- [ ] **1.** `Directive::home`, the four values, refusals beside tree keys.
-- [ ] **2.** `HomeBlock` located in the plan; planning to nothing, pinned by
+- [x] **1.** `Directive::home`, the four values, refusals beside tree keys.
+- [x] **2.** `HomeBlock` located in the plan; planning to nothing, pinned by
   a lock-unchanged test.
-- [ ] **3.** `BookMeta::description`; the cover written as a site asset.
+- [x] **3.** `BookMeta::description`; the cover written as a site asset.
 
 ### Phase 2 — Rendering the four blocks (A)
 
-- [ ] **4.** `cover` and `editions`.
-- [ ] **5.** `contents`, with step counts.
-- [ ] **6.** `media`, empty without EPIC-26's plan.
-- [ ] **7.** The chapter dropped from epub and PDF.
+- [x] **4.** `cover` and `editions`.
+- [x] **5.** `contents`, with step counts.
+- [x] **6.** `media`, empty without EPIC-26's plan.
+- [x] **7.** The chapter dropped from epub and PDF.
 
 ### Phase 3 — Relocatable (A)
 
-- [ ] **8.** The test: no absolute self-link in the rendered sample book.
-- [ ] **9.** Fix what it finds.
-- [ ] **10.** `hello-playbook/src/home.md`, first in `SUMMARY.md`.
+- [x] **8.** The test: no absolute self-link in the rendered sample book.
+- [x] **9.** Fix what it finds.
+- [x] **10.** `hello-playbook/src/home.md`, first in `SUMMARY.md`.
 
 ### Phase 4 — The imprint (B)
 
@@ -396,6 +397,45 @@ are the backlog's.
 | 4 | **A book in two places.** Published alone and in an imprint, which URL do search engines and the paper links prefer? Decision 6 picks; a `canonical` link in the other copy would say so to the web. |
 | 5 | **The marker gate for an imprint.** The gate identifies a site by book name. An imprint's marker names the imprint; does a book's site ever need to be adopted into one? |
 | 6 | **Is the imprint for other authors?** Ideas doc, Part F, question 7, unchanged. Nothing here decides it, and nothing here blocks it. |
+
+## Corrigenda
+
+Part A, 11 November 2026. What building it found that the plan did not say.
+
+1. **Open question 1 is answered: yes.** mdBook 0.4.52 writes the first
+   chapter of `SUMMARY.md` to `index.html`, and a prefix chapter counts. A
+   home chapter listed first is the site's front door at no cost.
+2. **The S5 seam is `Renders`, not a new one.** `Renders` already put a
+   table's render in place of its bare fence (EPIC-21). It now also takes a
+   render keyed by a *directive's* line, which replaces the directive and
+   consumes nothing after it (`Renders::push_generated`). `Home::renders`
+   fills it; EPIC-12's `index=` and EPIC-16's errata need nothing more.
+3. **The cover is inlined, not written as an asset.** The mdBook
+   preprocessor can add no file to the site, so the composed cover goes on
+   the page as a `data:` URI. That works under plain `mdbook build` and
+   under `bower publish` alike, and cannot break when the site moves. About
+   150 KB of base64 on the sample book's front page.
+4. **Downloads are named, not found.** The `editions` block links the files
+   `bower publish` writes for this edition (`artifact_name(title, version,
+   "epub"|"pdf")`) on the release of each repo that declares `assets`. It
+   does not read `assets`: that directory is gitignored, and `make
+   ship-hello` renders the HTML *before* the epub and PDF, so the page would
+   depend on build order. A book that declares `assets` and never renders a
+   PDF links one that 404s.
+5. **One absolute self-link is mdBook's: `404.html`'s `<base href="/">`.**
+   mdBook writes it from `[output.html] site-url` (default `/`), because a
+   404 page is served for any missing path, at any depth. The relocatable
+   test (`site_has_no_absolute_self_links` in `bower/tests/preprocessor.rs`,
+   run by `make slow`) allows exactly that line. Under `/hello-playbook/` on GitHub Pages it already loads its
+   CSS from the domain root — a defect that predates this EPIC. Part B's
+   imprint must rewrite it per book, or each book sets `site-url`.
+6. **The preprocessor never saw parts.** `mdbook::book_source` skipped
+   `PartTitle` items, so inside `mdbook build` a book had no parts and the
+   `contents` block listed none. It reads them now.
+7. **Contents lists suffix chapters under the last part.** `BookSource`
+   does not record `SUMMARY.md`'s `---` separator, so "Appendix: credits"
+   sits under Part III in the `contents` block. mdBook's sidebar draws it
+   apart. Left as is.
 
 ## Verification
 

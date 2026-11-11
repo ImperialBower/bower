@@ -533,6 +533,7 @@ mod loader_tests {
         assert_eq!(
             paths,
             vec![
+                "src/home.md",
                 "src/ch01-a-repo-that-builds.md",
                 "src/ch02-the-gate.md",
                 "src/ch03-lints-and-format.md",

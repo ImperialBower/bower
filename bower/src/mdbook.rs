@@ -10,7 +10,7 @@
 
 use std::path::PathBuf;
 
-use bower_core::prelude::{BookSource, Chapter};
+use bower_core::prelude::{BookSource, Chapter, PartMark};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -142,15 +142,34 @@ fn walk<F: FnMut(&str, &str) -> String>(items: &mut [Value], f: &mut F) {
     }
 }
 
-/// The book as the kernel consumes it: chapters in reading order, as text.
+/// The book as the kernel consumes it: chapters in reading order, as text,
+/// and the parts `SUMMARY.md` groups them into (EPIC-17), so a home page's
+/// contents (EPIC-28) reads the same inside `mdbook build` as in `bower`.
 #[must_use]
 pub fn book_source(book: &Value) -> BookSource {
-    BookSource::from_chapters(
+    let source = BookSource::from_chapters(
         chapters(book)
             .into_iter()
             .filter_map(|c| Some(Chapter::new(&chapter_path(c)?, chapter_content(c)?)))
             .collect(),
-    )
+    );
+    // A part title is a top-level item; it opens at the next chapter.
+    let mut parts = Vec::new();
+    let mut title: Option<&str> = None;
+    if let Some(Value::Array(items)) = book_items(book) {
+        for item in items {
+            if let Some(t) = item.get("PartTitle").and_then(Value::as_str) {
+                title = Some(t);
+            } else if let Some(path) = item.get("Chapter").and_then(chapter_path)
+                && let Some(t) = title.take()
+            {
+                parts.push(PartMark::new(t, &path));
+            }
+        }
+    }
+    // mdBook has already parsed `SUMMARY.md`; parts it accepted but the
+    // kernel would not are `bower`'s to report, not the preprocessor's.
+    source.clone().with_parts(parts).unwrap_or(source)
 }
 
 #[cfg(test)]
@@ -234,6 +253,27 @@ mod mdbook_tests {
     fn mdbook__separators_carry_no_content_and_are_skipped() {
         let b = book();
         assert!(chapters(&b).iter().all(|c| chapter_content(c).is_some()));
+    }
+
+    #[test]
+    fn mdbook__book_source_carries_the_parts() {
+        let b = serde_json::json!({
+            "items": [
+                chapter("Home", "home.md", "# Home\n", &[]),
+                { "PartTitle": "Part I: Start" },
+                chapter("One", "ch01.md", "# One\n", &[]),
+                chapter("Two", "ch02.md", "# Two\n", &[]),
+                { "PartTitle": "Part II: Go on" },
+                chapter("Three", "ch03.md", "# Three\n", &[]),
+            ]
+        });
+        assert_eq!(
+            book_source(&b).parts,
+            vec![
+                PartMark::new("Part I: Start", "src/ch01.md"),
+                PartMark::new("Part II: Go on", "src/ch03.md"),
+            ]
+        );
     }
 
     #[test]
