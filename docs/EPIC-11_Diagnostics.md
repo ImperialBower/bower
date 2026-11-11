@@ -11,8 +11,9 @@
   toolchain.
 - **Proves it:** `reports_a_drifted_diagnostic_as_broken`: change one character
   of a recorded E0308 and `verify` exits non-zero.
-- **Status:** In progress on `feat/diagnostics`; Phase 0a and 0b landed
-  (`3a48828`, `a8c0bf1`, 11 to 12 September 2026), plan Tasks 1 and 2 of 14.
+- **Status:** Shipped 12 September 2026, merged as PR #5 (`d8f24a4`).
+  Phase 0a and 0b landed first (`3a48828`, `a8c0bf1`, 11 to 12 September
+  2026) on `feat/diagnostics`.
 
 ---
 

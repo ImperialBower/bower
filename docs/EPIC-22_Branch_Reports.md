@@ -19,7 +19,8 @@
 - **Proves it:** a golden `BRANCH_REPORT.md` built against a `FakeForge` with
   scripted branch trees and command outcomes (unit, no network), plus a
   documented manual/CI run against each book's real published remote.
-- **Status:** Planned.
+- **Status:** Shipped 25 October 2026 — branches in PR #18 (`1479781`),
+  tags in PR #19 (`07c75cf`).
 
 ---
 

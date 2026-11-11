@@ -27,7 +27,7 @@
   `make table-check` is green on a clean tree and red after one byte of the
   vendored wasm changes; the epub and the PDF carry the picture and the URL;
   `bower.lock` and every SHA `make build` produces are unchanged.
-- **Status:** Shipped, last commit pending. Filed 18 October 2026 on
+- **Status:** Shipped; closed 19 October 2026 at `4ab0259`. Filed 18 October 2026 on
   `run-output` at `f4024d9`. That day: pkarena0-web `v0.2.0` relicensed
   (0a); the fingerprint at `547bac1` (Phase 3); the embed upstream as
   pkarena0-web v0.2.1 (`f90337c`, Phase 1); the pin and its tools at

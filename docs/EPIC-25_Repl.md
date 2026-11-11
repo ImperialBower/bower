@@ -16,8 +16,9 @@
 - **Proves it:** `hello-playbook` ch08 answers a name typed into the page.
   `bower verify` feeds the transcript to `cargo run -q --example repl` and
   fails on a changed reply. Steps 001–024 keep their SHAs.
-- **Status:** Built 1 November 2026 on `78d7d17` (uncommitted when written).
-  Every phase done but the scripted Playwright check; see the corrigendum.
+- **Status:** Shipped 1 November 2026, merged as PR #23 (`d134f24`); built
+  on `78d7d17`. Every phase done but the scripted Playwright check; see the
+  corrigendum.
 
 ---
 

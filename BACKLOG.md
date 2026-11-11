@@ -376,8 +376,7 @@ repository. See `bower-spec.md` § 12.
   lists every branch and tag on a book's remote, annotated tags peeled, and
   runs the book's own `check` then `verify` on each tree; site branches are
   skipped. `make branch-report-hello`, `-failures`, `-hell`.
-  `books/rust4failures/BRANCH_REPORT.md` is the first one. The EPIC's own
-  **Status** line still says *Planned*.
+  `books/rust4failures/BRANCH_REPORT.md` is the first one.
 - **[EPIC-18 — figures (spike)](docs/EPIC-18_SPIKE_Figures.md)** (10 October
   2026, PR #14) — five drawing methods in the sample book's "Appendix:
   figures", scored on twelve criteria. Recommends M3 for the sample book and
