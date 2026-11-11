@@ -120,7 +120,7 @@ fn both_targets_carry_every_chapter_and_its_metadata() {
         assert_eq!(p.meta.title, "Hello, Playbook");
         assert_eq!(
             p.chapters.len(),
-            11,
+            12,
             "a dropped chapter is one nobody misses"
         );
         assert_eq!(p.chapters[0].title, "A repo that builds");
@@ -128,6 +128,7 @@ fn both_targets_carry_every_chapter_and_its_metadata() {
         assert_eq!(p.chapters[8].title, "When it breaks");
         assert_eq!(p.chapters[9].title, "Appendix: credits");
         assert_eq!(p.chapters[10].title, "Appendix: figures");
+        assert_eq!(p.chapters[11].title, "Footnotes");
         assert!(
             p.meta.cover.is_some(),
             "the sample book ships a cover, and every target carries it"

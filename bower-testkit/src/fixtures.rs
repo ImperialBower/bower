@@ -93,8 +93,8 @@ fn hello_playbook_catalog() -> RepoCatalog {
 /// The sample book: a dev-playbook-shaped Rust hello world, taught in eight
 /// chapters — the seventh on branches, the eighth a REPL — that build the repository they
 /// describe, plus two appendices — one crediting the cover artwork, one
-/// holding the figures gallery (EPIC-18) — that carry no directives at all,
-/// the fixture's prose-only chapters.
+/// holding the figures gallery (EPIC-18) — and a footnotes page, which carry
+/// no directives at all: the fixture's prose-only chapters.
 ///
 /// The chapters live on disk under `books/hello-playbook/src/` and are pulled
 /// in with `include_str!`, which resolves at compile time — the kernel still
@@ -147,6 +147,10 @@ pub fn hello_playbook() -> Fixture {
             chapter(
                 "src/appendix-figures.md",
                 include_str!("../../books/hello-playbook/src/appendix-figures.md"),
+            ),
+            chapter(
+                "src/FOOTNOTES.md",
+                include_str!("../../books/hello-playbook/src/FOOTNOTES.md"),
             ),
         ])
         // The three parts of `SUMMARY.md`, grouped by the gate (EPIC-17). The
