@@ -4,6 +4,12 @@
 [![slow](https://github.com/ImperialBower/bower/actions/workflows/slow.yml/badge.svg)](https://github.com/ImperialBower/bower/actions/workflows/slow.yml)
 [![AI-BOM](https://img.shields.io/badge/AI--BOM-declared-8A2BE2)](AI-BOM.md)
 
+| Book | Source | Repo | Site |
+|---|---|---|---|
+| *Hello, Playbook* | [`books/hello-playbook`](books/hello-playbook) | [abstecker/hello-playbook](https://github.com/abstecker/hello-playbook) | [read](https://abstecker.github.io/hello-playbook) |
+| *Rust for Failures* | [`books/rust4failures`](books/rust4failures) | [abstecker/rust4failures](https://github.com/abstecker/rust4failures) | [read](https://abstecker.github.io/rust4failures) |
+| *Hell in a Cell: Rust Edition* | [`books/hellbook`](books/hellbook) | [abstecker/hellbook](https://github.com/abstecker/hellbook) | [read](https://abstecker.github.io/hellbook) |
+
 **Book-driven repository generation and publishing.**
 
 In euchre, the right bower is the card that controls the game. Here the book is
