@@ -72,6 +72,12 @@
 > Planned, nothing built; added under § Next up. `e6dc4f9` cleared the free
 > functions from `record`. Still no `TODO`/`FIXME` in code, no open issues.
 
+> 11 November 2026, later, at `e1e7737`: each EPIC in § Order and seams now
+> carries an "Alignment, 11 November 2026" section naming its place in the
+> order and its seams (12, 14, 15, 16, 26, 28; 13 and 27 needed none). The
+> seams are written down; none is resolved — each is decided by whichever
+> EPIC ships first. No new code markers, issues or PRs.
+
 ## In flight
 
 - **Migration — *Rust for Failures*** (spec § 11 Phase 5). The book lives in
@@ -152,7 +158,7 @@ Aligned 11 November 2026. There are two tracks, and they meet at editions.
 | 8 | **15**, the scrubber | 12, 13 | Reuses 12's fold; respects `reveal="never"`. |
 | 9 | **28 Part B**, the imprint | 27 | Shared `[media]` needs 27. |
 
-Seams. Each one is the same thing planned twice, or a rule one EPIC breaks for another. Each needs a line in both EPICs:
+Seams. Each one is the same thing planned twice, or a rule one EPIC breaks for another. Each now has a line in every EPIC it touches (`e1e7737`):
 
 - **S1 — `digest` moves into the kernel twice.** EPIC-16 (Status row "`digest` moved in") and EPIC-26 (Kernel row) both promote `publish.rs`'s FNV-1a `digest`. The first one to ship moves it; the other reuses it. EPIC-26's section digest is also what EPIC-16's errata ask ("what changed since X"), so errata could be reported per section.
 - **S2 — A frozen epub links to a living page.** EPIC-26's epub and PDF "listen" line links to the hosted HTML page. EPIC-16's `TagScope` makes the epub and PDF frozen and the HTML living, so an edition's epub would play whatever was recorded *later*. EPIC-16 has to scope the listen link too, either to an edition URL or to EPIC-27's never-overwritten key.
@@ -465,7 +471,7 @@ repository. See `bower-spec.md` § 12.
 | Clippy | 0 warnings, pedantic, `--all-features` |
 | Kernel purity | `cargo tree -p bower-core -e normal` prints one line |
 | Code markers | none in code. One prose `TODO` in *Rust for Failures* (`prelude/ch00e-the_plan.md:46`) |
-| Stale EPIC headers | EPIC-11 says *In progress*, EPIC-19 *last commit pending*, EPIC-22 *Planned*, EPIC-25 *uncommitted when written* — all four shipped |
+| Stale EPIC headers | none — EPIC-11, 19, 22 and 25 corrected 11 November 2026 |
 | Free functions | ~380 module-level, outside `#[test]` (🤖 count, 10 November 2026) |
 | Open GitHub issues | none |
 | `make ayce` | green: clean, fmt, build, test, lint, security-scan, docs |
