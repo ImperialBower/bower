@@ -11,7 +11,7 @@ passed into the program like this:
 
 <!-- bower repo="rust4failures" step="command_line_pk" file="examples/pkenv.rs" msg="Simple env based command line tool" -->
 
-```rust
+```rust,linenos
 use std::env;
 
 fn main() {
