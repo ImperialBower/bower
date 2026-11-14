@@ -196,8 +196,10 @@ failures: bowery-check failures-book ## build, verify and render Rust for Failur
 	cargo run -q -p bower -- --book $(R4F) status -o $(R4F_OUT)
 
 # Shipping re-plans first, so chapter edits that only move anchors refresh
-# the lock instead of failing `status`. `make failures` still reports drift.
-ship-failures: failures-plan failures failures-epub failures-pdf ## the whole book, then report what a push would do
+# the lock instead of failing `status`, then records, so every output fence
+# holds what its program prints now (`--record` rewrites the lock itself).
+# `make failures` still reports drift.
+ship-failures: failures-plan failures-record failures failures-epub failures-pdf ## the whole book, then report what a push would do
 	cargo run -q -p bower -- --book $(R4F) push -o $(R4F_OUT)
 	@echo
 	@echo "dry run only. to publish: make ship-failures-execute"
