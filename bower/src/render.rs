@@ -135,6 +135,8 @@ impl Renders {
                 body.push(lines[k].to_string());
                 k += 1;
             }
+            // A recorded output opens with the commands that printed it.
+            let mut body = output_session(outputs.get(&directive_line), forge, body);
             let block = blocks.get(&directive_line);
             // Region markers show only where the repo says so: by default the
             // page follows the repo's files, which drop them.
@@ -266,15 +268,17 @@ fn push_header(
             out.push(line);
             out.push(String::new());
         }
-    } else if let Some((repo, step, output)) = output {
-        // A recorded output: the command that printed it, and a link for
-        // each error code. In a caption, because markdown does not render
-        // inside a fence. The fence itself passes through untouched.
-        out.push(output_caption(step, output, forge.get(repo)));
-        // The blank lines between directive and fence are copied next; add a
-        // separator only when the book left none.
-        if !separated {
-            out.push(String::new());
+    } else if let Some((repo, _, output)) = output {
+        // A recorded output's commands go inside its fence; only the links
+        // for its error codes need a caption, because markdown does not
+        // render inside a fence.
+        if let Some(caption) = error_caption(output, forge.get(repo)) {
+            out.push(caption);
+            // The blank lines between directive and fence are copied next; add
+            // a separator only when the book left none.
+            if !separated {
+                out.push(String::new());
+            }
         }
     }
 }
@@ -803,24 +807,18 @@ pub fn merge_line(
     ))
 }
 
-/// The caption above a recorded output: the commands a reader types to see it
-/// for themselves — the checkout that puts a clone at this step, then the
-/// command that printed it — and each rustc error code it names, linked when
-/// the repo has an `error_code` template, plain text when it has none.
+/// The commands a reader types to see a recorded output for themselves: the
+/// checkout that puts a clone at this step, then the command that printed it.
 ///
-/// The checkout line is left out when the repo declares no `checkout`
-/// template, as [`checkout_line`] leaves it out: a repo nobody can clone gets
-/// no command that would fail. The two commands are split by a markdown hard
-/// break (`\` at line end), so they stay one paragraph in every target.
-///
-/// One string for every target, as `step-meta` is: the class is the tool's
-/// whole opinion about looks.
+/// The checkout is left out when the repo declares no `checkout` template, as
+/// [`checkout_line`] leaves it out: a repo nobody can clone gets no command
+/// that would fail.
 #[must_use]
-pub fn output_caption(
+pub fn output_commands(
     step: &PlannedStep,
     output: &CapturedOutput,
     links: Option<&LinkTemplates>,
-) -> String {
+) -> Vec<String> {
     let command = match output.capture {
         Capture::Check => links
             .and_then(|l| l.check.as_deref())
@@ -831,19 +829,75 @@ pub fn output_caption(
         // `plan` refuses an `output="run"` block without its command.
         Capture::Run => output.run.as_deref().unwrap_or_default(),
     };
-    let mut parts = vec![format!("$> `{command}`")];
-    for code in error_codes(&output.lines) {
-        parts.push(match links.and_then(|l| l.error_code.as_deref()) {
+    links
+        .and_then(|l| subst(l.checkout.as_deref(), &step.tag(), None))
+        .into_iter()
+        .chain(std::iter::once(command.to_string()))
+        .collect()
+}
+
+/// The fence body of a recorded output as the page shows it: the commands,
+/// each after a `$>` prompt, then what they printed — a terminal session the
+/// reader can repeat. Only the page gains the commands; the chapter's fence
+/// and the recorded output stay exactly as `bower` compares them. A fence
+/// that is not a recorded output (`output` is `None`) comes back as it was.
+#[must_use]
+pub fn output_session(
+    output: Option<&(String, &PlannedStep, &CapturedOutput)>,
+    forge: &BTreeMap<String, LinkTemplates>,
+    body: Vec<String>,
+) -> Vec<String> {
+    let Some((repo, step, output)) = output else {
+        return body;
+    };
+    output_commands(step, output, forge.get(repo))
+        .into_iter()
+        .map(|cmd| format!("$> {cmd}"))
+        .chain(body)
+        .collect()
+}
+
+/// The line above a recorded output that names rustc error codes: one link
+/// per code when the repo has an `error_code` template, plain text when it
+/// has none. `None` when the output names no code — its commands already sit
+/// inside the fence, where a link could not be followed.
+///
+/// One string for every target, as `step-meta` is: the class is the tool's
+/// whole opinion about looks.
+#[must_use]
+pub fn error_caption(output: &CapturedOutput, links: Option<&LinkTemplates>) -> Option<String> {
+    let codes: Vec<String> = error_codes(&output.lines)
+        .into_iter()
+        .map(|code| match links.and_then(|l| l.error_code.as_deref()) {
             Some(template) => format!("[{code}]({})", template.replace("{code}", &code)),
             None => code,
-        });
-    }
-    let run = parts.join(" · ");
-    let checkout = links
-        .and_then(|l| subst(l.checkout.as_deref(), &step.tag(), None))
-        .map(|cmd| format!("$> `{cmd}`\\\n"))
-        .unwrap_or_default();
-    format!("<span class=\"step-output\">{checkout}{run}</span>")
+        })
+        .collect();
+    (!codes.is_empty()).then(|| {
+        format!(
+            "<span class=\"step-output\">Explain: {}</span>",
+            codes.join(" · ")
+        )
+    })
+}
+
+/// The caption above a REPL transcript (EPIC-25), which has no fence to carry
+/// its commands: the same commands as [`output_commands`], split by a markdown
+/// hard break (`\` at line end) so they stay one paragraph in every target.
+#[must_use]
+pub fn output_caption(
+    step: &PlannedStep,
+    output: &CapturedOutput,
+    links: Option<&LinkTemplates>,
+) -> String {
+    let prompts: Vec<String> = output_commands(step, output, links)
+        .into_iter()
+        .map(|cmd| format!("$> `{cmd}`"))
+        .collect();
+    format!(
+        "<span class=\"step-output\">{}</span>",
+        prompts.join("\\\n")
+    )
 }
 
 /// The "your turn" box for a step's exercise (spec § 6.1), as markdown lines.
@@ -1278,6 +1332,35 @@ mod render_tests {
         assert_eq!(
             caption,
             "<span class=\"step-output\">$> `cargo run -q --example card_gemini`</span>"
+        );
+    }
+
+    #[test]
+    fn render__run_output_fence_opens_with_its_commands() {
+        let text = concat!(
+            "<!-- bower repo=\"r\" step=\"first\" file=\"src/lib.rs\" -->\n```rust\nx\n```\n",
+            "<!-- bower repo=\"r\" output=\"run\" run=\"cargo run -q --example pkenv -- AS\" -->\n```text\nYour cards: AS\n```\n",
+        );
+        let out = chapter(
+            text,
+            "src/ch01.md",
+            &tiny_plan(text),
+            &github_links(),
+            Target::Html,
+        );
+        assert!(
+            out.contains(concat!(
+                "```text\n",
+                "$> git checkout step-001-first\n",
+                "$> cargo run -q --example pkenv -- AS\n",
+                "Your cards: AS\n",
+                "```\n",
+            )),
+            "{out}"
+        );
+        assert!(
+            !out.contains("step-output"),
+            "no error codes, no caption: {out}"
         );
     }
 
@@ -2164,10 +2247,12 @@ mod render_tests {
         let out = render_output(Target::Html, &output_links());
         assert!(
             out.contains(concat!(
-                "<span class=\"step-output\">$> `git checkout step-001-broken`\\\n",
-                "$> `cargo check` · ",
+                "<span class=\"step-output\">Explain: ",
                 "[E0308](https://doc.rust-lang.org/error_codes/E0308.html)</span>\n\n",
-                "```text\nerror[E0308]: mismatched types\n[...]\n```\n",
+                "```text\n",
+                "$> git checkout step-001-broken\n",
+                "$> cargo check\n",
+                "error[E0308]: mismatched types\n[...]\n```\n",
             )),
             "{out}"
         );
@@ -2192,7 +2277,9 @@ mod render_tests {
         // as plain text.
         let out = render_output(Target::Html, &no_links());
         assert!(
-            out.contains("<span class=\"step-output\">$> `cargo check` · E0308</span>"),
+            out.contains(
+                "<span class=\"step-output\">Explain: E0308</span>\n\n```text\n$> cargo check\nerror"
+            ),
             "{out}"
         );
         assert!(!out.contains("](http"), "{out}");
