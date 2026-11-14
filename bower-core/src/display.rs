@@ -24,14 +24,17 @@ pub struct DisplaySpan {
 impl DisplaySpan {
     /// The span's lines as they appear in the *materialized* tree — the
     /// exact text a resolved [`LineRange`] covers. When the repo strips
-    /// region markers, marker lines inside the span are excluded here too.
+    /// region markers, marker lines inside the span are excluded here too, by
+    /// the same rule that strips them from the file — including the blank
+    /// lines an empty region leaves behind.
     #[must_use]
     pub fn mapped_lines(&self, keep_region_markers: bool) -> Vec<&str> {
-        self.repo_lines
-            .iter()
-            .map(String::as_str)
-            .filter(|l| keep_region_markers || tree::region_marker(l).is_none())
-            .collect()
+        let lines = self.repo_lines.iter().map(String::as_str);
+        if keep_region_markers {
+            lines.collect()
+        } else {
+            tree::RegionMarkers::strip_lines(lines)
+        }
     }
 }
 

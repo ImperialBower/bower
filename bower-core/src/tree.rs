@@ -418,11 +418,45 @@ fn nested_region(text: &str) -> Option<(String, String)> {
 }
 
 fn strip_region_markers(text: &str) -> String {
-    let kept: Vec<&str> = text
-        .lines()
-        .filter(|l| region_marker(l).is_none())
-        .collect();
-    join(&kept)
+    join(&RegionMarkers::strip_lines(text.lines()))
+}
+
+/// The one rule for what a file looks like once its region markers are gone,
+/// shared by the replay layer and the line mapper so a link's range always
+/// names lines that exist.
+pub(crate) struct RegionMarkers;
+
+impl RegionMarkers {
+    /// The lines without their region markers, and without the blank lines an
+    /// empty region leaves behind.
+    ///
+    /// A blank line that separated a region from its neighbour is right once
+    /// the region is filled, and stray while it is still empty: at the end of
+    /// the file it is a trailing blank line, between two blank lines it is a
+    /// double one, and `rustfmt --check` rejects both in the repo a reader
+    /// checks out. So a blank line directly after a removed marker is dropped
+    /// when the line before the marker was blank too (or was the start), and
+    /// trailing blank lines are trimmed.
+    pub(crate) fn strip_lines<'a>(lines: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
+        let blank = |l: &str| l.trim().is_empty();
+        let mut kept: Vec<&str> = Vec::new();
+        let mut stripped = false;
+        for line in lines {
+            if region_marker(line).is_some() {
+                stripped = true;
+                continue;
+            }
+            if stripped && blank(line) && kept.last().is_none_or(|l| blank(l)) {
+                continue;
+            }
+            stripped = false;
+            kept.push(line);
+        }
+        while kept.last().is_some_and(|l| blank(l)) {
+            kept.pop();
+        }
+        kept
+    }
 }
 
 /// Join lines into file text with a single trailing newline; an empty file
@@ -725,6 +759,38 @@ mod tree_tests {
         assert_eq!(
             tree.materialized(true).text("a.rs").unwrap(),
             "// bower:begin b\nx\n// bower:end b\n"
+        );
+    }
+
+    #[test]
+    fn strip_region_markers__an_empty_last_region_leaves_no_trailing_blank() {
+        assert_eq!(
+            strip_region_markers("}\n\n// bower:begin b\n// bower:end b\n"),
+            "}\n"
+        );
+    }
+
+    #[test]
+    fn strip_region_markers__an_empty_middle_region_leaves_one_blank() {
+        assert_eq!(
+            strip_region_markers("a\n\n// bower:begin b\n// bower:end b\n\nc\n"),
+            "a\n\nc\n"
+        );
+    }
+
+    #[test]
+    fn strip_region_markers__an_empty_first_region_leaves_no_leading_blank() {
+        assert_eq!(
+            strip_region_markers("// bower:begin b\n// bower:end b\n\nc\n"),
+            "c\n"
+        );
+    }
+
+    #[test]
+    fn strip_region_markers__a_filled_region_keeps_its_separators() {
+        assert_eq!(
+            strip_region_markers("a\n\n// bower:begin b\nx\n// bower:end b\n\nc\n"),
+            "a\n\nx\n\nc\n"
         );
     }
 

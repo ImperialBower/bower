@@ -15,10 +15,10 @@ passed into the program like this:<sup id="fnref-4">[4](../FOOTNOTES.md#fn-4)</s
 use std::env;
 
 fn main() {
-  let args: Vec<String> = env::args().collect();
-  let cards = args.get(1).expect("please provide cards");
-    
-  println!("Your cards: {cards}");
+    let args: Vec<String> = env::args().collect();
+    let cards = args.get(1).expect("please provide cards");
+
+    println!("Your cards: {cards}");
 }
 ```
 
