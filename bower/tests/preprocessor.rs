@@ -338,14 +338,14 @@ fn sample_book_captions_the_recorded_outputs() {
     let ch04 = &rendered_chapters()[3];
     assert!(
         ch04.contains(
-            "<span class=\"step-output\"><sub>$ cargo test · step 011 of hello-playbook</sub></span>"
+            "$> `cargo test`</span>"
         ),
         "{ch04}"
     );
     assert!(
         ch04.contains(concat!(
-            "<span class=\"step-output\"><sub>$ cargo check · step 013 of hello-playbook · ",
-            "[E0308](https://doc.rust-lang.org/error_codes/E0308.html)</sub></span>"
+            "$> `cargo check` · ",
+            "[E0308](https://doc.rust-lang.org/error_codes/E0308.html)</span>"
         )),
         "{ch04}"
     );

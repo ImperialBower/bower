@@ -64,7 +64,6 @@ impl Repl {
                 info: cell.info.clone(),
                 lines: Vec::new(),
             },
-            repo,
             links,
         );
         let mut out = vec![caption, String::new()];
@@ -349,7 +348,7 @@ mod repl_tests {
             html.contains(r#"<script type="module" src="../repl/repl.js"></script>"#),
             "{html}"
         );
-        assert!(html.contains("$ cargo run -q --example repl"), "{html}");
+        assert!(html.contains("$> `cargo run -q --example repl`"), "{html}");
         assert!(!html.lines().skip(2).any(str::is_empty), "{html}");
     }
 

@@ -270,7 +270,7 @@ fn push_header(
         // A recorded output: the command that printed it, and a link for
         // each error code. In a caption, because markdown does not render
         // inside a fence. The fence itself passes through untouched.
-        out.push(output_caption(step, output, repo, forge.get(repo)));
+        out.push(output_caption(step, output, forge.get(repo)));
         // The blank lines between directive and fence are copied next; add a
         // separator only when the book left none.
         if !separated {
@@ -803,9 +803,15 @@ pub fn merge_line(
     ))
 }
 
-/// The line above a recorded output: the command that printed it, the step,
-/// and each rustc error code it names — linked when the repo has an
-/// `error_code` template, plain text when it has none.
+/// The caption above a recorded output: the commands a reader types to see it
+/// for themselves — the checkout that puts a clone at this step, then the
+/// command that printed it — and each rustc error code it names, linked when
+/// the repo has an `error_code` template, plain text when it has none.
+///
+/// The checkout line is left out when the repo declares no `checkout`
+/// template, as [`checkout_line`] leaves it out: a repo nobody can clone gets
+/// no command that would fail. The two commands are split by a markdown hard
+/// break (`\` at line end), so they stay one paragraph in every target.
 ///
 /// One string for every target, as `step-meta` is: the class is the tool's
 /// whole opinion about looks.
@@ -813,7 +819,6 @@ pub fn merge_line(
 pub fn output_caption(
     step: &PlannedStep,
     output: &CapturedOutput,
-    repo: &str,
     links: Option<&LinkTemplates>,
 ) -> String {
     let command = match output.capture {
@@ -826,20 +831,19 @@ pub fn output_caption(
         // `plan` refuses an `output="run"` block without its command.
         Capture::Run => output.run.as_deref().unwrap_or_default(),
     };
-    let mut parts = vec![
-        format!("$ {command}"),
-        format!("step {:03} of {repo}", step.seq),
-    ];
+    let mut parts = vec![format!("$> `{command}`")];
     for code in error_codes(&output.lines) {
         parts.push(match links.and_then(|l| l.error_code.as_deref()) {
             Some(template) => format!("[{code}]({})", template.replace("{code}", &code)),
             None => code,
         });
     }
-    format!(
-        "<span class=\"step-output\"><sub>{}</sub></span>",
-        parts.join(" · ")
-    )
+    let run = parts.join(" · ");
+    let checkout = links
+        .and_then(|l| subst(l.checkout.as_deref(), &step.tag(), None))
+        .map(|cmd| format!("$> `{cmd}`\\\n"))
+        .unwrap_or_default();
+    format!("<span class=\"step-output\">{checkout}{run}</span>")
 }
 
 /// The "your turn" box for a step's exercise (spec § 6.1), as markdown lines.
@@ -1270,10 +1274,29 @@ mod render_tests {
         );
         let p = tiny_plan(text);
         let step = &p.repo("r").unwrap().steps[0];
-        let caption = output_caption(step, &step.outputs[0], "r", None);
-        assert!(
-            caption.contains("$ cargo run -q --example card_gemini · step 001 of r"),
-            "{caption}"
+        let caption = output_caption(step, &step.outputs[0], None);
+        assert_eq!(
+            caption,
+            "<span class=\"step-output\">$> `cargo run -q --example card_gemini`</span>"
+        );
+    }
+
+    #[test]
+    fn output_caption__leads_with_the_checkout_when_the_repo_has_one() {
+        let text = concat!(
+            "<!-- bower repo=\"r\" step=\"first\" file=\"src/lib.rs\" -->\n```rust\nx\n```\n",
+            "<!-- bower repo=\"r\" output=\"run\" run=\"cargo run -q --example pkenv -- AS\" -->\n```text\nhi\n```\n",
+        );
+        let p = tiny_plan(text);
+        let step = &p.repo("r").unwrap().steps[0];
+        let links = github_links();
+        let caption = output_caption(step, &step.outputs[0], links.get("r"));
+        assert_eq!(
+            caption,
+            concat!(
+                "<span class=\"step-output\">$> `git checkout step-001-first`\\\n",
+                "$> `cargo run -q --example pkenv -- AS`</span>",
+            )
         );
     }
 
@@ -2141,8 +2164,9 @@ mod render_tests {
         let out = render_output(Target::Html, &output_links());
         assert!(
             out.contains(concat!(
-                "<span class=\"step-output\"><sub>$ cargo check · step 001 of r · ",
-                "[E0308](https://doc.rust-lang.org/error_codes/E0308.html)</sub></span>\n\n",
+                "<span class=\"step-output\">$> `git checkout step-001-broken`\\\n",
+                "$> `cargo check` · ",
+                "[E0308](https://doc.rust-lang.org/error_codes/E0308.html)</span>\n\n",
                 "```text\nerror[E0308]: mismatched types\n[...]\n```\n",
             )),
             "{out}"
@@ -2168,7 +2192,7 @@ mod render_tests {
         // as plain text.
         let out = render_output(Target::Html, &no_links());
         assert!(
-            out.contains("<sub>$ cargo check · step 001 of r · E0308</sub>"),
+            out.contains("<span class=\"step-output\">$> `cargo check` · E0308</span>"),
             "{out}"
         );
         assert!(!out.contains("](http"), "{out}");
