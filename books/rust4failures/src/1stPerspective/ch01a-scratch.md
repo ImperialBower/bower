@@ -9,10 +9,17 @@ that lets you kick the tires.<sup id="fnref-3">[3](../FOOTNOTES.md#fn-3)</sup>
 There are two ways you can approach command line input. The simplest way is to just read the value in from the arguments
 passed into the program like this:
 
-<!-- bower repo="rust4failures" step="command_line_pk" file="examples/pkenv.rs" msg="Adding basic env input" part="includes" -->
+<!-- bower repo="rust4failures" step="command_line_pk" file="examples/pkenv.rs" msg="Simple env based command line tool" -->
 
 ```rust
 use std::env;
+
+fn main() {
+  let args: Vec<String> = env::args().collect();
+  let cards = args.get(1).expect("please provide cards");
+    
+  println!("Your cards: {cards}");
+}
 ```
 
 We're importing the [`std::env`](https://doc.rust-lang.org/std/env/index.html) module. The Rust Standard Library, `std`
@@ -28,14 +35,7 @@ than what is available for Rust developers.<sup id="fnref-6">[6](../FOOTNOTES.md
 
 `std::env` is for interacting with the environment our program is running under. **One important thing to call out** is
 that we wouldn't be doing that in our actual library. This is just an example program that will be included in the repository.
-Normally, we would be including this as a part of another executable program as a dependency. 
-
-<!-- bower part="main" -->
-
-```rust
-fn main() {
-    let args: Vec<String> = env::args().collect();
-```
+Normally, we would be including this as a part of another executable program as a dependency.
 
 There's a lot going on in this start of this program. You'll have to forgive me if I am going into so much detail, but
 I want you to get a feel for the devil in the details of this language. Every language has a particular flow to how
@@ -52,20 +52,7 @@ Let's break down  `let args: Vec<String> = env::args().collect()`:
 - `let args` declares an immutable variable. By default, variables in Rust are immutable.<sup id="fnref-7">[7](../FOOTNOTES.md#fn-7)</sup>
   - [Vec](https://doc.rust-lang.org/std/vec/struct.Vec.html)<[String](http://doc.rust-lang.org/std/string/struct.String.html)> is what we call a type hint. Since [collect()](https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.collect) returns a generic collection of things, we need to give `args` a hint as to what we are passing in. TBH, this can be some of the most mind bending aspects of Rust programming... at least to me. 
 
-So basically, read in the arguments passed into the program and collect them into a vector of Strings. 
-
-<!-- bower part="main2" -->
-
-```rust
-    let cards = args.get(1).expect("please provide cards");
-```
-
-<!-- bower part="main3" -->
-
-```rust
-    println!("Your cards: {cards}");
-}
-```
+So basically, read in the arguments passed into the program and collect them into a vector of Strings.
 
 ### Let's try it
 
