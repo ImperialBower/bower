@@ -73,6 +73,10 @@ slow: ## the #[ignore]d lanes: the 25-step verify sweep and a real mdbook build
 	cargo test -p bower --test publish -- --ignored
 	cargo test -p bower --lib -- --ignored
 
+# The book's GitHub repo, read from the `github =` key of its bower.toml, so
+# each ship-*-execute target ends with a link to what it just pushed.
+repo_url = https://github.com/$(shell sed -n 's/^github *= *"\(.*\)"/\1/p' $(1)/bower.toml | head -n 1)
+
 HELLO     := books/hello-playbook
 HELLO_OUT := target/hello-playbook
 
@@ -121,6 +125,8 @@ ship-hello: book epub pdf ## build, verify and render the sample book, then repo
 
 ship-hello-execute: ship-hello ## the same, then push the repo, its site, and a release
 	cargo run -q -p bower -- --book $(HELLO) push -o $(HELLO_OUT) --execute
+	@echo
+	@echo "repo: $(call repo_url,$(HELLO))"
 
 branch-report-hello: ## report every branch and tag on hello-playbook's remote
 	cargo run -q -p bower -- --book $(HELLO) branch-report --out $(HELLO)/BRANCH_REPORT.md
@@ -195,6 +201,8 @@ ship-failures: failures-plan failures failures-epub failures-pdf ## the whole bo
 
 ship-failures-execute: ship-failures ## the same, then push the repo, its site, and a release
 	cargo run -q -p bower -- --book $(R4F) push -o $(R4F_OUT) --execute
+	@echo
+	@echo "repo: $(call repo_url,$(R4F))"
 
 branch-report-failures: ## report every branch and tag on rust4failures's remote
 	cargo run -q -p bower -- --book $(R4F) branch-report --out $(R4F)/BRANCH_REPORT.md
@@ -245,6 +253,8 @@ ship-hell: hell hell-epub hell-pdf ## the whole book, then report what a push wo
 
 ship-hell-execute: ship-hell ## the same, then push the repo, its site, and a release
 	$(HELL_BOWER) push -o $(HELL_OUT) --execute
+	@echo
+	@echo "repo: $(call repo_url,$(HELL))"
 
 branch-report-hell: ## report every branch and tag on hellbook's remote (runs make ci per branch)
 	$(HELL_BOWER) branch-report --out $(HELL)/BRANCH_REPORT.md
