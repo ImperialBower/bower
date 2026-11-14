@@ -4,11 +4,11 @@
 001 cargo-init expect=pass anchor=src/1stPerspective/ch01-local_development.md:29 files=Cargo.toml,.gitignore,src/lib.rs
 002 clippy-pendantic expect=pass anchor=src/1stPerspective/ch01-local_development.md:88 files=rust-toolchain.toml,Cargo.toml
 003 command_line_pk expect=pass anchor=src/1stPerspective/ch01a-scratch.md:12 files=examples/pkenv.rs
-    output run "cargo run -q --example pkenv -- AS" at=src/1stPerspective/ch01a-scratch.md:61
+    output run "cargo run -q --example pkenv -- AS" at=src/1stPerspective/ch01a-scratch.md:58
     > Your cards: AS
-004 pkio_session expect=pass anchor=src/1stPerspective/ch01a-scratch.md:81 files=src/session.rs,src/lib.rs,Cargo.toml,rust-toolchain.toml
-005 command_line_pkio expect=pass anchor=src/1stPerspective/ch01a-scratch.md:127 files=examples/pkio.rs
-    repl "cargo run -q --example pkio" at=src/1stPerspective/ch01a-scratch.md:175
+004 pkio_session expect=pass anchor=src/1stPerspective/ch01a-scratch.md:78 files=src/session.rs,src/lib.rs,Cargo.toml,rust-toolchain.toml
+005 command_line_pkio expect=pass anchor=src/1stPerspective/ch01a-scratch.md:124 files=examples/pkio.rs
+    repl "cargo run -q --example pkio" at=src/1stPerspective/ch01a-scratch.md:172
 006 clear-the-kata expect=pass anchor=src/1stPerspective/ch03-rank.md:21 files=src/lib.rs
 007 rank-enum expect=pass anchor=src/1stPerspective/ch03-rank.md:34 files=src/rank.rs,src/lib.rs
 008 from-char-broken expect=compile_fail anchor=src/1stPerspective/ch03-rank.md:88 files=src/rank.rs

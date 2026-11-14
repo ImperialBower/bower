@@ -7,7 +7,7 @@ that lets you kick the tires.<sup id="fnref-3">[3](../FOOTNOTES.md#fn-3)</sup>
 ## std::env
 
 There are two ways you can approach command line input. The simplest way is to just read the value in from the arguments
-passed into the program like this:
+passed into the program like this:<sup id="fnref-4">[4](../FOOTNOTES.md#fn-4)</sup>
 
 <!-- bower repo="rust4failures" step="command_line_pk" file="examples/pkenv.rs" msg="Simple env based command line tool" -->
 
@@ -22,20 +22,19 @@ fn main() {
 }
 ```
 
-We're importing the [`std::env`](https://doc.rust-lang.org/std/env/index.html) module. The Rust Standard Library, `std`
-library is going to be your [bat utility belt](https://en.wikipedia.org/wiki/Batman's_utility_belt)
-throughout your journey as a Rust developer.<sup id="fnref-4">[4](../FOOTNOTES.md#fn-4)</sup> The Rust core
-group is insanely well thought out, and a lot of their decisions have been learning from the mistakes of the brave 
-pioneers that went before them.<sup id="fnref-5">[5](../FOOTNOTES.md#fn-5)</sup>
+We start by importing the [`std::env`](https://doc.rust-lang.org/std/env/index.html) module.
+`std::env` is for interacting with the environment our program is running under.<sup id="fnref-9">[9](../FOOTNOTES.md#fn-9)</sup>
+The Rust Standard Library, `std` library is going to be your 
+[bat utility belt](https://en.wikipedia.org/wiki/Batman's_utility_belt)
+throughout your journey as a Rust developer.<sup id="fnref-5">[5](../FOOTNOTES.md#fn-5)</sup> The [Rust core group](https://rust-lang.org/governance/teams/)
+is insanely well thought out, and a lot of their decisions have been learning from the mistakes of the brave 
+pioneers that went before them.<sup id="fnref-6">[6](../FOOTNOTES.md#fn-6)</sup>
 
 I will confess that in my early days as a developer, I spent a lot of time studying the core documentation of the 
-languages I was programming in. Yes, I was one of those assholes that read the Monster Manual and the D&D Dungeon
-Master's Guide even though I was just a player. You can't find a better collection of free online reading material
-than what is available for Rust developers.<sup id="fnref-6">[6](../FOOTNOTES.md#fn-6)</sup>
+languages I was programming in.<sup id="fnref-7">[7](../FOOTNOTES.md#fn-7)</sup> You can't find a better collection of 
+free online reading material than what is available for Rust developers.<sup id="fnref-8">[8](../FOOTNOTES.md#fn-8)</sup>
 
-`std::env` is for interacting with the environment our program is running under. **One important thing to call out** is
-that we wouldn't be doing that in our actual library. This is just an example program that will be included in the repository.
-Normally, we would be including this as a part of another executable program as a dependency.
+Let's get into it.
 
 There's a lot going on in this start of this program. You'll have to forgive me if I am going into so much detail, but
 I want you to get a feel for the devil in the details of this language. Every language has a particular flow to how
@@ -43,13 +42,13 @@ it works, and it helps a lot once you start to get the feel for it.
 
 `fn main() {` is the start of every Rust executable program. 
 
-Let's break down  `let args: Vec<String> = env::args().collect()`:
+Let's break down this beautiful line 4, the beautioful star of this little program:
 
 - [env::args()](https://doc.rust-lang.org/std/env/fn.args.html) returns an [Args](https://doc.rust-lang.org/std/env/struct.Args.html) [struct](https://doc.rust-lang.org/book/ch05-01-defining-structs.html).
   - [Args](https://doc.rust-lang.org/std/env/struct.Args.html) implements the [Iterator](https://doc.rust-lang.org/std/iter/trait.Iterator.html) [trait](https://doc.rust-lang.org/book/ch10-02-traits.html).
     - [Iterator](https://doc.rust-lang.org/std/iter/trait.Iterator.html) includes the [collect()](https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.collect) function
       - [collect()](https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.collect) returns a generic [collection](https://doc.rust-lang.org/std/collections/).
-- `let args` declares an immutable variable. By default, variables in Rust are immutable.<sup id="fnref-7">[7](../FOOTNOTES.md#fn-7)</sup>
+- `let args` declares an immutable variable. By default, variables in Rust are immutable.<sup id="fnref-10">[10](../FOOTNOTES.md#fn-10)</sup>
   - [Vec](https://doc.rust-lang.org/std/vec/struct.Vec.html)<[String](http://doc.rust-lang.org/std/string/struct.String.html)> is what we call a type hint. Since [collect()](https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.collect) returns a generic collection of things, we need to give `args` a hint as to what we are passing in. TBH, this can be some of the most mind bending aspects of Rust programming... at least to me. 
 
 So basically, read in the arguments passed into the program and collect them into a vector of Strings.
@@ -60,6 +59,8 @@ So basically, read in the arguments passed into the program and collect them int
 ```text
 Your cards: AS
 ```
+
+
 
 ## std::io
 

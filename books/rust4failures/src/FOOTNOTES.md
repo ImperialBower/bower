@@ -26,6 +26,34 @@ never seen before. This is why I always have a command line perspective on my co
 
 ### <a id="fn-4"></a>4
 
+A few things that I should call out:
+
+**This is a main method**, which doesn't exist in Rust libraries, which is why it's in the examples folder. This is
+where you can throw some toy programs to test out your work. I find it an essential part of the work I do, and love
+the fact that I don't have to set up a whole other repo to test out my code.
+
+**Line 6.** Yes, its an empty line. 44 years ago I was coding in the Kennedy High Computer Science lab (go Eagles 🦅)
+when I suddenly got hit with this crippling migraine. My teachers thought I was having a drug overdose, this being
+the height of the crack cocaine era, and I was quickly put in an ambulance and taken to a hospital to get a CT Scan.
+Turns out, it was a good ol' fashioned migraine headache... one of many I would get over the years as a side effect of
+the unnatural act of staring at computers all day. Over the years I've gotten pretty good at telling that one is setting in, but the wondeful sparkling pixies that start
+to dance around on the edges of my eyes, them telling me to stop working and take a break.
+
+One of the big ways that I have found to relieve this is to to write my code in a way that it breathes. Structure the
+sections of methods so that I can easily tell where's the setup, and where's the programatic punchline. I have become
+obsessed with making code easy to scan. I will spend hours cleaning up codebases when I join projects if they are the
+textual equivalent of [Phil Spector's Wall of Sound](https://en.wikipedia.org/wiki/Wall_of_Sound).
+
+Later one we'll discover how important I find this for unit tests, where the spacing makes in significantly easier
+to tell what the test is trying to accomplish by separating the code out betweem set, the action were are testing, and
+the validations that the thing did what it was supposed to do. 
+
+The bottom line for all this is **I don't want to have to think if I don't need to.**
+
+[↩](1stPerspective/ch01a-scratch.md#fnref-4)
+
+### <a id="fn-5"></a>5
+
 IDK why I am always using militaristic references when I talk about code. Clearly it's some sort of trauma
 response to feelings of inferiority I had as a child, but there you have it. And let's be real... Batman was a
 significant part of the problem. His families hording of wealth, and exploitation of the masses of Gotham City
@@ -36,17 +64,24 @@ he put in Arkham Asylum is a clear sign of just how broken he was as a person. S
 actions but a personal feeling of satisfaction. Bruce Wayne, however, was a bottomless pit of unfulfillable need
 that stands as the warning symbol of our times.
 
-[↩](1stPerspective/ch01a-scratch.md#fnref-4)
+[↩](1stPerspective/ch01a-scratch.md#fnref-5)
 
-### <a id="fn-5"></a>5
+### <a id="fn-6"></a>6
 
 One of my favorite programming books is [Joshua Bloch's Effective Java](https://www.oreilly.com/library/view/effective-java-3rd/9780134686097/)
 The frankness with which he goes over the mistakes they made early on when developing libraries for the language had a
 profound effect on me.
 
-[↩](1stPerspective/ch01a-scratch.md#fnref-5)
+[↩](1stPerspective/ch01a-scratch.md#fnref-6)
 
-### <a id="fn-6"></a>6
+### <a id="fn-7"></a>7
+
+Yes, I was one of those assholes that read the Monster Manual and the D&D Dungeon
+Master's Guide even though I was just a player.
+
+[↩](1stPerspective/ch01a-scratch.md#fnref-7)
+
+### <a id="fn-8"></a>8
 
 Here are the classics:
 
@@ -57,9 +92,17 @@ Here are the classics:
 - [The Rustonomicon](https://doc.rust-lang.org/nomicon/)
 - [The Rust Reference](https://doc.rust-lang.org/reference/)
 
-[↩](1stPerspective/ch01a-scratch.md#fnref-6)
+[↩](1stPerspective/ch01a-scratch.md#fnref-8)
 
-### <a id="fn-7"></a>7
+### <a id="fn-9"></a>9
+
+**One important thing to call out** is
+that we wouldn't be doing that in our actual library. This is just an example program that will be included in the repository.
+Normally, we would be including this as a part of another executable program as a dependency.
+
+[↩](1stPerspective/ch01a-scratch.md#fnref-9)
+
+### <a id="fn-10"></a>10
 
 As someone who got their start coding in Perl, PHP and Java, it took me a long time to get used to immutable variables.
 It felt like a needless pain in the ass. Over time I started to realize that this `pain in the ass` eliminated a lot of
@@ -68,29 +111,29 @@ hard to debug problems.
 The big thing I've learned to love in Rust is that it forces you to consiously do what you want the program to do. There
 is much less secret, under the hood magic like JavaScript or Ruby. 
 
-[↩](1stPerspective/ch01a-scratch.md#fnref-7)
+[↩](1stPerspective/ch01a-scratch.md#fnref-10)
 
-### <a id="fn-8"></a>8
+### <a id="fn-11"></a>11
 
 - [The Mathematics Of Playing Cards.](https://niobelive.medium.com/the-mathematics-of-playing-cards-72807aa9656d)
 - [Is a Deck of Cards Secretly a Calendar? The Math Works. The History Doesn't](https://klondikesolitaire.com/blog/is-a-deck-of-cards-a-calendar/)
 
-[↩](1stPerspective/ch02-cards.md#fnref-8)
+[↩](1stPerspective/ch02-cards.md#fnref-11)
 
-### <a id="fn-9"></a>9
+### <a id="fn-12"></a>12
 
 An Elon is the wealth of the current world's richest man, Elon Musk as 
 [measured](https://www.forbes.com/real-time-billionaires/) at the time of writing. 
 
-[↩](1stPerspective/ch02-cards.md#fnref-9)
+[↩](1stPerspective/ch02-cards.md#fnref-12)
 
-### <a id="fn-10"></a>10
+### <a id="fn-13"></a>13
 
 We will care about the order of the cards later on when we deal with sorting how the cards are displayed later on.
 
-[↩](1stPerspective/ch02-cards.md#fnref-10)
+[↩](1stPerspective/ch02-cards.md#fnref-13)
 
-### <a id="fn-11"></a>11
+### <a id="fn-14"></a>14
 
 One thing that I was surprised to learn about when researching this section was that there's beef in mathematics
 circles about how this is notated. 
@@ -139,9 +182,9 @@ $$
 13 ranks, 4 suits,
 all easily stored and shuffled and thrown.
 
-[↩](1stPerspective/ch02-cards.md#fnref-11)
+[↩](1stPerspective/ch02-cards.md#fnref-14)
 
-### <a id="fn-12"></a>12
+### <a id="fn-15"></a>15
 
 At first I thought that I would try to organize this, weaving in theory into the code as we code together, demonstrating
 a planned, rational journey together. I find it extremely inspiring how developers can plan out what they want to
@@ -183,26 +226,4 @@ I started this because I like watching poker shows, and I was curious about all 
 show, and about the poker solvers that they talk about. I wanted to take the game, and try to distill it down to
 it's essence, and then see how the types that make it up can be shaped into more complex things.
 
-[↩](1stPerspective/ch02-cards.md#fnref-12)
-
-## Unreferenced
-
-### <a id="fn-orphan1"></a>orphan 1
-
-```shell
-$> cargo add clap
-```
-
-~~NOPE!~~ Scratch that. We're writing a library, so we don't want command line parsing to be a part of the dependencies
-that users download, so let's make it a dev dependency:
-
-```shell
-$> cargo add clap --dev
-```
-
-This will add the library to our Cargo.toml in a dev-dependencies section:
-
-```toml
-[dev-dependencies]
-clap = "4.6.7"
-```
+[↩](1stPerspective/ch02-cards.md#fnref-15)
