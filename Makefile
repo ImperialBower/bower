@@ -1,4 +1,4 @@
-.PHONY: open bowery-fetch bowery-check bowery-e2e default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity minimal plan slow book epub pdf figures figures-check serve-hello ship-hello ship-hello-execute branch-report-hello failures-book failures-epub failures-pdf serve-failures failures ship-failures ship-failures-execute branch-report-failures hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute branch-report-hell
+.PHONY: open bowery-fetch bowery-check bowery-e2e default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity minimal plan slow book epub pdf figures figures-check serve-hello ship-hello ship-hello-execute branch-report-hello failures-book failures-epub failures-pdf serve-failures failures-plan failures ship-failures ship-failures-execute branch-report-failures hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute branch-report-hell
 default: help
 
 help:  ## self-documenting: every target has a '## comment' printed here
@@ -178,12 +178,17 @@ $(BOWERY)/node_modules/.package-lock.json: $(BOWERY)/package-lock.json
 bowery-e2e: failures-book $(BOWERY)/node_modules/.package-lock.json ## the proof: both tables play in the rendered book, from one origin
 	cd $(BOWERY) && npx playwright test
 
+failures-plan: ## regenerate the Rust for Failures lock after editing a chapter
+	cargo run -q -p bower -- --book $(R4F) plan
+
 failures: bowery-check failures-book ## build, verify and render Rust for Failures, then report drift
 	cargo run -q -p bower -- --book $(R4F) build -o $(R4F_OUT)
 	cargo run -q -p bower -- --book $(R4F) verify
 	cargo run -q -p bower -- --book $(R4F) status -o $(R4F_OUT)
 
-ship-failures: failures failures-epub failures-pdf ## the whole book, then report what a push would do
+# Shipping re-plans first, so chapter edits that only move anchors refresh
+# the lock instead of failing `status`. `make failures` still reports drift.
+ship-failures: failures-plan failures failures-epub failures-pdf ## the whole book, then report what a push would do
 	cargo run -q -p bower -- --book $(R4F) push -o $(R4F_OUT)
 	@echo
 	@echo "dry run only. to publish: make ship-failures-execute"
