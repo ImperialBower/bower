@@ -78,6 +78,21 @@
 > seams are written down; none is resolved — each is decided by whichever
 > EPIC ships first. No new code markers, issues or PRs.
 
+> 15 November 2026, at `f9727f5`: **EPIC-28 Part A shipped** (Phases 1–3,
+> `2124a9c`, `03d1f23`, `30c2d41`) — `hello-playbook` opens on its home page
+> and its site is relocatable. That resolves seam S5: the generated-block seam
+> is `Renders::push_generated`, which EPIC-12's `index=` and EPIC-16's errata
+> reuse. Part B (the imprint) stays Planned, after EPIC-27. Three gaps from
+> its corrigenda are now in the debt doc (§ From EPIC-28 Part A), one a real
+> defect: `404.html` is unstyled on any project site. Also landed, unnumbered:
+> output captions show the checkout and run commands a reader types
+> (`ddfa294`), recorded output fences open with the commands that printed
+> them (`38ae7fa`), stripping an empty region leaves no stray blank lines
+> (`6c586aa`), and two of the 11 November review's findings closed
+> (`1075186`). *Rust for Failures* gained `linenos` fences, `make
+> failures-record`, and a `ship-failures` that records before verifying.
+> 875 tests pass. Still no `TODO`/`FIXME` in code, no open issues or PRs.
+
 ## In flight
 
 - **Migration — *Rust for Failures*** (spec § 11 Phase 5). The book lives in
@@ -129,7 +144,7 @@
 |---|---|---|
 | **Section media** | [`docs/EPIC-26_Section_Media.md`](docs/EPIC-26_Section_Media.md) | Filed 10 November 2026. A media sheet per chapter binds author-supplied audio/video to a section or step with a start time; HTML gets a play button per heading and one player per page; `bower media` reports narrated, unnarrated and stale-since-recorded sections. Kernel learns `Section`; `digest` moves out of `bower::publish`. No lock, tag or SHA moves. Proven on `hello-playbook` ch01. First of three. |
 | **Media hosting** | [`docs/EPIC-27_Media_Hosting.md`](docs/EPIC-27_Media_Hosting.md) | After EPIC-26. A `MediaHost` beside `Forge`, content-addressed keys, `media.lock`, `[media]` in `bower.toml`; `bower push` uploads first and `status` reports `MediaDrift`. Tested end to end against a directory store. Keeps audio out of `gh-pages`. |
-| **Book home and the imprint** | [`docs/EPIC-28_Book_Home.md`](docs/EPIC-28_Book_Home.md) | Spec § 13 M4. Part A — a `home="…"` directive and a relocatable site — needs neither EPIC-26 nor 27 and can go first. Part B — `imprint.toml`, a catalog fold, `bower imprint build/status/push` — puts all three books under one root. |
+| **The imprint (EPIC-28 Part B)** | [`docs/EPIC-28_Book_Home.md`](docs/EPIC-28_Book_Home.md) | Spec § 13 M4. Part A (the home page) shipped 11 November 2026. Part B — `imprint.toml`, a catalog fold, `bower imprint build/status/push` — puts all three books under one root, after EPIC-27. Must rewrite each book's `404.html` `<base href="/">` (corrigendum 5). |
 | **`--target ipynb`** | spec § 15 | The fourth publishing target. Needs play cells, which nothing renders yet. A Python proof of concept at `docs/spikes/bower-jupyter/bower-ipynb-poc/` renders one chapter to a notebook and verifies it headless, against the `pkcore.py` wheel, not a book-grown `bindings/` crate. It exercises the three play-cell plan errors and `expect="raises"` (open question 8). |
 | **Back matter** | [`docs/EPIC-12_Back_Matter.md`](docs/EPIC-12_Back_Matter.md) | Idea A9. A step index, a failure index, and a file index, placed by an author-written `<!-- bower index="…" -->`. Built on EPIC-11 for error codes and failing test names. The step, by-step failure, and file indices can ship first. Found that the PDF drops step anchors today, so Phase 3 fixes print links. Seven phases; seven open questions. |
 | **Exercises, finished** | [`docs/EPIC-13_Exercises.md`](docs/EPIC-13_Exercises.md) | Idea A4. Exercises already ship (PR #4, `fdcd09b`). This EPIC adds `tests=`, `solution=`, and `reveal=`. Verify then checks that exactly the named tests fail, then pass (today any non-zero exit counts). `reveal="never"` closes the *hidden solution* gap below. Six phases; six open questions. |
@@ -148,7 +163,7 @@ Aligned 11 November 2026. There are two tracks, and they meet at editions.
 
 | # | EPIC | After | Why here |
 |---|---|---|---|
-| 1 | **28 Part A**, the home page | — | Needs nothing. Its relocatable-site test guards every link the later EPICs add. Builds the generated-block seam (S5). |
+| 1 | ~~**28 Part A**, the home page~~ | — | **Shipped 11 November 2026.** Its relocatable-site test guards every link the later EPICs add. Built the generated-block seam (S5). |
 | 2 | **12**, back matter | — | Foundation of the reader track: `FileBiography` (EPIC-15), the generated chapter (EPIC-16 errata), and print anchors. |
 | 3 | **13**, exercises | — | Blocks 14. Its `reveal="never"` binds 15. |
 | 4 | **26**, section media | — | Independent of the reader track; can run beside 2–3. Takes `digest` into the kernel (S1). |
@@ -164,7 +179,8 @@ Seams. Each one is the same thing planned twice, or a rule one EPIC breaks for a
 - **S2 — A frozen epub links to a living page.** EPIC-26's epub and PDF "listen" line links to the hosted HTML page. EPIC-16's `TagScope` makes the epub and PDF frozen and the HTML living, so an edition's epub would play whatever was recorded *later*. EPIC-16 has to scope the listen link too, either to an edition URL or to EPIC-27's never-overwritten key.
 - **S3 — Page scripts have two conventions.** EPIC-15 still says it writes "the project's first JavaScript" and plans `bower/assets/scrubber.js`. Since then `repl.js` has shipped as `bower/src/repl.js` + `include_str!` (`bower/src/repl.rs:31`), and EPIC-26's `media.js` copies that. EPIC-15 should copy it too.
 - **S4 — One line format, four files.** These four are all small line-oriented text files: `.bower/steps` (EPIC-14), the media sheet (EPIC-26, which cites 14's `format 1` header), `EditionManifest` (EPIC-16) and `media.lock` (EPIC-27). The first to ship sets the shared header/parse convention. In this order that is EPIC-26, citing an unbuilt EPIC-14.
-- **S5 — Generated blocks.** These go through the same seam, `render::chapter` (`bower/src/render.rs:24`, reached by the preprocessor): `home=` (EPIC-28), `index=` (EPIC-12), EPIC-16's errata chapter and EPIC-26's proposed media index (a fourth EPIC-12 index). EPIC-12 assumes it builds that seam. With 28A first, it reuses it instead.
+- **S5 — Generated blocks.** *Resolved by EPIC-28 Part A: the seam is
+  `Renders::push_generated` (EPIC-28 corrigendum 2).* These go through the same seam, `render::chapter` (`bower/src/render.rs:24`, reached by the preprocessor): `home=` (EPIC-28), `index=` (EPIC-12), EPIC-16's errata chapter and EPIC-26's proposed media index (a fourth EPIC-12 index). EPIC-12 assumes it builds that seam. With 28A first, it reuses it instead.
 
 ## Ideas — not yet EPICs
 
@@ -240,6 +256,7 @@ Carried from the EPIC corrigenda. Detail and file references in
 - [ ] 🤖 Two notes on the verify worker pool: Ctrl-C no longer reaches a running step (the price of the timeout's process group), and old work directories keep a stale `target/`
 - [ ] 🤖 Twenty-seven items from the 11 November 2026 deep review ([`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md) § Deep review, 11 November 2026); two closed the same day (`--record` over a drifted REPL transcript, and `op="copy"`/`hand:` symlinks). Worst open: the site fingerprint ignores `bower.toml`; REPL replies are judged with `[...]` elision, which EPIC-25 rules out
 - [ ] 🤖 Nine open findings from the 15 September 2026 deep review ([`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md) § Automated review findings). The timeout finding closed 18 September; `verify --record` rewriting chapters in place closed 10 November (staged, then renamed)
+- [ ] EPIC-28 Part A left three ([`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md) § From EPIC-28 Part A): `404.html` is unstyled on any project site (predates the EPIC; live on `hello-playbook` today), a home page can link a PDF that was never built, and suffix chapters list under the last part
 - [ ] EPIC-09 left thirteen debt items. Two can strand a live repository: a push interrupted while main stands on a stepping stone leaves the remote failing the marker gate for good, and the gate reads `STEPS.md` from the forge's default branch rather than `main`. Most of the rest are edges no book reaches yet: an all-branch book, a branch named like a `-end` tag, unescaped `|` and `)` in branch names and PR titles, and one mistake reported twice. One is nearly free since slice 2: naming remote branches the book dropped, because `schedule` already reads every remote head.
 
 ## Open questions — decisions, not code
@@ -356,6 +373,15 @@ repository. See `bower-spec.md` § 12.
 
 ## Recently completed
 
+- **[EPIC-28 Part A — the book's home page](docs/EPIC-28_Book_Home.md)**
+  (11 November 2026, `2124a9c`, `03d1f23`, `30c2d41`) — a `home="…"`
+  directive and `HomeBlock` in the kernel; four blocks (cover, editions,
+  contents, narration) through `Renders::push_generated`; `hello-playbook`
+  opens on `home.md`, and `make slow` checks the site has no absolute
+  self-links. Part B (the imprint) is under § Next up.
+- **Output captions** (`ddfa294`, `38ae7fa`) — a recorded output's caption
+  shows the checkout and run commands a reader types, and the fence opens
+  with the commands that printed it.
 - **[EPIC-25 — the REPL control](docs/EPIC-25_Repl.md)** (1 November 2026,
   PR #23) — `repl="<command>"` binds a transcript to a step; `bower verify`
   feeds its inputs to the step's program and judges the replies; HTML gets a
@@ -466,8 +492,8 @@ repository. See `bower-spec.md` § 12.
 
 | Signal | State |
 |---|---|
-| Tests | 838 passing, 0 failing (`cargo test --workspace`, 10 November 2026, after `aabeeea` fixed the seven the footnotes page broke) |
-| Slow lanes | 12 `#[ignore]`d today, not re-run this refresh; 11 were all green 18 September 2026 (`make slow`, the 25-step sweep in about 17 s) |
+| Tests | 875 passing, 0 failing (`cargo test --workspace`, 15 November 2026, at `f9727f5`) |
+| Slow lanes | 13 `#[ignore]`d today, not re-run this refresh; 11 were all green 18 September 2026 (`make slow`, the 25-step sweep in about 17 s) |
 | Clippy | 0 warnings, pedantic, `--all-features` |
 | Kernel purity | `cargo tree -p bower-core -e normal` prints one line |
 | Code markers | none in code. One prose `TODO` in *Rust for Failures* (`prelude/ch00e-the_plan.md:46`) |

@@ -380,6 +380,26 @@
   one-branch plan; no current book does this (every book's first step is on
   main), and it pairs with the unborn-HEAD item above.
 
+### From EPIC-28 Part A (home page), 11 November 2026
+
+Added by the 15 November 2026 `/backlog` refresh from the EPIC's own
+corrigenda ([`EPIC-28_Book_Home.md`](EPIC-28_Book_Home.md) § Corrigenda 4, 5, 7).
+
+- [ ] **`404.html` loads its CSS from the domain root on a project site.**
+  mdBook writes `<base href="/">` from `[output.html] site-url` (default `/`),
+  so under `/hello-playbook/` on GitHub Pages the 404 page is unstyled. It
+  predates EPIC-28; `site_has_no_absolute_self_links`
+  (`bower/tests/preprocessor.rs`) allows exactly that line. Part B's imprint
+  must rewrite it per book, or each book sets `site-url`.
+- [ ] **The home page's `editions` block can link a PDF that was never
+  built.** Downloads are named by `artifact_name(title, version, …)`, not
+  found in `assets` (gitignored, and rendered after the HTML). A book that
+  declares `assets` and never renders a PDF links one that 404s.
+- [ ] **The `contents` block lists suffix chapters under the last part.**
+  `BookSource` does not record `SUMMARY.md`'s `---` separator, so "Appendix:
+  credits" sits under Part III. mdBook's sidebar draws it apart. Left as is
+  by choice.
+
 ## 🤖 Automated review findings
 
 <!-- Promote good ones up to "Tracked debt", delete the rest. -->
