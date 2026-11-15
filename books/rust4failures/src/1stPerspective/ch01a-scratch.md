@@ -23,16 +23,16 @@ fn main() {
 ```
 
 We start by importing the [`std::env`](https://doc.rust-lang.org/std/env/index.html) module.
-`std::env` is for interacting with the environment our program is running under.<sup id="fnref-9">[9](../FOOTNOTES.md#fn-9)</sup>
+`std::env` is for interacting with the environment our program is running under.<sup id="fnref-5">[5](../FOOTNOTES.md#fn-5)</sup>
 The Rust Standard Library, `std` library is going to be your 
 [bat utility belt](https://en.wikipedia.org/wiki/Batman's_utility_belt)
-throughout your journey as a Rust developer.<sup id="fnref-5">[5](../FOOTNOTES.md#fn-5)</sup> The [Rust core group](https://rust-lang.org/governance/teams/)
+throughout your journey as a Rust developer.<sup id="fnref-6">[6](../FOOTNOTES.md#fn-6)</sup> The [Rust core group](https://rust-lang.org/governance/teams/)
 is insanely well thought out, and a lot of their decisions have been learning from the mistakes of the brave 
-pioneers that went before them.<sup id="fnref-6">[6](../FOOTNOTES.md#fn-6)</sup>
+pioneers that went before them.<sup id="fnref-7">[7](../FOOTNOTES.md#fn-7)</sup>
 
 I will confess that in my early days as a developer, I spent a lot of time studying the core documentation of the 
-languages I was programming in.<sup id="fnref-7">[7](../FOOTNOTES.md#fn-7)</sup> You can't find a better collection of 
-free online reading material than what is available for Rust developers.<sup id="fnref-8">[8](../FOOTNOTES.md#fn-8)</sup>
+languages I was programming in.<sup id="fnref-8">[8](../FOOTNOTES.md#fn-8)</sup> You can't find a better collection of 
+free online reading material than what is available for Rust developers.<sup id="fnref-9">[9](../FOOTNOTES.md#fn-9)</sup>
 
 Let's get into it.
 
@@ -59,6 +59,21 @@ So basically, read in the arguments passed into the program and collect them int
 ```text
 Your cards: AS
 ```
+
+### 🚮
+
+Now here's the fun part: let's throw it away.<sup id="fnref-11">[11](../FOOTNOTES.md#fn-11)</sup>
+
+#### 🙋🏽‍♀️*So why did we go through all of that code if you're not going to use it?*
+
+I wanted to give you a feel for just how much elegant detail is in a simple few lines of code, and appreciate how
+easy Rust makes it for you to dive into it. 
+
+For this "book" I wanted to try and see if we could do something different, where you, as a reader, can interact with
+the code you are studying right from the web page itself.
+
+
+` 🤖 ALERT 🤖` I had no idea how I was going to do this, so I 
 
 
 

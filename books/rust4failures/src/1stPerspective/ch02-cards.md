@@ -3,7 +3,7 @@
 ## Permutations
 
 One of the purist examples of [Telos](../prelude/ch00_-telos.md) is the standard deck of playing cards. It is simplicity itself. Yet, that simplicity
-hosts many dimensions and perspectives.<sup id="fnref-11">[11](../FOOTNOTES.md#fn-11)</sup> The most interesting is how
+hosts many dimensions and perspectives.<sup id="fnref-12">[12](../FOOTNOTES.md#fn-12)</sup> The most interesting is how
 it so easily intersects into math.
 
 When you shuffle a deck of cards, there are [52!](https://en.wikipedia.org/wiki/Factorial), o possible permutations of
@@ -22,7 +22,7 @@ That's 80 unvigintillion, 658 vigintillion, 175 novemdecillion, 170 octodecillio
 571 quindecillion, 660 quattuordecillion, 636 tredecillion, 856 duodecillion, 403 undecillion, 766 decillion, 
 975 nonillion, 289 octillion, 505 septillion, 440 sextillion, 883 quintillion, 277 quadrillion, 824 trillion different
 possible shuffles. That's the equivalent of 92,924,164,943,483,731,073,341,747,530,419,088,680,881,141,123,138,046,082
-or 92.9 septendecillion Elons!<sup id="fnref-12">[12](../FOOTNOTES.md#fn-12)</sup> That's [alot](https://czep.net/weblog/52cards.html).
+or 92.9 septendecillion Elons!<sup id="fnref-13">[13](../FOOTNOTES.md#fn-13)</sup> That's [alot](https://czep.net/weblog/52cards.html).
 
 ## Combinations
 
@@ -41,9 +41,9 @@ concept of each player having a hand made up of five cards. That doesn't matter 
 [Chicago](https://en.wikipedia.org/wiki/Chicago_(poker_card_game)).
 
 Since the order of the cards doesn't matter in terms of the values of the individual hands, when it comes to determining
-the different possible hands that a player can have, we only care about the possible combinations.<sup id="fnref-13">[13](../FOOTNOTES.md#fn-13)</sup>
+the different possible hands that a player can have, we only care about the possible combinations.<sup id="fnref-14">[14](../FOOTNOTES.md#fn-14)</sup>
 
-The math nerds 🤓 would notate this as: <sup id="fnref-14">[14](../FOOTNOTES.md#fn-14)</sup>
+The math nerds 🤓 would notate this as: <sup id="fnref-15">[15](../FOOTNOTES.md#fn-15)</sup>
 
 $$
 {}_{52}C_5 = \binom{52}{5} = \frac{52!}{5!\,(52-5)!}
@@ -52,7 +52,7 @@ $$
 $$
 
 The game is No Limit Texas Hold'em, specifically an exploration of playing cards, and how they can be digitally
-programmed to reflect the different perspectives that games of poker can have.<sup id="fnref-15">[15](../FOOTNOTES.md#fn-15)</sup>
+programmed to reflect the different perspectives that games of poker can have.<sup id="fnref-16">[16](../FOOTNOTES.md#fn-16)</sup>
 
 
 

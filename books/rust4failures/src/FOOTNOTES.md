@@ -54,6 +54,14 @@ The bottom line for all this is **I don't want to have to think if I don't need 
 
 ### <a id="fn-5"></a>5
 
+**One important thing to call out** is
+that we wouldn't be doing that in our actual library. This is just an example program that will be included in the repository.
+Normally, we would be including this as a part of another executable program as a dependency.
+
+[↩](1stPerspective/ch01a-scratch.md#fnref-5)
+
+### <a id="fn-6"></a>6
+
 IDK why I am always using militaristic references when I talk about code. Clearly it's some sort of trauma
 response to feelings of inferiority I had as a child, but there you have it. And let's be real... Batman was a
 significant part of the problem. His families hording of wealth, and exploitation of the masses of Gotham City
@@ -64,24 +72,24 @@ he put in Arkham Asylum is a clear sign of just how broken he was as a person. S
 actions but a personal feeling of satisfaction. Bruce Wayne, however, was a bottomless pit of unfulfillable need
 that stands as the warning symbol of our times.
 
-[↩](1stPerspective/ch01a-scratch.md#fnref-5)
+[↩](1stPerspective/ch01a-scratch.md#fnref-6)
 
-### <a id="fn-6"></a>6
+### <a id="fn-7"></a>7
 
 One of my favorite programming books is [Joshua Bloch's Effective Java](https://www.oreilly.com/library/view/effective-java-3rd/9780134686097/)
 The frankness with which he goes over the mistakes they made early on when developing libraries for the language had a
 profound effect on me.
 
-[↩](1stPerspective/ch01a-scratch.md#fnref-6)
+[↩](1stPerspective/ch01a-scratch.md#fnref-7)
 
-### <a id="fn-7"></a>7
+### <a id="fn-8"></a>8
 
 Yes, I was one of those assholes that read the Monster Manual and the D&D Dungeon
 Master's Guide even though I was just a player.
 
-[↩](1stPerspective/ch01a-scratch.md#fnref-7)
+[↩](1stPerspective/ch01a-scratch.md#fnref-8)
 
-### <a id="fn-8"></a>8
+### <a id="fn-9"></a>9
 
 Here are the classics:
 
@@ -91,14 +99,6 @@ Here are the classics:
 - [The Cargo Book](https://doc.rust-lang.org/cargo/)
 - [The Rustonomicon](https://doc.rust-lang.org/nomicon/)
 - [The Rust Reference](https://doc.rust-lang.org/reference/)
-
-[↩](1stPerspective/ch01a-scratch.md#fnref-8)
-
-### <a id="fn-9"></a>9
-
-**One important thing to call out** is
-that we wouldn't be doing that in our actual library. This is just an example program that will be included in the repository.
-Normally, we would be including this as a part of another executable program as a dependency.
 
 [↩](1stPerspective/ch01a-scratch.md#fnref-9)
 
@@ -115,25 +115,36 @@ is much less secret, under the hood magic like JavaScript or Ruby.
 
 ### <a id="fn-11"></a>11
 
-- [The Mathematics Of Playing Cards.](https://niobelive.medium.com/the-mathematics-of-playing-cards-72807aa9656d)
-- [Is a Deck of Cards Secretly a Calendar? The Math Works. The History Doesn't](https://klondikesolitaire.com/blog/is-a-deck-of-cards-a-calendar/)
+One the the best programmers blew my mind by how he would code something and then just delete it. >> NAME PERMISSION ? <<
+For some reason I have always felt like my code was precious. The idea of spending hours on something and then just
+deleting it seemed like a crime. However, what he was doing was just priming his mind for how he was going to solve
+the specific task at hand and then starting over now that he had it in his head.
 
-[↩](1stPerspective/ch02-cards.md#fnref-11)
+There was a reason his code was so good... it was always focused on the objective.
+
+[↩](1stPerspective/ch01a-scratch.md#fnref-11)
 
 ### <a id="fn-12"></a>12
 
-An Elon is the wealth of the current world's richest man, Elon Musk as 
-[measured](https://www.forbes.com/real-time-billionaires/) at the time of writing. 
+- [The Mathematics Of Playing Cards.](https://niobelive.medium.com/the-mathematics-of-playing-cards-72807aa9656d)
+- [Is a Deck of Cards Secretly a Calendar? The Math Works. The History Doesn't](https://klondikesolitaire.com/blog/is-a-deck-of-cards-a-calendar/)
 
 [↩](1stPerspective/ch02-cards.md#fnref-12)
 
 ### <a id="fn-13"></a>13
 
-We will care about the order of the cards later on when we deal with sorting how the cards are displayed later on.
+An Elon is the wealth of the current world's richest man, Elon Musk as 
+[measured](https://www.forbes.com/real-time-billionaires/) at the time of writing. 
 
 [↩](1stPerspective/ch02-cards.md#fnref-13)
 
 ### <a id="fn-14"></a>14
+
+We will care about the order of the cards later on when we deal with sorting how the cards are displayed later on.
+
+[↩](1stPerspective/ch02-cards.md#fnref-14)
+
+### <a id="fn-15"></a>15
 
 One thing that I was surprised to learn about when researching this section was that there's beef in mathematics
 circles about how this is notated. 
@@ -182,9 +193,9 @@ $$
 13 ranks, 4 suits,
 all easily stored and shuffled and thrown.
 
-[↩](1stPerspective/ch02-cards.md#fnref-14)
+[↩](1stPerspective/ch02-cards.md#fnref-15)
 
-### <a id="fn-15"></a>15
+### <a id="fn-16"></a>16
 
 At first I thought that I would try to organize this, weaving in theory into the code as we code together, demonstrating
 a planned, rational journey together. I find it extremely inspiring how developers can plan out what they want to
@@ -226,4 +237,4 @@ I started this because I like watching poker shows, and I was curious about all 
 show, and about the poker solvers that they talk about. I wanted to take the game, and try to distill it down to
 it's essence, and then see how the types that make it up can be shaped into more complex things.
 
-[↩](1stPerspective/ch02-cards.md#fnref-15)
+[↩](1stPerspective/ch02-cards.md#fnref-16)
