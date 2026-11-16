@@ -8,13 +8,13 @@
 //!
 //! HTML only. Paper has a cover and a contents of its own, so a chapter that
 //! holds a home block is left out of the epub and the PDF
-//! ([`crate::publish::render_plan`]).
+//! ([`crate::publish::Publish::render_plan`]).
 
 use bower_core::prelude::{BookPlan, BookSource, HomeKind};
 
 use crate::config::BookConfig;
-use crate::publish::{BookMeta, artifact_name, base64, heading_of};
-use crate::push::release_tag;
+use crate::publish::{BookMeta, Publish};
+use crate::push::PushPlan;
 use crate::render::{Renders, StepText};
 
 /// One file a reader can download from the edition's release.
@@ -57,7 +57,7 @@ impl Home {
     #[must_use]
     pub fn new(meta: BookMeta, cfg: &BookConfig) -> Self {
         let edition = cfg.version.as_ref().map(|version| {
-            let tag = release_tag(version);
+            let tag = PushPlan::release_tag(version);
             let downloads = cfg
                 .repos
                 .values()
@@ -65,7 +65,7 @@ impl Home {
                 .filter_map(|r| r.github.as_deref())
                 .flat_map(|github| Self::PAPER.iter().map(move |ext| (github, *ext)))
                 .map(|(github, ext)| {
-                    let name = artifact_name(&meta.title, Some(version), ext);
+                    let name = Publish::artifact_name(&meta.title, Some(version), ext);
                     Download {
                         url: format!("https://github.com/{github}/releases/download/{tag}/{name}"),
                         name,
@@ -118,7 +118,7 @@ impl Home {
             // wherever the site is served from.
             lines.push(format!(
                 "<img src=\"data:image/svg+xml;base64,{}\" alt=\"The cover of {}\">",
-                base64(cover.text().as_bytes()),
+                Publish::base64(cover.text().as_bytes()),
                 Self::escape_html(&meta.title)
             ));
         }
@@ -191,7 +191,8 @@ impl Home {
                 out.push(format!("**{}**", Self::escape_markdown(&part.title)));
                 out.push(String::new());
             }
-            let title = heading_of(&chapter.text).unwrap_or_else(|| chapter.stem().to_string());
+            let title =
+                Publish::heading_of(&chapter.text).unwrap_or_else(|| chapter.stem().to_string());
             let steps = plan
                 .repos
                 .iter()
@@ -344,7 +345,7 @@ mod home_tests {
         )
         .unwrap();
         let mut meta = Fixture::meta();
-        meta.cover = crate::publish::load_cover(&root).unwrap();
+        meta.cover = crate::publish::Publish::load_cover(&root).unwrap();
         let cover = Home::new(meta, &Fixture::published()).cover();
         assert!(
             cover.contains("<img src=\"data:image/svg+xml;base64,"),

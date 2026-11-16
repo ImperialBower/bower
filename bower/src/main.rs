@@ -25,11 +25,9 @@ use bower::loader::BookLoader;
 use bower::publish::{
     BookMeta, MdBookRenderer, PandocRenderer, RenderPlan, Renderer, Target, TypstRenderer,
 };
-use bower::push::{PushPlan, ReleasePush, SitePush, plan_push, schedule_lines};
-use bower::replay::{Replayer, book_name, final_blobs, scaffolding};
-use bower::status::{
-    LockDrift, RepoDrift, SiteDrift, StatusReport, lock_drift, repo_drift, site_drift,
-};
+use bower::push::{PushPlan, ReleasePush, SitePush};
+use bower::replay::Replayer;
+use bower::status::{LockDrift, RepoDrift, SiteDrift, StatusReport};
 use bower::tables::Tables;
 use bower::verify::{OutputResult, OutputVerdict, Verdict, Verifier, VerifyReport};
 
@@ -194,13 +192,13 @@ fn main() -> ExitCode {
     };
 
     match cli.command {
-        Command::Plan { repo } => run_plan(&cli.book, &cfg, repo.as_deref()),
-        Command::Build { repo, out } => run_build(&cli.book, &cfg, repo.as_deref(), &out),
+        Command::Plan { repo } => Cli::run_plan(&cli.book, &cfg, repo.as_deref()),
+        Command::Build { repo, out } => Cli::run_build(&cli.book, &cfg, repo.as_deref(), &out),
         Command::Status { repo, out, site } => {
             let site = site.unwrap_or_else(|| cli.book.join("book"));
-            run_status(&cli.book, &cfg, repo.as_deref(), &out, &site)
+            Cli::run_status(&cli.book, &cfg, repo.as_deref(), &out, &site)
         }
-        Command::Publish { target, out } => run_publish(&cli.book, &cfg, target, &out),
+        Command::Publish { target, out } => Cli::run_publish(&cli.book, &cfg, target, &out),
         Command::Push {
             repo,
             out,
@@ -210,7 +208,7 @@ fn main() -> ExitCode {
             // mdBook's own output directory, so `make book` and `bower push`
             // agree about where the rendered book lives without being told.
             let site = site.unwrap_or_else(|| cli.book.join("book"));
-            run_push(&cli.book, &cfg, repo.as_deref(), &out, &site, execute)
+            Cli::run_push(&cli.book, &cfg, repo.as_deref(), &out, &site, execute)
         }
         Command::Verify {
             repo,
@@ -221,10 +219,10 @@ fn main() -> ExitCode {
             jobs,
         } => {
             let scratch = Scratch {
-                work: work.unwrap_or_else(|| bower::verify::default_work_dir(&cli.book)),
-                jobs: jobs.map_or_else(bower::verify::default_jobs, usize::from),
+                work: work.unwrap_or_else(|| bower::verify::Verifier::default_work_dir(&cli.book)),
+                jobs: jobs.map_or_else(bower::verify::Verifier::default_jobs, usize::from),
             };
-            run_verify(
+            Cli::run_verify(
                 &cli.book,
                 &cfg,
                 repo.as_deref(),
@@ -248,15 +246,18 @@ fn main() -> ExitCode {
             // *that* one.
             let (work, cleanup_on_success) = match work {
                 Some(w) => (w, false),
-                None => match bower::branch_report::fresh_work_dir(&std::env::temp_dir()) {
-                    Ok(w) => (w, true),
-                    Err(e) => {
-                        eprintln!("bower: cannot create a scratch directory: {e}");
-                        return ExitCode::FAILURE;
+                None => {
+                    match bower::branch_report::BranchReport::fresh_work_dir(&std::env::temp_dir())
+                    {
+                        Ok(w) => (w, true),
+                        Err(e) => {
+                            eprintln!("bower: cannot create a scratch directory: {e}");
+                            return ExitCode::FAILURE;
+                        }
                     }
-                },
+                }
             };
-            let ok = run_branch_report(&cfg, repo.as_deref(), &out, &work);
+            let ok = Cli::run_branch_report(&cfg, repo.as_deref(), &out, &work);
             // Only a defaulted `--work` is ours to clean up. Every branch's
             // fetched tree and build output in it was scratch space for
             // this run alone, so a successful run leaves nothing worth
@@ -284,1064 +285,1080 @@ fn main() -> ExitCode {
     }
 }
 
-/// Load the book and resolve it through the kernel, reporting either failure in
-/// the same shape.
-fn resolve(book_root: &Path, cfg: &BookConfig) -> Option<BookPlan> {
-    let book = match BookLoader::new(book_root).load() {
-        Ok(b) => b,
-        Err(e) => {
-            eprintln!("bower: {e}");
-            return None;
-        }
-    };
-    match BookPlan::resolve(&book, &cfg.catalog()) {
-        Ok(p) => Some(p),
-        Err(errs) => {
-            eprintln!("bower: the book does not resolve:\n{errs}");
-            None
-        }
-    }
-}
-
-fn run_plan(book_root: &Path, cfg: &BookConfig, only: Option<&str>) -> ExitCode {
-    let Some(resolved) = resolve(book_root, cfg) else {
-        return ExitCode::FAILURE;
-    };
-
-    let selected: Vec<_> = resolved
-        .repos
-        .iter()
-        .filter(|r| only.is_none_or(|want| want == r.repo.0))
-        .collect();
-
-    // `build`, `status`, and `push` all refuse an unmatched `--repo`. Printing
-    // nothing and exiting 0 reads as success, which is worse than an error.
-    if selected.is_empty() {
-        eprintln!("bower: no repo matched");
-        return ExitCode::FAILURE;
-    }
-
-    for repo in selected {
-        println!("{} — {} steps", repo.repo, repo.steps.len());
-        for step in &repo.steps {
-            println!(
-                "  {:<28} {:<12} {}",
-                PlannedStep::tag(step),
-                step.expect,
-                step.msg
-            );
-        }
-    }
-
-    match write_lock(book_root, &resolved) {
-        Ok(path) => {
-            println!("\nwrote {}", path.display());
-            ExitCode::SUCCESS
-        }
-        Err(e) => {
-            eprintln!("bower: {e}");
-            ExitCode::FAILURE
-        }
-    }
-}
-
-/// Write `bower.lock` for `resolved`. One function, so `plan` and
-/// `verify --record` cannot write two different formats.
-fn write_lock(book_root: &Path, resolved: &BookPlan) -> Result<PathBuf, String> {
-    let lock_path = book_root.join("bower.lock");
-    std::fs::write(&lock_path, resolved.lock_text())
-        .map_err(|e| format!("cannot write {}: {e}", lock_path.display()))?;
-    Ok(lock_path)
-}
-
-/// `--record`: rewrite every fence whose output is missing or has drifted,
-/// then re-plan and rewrite the lock — a fence's new length moves every later
-/// anchor in its chapter (EPIC-11 Decision 8). Returns how many fences were
-/// written.
-fn record_outputs(
-    book_root: &Path,
-    cfg: &BookConfig,
-    reports: &[VerifyReport],
-) -> Result<usize, String> {
-    let recs = bower::record::Recording::from_reports(reports);
-    if recs.is_empty() {
-        return Ok(0);
-    }
-    let book = BookLoader::new(book_root)
-        .load()
-        .map_err(|e| e.to_string())?;
-    let texts: std::collections::BTreeMap<String, String> = book
-        .chapters
-        .iter()
-        .map(|c| (c.path.clone(), c.text.clone()))
-        .collect();
-    let changed = bower::record::Recording::apply(&texts, &recs);
-    bower::record::ChapterWriter::write(book_root, &changed).map_err(|e| e.to_string())?;
-    let resolved = resolve(book_root, cfg).ok_or("the book no longer resolves after recording")?;
-    write_lock(book_root, &resolved)?;
-    Ok(recs.len())
-}
-
-fn run_build(book_root: &Path, cfg: &BookConfig, only: Option<&str>, out: &Path) -> ExitCode {
-    let Some(resolved) = resolve(book_root, cfg) else {
-        return ExitCode::FAILURE;
-    };
-    // A false table (EPIC-21) is a false claim, like a broken step.
-    if let Err(e) = Tables::load(book_root) {
-        eprintln!("bower: {e}");
-        return ExitCode::FAILURE;
-    }
-
-    let selected: Vec<_> = resolved
-        .repos
-        .iter()
-        .filter(|r| only.is_none_or(|want| want == r.repo.0))
-        .collect();
-
-    if selected.is_empty() {
-        eprintln!("bower: no repo matched");
-        return ExitCode::FAILURE;
-    }
-    let single = selected.len() == 1;
-
-    for repo in selected {
-        let dir = if single {
-            out.to_path_buf()
-        } else {
-            out.join(&repo.repo.0)
-        };
-        let replayer = Replayer {
-            config: cfg,
-            book_root,
-            out_dir: &dir,
-        };
-        match replayer.run(repo) {
-            Ok(report) => println!(
-                "{}: {} commits, {} tags{}, HEAD {} → {}",
-                report.repo,
-                report.commits,
-                report.tags.len(),
-                // Only when there are any: a straight line's report is unchanged.
-                if report.branches.is_empty() {
-                    String::new()
-                } else {
-                    format!(", {} branches", report.branches.len())
-                },
-                report.head,
-                dir.display()
-            ),
-            Err(e) => {
-                eprintln!("bower: replaying {} failed: {e}", repo.repo);
-                return ExitCode::FAILURE;
-            }
-        }
-    }
-    ExitCode::SUCCESS
-}
-
-/// `bower branch-report`: fetch every branch and tag on each selected repo's
-/// remote and report its `check`/`verify` state.
-///
-/// Thin by design — `bower::branch_report::run_branch_report` does the
-/// selection, scratch-directory naming, and the writing of each report's
-/// `Display` output to disk (so that work is unit-testable with a
-/// `FakeForge` directly, without the compiled binary; see
-/// `branch_report.rs`'s own tests). This function supplies the one thing
-/// only the binary can: the real, `preflight`-checked `GitHubForge`, plus a
-/// clock for `generated_at`. It then only has to print each report and fold
-/// its pass/fail into a plain `bool`.
-///
-/// Returns `bool`, not `ExitCode`: the caller needs to know whether the run
-/// succeeded *before* deciding whether to clean up a defaulted `--work`
-/// directory, and `ExitCode` exposes no way to inspect one after the fact.
-fn run_branch_report(cfg: &BookConfig, only: Option<&str>, out: &Path, work: &Path) -> bool {
-    let forge = match GitHubForge::preflight() {
-        Ok(f) => f,
-        Err(e) => {
-            eprintln!("bower: {e}");
-            return false;
-        }
-    };
-
-    let generated_at = match OffsetDateTime::now_utc().format(&Rfc3339) {
-        Ok(s) => s,
-        Err(e) => {
-            eprintln!("bower: cannot format the current time: {e}");
-            return false;
-        }
-    };
-
-    let reports = match bower::branch_report::run_branch_report(
-        &forge,
-        &cfg.repos,
-        only,
-        out,
-        work,
-        &generated_at,
-    ) {
-        Ok(r) => r,
-        Err(e) => {
-            eprintln!("bower: {e}");
-            return false;
-        }
-    };
-
-    let mut failed = false;
-    for report in &reports {
-        print!("{report}");
-        failed |= report.has_failure();
-    }
-
-    !failed
-}
-
 /// Where `bower verify` works, and how many steps it runs at once.
 struct Scratch {
     work: PathBuf,
     jobs: usize,
 }
 
-fn run_verify(
-    book_root: &Path,
-    cfg: &BookConfig,
-    only_repo: Option<&str>,
-    step: Option<&str>,
-    from: Option<&str>,
-    scratch: &Scratch,
-    record: bool,
-) -> ExitCode {
-    let Some(resolved) = resolve(book_root, cfg) else {
-        return ExitCode::FAILURE;
-    };
-    // A false table (EPIC-21) is counted like a broken claim, and every step
-    // is still judged, so one run reports both.
-    let false_tables = match Tables::load(book_root) {
-        Ok(_) => false,
-        Err(e) => {
-            eprintln!("bower: {e}");
-            true
-        }
-    };
-
-    let selected: Vec<_> = resolved
-        .repos
-        .iter()
-        .filter(|r| only_repo.is_none_or(|want| want == r.repo.0))
-        .collect();
-
-    if selected.is_empty() {
-        eprintln!("bower: no repo matched");
-        return ExitCode::FAILURE;
-    }
-
-    let named_step = step.or(from);
-    let mut broken_total = 0_usize;
-    let mut reports = Vec::new();
-    let mut ran_any = false;
-
-    for repo in selected {
-        // A step id belongs to one repo. Judging `--step` against every repo's
-        // plan makes a valid request fail on whichever repo happens to sort
-        // first — so skip the repos that do not hold it, and let the check
-        // below catch a name that no repo holds at all.
-        if let Some(id) = named_step
-            && !repo.steps.iter().any(|s| s.id.0 == id)
-        {
-            continue;
-        }
-        ran_any = true;
-        let verifier = Verifier {
-            config: cfg,
-            book_root,
-            work_dir: &scratch.work,
-            jobs: scratch.jobs,
-        };
-        let report = match verifier.run(repo, step, from) {
-            Ok(r) => r,
+impl Cli {
+    /// Load the book and resolve it through the kernel, reporting either failure in
+    /// the same shape.
+    fn resolve(book_root: &Path, cfg: &BookConfig) -> Option<BookPlan> {
+        let book = match BookLoader::new(book_root).load() {
+            Ok(b) => b,
             Err(e) => {
                 eprintln!("bower: {e}");
-                return ExitCode::FAILURE;
+                return None;
             }
         };
-
-        print_rows(&report);
-        broken_total += print_broken(&report);
-        warn_unpinned(&report);
-        reports.push(report);
+        match BookPlan::resolve(&book, &cfg.catalog()) {
+            Ok(p) => Some(p),
+            Err(errs) => {
+                eprintln!("bower: the book does not resolve:\n{errs}");
+                None
+            }
+        }
     }
 
-    // Skipping repos that lack the step must not turn a typo into a silent
-    // success.
-    if let (false, Some(id)) = (ran_any, named_step) {
-        eprintln!("bower: no step named `{id}` in any repo");
-        return ExitCode::FAILURE;
-    }
+    fn run_plan(book_root: &Path, cfg: &BookConfig, only: Option<&str>) -> ExitCode {
+        let Some(resolved) = Self::resolve(book_root, cfg) else {
+            return ExitCode::FAILURE;
+        };
 
-    if record {
-        match record_outputs(book_root, cfg, &reports) {
-            Ok(0) => println!("\nnothing to record"),
-            Ok(n) => println!("\nrecorded {n} output(s) and rewrote bower.lock"),
+        let selected: Vec<_> = resolved
+            .repos
+            .iter()
+            .filter(|r| only.is_none_or(|want| want == r.repo.0))
+            .collect();
+
+        // `build`, `status`, and `push` all refuse an unmatched `--repo`. Printing
+        // nothing and exiting 0 reads as success, which is worse than an error.
+        if selected.is_empty() {
+            eprintln!("bower: no repo matched");
+            return ExitCode::FAILURE;
+        }
+
+        for repo in selected {
+            println!("{} — {} steps", repo.repo, repo.steps.len());
+            for step in &repo.steps {
+                println!(
+                    "  {:<28} {:<12} {}",
+                    PlannedStep::tag(step),
+                    step.expect,
+                    step.msg
+                );
+            }
+        }
+
+        match Self::write_lock(book_root, &resolved) {
+            Ok(path) => {
+                println!("\nwrote {}", path.display());
+                ExitCode::SUCCESS
+            }
             Err(e) => {
                 eprintln!("bower: {e}");
-                return ExitCode::FAILURE;
+                ExitCode::FAILURE
             }
         }
     }
 
-    // `--record` has just written every output it can; a REPL transcript is
-    // not one of them (`Recording::from_reports`), so its problems still count.
-    let (drifted, unrecorded) = print_output_problems(&reports, record);
-    let (unstarted, timed_out) = print_run_failures(&reports);
-    if broken_total + drifted + unrecorded + unstarted + timed_out == 0 && !false_tables {
-        println!("\nevery claim holds");
-        return ExitCode::SUCCESS;
+    /// Write `bower.lock` for `resolved`. One function, so `plan` and
+    /// `verify --record` cannot write two different formats.
+    fn write_lock(book_root: &Path, resolved: &BookPlan) -> Result<PathBuf, String> {
+        let lock_path = book_root.join("bower.lock");
+        std::fs::write(&lock_path, resolved.lock_text())
+            .map_err(|e| format!("cannot write {}: {e}", lock_path.display()))?;
+        Ok(lock_path)
     }
-    if false_tables {
-        eprintln!("\nthe book's tables are not true");
-    }
-    if broken_total > 0 {
-        eprintln!("\n{broken_total} claim(s) in the book are not true");
-    }
-    if drifted > 0 {
-        eprintln!("{drifted} recorded output(s) no longer match what the compiler says");
-    }
-    if unrecorded > 0 {
-        eprintln!("{unrecorded} output(s) are not recorded yet");
-    }
-    if unstarted > 0 {
-        eprintln!("{unstarted} program(s) could not start");
-    }
-    if timed_out > 0 {
-        eprintln!("{timed_out} program(s) ran past the timeout");
-    }
-    ExitCode::FAILURE
-}
 
-/// One row per step, and under it one row per output block.
-fn print_rows(report: &VerifyReport) {
-    println!("{} — {} step(s)", report.repo, report.verdicts.len());
-    for v in &report.verdicts {
-        let mark = match &v.verdict {
-            Verdict::Upheld => "ok  ",
-            Verdict::Skipped => "skip",
-            Verdict::Broken { .. } => "FAIL",
+    /// `--record`: rewrite every fence whose output is missing or has drifted,
+    /// then re-plan and rewrite the lock — a fence's new length moves every later
+    /// anchor in its chapter (EPIC-11 Decision 8). Returns how many fences were
+    /// written.
+    fn record_outputs(
+        book_root: &Path,
+        cfg: &BookConfig,
+        reports: &[VerifyReport],
+    ) -> Result<usize, String> {
+        let recs = bower::record::Recording::from_reports(reports);
+        if recs.is_empty() {
+            return Ok(0);
+        }
+        let book = BookLoader::new(book_root)
+            .load()
+            .map_err(|e| e.to_string())?;
+        let texts: std::collections::BTreeMap<String, String> = book
+            .chapters
+            .iter()
+            .map(|c| (c.path.clone(), c.text.clone()))
+            .collect();
+        let changed = bower::record::Recording::apply(&texts, &recs);
+        bower::record::ChapterWriter::write(book_root, &changed).map_err(|e| e.to_string())?;
+        let resolved =
+            Self::resolve(book_root, cfg).ok_or("the book no longer resolves after recording")?;
+        Self::write_lock(book_root, &resolved)?;
+        Ok(recs.len())
+    }
+
+    fn run_build(book_root: &Path, cfg: &BookConfig, only: Option<&str>, out: &Path) -> ExitCode {
+        let Some(resolved) = Self::resolve(book_root, cfg) else {
+            return ExitCode::FAILURE;
         };
-        println!("  {mark} {:03} {:<28} expect={}", v.seq, v.id.0, v.expect);
-        for o in &v.outputs {
-            let mark = match &o.result {
-                OutputResult::Matches => "ok  ",
-                OutputResult::Drifted(_) => "drft",
-                OutputResult::NotRecorded => "todo",
-                OutputResult::Unjudged => "skip",
-                OutputResult::TimedOut => "time",
-                OutputResult::CouldNotRun(_) => "err ",
-            };
-            let command = o
-                .run
-                .as_deref()
-                .map(|c| format!(" $ {c}"))
-                .unwrap_or_default();
-            if o.repl {
-                println!("       {mark} repl          {}{command}", o.loc);
-            } else {
-                println!("       {mark} output={:<6} {}{command}", o.capture, o.loc);
-            }
-        }
-    }
-}
-
-/// The report for every step whose claim did not hold; returns how many.
-fn print_broken(report: &VerifyReport) -> usize {
-    let mut count = 0;
-    for v in report.broken() {
-        count += 1;
-        let Verdict::Broken {
-            happened,
-            command,
-            output,
-        } = &v.verdict
-        else {
-            continue;
-        };
-        eprintln!(
-            "\n{}: step `{}` claims `{}`, but {happened}.",
-            v.anchor, v.id.0, v.expect
-        );
-        eprintln!("    (`{command}` in the step's tree)");
-        let tail: Vec<&str> = output.lines().rev().take(8).collect();
-        for line in tail.iter().rev() {
-            eprintln!("    {line}");
-        }
-    }
-    count
-}
-
-/// Recorded output that depends on this machine's default compiler is a
-/// snapshot nobody else can reproduce (EPIC-11 Decision 10).
-fn warn_unpinned(report: &VerifyReport) {
-    if let Some(id) = &report.unpinned_step {
-        eprintln!(
-            "\nwarning: step `{id}` of `{repo}` records compiler output, but its tree pins no \
-             toolchain and bower.toml sets no `toolchain` for it, so what it records depends \
-             on this machine's default compiler. Pin one under [repos.{repo}].",
-            repo = report.repo
-        );
-    }
-}
-
-/// The report for every output that is not what the book holds. Returns
-/// (drifted, not recorded). After `--record` (`recorded`), only REPL
-/// transcripts, which recording never writes.
-fn print_output_problems(reports: &[VerifyReport], recorded: bool) -> (usize, usize) {
-    let (mut drifted, mut unrecorded) = (0, 0);
-    for (v, o) in reports
-        .iter()
-        .flat_map(VerifyReport::outputs)
-        .filter(|(_, o)| !recorded || o.repl)
-    {
-        let record = format!("bower verify --record --step {}", v.id);
-        match &o.result {
-            OutputResult::Drifted(d) => {
-                drifted += 1;
-                if o.repl {
-                    eprintln!(
-                        "\n{}: the {} transcript of step `{}` has drifted, at reply line {}.",
-                        o.loc,
-                        label(o),
-                        v.id,
-                        d.line
-                    );
-                } else {
-                    eprintln!(
-                        "\n{}: the {} output of step `{}` has drifted, at line {} of the recording.",
-                        o.loc,
-                        label(o),
-                        v.id,
-                        d.line
-                    );
-                }
-                eprintln!(
-                    "    recorded: {}",
-                    d.recorded
-                        .as_deref()
-                        .unwrap_or("(nothing: the recording ends here)")
-                );
-                eprintln!(
-                    "    live:     {}",
-                    d.live
-                        .as_deref()
-                        .unwrap_or("(nothing: not in the live output)")
-                );
-                if o.repl {
-                    // --record cannot place replies between the inputs.
-                    eprintln!("    fix the transcript's replies, or the program");
-                } else {
-                    let who = if o.run.is_some() {
-                        "program"
-                    } else {
-                        "compiler"
-                    };
-                    eprintln!("    if the {who} is right, run: {record}");
-                }
-            }
-            OutputResult::NotRecorded if o.repl => {
-                unrecorded += 1;
-                eprintln!(
-                    "\n{}: the {} transcript of step `{}` has inputs but no replies.",
-                    o.loc,
-                    label(o),
-                    v.id
-                );
-            }
-            OutputResult::NotRecorded => {
-                unrecorded += 1;
-                eprintln!(
-                    "\n{}: the {} output of step `{}` is not recorded yet.",
-                    o.loc,
-                    label(o),
-                    v.id
-                );
-                eprintln!("    run: {record}");
-            }
-            OutputResult::Matches
-            | OutputResult::Unjudged
-            | OutputResult::TimedOut
-            | OutputResult::CouldNotRun(_) => {}
-        }
-    }
-    (drifted, unrecorded)
-}
-
-/// How a report names an output: its capture, or a run output's command.
-fn label(o: &OutputVerdict) -> String {
-    match &o.run {
-        Some(command) => format!("`{command}`"),
-        None => format!("`{}`", o.capture),
-    }
-}
-
-/// Every run output whose program could not start or ran past the timeout;
-/// returns (could not start, timed out). Reported with or without
-/// `--record`: there is nothing to record.
-fn print_run_failures(reports: &[VerifyReport]) -> (usize, usize) {
-    let (mut unstarted, mut timed_out) = (0, 0);
-    for report in reports {
-        for (v, o) in report.outputs() {
-            match &o.result {
-                OutputResult::CouldNotRun(reason) => {
-                    unstarted += 1;
-                    eprintln!(
-                        "\n{}: the {} output of step `{}` could not start: {reason}.",
-                        o.loc,
-                        label(o),
-                        v.id
-                    );
-                    eprintln!(
-                        "    run=\"…\" is split on spaces and started without a shell; \
-                         run a script as `sh script.sh`, or give it a shebang"
-                    );
-                }
-                OutputResult::TimedOut => {
-                    timed_out += 1;
-                    eprintln!(
-                        "\n{}: the {} output of step `{}` ran past the timeout and was killed.",
-                        o.loc,
-                        label(o),
-                        v.id
-                    );
-                    eprintln!(
-                        "    make the program finish, or raise `timeout` under [repos.{}] in bower.toml",
-                        report.repo
-                    );
-                }
-                _ => {}
-            }
-        }
-    }
-    (unstarted, timed_out)
-}
-
-fn run_status(
-    book_root: &Path,
-    cfg: &BookConfig,
-    only: Option<&str>,
-    out: &Path,
-    site_dir: &Path,
-) -> ExitCode {
-    let Some(resolved) = resolve(book_root, cfg) else {
-        return ExitCode::FAILURE;
-    };
-    // The site's fingerprint covers the chapters' prose and figures, not only
-    // the plan.
-    let Some((book_for_site, site_assets)) = site_inputs(book_root) else {
-        return ExitCode::FAILURE;
-    };
-
-    let lock = match lock_drift(book_root, &resolved) {
-        Ok(l) => l,
-        Err(e) => {
+        // A false table (EPIC-21) is a false claim, like a broken step.
+        if let Err(e) = Tables::load(book_root) {
             eprintln!("bower: {e}");
             return ExitCode::FAILURE;
         }
-    };
 
-    let selected: Vec<_> = resolved
-        .repos
-        .iter()
-        .filter(|r| only.is_none_or(|want| want == r.repo.0))
-        .collect();
+        let selected: Vec<_> = resolved
+            .repos
+            .iter()
+            .filter(|r| only.is_none_or(|want| want == r.repo.0))
+            .collect();
 
-    if selected.is_empty() {
-        eprintln!("bower: no repo matched");
-        return ExitCode::FAILURE;
+        if selected.is_empty() {
+            eprintln!("bower: no repo matched");
+            return ExitCode::FAILURE;
+        }
+        let single = selected.len() == 1;
+
+        for repo in selected {
+            let dir = if single {
+                out.to_path_buf()
+            } else {
+                out.join(&repo.repo.0)
+            };
+            let replayer = Replayer {
+                config: cfg,
+                book_root,
+                out_dir: &dir,
+            };
+            match replayer.run(repo) {
+                Ok(report) => println!(
+                    "{}: {} commits, {} tags{}, HEAD {} → {}",
+                    report.repo,
+                    report.commits,
+                    report.tags.len(),
+                    // Only when there are any: a straight line's report is unchanged.
+                    if report.branches.is_empty() {
+                        String::new()
+                    } else {
+                        format!(", {} branches", report.branches.len())
+                    },
+                    report.head,
+                    dir.display()
+                ),
+                Err(e) => {
+                    eprintln!("bower: replaying {} failed: {e}", repo.repo);
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
+        ExitCode::SUCCESS
     }
-    let single = selected.len() == 1;
-    let mut drifted = false;
-    // In the order they must run: building and publishing read the lock, so
-    // a stale lock is fixed first.
-    let mut fixes = Vec::new();
-    if matches!(lock, LockDrift::Stale { .. }) {
-        fixes.push("plan".to_string());
-    }
 
-    for repo in selected {
-        let dir = if single {
-            out.to_path_buf()
-        } else {
-            out.join(&repo.repo.0)
+    /// `bower branch-report`: fetch every branch and tag on each selected repo's
+    /// remote and report its `check`/`verify` state.
+    ///
+    /// Thin by design — `bower::branch_report::BranchReport::run_branch_report` does the
+    /// selection, scratch-directory naming, and the writing of each report's
+    /// `Display` output to disk (so that work is unit-testable with a
+    /// `FakeForge` directly, without the compiled binary; see
+    /// `branch_report.rs`'s own tests). This function supplies the one thing
+    /// only the binary can: the real, `preflight`-checked `GitHubForge`, plus a
+    /// clock for `generated_at`. It then only has to print each report and fold
+    /// its pass/fail into a plain `bool`.
+    ///
+    /// Returns `bool`, not `ExitCode`: the caller needs to know whether the run
+    /// succeeded *before* deciding whether to clean up a defaulted `--work`
+    /// directory, and `ExitCode` exposes no way to inspect one after the fact.
+    fn run_branch_report(cfg: &BookConfig, only: Option<&str>, out: &Path, work: &Path) -> bool {
+        let forge = match GitHubForge::preflight() {
+            Ok(f) => f,
+            Err(e) => {
+                eprintln!("bower: {e}");
+                return false;
+            }
         };
-        let name = book_name(book_root, &repo.repo.0);
-        let scaffold = match scaffolding(cfg, book_root, &repo.repo.0) {
+
+        let generated_at = match OffsetDateTime::now_utc().format(&Rfc3339) {
             Ok(s) => s,
             Err(e) => {
-                eprintln!("bower: cannot read the template: {e}");
-                return ExitCode::FAILURE;
+                eprintln!("bower: cannot format the current time: {e}");
+                return false;
             }
         };
-        let expected = final_blobs(repo, &name, cfg.site.as_deref(), &scaffold);
 
-        let repo_state = match repo_drift(&dir, repo, &expected) {
+        let reports = match bower::branch_report::BranchReport::run_branch_report(
+            &forge,
+            &cfg.repos,
+            only,
+            out,
+            work,
+            &generated_at,
+        ) {
             Ok(r) => r,
             Err(e) => {
                 eprintln!("bower: {e}");
-                return ExitCode::FAILURE;
+                return false;
             }
         };
 
-        let report = StatusReport {
-            repo: repo.repo.0.clone(),
-            steps: repo.steps.len(),
-            site: site_drift(
-                site_dir,
-                &name,
-                &bower::publish::site_fingerprint(
-                    &book_for_site,
-                    &resolved.lock_text(),
-                    &site_assets,
-                ),
-                cfg.repos
-                    .get(&repo.repo.0)
-                    .is_some_and(|r| r.site_branch.is_some()),
-            ),
-            // The lock covers the whole book, so every repo reports the same
-            // verdict for it. Repeating it beats hiding it above the repo it
-            // applies to.
-            lock: lock.clone(),
-            repo_state,
-        };
-        print!("{report}");
-        drifted |= report.has_drift();
-        if matches!(report.repo_state, RepoDrift::Stale { .. }) {
-            let only = if single {
-                String::new()
-            } else {
-                format!(" --repo {}", repo.repo.0)
-            };
-            fixes.push(format!("build{only} -o {}", out.display()));
+        let mut failed = false;
+        for report in &reports {
+            print!("{report}");
+            failed |= report.has_failure();
         }
-        if matches!(report.site, SiteDrift::Stale { .. })
-            && !fixes.iter().any(|f| f.starts_with("publish"))
-        {
-            fixes.push(format!("publish --target html -o {}", site_dir.display()));
-        }
+
+        !failed
     }
 
-    if drifted {
-        // The verdicts above say *what* drifted; this says what to type. The
-        // hint has to carry `--book`, or it is wrong from anywhere but the
-        // book's own directory — which is exactly where `make` never runs it.
-        // bower is not installed anywhere, only run from this workspace, so
-        // the hint is the `cargo run` that works there.
-        let book = if book_root == Path::new(".") {
-            String::new()
-        } else {
-            format!(" --book {}", book_root.display())
+    fn run_verify(
+        book_root: &Path,
+        cfg: &BookConfig,
+        only_repo: Option<&str>,
+        step: Option<&str>,
+        from: Option<&str>,
+        scratch: &Scratch,
+        record: bool,
+    ) -> ExitCode {
+        let Some(resolved) = Self::resolve(book_root, cfg) else {
+            return ExitCode::FAILURE;
         };
-        eprintln!("\nsomething is out of date. to fix it, run:");
-        for fix in &fixes {
-            eprintln!("  cargo run -q -p bower --{book} {fix}");
-        }
-        ExitCode::FAILURE
-    } else {
-        ExitCode::SUCCESS
-    }
-}
+        // A false table (EPIC-21) is counted like a broken claim, and every step
+        // is still judged, so one run reports both.
+        let false_tables = match Tables::load(book_root) {
+            Ok(_) => false,
+            Err(e) => {
+                eprintln!("bower: {e}");
+                true
+            }
+        };
 
-fn run_push(
-    book_root: &Path,
-    cfg: &BookConfig,
-    only: Option<&str>,
-    out: &Path,
-    site_dir: &Path,
-    execute: bool,
-) -> ExitCode {
-    let Some(resolved) = resolve(book_root, cfg) else {
-        return ExitCode::FAILURE;
-    };
+        let selected: Vec<_> = resolved
+            .repos
+            .iter()
+            .filter(|r| only_repo.is_none_or(|want| want == r.repo.0))
+            .collect();
 
-    let forge = match GitHubForge::preflight() {
-        Ok(f) => f,
-        Err(e) => {
-            eprintln!("bower: {e}");
+        if selected.is_empty() {
+            eprintln!("bower: no repo matched");
             return ExitCode::FAILURE;
         }
-    };
 
-    // The site's fingerprint covers the chapters' prose, not only the plan.
-    let Some((book, site_assets)) = site_inputs(book_root) else {
-        return ExitCode::FAILURE;
-    };
-    let fingerprint = bower::publish::site_fingerprint(&book, &resolved.lock_text(), &site_assets);
+        let named_step = step.or(from);
+        let mut broken_total = 0_usize;
+        let mut reports = Vec::new();
+        let mut ran_any = false;
 
-    let selected: Vec<_> = resolved
-        .repos
-        .iter()
-        .filter(|r| only.is_none_or(|want| want == r.repo.0))
-        .collect();
+        for repo in selected {
+            // A step id belongs to one repo. Judging `--step` against every repo's
+            // plan makes a valid request fail on whichever repo happens to sort
+            // first — so skip the repos that do not hold it, and let the check
+            // below catch a name that no repo holds at all.
+            if let Some(id) = named_step
+                && !repo.steps.iter().any(|s| s.id.0 == id)
+            {
+                continue;
+            }
+            ran_any = true;
+            let verifier = Verifier {
+                config: cfg,
+                book_root,
+                work_dir: &scratch.work,
+                jobs: scratch.jobs,
+            };
+            let report = match verifier.run(repo, step, from) {
+                Ok(r) => r,
+                Err(e) => {
+                    eprintln!("bower: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
 
-    if selected.is_empty() {
-        eprintln!("bower: no repo matched");
-        return ExitCode::FAILURE;
+            Self::print_rows(&report);
+            broken_total += Self::print_broken(&report);
+            Self::warn_unpinned(&report);
+            reports.push(report);
+        }
+
+        // Skipping repos that lack the step must not turn a typo into a silent
+        // success.
+        if let (false, Some(id)) = (ran_any, named_step) {
+            eprintln!("bower: no step named `{id}` in any repo");
+            return ExitCode::FAILURE;
+        }
+
+        if record {
+            match Self::record_outputs(book_root, cfg, &reports) {
+                Ok(0) => println!("\nnothing to record"),
+                Ok(n) => println!("\nrecorded {n} output(s) and rewrote bower.lock"),
+                Err(e) => {
+                    eprintln!("bower: {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
+
+        // `--record` has just written every output it can; a REPL transcript is
+        // not one of them (`Recording::from_reports`), so its problems still count.
+        let (drifted, unrecorded) = Self::print_output_problems(&reports, record);
+        let (unstarted, timed_out) = Self::print_run_failures(&reports);
+        if broken_total + drifted + unrecorded + unstarted + timed_out == 0 && !false_tables {
+            println!("\nevery claim holds");
+            return ExitCode::SUCCESS;
+        }
+        if false_tables {
+            eprintln!("\nthe book's tables are not true");
+        }
+        if broken_total > 0 {
+            eprintln!("\n{broken_total} claim(s) in the book are not true");
+        }
+        if drifted > 0 {
+            eprintln!("{drifted} recorded output(s) no longer match what the compiler says");
+        }
+        if unrecorded > 0 {
+            eprintln!("{unrecorded} output(s) are not recorded yet");
+        }
+        if unstarted > 0 {
+            eprintln!("{unstarted} program(s) could not start");
+        }
+        if timed_out > 0 {
+            eprintln!("{timed_out} program(s) ran past the timeout");
+        }
+        ExitCode::FAILURE
     }
-    let single = selected.len() == 1;
-    let mut blocked = false;
 
-    for repo in selected {
-        let dir = if single {
-            out.to_path_buf()
-        } else {
-            out.join(&repo.repo.0)
+    /// One row per step, and under it one row per output block.
+    fn print_rows(report: &VerifyReport) {
+        println!("{} — {} step(s)", report.repo, report.verdicts.len());
+        for v in &report.verdicts {
+            let mark = match &v.verdict {
+                Verdict::Upheld => "ok  ",
+                Verdict::Skipped => "skip",
+                Verdict::Broken { .. } => "FAIL",
+            };
+            println!("  {mark} {:03} {:<28} expect={}", v.seq, v.id.0, v.expect);
+            for o in &v.outputs {
+                let mark = match &o.result {
+                    OutputResult::Matches => "ok  ",
+                    OutputResult::Drifted(_) => "drft",
+                    OutputResult::NotRecorded => "todo",
+                    OutputResult::Unjudged => "skip",
+                    OutputResult::TimedOut => "time",
+                    OutputResult::CouldNotRun(_) => "err ",
+                };
+                let command = o
+                    .run
+                    .as_deref()
+                    .map(|c| format!(" $ {c}"))
+                    .unwrap_or_default();
+                if o.repl {
+                    println!("       {mark} repl          {}{command}", o.loc);
+                } else {
+                    println!("       {mark} output={:<6} {}{command}", o.capture, o.loc);
+                }
+            }
+        }
+    }
+
+    /// The report for every step whose claim did not hold; returns how many.
+    fn print_broken(report: &VerifyReport) -> usize {
+        let mut count = 0;
+        for v in report.broken() {
+            count += 1;
+            let Verdict::Broken {
+                happened,
+                command,
+                output,
+            } = &v.verdict
+            else {
+                continue;
+            };
+            eprintln!(
+                "\n{}: step `{}` claims `{}`, but {happened}.",
+                v.anchor, v.id.0, v.expect
+            );
+            eprintln!("    (`{command}` in the step's tree)");
+            let tail: Vec<&str> = output.lines().rev().take(8).collect();
+            for line in tail.iter().rev() {
+                eprintln!("    {line}");
+            }
+        }
+        count
+    }
+
+    /// Recorded output that depends on this machine's default compiler is a
+    /// snapshot nobody else can reproduce (EPIC-11 Decision 10).
+    fn warn_unpinned(report: &VerifyReport) {
+        if let Some(id) = &report.unpinned_step {
+            eprintln!(
+                "\nwarning: step `{id}` of `{repo}` records compiler output, but its tree pins no \
+                 toolchain and bower.toml sets no `toolchain` for it, so what it records depends \
+                 on this machine's default compiler. Pin one under [repos.{repo}].",
+                repo = report.repo
+            );
+        }
+    }
+
+    /// The report for every output that is not what the book holds. Returns
+    /// (drifted, not recorded). After `--record` (`recorded`), only REPL
+    /// transcripts, which recording never writes.
+    fn print_output_problems(reports: &[VerifyReport], recorded: bool) -> (usize, usize) {
+        let (mut drifted, mut unrecorded) = (0, 0);
+        for (v, o) in reports
+            .iter()
+            .flat_map(VerifyReport::outputs)
+            .filter(|(_, o)| !recorded || o.repl)
+        {
+            let record = format!("bower verify --record --step {}", v.id);
+            match &o.result {
+                OutputResult::Drifted(d) => {
+                    drifted += 1;
+                    if o.repl {
+                        eprintln!(
+                            "\n{}: the {} transcript of step `{}` has drifted, at reply line {}.",
+                            o.loc,
+                            Self::label(o),
+                            v.id,
+                            d.line
+                        );
+                    } else {
+                        eprintln!(
+                            "\n{}: the {} output of step `{}` has drifted, at line {} of the recording.",
+                            o.loc,
+                            Self::label(o),
+                            v.id,
+                            d.line
+                        );
+                    }
+                    eprintln!(
+                        "    recorded: {}",
+                        d.recorded
+                            .as_deref()
+                            .unwrap_or("(nothing: the recording ends here)")
+                    );
+                    eprintln!(
+                        "    live:     {}",
+                        d.live
+                            .as_deref()
+                            .unwrap_or("(nothing: not in the live output)")
+                    );
+                    if o.repl {
+                        // --record cannot place replies between the inputs.
+                        eprintln!("    fix the transcript's replies, or the program");
+                    } else {
+                        let who = if o.run.is_some() {
+                            "program"
+                        } else {
+                            "compiler"
+                        };
+                        eprintln!("    if the {who} is right, run: {record}");
+                    }
+                }
+                OutputResult::NotRecorded if o.repl => {
+                    unrecorded += 1;
+                    eprintln!(
+                        "\n{}: the {} transcript of step `{}` has inputs but no replies.",
+                        o.loc,
+                        Self::label(o),
+                        v.id
+                    );
+                }
+                OutputResult::NotRecorded => {
+                    unrecorded += 1;
+                    eprintln!(
+                        "\n{}: the {} output of step `{}` is not recorded yet.",
+                        o.loc,
+                        Self::label(o),
+                        v.id
+                    );
+                    eprintln!("    run: {record}");
+                }
+                OutputResult::Matches
+                | OutputResult::Unjudged
+                | OutputResult::TimedOut
+                | OutputResult::CouldNotRun(_) => {}
+            }
+        }
+        (drifted, unrecorded)
+    }
+
+    /// How a report names an output: its capture, or a run output's command.
+    fn label(o: &OutputVerdict) -> String {
+        match &o.run {
+            Some(command) => format!("`{command}`"),
+            None => format!("`{}`", o.capture),
+        }
+    }
+
+    /// Every run output whose program could not start or ran past the timeout;
+    /// returns (could not start, timed out). Reported with or without
+    /// `--record`: there is nothing to record.
+    fn print_run_failures(reports: &[VerifyReport]) -> (usize, usize) {
+        let (mut unstarted, mut timed_out) = (0, 0);
+        for report in reports {
+            for (v, o) in report.outputs() {
+                match &o.result {
+                    OutputResult::CouldNotRun(reason) => {
+                        unstarted += 1;
+                        eprintln!(
+                            "\n{}: the {} output of step `{}` could not start: {reason}.",
+                            o.loc,
+                            Self::label(o),
+                            v.id
+                        );
+                        eprintln!(
+                            "    run=\"…\" is split on spaces and started without a shell; \
+                             run a script as `sh script.sh`, or give it a shebang"
+                        );
+                    }
+                    OutputResult::TimedOut => {
+                        timed_out += 1;
+                        eprintln!(
+                            "\n{}: the {} output of step `{}` ran past the timeout and was killed.",
+                            o.loc,
+                            Self::label(o),
+                            v.id
+                        );
+                        eprintln!(
+                            "    make the program finish, or raise `timeout` under [repos.{}] in bower.toml",
+                            report.repo
+                        );
+                    }
+                    _ => {}
+                }
+            }
+        }
+        (unstarted, timed_out)
+    }
+
+    fn run_status(
+        book_root: &Path,
+        cfg: &BookConfig,
+        only: Option<&str>,
+        out: &Path,
+        site_dir: &Path,
+    ) -> ExitCode {
+        let Some(resolved) = Self::resolve(book_root, cfg) else {
+            return ExitCode::FAILURE;
+        };
+        // The site's fingerprint covers the chapters' prose and figures, not only
+        // the plan.
+        let Some((book_for_site, site_assets)) = Self::site_inputs(book_root) else {
+            return ExitCode::FAILURE;
         };
 
-        let plan = match plan_push(&forge, cfg, &fingerprint, repo, &dir, site_dir, book_root) {
-            Ok(p) => p,
+        let lock = match StatusReport::lock_drift(book_root, &resolved) {
+            Ok(l) => l,
             Err(e) => {
                 eprintln!("bower: {e}");
                 return ExitCode::FAILURE;
             }
         };
 
-        if !report_push(&forge, plan, &dir, execute, &mut blocked) {
+        let selected: Vec<_> = resolved
+            .repos
+            .iter()
+            .filter(|r| only.is_none_or(|want| want == r.repo.0))
+            .collect();
+
+        if selected.is_empty() {
+            eprintln!("bower: no repo matched");
             return ExitCode::FAILURE;
         }
-    }
-
-    if blocked {
-        eprintln!("\nnothing was published");
-        ExitCode::FAILURE
-    } else {
-        ExitCode::SUCCESS
-    }
-}
-
-fn run_publish(book_root: &Path, cfg: &BookConfig, target: Target, out: &Path) -> ExitCode {
-    let book = match BookLoader::new(book_root).load() {
-        Ok(b) => b,
-        Err(e) => {
-            eprintln!("bower: {e}");
-            return ExitCode::FAILURE;
+        let single = selected.len() == 1;
+        let mut drifted = false;
+        // In the order they must run: building and publishing read the lock, so
+        // a stale lock is fixed first.
+        let mut fixes = Vec::new();
+        if matches!(lock, LockDrift::Stale { .. }) {
+            fixes.push("plan".to_string());
         }
-    };
-    let Some(site_assets) = site_assets(book_root) else {
-        return ExitCode::FAILURE;
-    };
-    let Some(resolved) = resolve(book_root, cfg) else {
-        return ExitCode::FAILURE;
-    };
-    let tables = match Tables::check(&book, book_root) {
-        Ok(t) => t,
-        Err(e) => {
-            eprintln!("bower: {e}");
-            return ExitCode::FAILURE;
-        }
-    };
-    let meta = match BookMeta::load(book_root) {
-        Ok(m) => m,
-        Err(e) => {
-            eprintln!("bower: {e}");
-            return ExitCode::FAILURE;
-        }
-    };
 
-    let links: std::collections::BTreeMap<_, _> = cfg
-        .repos
-        .iter()
-        .map(|(name, r)| (name.clone(), r.links.clone()))
-        .collect();
+        for repo in selected {
+            let dir = if single {
+                out.to_path_buf()
+            } else {
+                out.join(&repo.repo.0)
+            };
+            let name = Replayer::book_name(book_root, &repo.repo.0);
+            let scaffold = match Replayer::scaffolding(cfg, book_root, &repo.repo.0) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("bower: cannot read the template: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let expected = Replayer::final_blobs(repo, &name, cfg.site.as_deref(), &scaffold);
 
-    // The edition names the artifact: an `.epub` on a release page should say
-    // which edition it is without the page around it.
-    // A table's still (EPIC-21) is an asset like any image, drawn rather
-    // than found, so paper's link to it is rebased with the rest.
-    let mut assets = bower::publish::book_assets(book_root);
-    assets.extend(tables.stills());
-    // The home page's blocks (EPIC-28) go through the same seam as a table.
-    let mut renders = tables.renders(target, cfg.site.as_deref());
-    renders.extend(bower::home::Home::new(meta.clone(), cfg).renders(&book, &resolved));
-    let plan: RenderPlan = renders.render_plan(
-        &book,
-        &resolved,
-        meta,
-        target,
-        &links,
-        cfg.version.clone(),
-        assets,
-    );
+            let repo_state = match StatusReport::repo_drift(&dir, repo, &expected) {
+                Ok(r) => r,
+                Err(e) => {
+                    eprintln!("bower: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
 
-    // The modules the HTML book's REPL controls load (EPIC-25).
-    let repl_modules = match bower::repl::Repl::modules_for(target, &resolved, cfg, book_root) {
-        Ok(modules) => modules,
-        Err(e) => {
-            eprintln!("bower: {e}");
-            return ExitCode::FAILURE;
-        }
-    };
-
-    // Every renderer is checked before anything is written, so a missing
-    // binary costs nothing and says how to fix itself.
-    let renderer: Box<dyn Renderer> = match target {
-        Target::Epub => Box::new(PandocRenderer),
-        Target::Html => Box::new(MdBookRenderer {
-            book_root: book_root.to_path_buf(),
-            extra: repl_modules,
-            // Only a book that ships a site needs the marker beside its HTML.
-            site_marker: cfg
-                .repos
-                .values()
-                .any(|r| r.site_branch.is_some())
-                .then(|| {
-                    let name = book_name(book_root, "book");
-                    // The fingerprint, not the lock: prose changes the render
-                    // without changing the plan.
-                    let fp = bower::publish::site_fingerprint(
-                        &book,
+            let report = StatusReport {
+                repo: repo.repo.0.clone(),
+                steps: repo.steps.len(),
+                site: StatusReport::site_drift(
+                    site_dir,
+                    &name,
+                    &bower::publish::Publish::site_fingerprint(
+                        &book_for_site,
                         &resolved.lock_text(),
                         &site_assets,
-                    );
-                    bower::publish::site_marker(&name, &fp)
-                }),
-            // Where the site is served decides `404.html`'s `<base href>`.
-            site_path: cfg.site.as_deref().map(MdBookRenderer::site_path),
-        }),
-        Target::Pdf => Box::new(TypstRenderer {
-            // One epoch, every artifact: the value that already pins commit
-            // times pins the PDF's too.
-            epoch: cfg.epoch.unix_timestamp(),
-            template: {
-                let t = book_root.join("template.typ");
-                t.exists().then_some(t)
-            },
-        }),
-    };
-    if let Err(e) = renderer.preflight() {
-        eprintln!("bower: {e}");
-        return ExitCode::FAILURE;
-    }
+                    ),
+                    cfg.repos
+                        .get(&repo.repo.0)
+                        .is_some_and(|r| r.site_branch.is_some()),
+                ),
+                // The lock covers the whole book, so every repo reports the same
+                // verdict for it. Repeating it beats hiding it above the repo it
+                // applies to.
+                lock: lock.clone(),
+                repo_state,
+            };
+            print!("{report}");
+            drifted |= report.has_drift();
+            if matches!(report.repo_state, RepoDrift::Stale { .. }) {
+                let only = if single {
+                    String::new()
+                } else {
+                    format!(" --repo {}", repo.repo.0)
+                };
+                fixes.push(format!("build{only} -o {}", out.display()));
+            }
+            if matches!(report.site, SiteDrift::Stale { .. })
+                && !fixes.iter().any(|f| f.starts_with("publish"))
+            {
+                fixes.push(format!("publish --target html -o {}", site_dir.display()));
+            }
+        }
 
-    println!(
-        "{} — {} chapters → {target}",
-        plan.meta.title,
-        plan.chapters.len()
-    );
-    match renderer.render(&plan, out) {
-        Ok(a) => {
-            println!("wrote {} ({} bytes)", a.path.display(), a.bytes);
+        if drifted {
+            // The verdicts above say *what* drifted; this says what to type. The
+            // hint has to carry `--book`, or it is wrong from anywhere but the
+            // book's own directory — which is exactly where `make` never runs it.
+            // bower is not installed anywhere, only run from this workspace, so
+            // the hint is the `cargo run` that works there.
+            let book = if book_root == Path::new(".") {
+                String::new()
+            } else {
+                format!(" --book {}", book_root.display())
+            };
+            eprintln!("\nsomething is out of date. to fix it, run:");
+            for fix in &fixes {
+                eprintln!("  cargo run -q -p bower --{book} {fix}");
+            }
+            ExitCode::FAILURE
+        } else {
             ExitCode::SUCCESS
         }
-        Err(e) => {
-            eprintln!("bower: {e}");
-            ExitCode::FAILURE
-        }
     }
-}
 
-/// Print one repo's push plan and, with `--execute`, carry it out.
-///
-/// Split out of `run_push` because the two halves — deciding what to say, and
-/// deciding whether to act — read better apart, and together they ran past the
-/// line limit.
-/// Push the rendered book, then make GitHub actually serve it.
-///
-/// Its own function because a pushed branch is not a served site, and saying so
-/// takes enough lines to push `report_push` over the length limit — which is
-/// the second time that limit has noticed this exact seam.
-fn publish_site(forge: &dyn Forge, remote: &str, s: &SitePush) -> bool {
-    match forge.push_tree(&s.dir, remote, &s.branch) {
-        Ok(o) => println!("  site      pushed {} files to {}", o.tags, s.branch),
-        Err(e) => {
-            eprintln!("bower: {e}");
-            return false;
+    fn run_push(
+        book_root: &Path,
+        cfg: &BookConfig,
+        only: Option<&str>,
+        out: &Path,
+        site_dir: &Path,
+        execute: bool,
+    ) -> ExitCode {
+        let Some(resolved) = Self::resolve(book_root, cfg) else {
+            return ExitCode::FAILURE;
+        };
+
+        let forge = match GitHubForge::preflight() {
+            Ok(f) => f,
+            Err(e) => {
+                eprintln!("bower: {e}");
+                return ExitCode::FAILURE;
+            }
+        };
+
+        // The site's fingerprint covers the chapters' prose, not only the plan.
+        let Some((book, site_assets)) = Self::site_inputs(book_root) else {
+            return ExitCode::FAILURE;
+        };
+        let fingerprint =
+            bower::publish::Publish::site_fingerprint(&book, &resolved.lock_text(), &site_assets);
+
+        let selected: Vec<_> = resolved
+            .repos
+            .iter()
+            .filter(|r| only.is_none_or(|want| want == r.repo.0))
+            .collect();
+
+        if selected.is_empty() {
+            eprintln!("bower: no repo matched");
+            return ExitCode::FAILURE;
+        }
+        let single = selected.len() == 1;
+        let mut blocked = false;
+
+        for repo in selected {
+            let dir = if single {
+                out.to_path_buf()
+            } else {
+                out.join(&repo.repo.0)
+            };
+
+            let plan = match PushPlan::plan_push(
+                &forge,
+                cfg,
+                &fingerprint,
+                repo,
+                &dir,
+                site_dir,
+                book_root,
+            ) {
+                Ok(p) => p,
+                Err(e) => {
+                    eprintln!("bower: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+
+            if !Self::report_push(&forge, plan, &dir, execute, &mut blocked) {
+                return ExitCode::FAILURE;
+            }
+        }
+
+        if blocked {
+            eprintln!("\nnothing was published");
+            ExitCode::FAILURE
+        } else {
+            ExitCode::SUCCESS
         }
     }
-    // Only when the plan found Pages needing it: a branch this run created, or
-    // one whose Pages never took. Otherwise Pages is already listening, and
-    // the push itself triggers the build.
-    if s.pages.is_some() {
-        match forge.enable_pages(remote, &s.branch) {
-            Ok(a) => println!("  pages     {}", describe_pages(&a, &s.branch)),
+
+    fn run_publish(book_root: &Path, cfg: &BookConfig, target: Target, out: &Path) -> ExitCode {
+        let book = match BookLoader::new(book_root).load() {
+            Ok(b) => b,
+            Err(e) => {
+                eprintln!("bower: {e}");
+                return ExitCode::FAILURE;
+            }
+        };
+        let Some(site_assets) = Self::site_assets(book_root) else {
+            return ExitCode::FAILURE;
+        };
+        let Some(resolved) = Self::resolve(book_root, cfg) else {
+            return ExitCode::FAILURE;
+        };
+        let tables = match Tables::check(&book, book_root) {
+            Ok(t) => t,
+            Err(e) => {
+                eprintln!("bower: {e}");
+                return ExitCode::FAILURE;
+            }
+        };
+        let meta = match BookMeta::load(book_root) {
+            Ok(m) => m,
+            Err(e) => {
+                eprintln!("bower: {e}");
+                return ExitCode::FAILURE;
+            }
+        };
+
+        let links: std::collections::BTreeMap<_, _> = cfg
+            .repos
+            .iter()
+            .map(|(name, r)| (name.clone(), r.links.clone()))
+            .collect();
+
+        // The edition names the artifact: an `.epub` on a release page should say
+        // which edition it is without the page around it.
+        // A table's still (EPIC-21) is an asset like any image, drawn rather
+        // than found, so paper's link to it is rebased with the rest.
+        let mut assets = bower::publish::Publish::book_assets(book_root);
+        assets.extend(tables.stills());
+        // The home page's blocks (EPIC-28) go through the same seam as a table.
+        let mut renders = tables.renders(target, cfg.site.as_deref());
+        renders.extend(bower::home::Home::new(meta.clone(), cfg).renders(&book, &resolved));
+        let plan: RenderPlan = renders.render_plan(
+            &book,
+            &resolved,
+            meta,
+            target,
+            &links,
+            cfg.version.clone(),
+            assets,
+        );
+
+        // The modules the HTML book's REPL controls load (EPIC-25).
+        let repl_modules = match bower::repl::Repl::modules_for(target, &resolved, cfg, book_root) {
+            Ok(modules) => modules,
+            Err(e) => {
+                eprintln!("bower: {e}");
+                return ExitCode::FAILURE;
+            }
+        };
+
+        // Every renderer is checked before anything is written, so a missing
+        // binary costs nothing and says how to fix itself.
+        let renderer: Box<dyn Renderer> = match target {
+            Target::Epub => Box::new(PandocRenderer),
+            Target::Html => Box::new(MdBookRenderer {
+                book_root: book_root.to_path_buf(),
+                extra: repl_modules,
+                // Only a book that ships a site needs the marker beside its HTML.
+                site_marker: cfg
+                    .repos
+                    .values()
+                    .any(|r| r.site_branch.is_some())
+                    .then(|| {
+                        let name = Replayer::book_name(book_root, "book");
+                        // The fingerprint, not the lock: prose changes the render
+                        // without changing the plan.
+                        let fp = bower::publish::Publish::site_fingerprint(
+                            &book,
+                            &resolved.lock_text(),
+                            &site_assets,
+                        );
+                        bower::publish::Publish::site_marker(&name, &fp)
+                    }),
+                // Where the site is served decides `404.html`'s `<base href>`.
+                site_path: cfg.site.as_deref().map(MdBookRenderer::site_path),
+            }),
+            Target::Pdf => Box::new(TypstRenderer {
+                // One epoch, every artifact: the value that already pins commit
+                // times pins the PDF's too.
+                epoch: cfg.epoch.unix_timestamp(),
+                template: {
+                    let t = book_root.join("template.typ");
+                    t.exists().then_some(t)
+                },
+            }),
+        };
+        if let Err(e) = renderer.preflight() {
+            eprintln!("bower: {e}");
+            return ExitCode::FAILURE;
+        }
+
+        println!(
+            "{} — {} chapters → {target}",
+            plan.meta.title,
+            plan.chapters.len()
+        );
+        match renderer.render(&plan, out) {
+            Ok(a) => {
+                println!("wrote {} ({} bytes)", a.path.display(), a.bytes);
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("bower: {e}");
+                ExitCode::FAILURE
+            }
+        }
+    }
+
+    /// Print one repo's push plan and, with `--execute`, carry it out.
+    ///
+    /// Split out of `run_push` because the two halves — deciding what to say, and
+    /// deciding whether to act — read better apart, and together they ran past the
+    /// line limit.
+    /// Push the rendered book, then make GitHub actually serve it.
+    ///
+    /// Its own function because a pushed branch is not a served site, and saying so
+    /// takes enough lines to push `report_push` over the length limit — which is
+    /// the second time that limit has noticed this exact seam.
+    fn publish_site(forge: &dyn Forge, remote: &str, s: &SitePush) -> bool {
+        match forge.push_tree(&s.dir, remote, &s.branch) {
+            Ok(o) => println!("  site      pushed {} files to {}", o.tags, s.branch),
             Err(e) => {
                 eprintln!("bower: {e}");
                 return false;
             }
         }
-    }
-    true
-}
-
-/// One line naming a planned release's tag and its assets, for the push report.
-fn describe_release(r: &ReleasePush) -> String {
-    format!(
-        "{} — {} file(s): {}",
-        r.tag,
-        r.assets.len(),
-        r.assets
-            .iter()
-            .filter_map(|p| p.file_name())
-            .map(|n| n.to_string_lossy().into_owned())
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
-}
-
-/// One line saying what the Pages step did, for the push report.
-fn describe_pages(action: &PagesAction, branch: &str) -> String {
-    match action {
-        PagesAction::Create => format!("enabled, serving `{branch}`; first build requested"),
-        PagesAction::Repoint => {
-            format!("repointed at `{branch}` — it had never served a page; build requested")
-        }
-        PagesAction::BuildOnly => format!("already serving `{branch}`; build requested"),
-        PagesAction::LeaveAlone { serving } => {
-            format!("left alone — this repository already serves {serving}")
-        }
-    }
-}
-
-/// One line saying what the Pages step will do, for the dry run.
-fn describe_planned_pages(action: &PagesAction, branch: &str) -> String {
-    match action {
-        PagesAction::Create => format!("will enable GitHub Pages on `{branch}` and build it once"),
-        PagesAction::Repoint => format!(
-            "will repoint GitHub Pages at `{branch}` — it has never served a page — \
-             and build it once"
-        ),
-        PagesAction::BuildOnly => format!("already serving `{branch}`; will request one build"),
-        PagesAction::LeaveAlone { serving } => {
-            format!("will be left alone — this repository already serves {serving}")
-        }
-    }
-}
-
-fn report_push(
-    forge: &dyn Forge,
-    plan: PushPlan,
-    dir: &Path,
-    execute: bool,
-    blocked: &mut bool,
-) -> bool {
-    match plan {
-        PushPlan::NotConfigured { repo } => {
-            println!("{repo}: no `github` key — this book does not publish it");
-        }
-        PushPlan::Blocked { repo, reason } => {
-            *blocked = true;
-            println!("{repo}: REFUSED");
-            println!("  {reason}");
-        }
-        PushPlan::Ready {
-            repo,
-            remote,
-            branch,
-            tags,
-            schedule,
-            remote_heads,
-            create,
-            site,
-            release,
-        } => {
-            println!("{repo} → {remote}");
-            println!("  branch    {branch}");
-            // Only when there are branches: a straight line's report is
-            // unchanged (Decision 13).
-            for line in schedule_lines(&schedule) {
-                println!("{line}");
-            }
-            println!("  tags      {tags}");
-            if create {
-                println!("  create    the remote does not exist yet");
-            }
-            match &site {
-                Some(s) => println!(
-                    "  site      {} — {} files{}",
-                    s.branch,
-                    s.files,
-                    if s.create { " (branch is new)" } else { "" }
-                ),
-                None => println!("  site      no `site_branch` — skipped"),
-            }
-            if let Some(s) = &site
-                && let Some(a) = &s.pages
-            {
-                println!("  pages     {}", describe_planned_pages(a, &s.branch));
-            }
-            match &release {
-                Some(r) => println!("  release   {}", describe_release(r)),
-                None => println!("  release   no `version` or `assets` — skipped"),
-            }
-            if !execute {
-                println!("  dry run   nothing was sent; pass --execute to publish");
-                return true;
-            }
-            if create {
-                let desc = format!("Generated from the book `{repo}`. Do not open pull requests.");
-                if let Err(e) = forge.create(&remote, &desc) {
-                    eprintln!("bower: {e}");
-                    return false;
-                }
-            }
-            // Fully qualified: this function's own `execute: bool` parameter
-            // shadows the plain name `push::execute`.
-            match bower::push::execute(forge, dir, &remote, &schedule, &remote_heads) {
-                Ok(done) => {
-                    for line in done {
-                        println!("  pushed    {line}");
-                    }
-                }
+        // Only when the plan found Pages needing it: a branch this run created, or
+        // one whose Pages never took. Otherwise Pages is already listening, and
+        // the push itself triggers the build.
+        if s.pages.is_some() {
+            match forge.enable_pages(remote, &s.branch) {
+                Ok(a) => println!("  pages     {}", Self::describe_pages(&a, &s.branch)),
                 Err(e) => {
                     eprintln!("bower: {e}");
                     return false;
                 }
             }
-            if let Some(s) = site
-                && !publish_site(forge, &remote, &s)
-            {
-                return false;
+        }
+        true
+    }
+
+    /// One line naming a planned release's tag and its assets, for the push report.
+    fn describe_release(r: &ReleasePush) -> String {
+        format!(
+            "{} — {} file(s): {}",
+            r.tag,
+            r.assets.len(),
+            r.assets
+                .iter()
+                .filter_map(|p| p.file_name())
+                .map(|n| n.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+    }
+
+    /// One line saying what the Pages step did, for the push report.
+    fn describe_pages(action: &PagesAction, branch: &str) -> String {
+        match action {
+            PagesAction::Create => format!("enabled, serving `{branch}`; first build requested"),
+            PagesAction::Repoint => {
+                format!("repointed at `{branch}` — it had never served a page; build requested")
             }
-            // Last, and only after the repository is really there: a release
-            // pointing at a tag nobody can fetch is worse than no release.
-            if let Some(r) = release {
-                let payload = Release {
-                    tag: r.tag.clone(),
-                    title: r.title,
-                    notes: r.notes,
-                    assets: r.assets.clone(),
-                };
-                match forge.publish_release(&remote, &payload) {
-                    Ok(()) => println!(
-                        "  release   {} published with {} file(s)",
-                        r.tag,
-                        r.assets.len()
+            PagesAction::BuildOnly => format!("already serving `{branch}`; build requested"),
+            PagesAction::LeaveAlone { serving } => {
+                format!("left alone — this repository already serves {serving}")
+            }
+        }
+    }
+
+    /// One line saying what the Pages step will do, for the dry run.
+    fn describe_planned_pages(action: &PagesAction, branch: &str) -> String {
+        match action {
+            PagesAction::Create => {
+                format!("will enable GitHub Pages on `{branch}` and build it once")
+            }
+            PagesAction::Repoint => format!(
+                "will repoint GitHub Pages at `{branch}` — it has never served a page — \
+                 and build it once"
+            ),
+            PagesAction::BuildOnly => format!("already serving `{branch}`; will request one build"),
+            PagesAction::LeaveAlone { serving } => {
+                format!("will be left alone — this repository already serves {serving}")
+            }
+        }
+    }
+
+    fn report_push(
+        forge: &dyn Forge,
+        plan: PushPlan,
+        dir: &Path,
+        execute: bool,
+        blocked: &mut bool,
+    ) -> bool {
+        match plan {
+            PushPlan::NotConfigured { repo } => {
+                println!("{repo}: no `github` key — this book does not publish it");
+            }
+            PushPlan::Blocked { repo, reason } => {
+                *blocked = true;
+                println!("{repo}: REFUSED");
+                println!("  {reason}");
+            }
+            PushPlan::Ready {
+                repo,
+                remote,
+                branch,
+                tags,
+                schedule,
+                remote_heads,
+                create,
+                site,
+                release,
+            } => {
+                println!("{repo} → {remote}");
+                println!("  branch    {branch}");
+                // Only when there are branches: a straight line's report is
+                // unchanged (Decision 13).
+                for line in PushPlan::schedule_lines(&schedule) {
+                    println!("{line}");
+                }
+                println!("  tags      {tags}");
+                if create {
+                    println!("  create    the remote does not exist yet");
+                }
+                match &site {
+                    Some(s) => println!(
+                        "  site      {} — {} files{}",
+                        s.branch,
+                        s.files,
+                        if s.create { " (branch is new)" } else { "" }
                     ),
+                    None => println!("  site      no `site_branch` — skipped"),
+                }
+                if let Some(s) = &site
+                    && let Some(a) = &s.pages
+                {
+                    println!("  pages     {}", Self::describe_planned_pages(a, &s.branch));
+                }
+                match &release {
+                    Some(r) => println!("  release   {}", Self::describe_release(r)),
+                    None => println!("  release   no `version` or `assets` — skipped"),
+                }
+                if !execute {
+                    println!("  dry run   nothing was sent; pass --execute to publish");
+                    return true;
+                }
+                if create {
+                    let desc =
+                        format!("Generated from the book `{repo}`. Do not open pull requests.");
+                    if let Err(e) = forge.create(&remote, &desc) {
+                        eprintln!("bower: {e}");
+                        return false;
+                    }
+                }
+                // Fully qualified: this function's own `execute: bool` parameter
+                // shadows the plain name `push::PushPlan::execute`.
+                match bower::push::PushPlan::execute(forge, dir, &remote, &schedule, &remote_heads)
+                {
+                    Ok(done) => {
+                        for line in done {
+                            println!("  pushed    {line}");
+                        }
+                    }
                     Err(e) => {
                         eprintln!("bower: {e}");
                         return false;
                     }
                 }
+                if let Some(s) = site
+                    && !Self::publish_site(forge, &remote, &s)
+                {
+                    return false;
+                }
+                // Last, and only after the repository is really there: a release
+                // pointing at a tag nobody can fetch is worse than no release.
+                if let Some(r) = release {
+                    let payload = Release {
+                        tag: r.tag.clone(),
+                        title: r.title,
+                        notes: r.notes,
+                        assets: r.assets.clone(),
+                    };
+                    match forge.publish_release(&remote, &payload) {
+                        Ok(()) => println!(
+                            "  release   {} published with {} file(s)",
+                            r.tag,
+                            r.assets.len()
+                        ),
+                        Err(e) => {
+                            eprintln!("bower: {e}");
+                            return false;
+                        }
+                    }
+                }
             }
         }
+        true
     }
-    true
-}
 
-/// The book and its assets, read for the site fingerprint — or `None` after
-/// saying why not.
-fn site_inputs(
-    book_root: &Path,
-) -> Option<(
-    bower_core::prelude::BookSource,
-    Vec<bower::publish::AssetBytes>,
-)> {
-    let Ok(book) = BookLoader::new(book_root).load() else {
-        eprintln!("bower: cannot read the book");
-        return None;
-    };
-    Some((book, site_assets(book_root)?))
-}
+    /// The book and its assets, read for the site fingerprint — or `None` after
+    /// saying why not.
+    fn site_inputs(
+        book_root: &Path,
+    ) -> Option<(
+        bower_core::prelude::BookSource,
+        Vec<bower::publish::AssetBytes>,
+    )> {
+        let Ok(book) = BookLoader::new(book_root).load() else {
+            eprintln!("bower: cannot read the book");
+            return None;
+        };
+        Some((book, Self::site_assets(book_root)?))
+    }
 
-/// The book's assets, read for the site fingerprint — or `None` after saying
-/// why not. A figure that cannot be read is a site nobody can render.
-fn site_assets(book_root: &Path) -> Option<Vec<bower::publish::AssetBytes>> {
-    bower::publish::site_assets(book_root)
-        .map_err(|e| eprintln!("bower: {e}"))
-        .ok()
+    /// The book's assets, read for the site fingerprint — or `None` after saying
+    /// why not. A figure that cannot be read is a site nobody can render.
+    fn site_assets(book_root: &Path) -> Option<Vec<bower::publish::AssetBytes>> {
+        bower::publish::Publish::site_assets(book_root)
+            .map_err(|e| eprintln!("bower: {e}"))
+            .ok()
+    }
 }

@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::source::{Location, RepoName};
-use crate::step::{Step, Touch, TouchKind, composes, touches};
+use crate::step::{Step, Touch, TouchKind};
 use crate::tree::TreeState;
 use crate::{BowerError, Errors, block::Block};
 
@@ -155,7 +155,7 @@ impl<'a> Fold<'a> {
             tree.apply_block(b, &step.id.0, self.assets, errors);
         }
         self.main_touches
-            .extend(step.blocks.iter().flat_map(touches).map(|t| (seq, t)));
+            .extend(step.blocks.iter().flat_map(Step::touches).map(|t| (seq, t)));
         let parents = vec![self.main_head];
         self.advance_main(seq, &tree);
         Folded {
@@ -213,7 +213,7 @@ impl<'a> Fold<'a> {
             tree.apply_block(blk, &step.id.0, self.assets, errors);
         }
         b.blocks.extend(step.blocks.iter().cloned());
-        b.touched.extend(step.blocks.iter().flat_map(touches));
+        b.touched.extend(step.blocks.iter().flat_map(Step::touches));
         let parents = vec![b.head];
         b.head = seq;
         b.tree.clone_from(&tree);
@@ -293,7 +293,7 @@ impl<'a> Fold<'a> {
         let resolved: BTreeSet<String> = step
             .blocks
             .iter()
-            .flat_map(touches)
+            .flat_map(Step::touches)
             .filter(|t| t.kind == TouchKind::Whole)
             .map(|t| t.file)
             .collect();
@@ -303,7 +303,7 @@ impl<'a> Fold<'a> {
             .filter(|(s, _)| *s > b.forked_from)
             .map(|(_, t)| t)
             .collect();
-        let clashes = conflicts(&b.touched, &main_since, &resolved);
+        let clashes = BranchSummary::conflicts(&b.touched, &main_since, &resolved);
         if !clashes.is_empty() {
             for (file, region) in clashes {
                 errors.push(BowerError::MergeConflict {
@@ -319,12 +319,15 @@ impl<'a> Fold<'a> {
 
         let mut tree = self.main.clone();
         for blk in &b.blocks {
-            if let Some(trimmed) = trim_resolved(blk, &resolved) {
+            if let Some(trimmed) = BranchSummary::trim_resolved(blk, &resolved) {
                 tree.apply_block(&trimmed, &step.id.0, self.assets, errors);
             }
         }
         for blk in &step.blocks {
-            if touches(blk).iter().any(|t| t.kind == TouchKind::Whole) {
+            if Step::touches(blk)
+                .iter()
+                .any(|t| t.kind == TouchKind::Whole)
+            {
                 tree.resolve_block(blk, &step.id.0, self.assets, errors);
             } else {
                 tree.apply_block(blk, &step.id.0, self.assets, errors);
@@ -339,7 +342,7 @@ impl<'a> Fold<'a> {
         self.main_touches
             .extend(branch_touches.into_iter().map(|t| (seq, t)));
         self.main_touches
-            .extend(step.blocks.iter().flat_map(touches).map(|t| (seq, t)));
+            .extend(step.blocks.iter().flat_map(Step::touches).map(|t| (seq, t)));
         self.advance_main(seq, &tree);
         Some(Folded {
             line: Line::Main,
@@ -386,158 +389,162 @@ pub struct PullRequest {
     pub state: PrState,
 }
 
-/// Attach every pull request of `repo` to its branch, in document order so a
-/// duplicate is reported at the second one (Decision 15). The key form rides
-/// on a branch step's own blocks; the block form names its branch, which is
-/// what a pull request belongs to.
-pub fn bind_prs(
-    branches: &mut [BranchSummary],
-    ordered: &[Step],
-    pr_blocks: &[Block],
-    repo: &RepoName,
-    errors: &mut Errors,
-) {
-    // (document position, declaring block, the branch it is for)
-    let mut found: Vec<(usize, &Block, Option<&str>)> = Vec::new();
-    for s in ordered {
-        for b in s.blocks.iter().filter(|b| b.pr.is_some()) {
-            found.push((b.seq_in_book, b, s.branch.as_deref()));
-        }
-    }
-    for b in pr_blocks.iter().filter(|b| &b.repo == repo) {
-        found.push((b.seq_in_book, b, b.branch.as_deref()));
-    }
-    found.sort_by_key(|(pos, ..)| *pos);
-
-    for (_, b, branch) in found {
-        let Some(name) = branch else {
-            errors.push(BowerError::PrWithoutBranch { loc: b.loc.clone() });
-            continue;
-        };
-        let Some(summary) = branches.iter_mut().find(|s| s.name == name) else {
-            errors.push(BowerError::PrUnknownBranch {
-                loc: b.loc.clone(),
-                branch: name.to_string(),
-            });
-            continue;
-        };
-        if summary.pr.is_some() {
-            errors.push(BowerError::PrDuplicate {
-                loc: b.loc.clone(),
-                branch: name.to_string(),
-            });
-            continue;
-        }
-        summary.pr = Some(PullRequest {
-            loc: b.loc.clone(),
-            branch: name.to_string(),
-            title: b.pr.clone().unwrap_or_default(),
-            body: if b.pr_block {
-                b.content.lines.clone()
-            } else {
-                Vec::new()
-            },
-            state: if summary.merged_at.is_some() {
-                PrState::Merged
-            } else {
-                PrState::Open
-            },
-        });
-    }
-}
-
-/// A branch block, as a merge re-applies it, with any path the merge step
-/// resolves removed from `file`/`paths` — `None` when every path it touches
-/// is resolved, so the whole block drops. A multi-path `delete` may touch
-/// one resolved file and one that is not: dropping the whole block would
-/// silently lose the delete of the file that was never resolved, so only
-/// the resolved paths are trimmed away, never the block as a whole.
-fn trim_resolved(block: &Block, resolved: &BTreeSet<String>) -> Option<Block> {
-    let file_resolved = block.file.as_ref().is_some_and(|f| resolved.contains(f));
-    if !file_resolved && block.paths.iter().all(|p| !resolved.contains(p)) {
-        return Some(block.clone());
-    }
-    let mut out = block.clone();
-    if file_resolved {
-        out.file = None;
-    }
-    out.paths.retain(|p| !resolved.contains(p));
-    if out.file.is_none() && out.paths.is_empty() {
-        return None;
-    }
-    Some(out)
-}
-
-/// Every `(file, region)` where a branch touch and a main-since-fork touch on
-/// one file fail to [`composes`], leaving out the files the merge step
-/// resolves. A set, so each clash is reported once, in the same order every
-/// run. The region is named only when both sides hit the same region.
-fn conflicts(
-    branch: &[Touch],
-    main_since: &[&Touch],
-    resolved: &BTreeSet<String>,
-) -> BTreeSet<(String, Option<String>)> {
-    let mut out = BTreeSet::new();
-    for bt in branch.iter().filter(|t| !resolved.contains(&t.file)) {
-        for mt in main_since.iter().filter(|m| m.file == bt.file) {
-            if !composes(&bt.kind, &mt.kind) {
-                let region = match (&bt.kind, &mt.kind) {
-                    (TouchKind::Region(a), TouchKind::Region(_)) => Some(a.clone()),
-                    _ => None,
-                };
-                out.insert((bt.file.clone(), region));
+impl BranchSummary {
+    /// Attach every pull request of `repo` to its branch, in document order so a
+    /// duplicate is reported at the second one (Decision 15). The key form rides
+    /// on a branch step's own blocks; the block form names its branch, which is
+    /// what a pull request belongs to.
+    pub fn bind_prs(
+        branches: &mut [BranchSummary],
+        ordered: &[Step],
+        pr_blocks: &[Block],
+        repo: &RepoName,
+        errors: &mut Errors,
+    ) {
+        // (document position, declaring block, the branch it is for)
+        let mut found: Vec<(usize, &Block, Option<&str>)> = Vec::new();
+        for s in ordered {
+            for b in s.blocks.iter().filter(|b| b.pr.is_some()) {
+                found.push((b.seq_in_book, b, s.branch.as_deref()));
             }
         }
-    }
-    out
-}
+        for b in pr_blocks.iter().filter(|b| &b.repo == repo) {
+            found.push((b.seq_in_book, b, b.branch.as_deref()));
+        }
+        found.sort_by_key(|(pos, ..)| *pos);
 
-/// Why `name` cannot name a branch, or `None` when it can (Decision 6).
-///
-/// Git's ref-name rules (`git check-ref-format`), written out rather than
-/// asked of git — the kernel runs no programs — plus Bower's own two: `main`
-/// is the main line's name, and `step-…` is how step tags are named, so a
-/// branch called that would be ambiguous in `git checkout`.
-// Git's own `.lock` suffix check is a literal byte match, not a
-// case-insensitive extension check — `clippy::case_sensitive_file_extension_comparisons`
-// is meant for filesystem paths, not ref-name syntax, so it does not apply here.
-#[allow(clippy::case_sensitive_file_extension_comparisons)]
-#[must_use]
-pub fn branch_name_problem(name: &str) -> Option<&'static str> {
-    if name.is_empty() {
-        return Some("it is empty");
+        for (_, b, branch) in found {
+            let Some(name) = branch else {
+                errors.push(BowerError::PrWithoutBranch { loc: b.loc.clone() });
+                continue;
+            };
+            let Some(summary) = branches.iter_mut().find(|s| s.name == name) else {
+                errors.push(BowerError::PrUnknownBranch {
+                    loc: b.loc.clone(),
+                    branch: name.to_string(),
+                });
+                continue;
+            };
+            if summary.pr.is_some() {
+                errors.push(BowerError::PrDuplicate {
+                    loc: b.loc.clone(),
+                    branch: name.to_string(),
+                });
+                continue;
+            }
+            summary.pr = Some(PullRequest {
+                loc: b.loc.clone(),
+                branch: name.to_string(),
+                title: b.pr.clone().unwrap_or_default(),
+                body: if b.pr_block {
+                    b.content.lines.clone()
+                } else {
+                    Vec::new()
+                },
+                state: if summary.merged_at.is_some() {
+                    PrState::Merged
+                } else {
+                    PrState::Open
+                },
+            });
+        }
     }
-    if name.eq_ignore_ascii_case("main") || name.eq_ignore_ascii_case("HEAD") {
-        return Some("it collides with the main line's ref");
+
+    /// A branch block, as a merge re-applies it, with any path the merge step
+    /// resolves removed from `file`/`paths` — `None` when every path it touches
+    /// is resolved, so the whole block drops. A multi-path `delete` may touch
+    /// one resolved file and one that is not: dropping the whole block would
+    /// silently lose the delete of the file that was never resolved, so only
+    /// the resolved paths are trimmed away, never the block as a whole.
+    fn trim_resolved(block: &Block, resolved: &BTreeSet<String>) -> Option<Block> {
+        let file_resolved = block.file.as_ref().is_some_and(|f| resolved.contains(f));
+        if !file_resolved && block.paths.iter().all(|p| !resolved.contains(p)) {
+            return Some(block.clone());
+        }
+        let mut out = block.clone();
+        if file_resolved {
+            out.file = None;
+        }
+        out.paths.retain(|p| !resolved.contains(p));
+        if out.file.is_none() && out.paths.is_empty() {
+            return None;
+        }
+        Some(out)
     }
-    if name.to_ascii_lowercase().starts_with("main/") {
-        return Some("it collides with the main line's ref");
+
+    /// Every `(file, region)` where a branch touch and a main-since-fork touch on
+    /// one file fail to [`composes`], leaving out the files the merge step
+    /// resolves. A set, so each clash is reported once, in the same order every
+    /// run. The region is named only when both sides hit the same region.
+    fn conflicts(
+        branch: &[Touch],
+        main_since: &[&Touch],
+        resolved: &BTreeSet<String>,
+    ) -> BTreeSet<(String, Option<String>)> {
+        let mut out = BTreeSet::new();
+        for bt in branch.iter().filter(|t| !resolved.contains(&t.file)) {
+            for mt in main_since.iter().filter(|m| m.file == bt.file) {
+                if !Step::composes(&bt.kind, &mt.kind) {
+                    let region = match (&bt.kind, &mt.kind) {
+                        (TouchKind::Region(a), TouchKind::Region(_)) => Some(a.clone()),
+                        _ => None,
+                    };
+                    out.insert((bt.file.clone(), region));
+                }
+            }
+        }
+        out
     }
-    if name.to_ascii_lowercase().starts_with("step-") {
-        return Some("`step-` begins every step tag");
+
+    /// Why `name` cannot name a branch, or `None` when it can (Decision 6).
+    ///
+    /// Git's ref-name rules (`git check-ref-format`), written out rather than
+    /// asked of git — the kernel runs no programs — plus Bower's own two: `main`
+    /// is the main line's name, and `step-…` is how step tags are named, so a
+    /// branch called that would be ambiguous in `git checkout`.
+    // Git's own `.lock` suffix check is a literal byte match, not a
+    // case-insensitive extension check — `clippy::case_sensitive_file_extension_comparisons`
+    // is meant for filesystem paths, not ref-name syntax, so it does not apply here.
+    #[allow(clippy::case_sensitive_file_extension_comparisons)]
+    #[must_use]
+    pub fn branch_name_problem(name: &str) -> Option<&'static str> {
+        if name.is_empty() {
+            return Some("it is empty");
+        }
+        if name.eq_ignore_ascii_case("main") || name.eq_ignore_ascii_case("HEAD") {
+            return Some("it collides with the main line's ref");
+        }
+        if name.to_ascii_lowercase().starts_with("main/") {
+            return Some("it collides with the main line's ref");
+        }
+        if name.to_ascii_lowercase().starts_with("step-") {
+            return Some("`step-` begins every step tag");
+        }
+        if name == "@" || name.contains("@{") {
+            return Some("git reserves `@` and `@{`");
+        }
+        if name.starts_with(['-', '/']) || name.ends_with(['/', '.']) {
+            return Some("it may not begin with `-` or `/`, or end with `/` or `.`");
+        }
+        if name.contains("..") || name.contains("//") {
+            return Some("it may not contain `..` or `//`");
+        }
+        if name
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || "~^:?*[\\".contains(c))
+        {
+            return Some(
+                "it may not contain whitespace, control characters, or any of ~ ^ : ? * [ \\",
+            );
+        }
+        if name
+            .split('/')
+            .any(|part| part.starts_with('.') || part.ends_with(".lock"))
+        {
+            return Some("no part of it may begin with `.` or end with `.lock`");
+        }
+        None
     }
-    if name == "@" || name.contains("@{") {
-        return Some("git reserves `@` and `@{`");
-    }
-    if name.starts_with(['-', '/']) || name.ends_with(['/', '.']) {
-        return Some("it may not begin with `-` or `/`, or end with `/` or `.`");
-    }
-    if name.contains("..") || name.contains("//") {
-        return Some("it may not contain `..` or `//`");
-    }
-    if name
-        .chars()
-        .any(|c| c.is_control() || c.is_whitespace() || "~^:?*[\\".contains(c))
-    {
-        return Some("it may not contain whitespace, control characters, or any of ~ ^ : ? * [ \\");
-    }
-    if name
-        .split('/')
-        .any(|part| part.starts_with('.') || part.ends_with(".lock"))
-    {
-        return Some("no part of it may begin with `.` or end with `.lock`");
-    }
-    None
 }
 
 #[cfg(test)]
@@ -554,7 +561,7 @@ mod branch_tests {
     #[case("mainline")]
     #[case("domain/x")]
     fn branch_name_problem__accepts_ordinary_names(#[case] name: &str) {
-        assert_eq!(branch_name_problem(name), None, "{name}");
+        assert_eq!(BranchSummary::branch_name_problem(name), None, "{name}");
     }
 
     #[rstest]
@@ -589,6 +596,9 @@ mod branch_tests {
     #[case("x.lock")]
     #[case("a/x.lock/b")]
     fn branch_name_problem__refuses_what_git_or_bower_cannot_use(#[case] name: &str) {
-        assert!(branch_name_problem(name).is_some(), "{name:?} was accepted");
+        assert!(
+            BranchSummary::branch_name_problem(name).is_some(),
+            "{name:?} was accepted"
+        );
     }
 }

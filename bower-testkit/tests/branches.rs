@@ -8,30 +8,6 @@
 use bower_core::Errors;
 use bower_testkit::prelude::*;
 
-fn catalog() -> RepoCatalog {
-    RepoCatalog::from_names(&["failers"])
-}
-
-fn plan_of(text: &str) -> Result<RepoPlan, Errors> {
-    let book = BookSource::from_chapters(vec![Chapter::new("ch01-saga.md", text)]);
-    BookPlan::resolve(&book, &catalog()).map(|mut p| p.repos.remove(0))
-}
-
-fn saga() -> RepoPlan {
-    plan_of(fixtures::BRANCH_SAGA).unwrap()
-}
-
-/// The saga with each `(from, to)` replaced once. Panics if the saga no longer
-/// contains `from`, so a fixture edit cannot quietly turn a test into a no-op.
-fn edited(edits: &[(&str, &str)]) -> String {
-    let mut text = fixtures::BRANCH_SAGA.to_string();
-    for (from, to) in edits {
-        assert!(text.contains(from), "the saga no longer contains {from:?}");
-        text = text.replacen(from, to, 1);
-    }
-    text
-}
-
 /// Fork the pull-request branch at the enum step, before main documented the
 /// crate.
 const EXPLICIT_FROM: (&str, &str) = (
@@ -56,7 +32,7 @@ const LIB_DOC: &str = "//! A deck of cards, built the failing way.\npub mod rank
 
 #[test]
 fn plan__branch_forks_from_nearest_preceding_main_step() {
-    let p = saga();
+    let p = Fx::saga();
     let lookup = &p.steps[1];
     assert_eq!(lookup.line, Line::Branch("try/lookup-table".into()));
     assert_eq!(lookup.parents, vec![1]);
@@ -70,7 +46,7 @@ fn plan__branch_forks_from_nearest_preceding_main_step() {
 
 #[test]
 fn plan__explicit_from_forks_earlier() {
-    let p = plan_of(&edited(&[EXPLICIT_FROM])).unwrap();
+    let p = Fx::plan_of(&Fx::edited(&[EXPLICIT_FROM])).unwrap();
     assert_eq!(p.steps[3].parents, vec![1]);
     assert_eq!(p.branches[1].forked_from, 1);
     // The branch tree does not carry main's later change to lib.rs …
@@ -81,7 +57,7 @@ fn plan__explicit_from_forks_earlier() {
 
 #[test]
 fn plan__merge_has_two_parents_and_is_on_main() {
-    let p = saga();
+    let p = Fx::saga();
     let m = &p.steps[5];
     assert_eq!(m.line, Line::Main);
     assert_eq!(m.parents, vec![3, 5], "[main head, branch head]");
@@ -90,7 +66,7 @@ fn plan__merge_has_two_parents_and_is_on_main() {
 
 #[test]
 fn plan__merge_tree_is_branch_blocks_over_main() {
-    let p = saga();
+    let p = Fx::saga();
     let m = &p.steps[5];
     // Main's change since the fork is kept …
     assert_eq!(m.tree.text("src/lib.rs"), Some(LIB_DOC));
@@ -105,7 +81,7 @@ fn plan__merge_tree_is_branch_blocks_over_main() {
 
 #[test]
 fn plan__conflict_without_resolution_is_an_error() {
-    let errs = plan_of(&edited(&[EXPLICIT_FROM, MAIN_TOUCHES_RANK])).unwrap_err();
+    let errs = Fx::plan_of(&Fx::edited(&[EXPLICIT_FROM, MAIN_TOUCHES_RANK])).unwrap_err();
     assert_eq!(errs.len(), 1, "{errs}");
     assert!(
         matches!(
@@ -119,7 +95,7 @@ fn plan__conflict_without_resolution_is_an_error() {
 
 #[test]
 fn plan__resolution_block_clears_the_conflict() {
-    let p = plan_of(&edited(&[EXPLICIT_FROM, MAIN_TOUCHES_RANK, RESOLVED])).unwrap();
+    let p = Fx::plan_of(&Fx::edited(&[EXPLICIT_FROM, MAIN_TOUCHES_RANK, RESOLVED])).unwrap();
     let rank = p.steps[5].tree.text("src/rank.rs").unwrap();
     assert!(rank.starts_with("// resolved by hand"), "{rank}");
 }
@@ -127,7 +103,7 @@ fn plan__resolution_block_clears_the_conflict() {
 #[test]
 fn plan__a_main_edit_before_the_fork_is_not_a_conflict() {
     // Without `from=`, the branch forks after main's edit and builds on it.
-    let p = plan_of(&edited(&[MAIN_TOUCHES_RANK])).unwrap();
+    let p = Fx::plan_of(&Fx::edited(&[MAIN_TOUCHES_RANK])).unwrap();
     let branch_rank = p.steps[3].tree.text("src/rank.rs").unwrap();
     assert!(
         branch_rank.starts_with("// main touched this"),
@@ -143,7 +119,7 @@ fn plan__step_after_merge_is_refused() {
         fixtures::BRANCH_SAGA,
         "<!-- bower repo=\"failers\" step=\"from-char-late\" branch=\"from-char\" file=\"src/rank.rs\" op=\"append\" msg=\"ch02: one more on a closed branch\" -->\n```rust\n// too late\n```\n",
     );
-    let errs = plan_of(&late).unwrap_err();
+    let errs = Fx::plan_of(&late).unwrap_err();
     assert!(
         matches!(
             &errs.0[0],
@@ -156,7 +132,7 @@ fn plan__step_after_merge_is_refused() {
 
 #[test]
 fn plan__merge_of_unknown_branch_is_refused() {
-    let errs = plan_of(&edited(&[(
+    let errs = Fx::plan_of(&Fx::edited(&[(
         "merge=\"from-char\"",
         "merge=\"no-such-branch\"",
     )]))
@@ -174,7 +150,7 @@ fn plan__merging_twice_is_refused() {
         fixtures::BRANCH_SAGA,
         "<!-- bower repo=\"failers\" step=\"merge-again\" merge=\"from-char\" op=\"none\" msg=\"ch02: merge from-char again\" -->\n",
     );
-    let errs = plan_of(&again).unwrap_err();
+    let errs = Fx::plan_of(&again).unwrap_err();
     assert!(
         matches!(&errs.0[0], BowerError::BranchAlreadyMerged { step, .. } if step == "merge-again"),
         "{errs}"
@@ -183,7 +159,7 @@ fn plan__merging_twice_is_refused() {
 
 #[test]
 fn plan__from_must_name_a_main_step() {
-    let errs = plan_of(&edited(&[(
+    let errs = Fx::plan_of(&Fx::edited(&[(
         "step=\"from-char-broken\" branch=\"from-char\"",
         "step=\"from-char-broken\" branch=\"from-char\" from=\"lookup-table\"",
     )]))
@@ -196,7 +172,7 @@ fn plan__from_must_name_a_main_step() {
 
 #[test]
 fn plan__from_on_a_main_step_is_refused() {
-    let errs = plan_of(concat!(
+    let errs = Fx::plan_of(concat!(
         "<!-- bower repo=\"failers\" step=\"base\" file=\"a.rs\" -->\n```rust\nx\n```\n",
         "<!-- bower repo=\"failers\" step=\"later\" file=\"a.rs\" op=\"replace\" from=\"base\" -->\n```rust\ny\n```\n",
     ))
@@ -213,7 +189,7 @@ fn plan__from_on_a_main_step_is_refused() {
 
 #[test]
 fn plan__from_on_a_merge_step_is_refused() {
-    let errs = plan_of(&edited(&[(
+    let errs = Fx::plan_of(&Fx::edited(&[(
         "step=\"merge-from-char\" merge=\"from-char\" op=\"none\" msg=\"ch02: merge from-char\" -->\n",
         "step=\"merge-from-char\" merge=\"from-char\" op=\"none\" from=\"rank-enum\" msg=\"ch02: merge from-char\" -->\n",
     )]))
@@ -234,7 +210,7 @@ fn plan__a_resolution_does_not_drop_the_rest_of_a_branch_block() {
     // resolves only a.rs. b.rs's deletion is not on the resolved list, so it
     // must still land — the whole block is not dropped because part of it
     // was resolved (a regression this test pins).
-    let p = plan_of(concat!(
+    let p = Fx::plan_of(concat!(
         "<!-- bower repo=\"failers\" step=\"base\" file=\"a.rs\" -->\n```rust\na1\n```\n",
         "<!-- bower repo=\"failers\" step=\"base\" file=\"b.rs\" -->\n```rust\nb1\n```\n",
         "<!-- bower repo=\"failers\" step=\"side\" branch=\"b\" op=\"delete\" file=\"a.rs\" paths=\"b.rs\" -->\n",
@@ -252,9 +228,10 @@ fn plan__a_resolution_does_not_drop_the_rest_of_a_branch_block() {
 
 #[test]
 fn plan__branch_named_main_is_refused() {
-    let errs =
-        plan_of("<!-- bower repo=\"failers\" file=\"a.rs\" branch=\"main\" -->\n```rust\nx\n```\n")
-            .unwrap_err();
+    let errs = Fx::plan_of(
+        "<!-- bower repo=\"failers\" file=\"a.rs\" branch=\"main\" -->\n```rust\nx\n```\n",
+    )
+    .unwrap_err();
     assert!(
         matches!(&errs.0[0], BowerError::InvalidBranchName { name, .. } if name == "main"),
         "{errs}"
@@ -263,7 +240,7 @@ fn plan__branch_named_main_is_refused() {
 
 #[test]
 fn plan__from_on_a_later_step_is_refused() {
-    let errs = plan_of(&edited(&[(
+    let errs = Fx::plan_of(&Fx::edited(&[(
         "step=\"from-char-fixed\" branch=\"from-char\"",
         "step=\"from-char-fixed\" branch=\"from-char\" from=\"rank-enum\"",
     )]))
@@ -291,7 +268,7 @@ const REGIONS: &str = concat!(
 #[test]
 fn plan__conflict_is_per_region_not_per_file() {
     // Distinct regions of one file compose: both sides' work survives.
-    let p = plan_of(REGIONS).unwrap();
+    let p = Fx::plan_of(REGIONS).unwrap();
     assert_eq!(
         p.steps[3].tree.text("a.rs"),
         Some("fn one() {}\nfn two() {}\n")
@@ -299,7 +276,7 @@ fn plan__conflict_is_per_region_not_per_file() {
 
     // The same region on both sides does not.
     let clash = REGIONS.replacen("region=\"two\"", "region=\"one\"", 1);
-    let errs = plan_of(&clash).unwrap_err();
+    let errs = Fx::plan_of(&clash).unwrap_err();
     assert!(
         matches!(
             &errs.0[0],
@@ -316,7 +293,7 @@ fn plan__a_conflict_can_arrive_through_an_earlier_merge() {
     // conflicts not with `base` (its fork point) but with what `p`'s merge
     // just put on main — a conflict that arrives through an earlier merge,
     // not through main moving on its own.
-    let p = plan_of(concat!(
+    let p = Fx::plan_of(concat!(
         "<!-- bower repo=\"failers\" step=\"base\" file=\"a.rs\" -->\n",
         "```rust\n// bower:begin one\n// bower:end one\n```\n",
         "<!-- bower repo=\"failers\" step=\"p-edit\" branch=\"p\" file=\"a.rs\" op=\"region\" region=\"one\" -->\n",
@@ -343,7 +320,7 @@ fn plan__a_region_inside_another_is_refused_before_a_merge_can_drop_it() {
     // `inner`. The names differ, so the merge saw no conflict — and re-applying
     // the branch's `outer` over main quietly put the old `inner` back. Regions
     // may not nest, so the book is refused where the nesting is written.
-    let errs = plan_of(concat!(
+    let errs = Fx::plan_of(concat!(
         "<!-- bower repo=\"failers\" step=\"base\" file=\"a.rs\" -->\n",
         "```rust\n// bower:begin outer\n// bower:begin inner\nfn inner_v1() {}\n// bower:end inner\n// bower:end outer\n```\n",
         "<!-- bower repo=\"failers\" step=\"side\" branch=\"b\" file=\"a.rs\" op=\"region\" region=\"outer\" -->\n",
@@ -365,7 +342,7 @@ fn plan__a_region_inside_another_is_refused_before_a_merge_can_drop_it() {
 
 #[test]
 fn plan__two_appends_compose_at_a_merge() {
-    let p = plan_of(concat!(
+    let p = Fx::plan_of(concat!(
         "<!-- bower repo=\"failers\" step=\"base\" file=\"a.rs\" -->\n```rust\nstart\n```\n",
         "<!-- bower repo=\"failers\" step=\"side\" branch=\"b\" file=\"a.rs\" op=\"append\" -->\n```rust\nfrom the branch\n```\n",
         "<!-- bower repo=\"failers\" step=\"more\" file=\"a.rs\" op=\"append\" -->\n```rust\nfrom main\n```\n",
@@ -381,7 +358,7 @@ fn plan__two_appends_compose_at_a_merge() {
 
 #[test]
 fn plan__branches_are_summarized_in_the_order_they_appear() {
-    let p = saga();
+    let p = Fx::saga();
     let got: Vec<(&str, usize, usize, Option<usize>)> = p
         .branches
         .iter()
@@ -398,7 +375,7 @@ fn plan__branches_are_summarized_in_the_order_they_appear() {
 
 #[test]
 fn plan__unmerged_branch_survives_with_an_open_pr() {
-    let p = saga();
+    let p = Fx::saga();
     let b = &p.branches[0];
     assert_eq!(b.name, "try/lookup-table");
     assert_eq!(b.merged_at, None);
@@ -416,12 +393,12 @@ fn plan__unmerged_branch_survives_with_an_open_pr() {
 
 #[test]
 fn plan__a_pr_block_is_never_a_step() {
-    assert_eq!(saga().steps.len(), 6);
+    assert_eq!(Fx::saga().steps.len(), 6);
 }
 
 #[test]
 fn plan__pr_key_form_has_no_body() {
-    let p = plan_of(concat!(
+    let p = Fx::plan_of(concat!(
         "<!-- bower repo=\"failers\" step=\"base\" file=\"a.rs\" -->\n```rust\nx\n```\n",
         "<!-- bower repo=\"failers\" step=\"side\" branch=\"b\" file=\"b.rs\" pr=\"Key form\" -->\n```rust\ny\n```\n",
     ))
@@ -434,9 +411,10 @@ fn plan__pr_key_form_has_no_body() {
 
 #[test]
 fn plan__pr_on_a_main_step_is_refused() {
-    let errs =
-        plan_of("<!-- bower repo=\"failers\" file=\"a.rs\" pr=\"On main\" -->\n```rust\nx\n```\n")
-            .unwrap_err();
+    let errs = Fx::plan_of(
+        "<!-- bower repo=\"failers\" file=\"a.rs\" pr=\"On main\" -->\n```rust\nx\n```\n",
+    )
+    .unwrap_err();
     assert!(
         matches!(&errs.0[0], BowerError::PrWithoutBranch { loc } if loc.line == 1),
         "{errs}"
@@ -453,7 +431,7 @@ fn plan__two_prs_on_one_branch_is_refused() {
     // The directive is the fourth line from the end: directive, fence,
     // "Second.", fence.
     let line = text.lines().count() - 3;
-    let errs = plan_of(&text).unwrap_err();
+    let errs = Fx::plan_of(&text).unwrap_err();
     assert!(
         matches!(&errs.0[0], BowerError::PrDuplicate { branch, loc } if branch == "from-char" && loc.line == line),
         "{errs}"
@@ -467,7 +445,7 @@ fn plan__pr_block_for_an_unknown_branch_is_refused() {
         fixtures::BRANCH_SAGA,
         "<!-- bower repo=\"failers\" branch=\"ghost\" pr=\"Nowhere\" -->\n```markdown\nx\n```\n",
     );
-    let errs = plan_of(&text).unwrap_err();
+    let errs = Fx::plan_of(&text).unwrap_err();
     assert!(
         matches!(&errs.0[0], BowerError::PrUnknownBranch { branch, .. } if branch == "ghost"),
         "{errs}"
@@ -476,7 +454,7 @@ fn plan__pr_block_for_an_unknown_branch_is_refused() {
 
 #[test]
 fn plan__lock_text_shows_lines_parents_and_branches() {
-    let t = BookPlan::resolve(&fixtures::branch_saga().book, &catalog())
+    let t = BookPlan::resolve(&fixtures::Fixture::branch_saga().book, &Fx::catalog())
         .unwrap()
         .lock_text();
     assert!(
@@ -508,7 +486,7 @@ fn plan__lock_text_shows_lines_parents_and_branches() {
 
 #[test]
 fn plan__exercise_on_a_merged_head_answers_with_the_merge() {
-    let p = plan_of(&edited(&[(
+    let p = Fx::plan_of(&Fx::edited(&[(
         "msg=\"ch02: From<char>, every arm answered\"",
         "msg=\"ch02: From<char>, every arm answered\" exercise=\"Merge it\"",
     )]))
@@ -521,7 +499,7 @@ fn plan__exercise_on_a_merged_head_answers_with_the_merge() {
 fn plan__exercise_on_a_main_step_is_answered_on_main() {
     // The next step in the book is on a branch; the answer is the next one on
     // main.
-    let p = plan_of(&edited(&[(
+    let p = Fx::plan_of(&Fx::edited(&[(
         "msg=\"ch01: the Rank enum\"",
         "msg=\"ch01: the Rank enum\" exercise=\"Document the crate\"",
     )]))
@@ -532,7 +510,7 @@ fn plan__exercise_on_a_main_step_is_answered_on_main() {
 
 #[test]
 fn plan__exercise_on_an_unmerged_head_has_no_answer() {
-    let errs = plan_of(&edited(&[(
+    let errs = Fx::plan_of(&Fx::edited(&[(
         "msg=\"ch01: try a lookup table instead\"",
         "msg=\"ch01: try a lookup table instead\" exercise=\"Make the test pass\"",
     )]))
@@ -545,7 +523,7 @@ fn plan__exercise_on_an_unmerged_head_has_no_answer() {
 
 #[test]
 fn plan__branch_names_that_collide_as_refs_are_refused() {
-    let errs = plan_of(
+    let errs = Fx::plan_of(
         "<!-- bower repo=\"failers\" file=\"a.rs\" branch=\"main/x\" -->\n```rust\nx\n```\n",
     )
     .unwrap_err();
@@ -554,7 +532,7 @@ fn plan__branch_names_that_collide_as_refs_are_refused() {
         "{errs}"
     );
 
-    let errs = plan_of(concat!(
+    let errs = Fx::plan_of(concat!(
         "<!-- bower repo=\"failers\" step=\"one\" file=\"a.rs\" branch=\"a\" -->\n```rust\nx\n```\n",
         "<!-- bower repo=\"failers\" step=\"two\" file=\"b.rs\" branch=\"a/b\" -->\n```rust\ny\n```\n",
     ))
@@ -564,7 +542,7 @@ fn plan__branch_names_that_collide_as_refs_are_refused() {
         "{errs}"
     );
 
-    let errs = plan_of(concat!(
+    let errs = Fx::plan_of(concat!(
         "<!-- bower repo=\"failers\" step=\"one\" file=\"a.rs\" branch=\"Foo\" -->\n```rust\nx\n```\n",
         "<!-- bower repo=\"failers\" step=\"two\" file=\"b.rs\" branch=\"foo\" -->\n```rust\ny\n```\n",
     ))
@@ -575,7 +553,7 @@ fn plan__branch_names_that_collide_as_refs_are_refused() {
     );
 
     // Siblings under one prefix do not collide.
-    let p = plan_of(concat!(
+    let p = Fx::plan_of(concat!(
         "<!-- bower repo=\"failers\" step=\"one\" file=\"a.rs\" branch=\"try/x\" -->\n```rust\nx\n```\n",
         "<!-- bower repo=\"failers\" step=\"two\" file=\"b.rs\" branch=\"try/y\" -->\n```rust\ny\n```\n",
     ))
@@ -585,7 +563,7 @@ fn plan__branch_names_that_collide_as_refs_are_refused() {
     // A case-insensitive filesystem also resolves `Try/` and `try/` to one
     // directory: the prefix check must compare lowercased names, not only
     // the exact-equal-in-case one above.
-    let errs = plan_of(concat!(
+    let errs = Fx::plan_of(concat!(
         "<!-- bower repo=\"failers\" step=\"one\" file=\"a.rs\" branch=\"Try\" -->\n```rust\nx\n```\n",
         "<!-- bower repo=\"failers\" step=\"two\" file=\"b.rs\" branch=\"try/x\" -->\n```rust\ny\n```\n",
     ))
@@ -598,7 +576,7 @@ fn plan__branch_names_that_collide_as_refs_are_refused() {
 
 #[test]
 fn plan__a_straight_line_has_one_parent_each_and_no_branches() {
-    let f = fixtures::rank_saga();
+    let f = fixtures::Fixture::rank_saga();
     let p = BookPlan::resolve(&f.book, &f.catalog).unwrap();
     let repo = &p.repos[0];
     assert!(repo.branches.is_empty());
@@ -606,5 +584,33 @@ fn plan__a_straight_line_has_one_parent_each_and_no_branches() {
         assert_eq!(s.line, Line::Main);
         assert_eq!(s.parents, vec![s.seq - 1], "step {}", s.seq);
         assert_eq!(s.merges, None);
+    }
+}
+
+struct Fx;
+
+impl Fx {
+    fn catalog() -> RepoCatalog {
+        RepoCatalog::from_names(&["failers"])
+    }
+
+    fn plan_of(text: &str) -> Result<RepoPlan, Errors> {
+        let book = BookSource::from_chapters(vec![Chapter::new("ch01-saga.md", text)]);
+        BookPlan::resolve(&book, &Self::catalog()).map(|mut p| p.repos.remove(0))
+    }
+
+    fn saga() -> RepoPlan {
+        Self::plan_of(fixtures::BRANCH_SAGA).unwrap()
+    }
+
+    /// The saga with each `(from, to)` replaced once. Panics if the saga no longer
+    /// contains `from`, so a fixture edit cannot quietly turn a test into a no-op.
+    fn edited(edits: &[(&str, &str)]) -> String {
+        let mut text = fixtures::BRANCH_SAGA.to_string();
+        for (from, to) in edits {
+            assert!(text.contains(from), "the saga no longer contains {from:?}");
+            text = text.replacen(from, to, 1);
+        }
+        text
     }
 }

@@ -25,189 +25,6 @@ pub struct GenFile {
     pub mods: Vec<GenMod>,
 }
 
-fn line() -> impl Strategy<Value = String> {
-    // Lowercase words: can never collide with directives, fences, markers,
-    // hidden-line prefixes, or headings.
-    "[a-z]{1,8}"
-}
-
-fn lines(max: usize) -> impl Strategy<Value = Vec<String>> {
-    prop::collection::vec(line(), 1..=max)
-}
-
-fn arb_mod() -> impl Strategy<Value = GenMod> {
-    (any::<bool>(), lines(3), any::<bool>()).prop_map(|(replace, lines, marked)| GenMod {
-        replace,
-        lines,
-        marked,
-    })
-}
-
-fn arb_file() -> impl Strategy<Value = GenFile> {
-    (lines(4), prop::collection::vec(arb_mod(), 0..=2))
-        .prop_map(|(create, mods)| GenFile { create, mods })
-}
-
-/// An arbitrary valid book against a one-repo catalog. Every generated
-/// book must plan cleanly; a generated book that errors is itself a bug —
-/// in the generator or in the kernel — and the properties treat it as one.
-pub fn arb_book() -> impl Strategy<Value = (BookSource, RepoCatalog)> {
-    prop::collection::vec(arb_file(), 1..=3).prop_map(|files| build(&files))
-}
-
-/// An arbitrary valid set of part marks over `book` (EPIC-17): any in-order
-/// subset of its chapters, each opening a part with a generated title. Every
-/// set it draws passes [`BookSource::with_parts`].
-pub fn arb_parts(book: &BookSource) -> impl Strategy<Value = Vec<PartMark>> + use<> {
-    let paths: Vec<String> = book.chapters.iter().map(|c| c.path.clone()).collect();
-    let n = paths.len();
-    prop::sample::subsequence(paths, 0..=n).prop_flat_map(|firsts| {
-        let count = firsts.len();
-        prop::collection::vec("Part [A-Za-z ]{1,12}", count).prop_map(move |titles| {
-            titles
-                .iter()
-                .zip(&firsts)
-                .map(|(t, f)| PartMark::new(t, f))
-                .collect()
-        })
-    })
-}
-
-fn build(files: &[GenFile]) -> (BookSource, RepoCatalog) {
-    let mut text = String::from("# Generated\n\n");
-
-    for (i, f) in files.iter().enumerate() {
-        text.push_str(&directive_line(i, "create", None));
-        text.push_str("```rust\n");
-        for l in &f.create {
-            text.push_str(l);
-            text.push('\n');
-        }
-        text.push_str("```\n\n");
-    }
-    for (i, f) in files.iter().enumerate() {
-        for m in &f.mods {
-            let op = if m.replace { "replace" } else { "append" };
-            text.push_str(&directive_line(i, op, None));
-            text.push_str("```rust\n");
-            if m.marked {
-                text.push_str("// bower:show\n");
-            }
-            for l in &m.lines {
-                text.push_str(l);
-                text.push('\n');
-            }
-            if m.marked {
-                text.push_str("// bower:show end\n");
-            }
-            text.push_str("```\n\n");
-        }
-    }
-
-    (
-        BookSource::from_chapters(vec![Chapter::new("generated.md", &text)]),
-        RepoCatalog::from_names(&["gen"]),
-    )
-}
-
-fn directive_line(file_idx: usize, op: &str, step: Option<&str>) -> String {
-    let step_key = step.map(|s| format!(" step=\"{s}\"")).unwrap_or_default();
-    format!("<!-- bower repo=\"gen\" file=\"f{file_idx}.rs\" op=\"{op}\"{step_key} -->\n")
-}
-
-/// An arbitrary valid book with one branch (EPIC-09): a main file, a branch
-/// that creates and grows its own file, sometimes a main step after the fork,
-/// and sometimes a merge. Main and the branch never write one file, so every
-/// generated book plans cleanly.
-pub fn arb_branch_book() -> impl Strategy<Value = (BookSource, RepoCatalog)> {
-    (
-        lines(3),
-        prop::collection::vec(lines(3), 1..=3),
-        prop::option::of(lines(2)),
-        any::<bool>(),
-    )
-        .prop_map(|(base, side, main_after, merged)| {
-            build_branching(&base, &side, main_after.as_deref(), merged)
-        })
-}
-
-fn build_branching(
-    base: &[String],
-    side: &[Vec<String>],
-    main_after: Option<&[String]>,
-    merged: bool,
-) -> (BookSource, RepoCatalog) {
-    fn fence(text: &mut String, lines: &[String]) {
-        text.push_str("```rust\n");
-        for l in lines {
-            text.push_str(l);
-            text.push('\n');
-        }
-        text.push_str("```\n\n");
-    }
-
-    let mut text = String::from("# Branching\n\n");
-    text.push_str("<!-- bower repo=\"gen\" step=\"base\" file=\"base.rs\" -->\n");
-    fence(&mut text, base);
-    for (i, lines) in side.iter().enumerate() {
-        let op = if i == 0 { "create" } else { "append" };
-        let _ = writeln!(
-            text,
-            "<!-- bower repo=\"gen\" step=\"side-{i}\" branch=\"side\" file=\"side.rs\" op=\"{op}\" -->"
-        );
-        fence(&mut text, lines);
-    }
-    if let Some(lines) = main_after {
-        text.push_str("<!-- bower repo=\"gen\" step=\"main-after\" file=\"main.rs\" -->\n");
-        fence(&mut text, lines);
-    }
-    if merged {
-        text.push_str(
-            "<!-- bower repo=\"gen\" step=\"join\" merge=\"side\" op=\"none\" msg=\"merge side\" -->\n",
-        );
-    }
-    (
-        BookSource::from_chapters(vec![Chapter::new("branching.md", &text)]),
-        RepoCatalog::from_names(&["gen"]),
-    )
-}
-
-/// Arbitrary command output: printable ASCII lines — backticks and brackets
-/// included — some in colour, joined by LF or CRLF. The input space of
-/// `normalize`, which is not a compiler's grammar, and that is the point.
-pub fn arb_raw_output() -> impl Strategy<Value = String> {
-    (
-        prop::collection::vec(("[ -~]{0,24}", any::<bool>()), 0..=8),
-        any::<bool>(),
-    )
-        .prop_map(|(lines, crlf)| {
-            let eol = if crlf { "\r\n" } else { "\n" };
-            lines
-                .into_iter()
-                .map(|(l, coloured)| {
-                    if coloured {
-                        format!("\x1b[1m\x1b[91m{l}\x1b[0m")
-                    } else {
-                        l
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join(eol)
-        })
-}
-
-/// Plain printable lines: what [`arb_raw_output`] draws before colour and
-/// line endings.
-pub fn arb_plain_lines() -> impl Strategy<Value = Vec<String>> {
-    prop::collection::vec("[ -~]{0,24}", 0..=8)
-}
-
-/// Lowercase words, one per line: prose that can never be a fence or a
-/// directive.
-pub fn arb_words() -> impl Strategy<Value = Vec<String>> {
-    prop::collection::vec(line(), 0..=4)
-}
-
 /// Cutting a book's `create` fences into part groups (EPIC-24): the same
 /// writes, spelled as several fences with prose between.
 pub struct PartSplit;
@@ -217,12 +34,14 @@ impl PartSplit {
     /// into parts at arbitrary points, and their catalog. Odd parts are
     /// fenced `rust,ignore`, which still matches a `rust` head.
     pub fn arb() -> impl Strategy<Value = (BookSource, BookSource, RepoCatalog)> {
-        (arb_book(), prop::collection::vec(any::<usize>(), 0..=4)).prop_map(
-            |((book, catalog), cuts)| {
+        (
+            Generators::arb_book(),
+            prop::collection::vec(any::<usize>(), 0..=4),
+        )
+            .prop_map(|((book, catalog), cuts)| {
                 let cut = Self::cut(&book, &cuts);
                 (book, cut, catalog)
-            },
-        )
+            })
     }
 
     /// `book` with each `create` fence of n lines cut before line index
@@ -295,5 +114,196 @@ impl PartSplit {
         }
         out.push_str(rest);
         out
+    }
+}
+
+/// The proptest strategies: arbitrary books, branching books, raw outputs.
+pub struct Generators;
+
+impl Generators {
+    fn line() -> impl Strategy<Value = String> {
+        // Lowercase words: can never collide with directives, fences, markers,
+        // hidden-line prefixes, or headings.
+        "[a-z]{1,8}"
+    }
+
+    fn lines(max: usize) -> impl Strategy<Value = Vec<String>> {
+        prop::collection::vec(Self::line(), 1..=max)
+    }
+
+    fn arb_mod() -> impl Strategy<Value = GenMod> {
+        (any::<bool>(), Self::lines(3), any::<bool>()).prop_map(|(replace, lines, marked)| GenMod {
+            replace,
+            lines,
+            marked,
+        })
+    }
+
+    fn arb_file() -> impl Strategy<Value = GenFile> {
+        (
+            Self::lines(4),
+            prop::collection::vec(Self::arb_mod(), 0..=2),
+        )
+            .prop_map(|(create, mods)| GenFile { create, mods })
+    }
+
+    /// An arbitrary valid book against a one-repo catalog. Every generated
+    /// book must plan cleanly; a generated book that errors is itself a bug —
+    /// in the generator or in the kernel — and the properties treat it as one.
+    pub fn arb_book() -> impl Strategy<Value = (BookSource, RepoCatalog)> {
+        prop::collection::vec(Self::arb_file(), 1..=3).prop_map(|files| Self::build(&files))
+    }
+
+    /// An arbitrary valid set of part marks over `book` (EPIC-17): any in-order
+    /// subset of its chapters, each opening a part with a generated title. Every
+    /// set it draws passes [`BookSource::with_parts`].
+    pub fn arb_parts(book: &BookSource) -> impl Strategy<Value = Vec<PartMark>> + use<> {
+        let paths: Vec<String> = book.chapters.iter().map(|c| c.path.clone()).collect();
+        let n = paths.len();
+        prop::sample::subsequence(paths, 0..=n).prop_flat_map(|firsts| {
+            let count = firsts.len();
+            prop::collection::vec("Part [A-Za-z ]{1,12}", count).prop_map(move |titles| {
+                titles
+                    .iter()
+                    .zip(&firsts)
+                    .map(|(t, f)| PartMark::new(t, f))
+                    .collect()
+            })
+        })
+    }
+
+    fn build(files: &[GenFile]) -> (BookSource, RepoCatalog) {
+        let mut text = String::from("# Generated\n\n");
+
+        for (i, f) in files.iter().enumerate() {
+            text.push_str(&Self::directive_line(i, "create", None));
+            text.push_str("```rust\n");
+            for l in &f.create {
+                text.push_str(l);
+                text.push('\n');
+            }
+            text.push_str("```\n\n");
+        }
+        for (i, f) in files.iter().enumerate() {
+            for m in &f.mods {
+                let op = if m.replace { "replace" } else { "append" };
+                text.push_str(&Self::directive_line(i, op, None));
+                text.push_str("```rust\n");
+                if m.marked {
+                    text.push_str("// bower:show\n");
+                }
+                for l in &m.lines {
+                    text.push_str(l);
+                    text.push('\n');
+                }
+                if m.marked {
+                    text.push_str("// bower:show end\n");
+                }
+                text.push_str("```\n\n");
+            }
+        }
+
+        (
+            BookSource::from_chapters(vec![Chapter::new("generated.md", &text)]),
+            RepoCatalog::from_names(&["gen"]),
+        )
+    }
+
+    fn directive_line(file_idx: usize, op: &str, step: Option<&str>) -> String {
+        let step_key = step.map(|s| format!(" step=\"{s}\"")).unwrap_or_default();
+        format!("<!-- bower repo=\"gen\" file=\"f{file_idx}.rs\" op=\"{op}\"{step_key} -->\n")
+    }
+
+    /// An arbitrary valid book with one branch (EPIC-09): a main file, a branch
+    /// that creates and grows its own file, sometimes a main step after the fork,
+    /// and sometimes a merge. Main and the branch never write one file, so every
+    /// generated book plans cleanly.
+    pub fn arb_branch_book() -> impl Strategy<Value = (BookSource, RepoCatalog)> {
+        (
+            Self::lines(3),
+            prop::collection::vec(Self::lines(3), 1..=3),
+            prop::option::of(Self::lines(2)),
+            any::<bool>(),
+        )
+            .prop_map(|(base, side, main_after, merged)| {
+                Self::build_branching(&base, &side, main_after.as_deref(), merged)
+            })
+    }
+
+    fn build_branching(
+        base: &[String],
+        side: &[Vec<String>],
+        main_after: Option<&[String]>,
+        merged: bool,
+    ) -> (BookSource, RepoCatalog) {
+        fn fence(text: &mut String, lines: &[String]) {
+            text.push_str("```rust\n");
+            for l in lines {
+                text.push_str(l);
+                text.push('\n');
+            }
+            text.push_str("```\n\n");
+        }
+
+        let mut text = String::from("# Branching\n\n");
+        text.push_str("<!-- bower repo=\"gen\" step=\"base\" file=\"base.rs\" -->\n");
+        fence(&mut text, base);
+        for (i, lines) in side.iter().enumerate() {
+            let op = if i == 0 { "create" } else { "append" };
+            let _ = writeln!(
+                text,
+                "<!-- bower repo=\"gen\" step=\"side-{i}\" branch=\"side\" file=\"side.rs\" op=\"{op}\" -->"
+            );
+            fence(&mut text, lines);
+        }
+        if let Some(lines) = main_after {
+            text.push_str("<!-- bower repo=\"gen\" step=\"main-after\" file=\"main.rs\" -->\n");
+            fence(&mut text, lines);
+        }
+        if merged {
+            text.push_str(
+                "<!-- bower repo=\"gen\" step=\"join\" merge=\"side\" op=\"none\" msg=\"merge side\" -->\n",
+            );
+        }
+        (
+            BookSource::from_chapters(vec![Chapter::new("branching.md", &text)]),
+            RepoCatalog::from_names(&["gen"]),
+        )
+    }
+
+    /// Arbitrary command output: printable ASCII lines — backticks and brackets
+    /// included — some in colour, joined by LF or CRLF. The input space of
+    /// `normalize`, which is not a compiler's grammar, and that is the point.
+    pub fn arb_raw_output() -> impl Strategy<Value = String> {
+        (
+            prop::collection::vec(("[ -~]{0,24}", any::<bool>()), 0..=8),
+            any::<bool>(),
+        )
+            .prop_map(|(lines, crlf)| {
+                let eol = if crlf { "\r\n" } else { "\n" };
+                lines
+                    .into_iter()
+                    .map(|(l, coloured)| {
+                        if coloured {
+                            format!("\x1b[1m\x1b[91m{l}\x1b[0m")
+                        } else {
+                            l
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(eol)
+            })
+    }
+
+    /// Plain printable lines: what [`Generators::arb_raw_output`] draws before colour and
+    /// line endings.
+    pub fn arb_plain_lines() -> impl Strategy<Value = Vec<String>> {
+        prop::collection::vec("[ -~]{0,24}", 0..=8)
+    }
+
+    /// Lowercase words, one per line: prose that can never be a fence or a
+    /// directive.
+    pub fn arb_words() -> impl Strategy<Value = Vec<String>> {
+        prop::collection::vec(Self::line(), 0..=4)
     }
 }

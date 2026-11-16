@@ -1,5 +1,5 @@
 //! Raw command output, as a machine printed it: the data textures of
-//! `bower_core::capture::normalize`. Each is real text, captured on 11
+//! `bower_core::capture::Recorded::normalize`. Each is real text, captured on 11
 //! September 2026, with only the scratch directory replaced by [`SCRATCH`] —
 //! except [`TIMED_PASS_SHUFFLED`], which says how it was made.
 
@@ -7,16 +7,6 @@ use bower_core::prelude::Scrub;
 
 /// Where these textures' scratch tree and target directory lived.
 pub const SCRATCH: &str = "/private/var/folders/zz/T/bower-verify/book";
-
-/// The scrub `bower verify` would build for [`SCRATCH`].
-#[must_use]
-pub fn scrub() -> Scrub {
-    Scrub(vec![
-        (format!("{SCRATCH}/tree/"), String::new()),
-        (format!("{SCRATCH}/tree"), ".".to_string()),
-        (format!("{SCRATCH}/target"), "target".to_string()),
-    ])
-}
 
 /// `cargo check` on a non-exhaustive `match` over `char`: a note, a help, and
 /// spans — the shape `rust4failures` chapter 3 teaches.
@@ -40,12 +30,6 @@ error: could not compile `rank` (lib) due to 1 previous error
 
 /// [`E0004`] with `CARGO_TERM_COLOR=always`.
 pub const E0004_ANSI: &str = "\x1b[1m\x1b[92m    Checking\x1b[0m rank v0.1.0 (/private/var/folders/zz/T/bower-verify/book/tree)\n\x1b[1m\x1b[91merror[E0004]\x1b[0m\x1b[1m: non-exhaustive patterns: `'\\0'..='@'`, `'B'..='J'`, `'L'..='`'` and 3 more not covered\x1b[0m\n  \x1b[1m\x1b[94m--> \x1b[0msrc/lib.rs:8:15\n   \x1b[1m\x1b[94m|\x1b[0m\n\x1b[1m\x1b[94m 8\x1b[0m \x1b[1m\x1b[94m|\x1b[0m         match c {\n   \x1b[1m\x1b[94m|\x1b[0m               \x1b[1m\x1b[91m^\x1b[0m \x1b[1m\x1b[91mpatterns `'\\0'..='@'`, `'B'..='J'`, `'L'..='`'` and 3 more not covered\x1b[0m\n   \x1b[1m\x1b[94m|\x1b[0m\n   \x1b[1m\x1b[94m= \x1b[0m\x1b[1mnote\x1b[0m: the matched value is of type `char`\n\x1b[1m\x1b[96mhelp\x1b[0m: ensure that all possible cases are being handled by adding a match arm with a wildcard pattern as shown, or multiple match arms\n   \x1b[1m\x1b[94m|\x1b[0m\n\x1b[1m\x1b[94m10\x1b[0m \x1b[92m~ \x1b[0m            'K' | 'k' => Rank::KING\x1b[92m,\x1b[0m\n\x1b[1m\x1b[94m11\x1b[0m \x1b[92m~             _ => todo!()\x1b[0m,\n   \x1b[1m\x1b[94m|\x1b[0m\n\n\x1b[1mFor more information about this error, try `rustc --explain E0004`.\x1b[0m\n\x1b[1m\x1b[91merror\x1b[0m: could not compile `rank` (lib) due to 1 previous error\n";
-
-/// [`E0004`] as a Windows runner prints it.
-#[must_use]
-pub fn e0004_crlf() -> String {
-    E0004.replace('\n', "\r\n")
-}
 
 /// `hello-playbook` step `wont-compile`: a string literal where a `u32` goes.
 pub const E0308: &str = r#"    Checking hello-playbook v0.1.0 (/private/var/folders/zz/T/bower-verify/book/tree)
@@ -157,3 +141,24 @@ running 0 tests
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
 ";
+
+/// Small real-world texts the scrubbers must survive.
+pub struct Textures;
+
+impl Textures {
+    /// The scrub `bower verify` would build for [`SCRATCH`].
+    #[must_use]
+    pub fn scrub() -> Scrub {
+        Scrub(vec![
+            (format!("{SCRATCH}/tree/"), String::new()),
+            (format!("{SCRATCH}/tree"), ".".to_string()),
+            (format!("{SCRATCH}/target"), "target".to_string()),
+        ])
+    }
+
+    /// [`E0004`] as a Windows runner prints it.
+    #[must_use]
+    pub fn e0004_crlf() -> String {
+        E0004.replace('\n', "\r\n")
+    }
+}

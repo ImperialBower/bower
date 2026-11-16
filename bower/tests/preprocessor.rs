@@ -11,73 +11,18 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-/// The sample book's root — where `bower.toml` declares the repo catalog the
-/// preprocessor resolves against.
-fn book_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("books")
-        .join("hello-playbook")
-}
-
-/// A minimal mdBook `[context, book]` envelope with one chapter.
-fn envelope(chapter_content: &str) -> String {
-    serde_json::json!([
-        {
-            "root": book_root(),
-            "config": {},
-            "renderer": "html",
-            "mdbook_version": "0.4.0"
-        },
-        {
-            "sections": [
-                {
-                    "Chapter": {
-                        "name": "One",
-                        "content": chapter_content,
-                        "number": [1],
-                        "sub_items": [],
-                        "path": "ch01.md",
-                        "source_path": "ch01.md",
-                        "parent_names": []
-                    }
-                }
-            ],
-            "__non_exhaustive": null
-        }
-    ])
-    .to_string()
-}
-
-fn run(args: &[&str], stdin: &str) -> Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_mdbook-bower"))
-        .args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("the mdbook-bower binary must run");
-    child
-        .stdin
-        .as_mut()
-        .unwrap()
-        .write_all(stdin.as_bytes())
-        .unwrap();
-    child.wait_with_output().unwrap()
-}
-
 #[test]
 fn supports_html_and_nothing_else() {
-    assert!(run(&["supports", "html"], "").status.success());
-    assert!(!run(&["supports", "epub"], "").status.success());
+    assert!(Fx::run(&["supports", "html"], "").status.success());
+    assert!(!Fx::run(&["supports", "epub"], "").status.success());
     // A renderer mdBook has not invented yet must be declined, not assumed.
-    assert!(!run(&["supports", ""], "").status.success());
+    assert!(!Fx::run(&["supports", ""], "").status.success());
 }
 
 #[test]
 fn passthrough_returns_the_book_unchanged() {
-    let input = envelope("# One\n\nSome prose.\n");
-    let out = run(&[], &input);
+    let input = Fx::envelope("# One\n\nSome prose.\n");
+    let out = Fx::run(&[], &input);
     assert!(
         out.status.success(),
         "{}",
@@ -93,7 +38,7 @@ fn passthrough_returns_the_book_unchanged() {
 
 #[test]
 fn bad_stdin_is_an_error_not_a_panic() {
-    let out = run(&[], "not json at all");
+    let out = Fx::run(&[], "not json at all");
     assert!(!out.status.success());
     assert!(
         String::from_utf8_lossy(&out.stderr).contains("not valid JSON"),
@@ -106,7 +51,7 @@ fn bad_stdin_is_an_error_not_a_panic() {
 fn a_bare_object_is_rejected() {
     // mdBook always sends a pair. Anything else means the protocol changed
     // under us, and guessing would corrupt someone's book.
-    let out = run(&[], r#"{"sections": []}"#);
+    let out = Fx::run(&[], r#"{"sections": []}"#);
     assert!(!out.status.success());
     assert!(
         String::from_utf8_lossy(&out.stderr).contains("[context, book]"),
@@ -124,7 +69,7 @@ fn a_bad_directive_fails_the_build() {
         "<!-- bower repo=\"no-such-repo\" file=\"src/lib.rs\" -->\n",
         "```rust\npub fn x() {}\n```\n",
     );
-    let out = run(&[], &envelope(bad));
+    let out = Fx::run(&[], &Fx::envelope(bad));
 
     assert!(
         !out.status.success(),
@@ -147,70 +92,19 @@ fn a_resolvable_book_survives_planning() {
         "<!-- bower repo=\"hello-playbook\" file=\"src/lib.rs\" -->\n",
         "```rust\npub fn x() {}\n```\n",
     );
-    let out = run(&[], &envelope(good));
+    let out = Fx::run(&[], &Fx::envelope(good));
     assert!(
         out.status.success(),
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-}
-
-/// The real numbered chapters, wrapped in an mdBook envelope.
-fn real_book_envelope() -> String {
-    let src = book_root().join("src");
-    let order = [
-        "ch01-a-repo-that-builds.md",
-        "ch02-the-gate.md",
-        "ch03-lints-and-format.md",
-        "ch04-tests-and-failing-on-purpose.md",
-        "ch05-supply-chain.md",
-        "ch06-ci.md",
-        "ch07-try-it-on-a-branch.md",
-        "ch08-talk-to-it.md",
-        "ch09-when-it-breaks.md",
-    ];
-    let sections: Vec<serde_json::Value> = order
-        .iter()
-        .map(|name| {
-            let content = std::fs::read_to_string(src.join(name)).unwrap();
-            serde_json::json!({
-                "Chapter": {
-                    "name": name,
-                    "content": content,
-                    "path": name,
-                    "sub_items": [],
-                }
-            })
-        })
-        .collect();
-    serde_json::json!([
-        { "root": book_root() },
-        { "sections": sections }
-    ])
-    .to_string()
-}
-
-fn rendered_chapters() -> Vec<String> {
-    let out = run(&[], &real_book_envelope());
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let book: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    book["sections"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|s| s["Chapter"]["content"].as_str().unwrap().to_string())
-        .collect()
 }
 
 #[test]
 fn sample_book_keeps_no_directive_lines() {
     // Prose that *quotes* a directive is content and must survive; a directive
     // line is an instruction and must not.
-    for (i, chapter) in rendered_chapters().iter().enumerate() {
+    for (i, chapter) in Fx::rendered_chapters().iter().enumerate() {
         for (n, line) in chapter.lines().enumerate() {
             assert!(
                 !line.trim_start().starts_with("<!-- bower"),
@@ -221,7 +115,7 @@ fn sample_book_keeps_no_directive_lines() {
     }
     // The counterweight: chapter 1 discusses directives in prose.
     assert!(
-        rendered_chapters()[0].contains("`<!-- bower"),
+        Fx::rendered_chapters()[0].contains("`<!-- bower"),
         "prose about directives must survive"
     );
 }
@@ -229,7 +123,7 @@ fn sample_book_keeps_no_directive_lines() {
 #[test]
 fn sample_book_renders_its_repl_as_a_control() {
     // EPIC-25: the transcript becomes a prompt over the bound step's module.
-    let ch08 = &rendered_chapters()[7];
+    let ch08 = &Fx::rendered_chapters()[7];
     assert!(
         ch08.contains(
             "<div class=\"bower-repl\" data-module=\"repl/hello-playbook/028/session.js\" data-prompt=\"&gt;\">"
@@ -244,7 +138,7 @@ fn sample_book_renders_its_repl_as_a_control() {
 fn sample_book_binds_each_repl_to_its_own_step() {
     // Two controls in one chapter, each over the module built from the step
     // above it: the panicking one, then the one that answers.
-    let ch09 = &rendered_chapters()[8];
+    let ch09 = &Fx::rendered_chapters()[8];
     let panics = ch09
         .find("data-module=\"repl/hello-playbook/029/session.js\"")
         .expect("a control over step 029");
@@ -257,7 +151,7 @@ fn sample_book_binds_each_repl_to_its_own_step() {
 
 #[test]
 fn sample_book_anchors_every_step() {
-    let joined = rendered_chapters().join("\n");
+    let joined = Fx::rendered_chapters().join("\n");
     for tag in bower_testkit::fixtures::HELLO_PLAYBOOK_TAGS {
         // `step-011-test-that-fails` → the anchor is the step id alone.
         let id = tag.splitn(3, '-').nth(2).unwrap();
@@ -270,7 +164,7 @@ fn sample_book_anchors_every_step() {
 
 #[test]
 fn sample_book_applies_display_markers() {
-    let ch04 = &rendered_chapters()[3];
+    let ch04 = &Fx::rendered_chapters()[3];
     // The marked test prints; the module around it goes behind the toggle.
     assert!(
         ch04.contains("    fn greet_ignores_stray_whitespace() {"),
@@ -285,7 +179,7 @@ fn sample_book_applies_display_markers() {
     // would erase the lesson.
     for line in ch04.lines() {
         assert!(
-            bower_core::prelude::show_marker(line).is_none(),
+            bower_core::prelude::TreeState::show_marker(line).is_none(),
             "a marker line survived: {line}"
         );
     }
@@ -295,13 +189,13 @@ fn sample_book_applies_display_markers() {
     );
 
     // Chapter 6 is YAML, where `# ` hides nothing — it elides with a count.
-    let ch06 = &rendered_chapters()[5];
+    let ch06 = &Fx::rendered_chapters()[5];
     assert!(ch06.contains("lines elided"), "{ch06}");
 }
 
 #[test]
 fn sample_book_footers_link_to_the_right_lines() {
-    let ch04 = &rendered_chapters()[3];
+    let ch04 = &Fx::rendered_chapters()[3];
     assert!(
         ch04.contains("blob/step-011-test-that-fails/src/lib.rs#L18-L21"),
         "the line anchor is the whole point"
@@ -311,7 +205,7 @@ fn sample_book_footers_link_to_the_right_lines() {
 
 #[test]
 fn sample_book_renders_the_exercise_and_folds_its_answer() {
-    let ch04 = &rendered_chapters()[3];
+    let ch04 = &Fx::rendered_chapters()[3];
     assert!(ch04.contains("<div class=\"step-exercise\">"), "{ch04}");
     assert!(ch04.contains("**Your turn: Make the test pass**"), "{ch04}");
     assert!(
@@ -335,7 +229,7 @@ fn sample_book_renders_the_exercise_and_folds_its_answer() {
 
 #[test]
 fn sample_book_captions_the_recorded_outputs() {
-    let ch04 = &rendered_chapters()[3];
+    let ch04 = &Fx::rendered_chapters()[3];
     assert!(
         ch04.contains("```text\n$> git checkout step-011-"),
         "{ch04}"
@@ -363,7 +257,7 @@ fn sample_book_captions_the_recorded_outputs() {
 fn mdbook_build_succeeds_with_the_preprocessor() {
     let out = Command::new("mdbook")
         .arg("build")
-        .arg(book_root())
+        .arg(Fx::book_root())
         .output()
         .expect("mdbook must be installed to run this test");
     assert!(
@@ -372,52 +266,12 @@ fn mdbook_build_succeeds_with_the_preprocessor() {
         String::from_utf8_lossy(&out.stderr)
     );
 
-    let html = book_root()
+    let html = Fx::book_root()
         .join("book")
         .join("ch04-tests-and-failing-on-purpose.html");
     let text = std::fs::read_to_string(&html).expect("chapter 4 must render");
     assert!(text.contains("greet_ignores_stray_whitespace"), "{html:?}");
     assert!(!text.contains("<!-- bower"), "a directive reached the page");
-}
-
-/// A copy of the sample book under a scratch directory, with `summary` as its
-/// `SUMMARY.md` — everything mdBook and `mdbook-bower` read, and not `book/`.
-fn sample_copy(case: &str, summary: &str) -> PathBuf {
-    fn copy(from: &Path, to: &Path) {
-        std::fs::create_dir_all(to).unwrap();
-        for entry in std::fs::read_dir(from).unwrap() {
-            let entry = entry.unwrap();
-            let name = entry.file_name();
-            if name == "book" || name == "published" {
-                continue;
-            }
-            if entry.file_type().unwrap().is_dir() {
-                copy(&entry.path(), &to.join(&name));
-            } else {
-                std::fs::copy(entry.path(), to.join(&name)).unwrap();
-            }
-        }
-    }
-    let dir = std::env::temp_dir().join(format!("bower-preprocessor-{case}"));
-    let _ = std::fs::remove_dir_all(&dir);
-    copy(&book_root(), &dir);
-    std::fs::write(dir.join("src").join("SUMMARY.md"), summary).unwrap();
-    dir
-}
-
-/// `mdbook build` on `root`, returning its `toc.html`.
-fn mdbook_toc(root: &Path) -> String {
-    let out = Command::new("mdbook")
-        .arg("build")
-        .arg(root)
-        .output()
-        .expect("mdbook must be installed to run this test");
-    assert!(
-        out.status.success(),
-        "mdbook build failed:\n{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    std::fs::read_to_string(root.join("book").join("toc.html")).expect("mdbook writes toc.html")
 }
 
 /// mdBook draws part titles with no help from Bower, and the preprocessor
@@ -426,7 +280,7 @@ fn mdbook_toc(root: &Path) -> String {
 #[test]
 #[ignore = "needs mdbook installed and mdbook-bower on PATH"]
 fn mdbook_build_shows_part_titles() {
-    let root = sample_copy(
+    let root = Fx::sample_copy(
         "parts",
         concat!(
             "# Summary\n\n",
@@ -438,7 +292,7 @@ fn mdbook_build_shows_part_titles() {
             "- [Tests, and failing on purpose](ch04-tests-and-failing-on-purpose.md)\n",
         ),
     );
-    let toc = mdbook_toc(&root);
+    let toc = Fx::mdbook_toc(&root);
     assert_eq!(toc.matches("class=\"part-title\"").count(), 2, "{toc}");
     assert!(toc.contains(">Part I: The repo</li>"), "{toc}");
 
@@ -448,7 +302,7 @@ fn mdbook_build_shows_part_titles() {
 
     // The first H1 is the summary's title whatever it says, as the loader's
     // `summary` reads it: `# Part I` with no `# Summary` above it is no part.
-    let root = sample_copy(
+    let root = Fx::sample_copy(
         "parts-untitled",
         concat!(
             "# Part I: The repo\n\n",
@@ -457,7 +311,7 @@ fn mdbook_build_shows_part_titles() {
             "- [The gate](ch02-the-gate.md)\n",
         ),
     );
-    let toc = mdbook_toc(&root);
+    let toc = Fx::mdbook_toc(&root);
     assert_eq!(toc.matches("class=\"part-title\"").count(), 1, "{toc}");
     assert!(toc.contains(">Part II: The rest</li>"), "{toc}");
 }
@@ -512,9 +366,9 @@ impl SelfLinks {
 #[test]
 #[ignore = "needs mdbook installed and mdbook-bower on PATH"]
 fn site_has_no_absolute_self_links() {
-    let summary = std::fs::read_to_string(book_root().join("src").join("SUMMARY.md")).unwrap();
-    let root = sample_copy("relocatable", &summary);
-    mdbook_toc(&root);
+    let summary = std::fs::read_to_string(Fx::book_root().join("src").join("SUMMARY.md")).unwrap();
+    let root = Fx::sample_copy("relocatable", &summary);
+    Fx::mdbook_toc(&root);
     let site = "abstecker.github.io/hello-playbook";
 
     // The home page is the site's front door.
@@ -531,4 +385,154 @@ fn site_has_no_absolute_self_links() {
         vec![("404.html".to_string(), "<base href=\"/\">".to_string())],
         "an absolute link to the site itself"
     );
+}
+
+struct Fx;
+
+impl Fx {
+    /// The sample book's root — where `bower.toml` declares the repo catalog the
+    /// preprocessor resolves against.
+    fn book_root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("books")
+            .join("hello-playbook")
+    }
+
+    /// A minimal mdBook `[context, book]` envelope with one chapter.
+    fn envelope(chapter_content: &str) -> String {
+        serde_json::json!([
+            {
+                "root": Self::book_root(),
+                "config": {},
+                "renderer": "html",
+                "mdbook_version": "0.4.0"
+            },
+            {
+                "sections": [
+                    {
+                        "Chapter": {
+                            "name": "One",
+                            "content": chapter_content,
+                            "number": [1],
+                            "sub_items": [],
+                            "path": "ch01.md",
+                            "source_path": "ch01.md",
+                            "parent_names": []
+                        }
+                    }
+                ],
+                "__non_exhaustive": null
+            }
+        ])
+        .to_string()
+    }
+
+    fn run(args: &[&str], stdin: &str) -> Output {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_mdbook-bower"))
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("the mdbook-bower binary must run");
+        child
+            .stdin
+            .as_mut()
+            .unwrap()
+            .write_all(stdin.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    }
+
+    /// The real numbered chapters, wrapped in an mdBook envelope.
+    fn real_book_envelope() -> String {
+        let src = Self::book_root().join("src");
+        let order = [
+            "ch01-a-repo-that-builds.md",
+            "ch02-the-gate.md",
+            "ch03-lints-and-format.md",
+            "ch04-tests-and-failing-on-purpose.md",
+            "ch05-supply-chain.md",
+            "ch06-ci.md",
+            "ch07-try-it-on-a-branch.md",
+            "ch08-talk-to-it.md",
+            "ch09-when-it-breaks.md",
+        ];
+        let sections: Vec<serde_json::Value> = order
+            .iter()
+            .map(|name| {
+                let content = std::fs::read_to_string(src.join(name)).unwrap();
+                serde_json::json!({
+                    "Chapter": {
+                        "name": name,
+                        "content": content,
+                        "path": name,
+                        "sub_items": [],
+                    }
+                })
+            })
+            .collect();
+        serde_json::json!([
+            { "root": Self::book_root() },
+            { "sections": sections }
+        ])
+        .to_string()
+    }
+
+    fn rendered_chapters() -> Vec<String> {
+        let out = Self::run(&[], &Self::real_book_envelope());
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let book: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        book["sections"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["Chapter"]["content"].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    /// A copy of the sample book under a scratch directory, with `summary` as its
+    /// `SUMMARY.md` — everything mdBook and `mdbook-bower` read, and not `book/`.
+    fn sample_copy(case: &str, summary: &str) -> PathBuf {
+        fn copy(from: &Path, to: &Path) {
+            std::fs::create_dir_all(to).unwrap();
+            for entry in std::fs::read_dir(from).unwrap() {
+                let entry = entry.unwrap();
+                let name = entry.file_name();
+                if name == "book" || name == "published" {
+                    continue;
+                }
+                if entry.file_type().unwrap().is_dir() {
+                    copy(&entry.path(), &to.join(&name));
+                } else {
+                    std::fs::copy(entry.path(), to.join(&name)).unwrap();
+                }
+            }
+        }
+        let dir = std::env::temp_dir().join(format!("bower-preprocessor-{case}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        copy(&Self::book_root(), &dir);
+        std::fs::write(dir.join("src").join("SUMMARY.md"), summary).unwrap();
+        dir
+    }
+
+    /// `mdbook build` on `root`, returning its `toc.html`.
+    fn mdbook_toc(root: &Path) -> String {
+        let out = Command::new("mdbook")
+            .arg("build")
+            .arg(root)
+            .output()
+            .expect("mdbook must be installed to run this test");
+        assert!(
+            out.status.success(),
+            "mdbook build failed:\n{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        std::fs::read_to_string(root.join("book").join("toc.html")).expect("mdbook writes toc.html")
+    }
 }

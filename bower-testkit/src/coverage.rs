@@ -96,14 +96,6 @@ pub struct CoverageReport {
 /// The kinds of line a step can be on, as the coverage axis names them.
 pub const LINE_KINDS: [&str; 3] = ["main", "branch", "merge"];
 
-fn line_kind(s: &PlannedStep) -> &'static str {
-    match (&s.line, &s.merges) {
-        (_, Some(_)) => "merge",
-        (Line::Branch(_), None) => "branch",
-        (Line::Main, None) => "main",
-    }
-}
-
 impl CoverageReport {
     /// Measure a corpus. Fixtures that fail to plan still contribute the
     /// blocks that extracted cleanly — broken fixtures are part of the
@@ -191,7 +183,7 @@ impl CoverageReport {
                         .insert(format!("{}×{}", o.capture, s.expect));
                 }
                 self.line_expects
-                    .insert(format!("{}×{}", line_kind(s), s.expect));
+                    .insert(format!("{}×{}", Self::line_kind(s), s.expect));
             }
         }
     }
@@ -325,5 +317,15 @@ impl std::fmt::Display for CoverageReport {
                 &self.missing_line_expects()
             )
         )
+    }
+}
+
+impl CoverageReport {
+    fn line_kind(s: &PlannedStep) -> &'static str {
+        match (&s.line, &s.merges) {
+            (_, Some(_)) => "merge",
+            (Line::Branch(_), None) => "branch",
+            (Line::Main, None) => "main",
+        }
     }
 }

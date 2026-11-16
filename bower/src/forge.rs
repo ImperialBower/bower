@@ -435,7 +435,7 @@ impl Forge for FakeForge {
     fn enable_pages(&self, repo: &str, branch: &str) -> Result<PagesAction, ForgeError> {
         self.record("enable_pages");
         self.reachable(repo)?;
-        let action = pages_action(self.pages.as_ref(), branch);
+        let action = ForgeCli::pages_action(self.pages.as_ref(), branch);
         if !matches!(action, PagesAction::LeaveAlone { .. }) {
             self.record("pages_mutated");
         }
@@ -601,9 +601,9 @@ impl GitHubForge {
     /// and must not be read as absence — the same rule the repository probe
     /// follows, and for the same reason.
     fn pages_state(repo: &str) -> Result<Option<PagesState>, ForgeError> {
-        let (ok, body, stderr) = gh(&["api", &format!("repos/{repo}/pages")])?;
+        let (ok, body, stderr) = ForgeCli::gh(&["api", &format!("repos/{repo}/pages")])?;
         if !ok {
-            if is_not_found(&stderr) {
+            if ForgeCli::is_not_found(&stderr) {
                 return Ok(None);
             }
             return Err(ForgeError::Failed {
@@ -611,14 +611,14 @@ impl GitHubForge {
                 stderr: stderr.trim().to_string(),
             });
         }
-        Ok(Some(parse_pages_state(&body)))
+        Ok(Some(ForgeCli::parse_pages_state(&body)))
     }
 
     /// Ask for one Pages build. See [`pages_build_args`] for why it is needed.
     fn request_pages_build(repo: &str) -> Result<(), ForgeError> {
-        let args = pages_build_args(repo);
+        let args = ForgeCli::pages_build_args(repo);
         let borrowed: Vec<&str> = args.iter().map(String::as_str).collect();
-        let (ok, _, stderr) = gh(&borrowed)?;
+        let (ok, _, stderr) = ForgeCli::gh(&borrowed)?;
         if ok {
             return Ok(());
         }
@@ -653,56 +653,10 @@ impl GitHubForge {
     }
 }
 
-/// The HTTPS remote for `owner/name`.
-///
-/// Pure so it can be tested; the network cannot.
-#[must_use]
-pub fn remote_url(repo: &str) -> String {
-    format!("https://github.com/{repo}.git")
-}
-
-/// Turn two API answers into a state.
-///
-/// `repo_found` is whether `repos/{repo}` returned successfully; `has_commits`
-/// whether `repos/{repo}/commits` did. GitHub answers `409 Git Repository is
-/// empty` for the second on a repository with no commits, which is a different
-/// thing from a repository that is not there.
-#[must_use]
-pub fn state_from(repo_found: bool, has_commits: bool) -> RemoteState {
-    match (repo_found, has_commits) {
-        (false, _) => RemoteState::Absent,
-        (true, false) => RemoteState::Empty,
-        (true, true) => RemoteState::HasContent,
-    }
-}
-
-fn gh(args: &[&str]) -> Result<(bool, String, String), ForgeError> {
-    let out = std::process::Command::new("gh")
-        .args(args)
-        .output()
-        .map_err(|e| ForgeError::Failed {
-            what: format!("gh {}", args.join(" ")),
-            stderr: e.to_string(),
-        })?;
-    Ok((
-        out.status.success(),
-        String::from_utf8_lossy(&out.stdout).into_owned(),
-        String::from_utf8_lossy(&out.stderr).into_owned(),
-    ))
-}
-
-/// Distinguish "this is not there" from "we could not look".
-///
-/// A `404` is an answer. Anything else — a `401`, a `403`, a network failure —
-/// is a refusal to answer, and must never be reported as absence.
-fn is_not_found(stderr: &str) -> bool {
-    stderr.contains("404") || stderr.contains("Not Found")
-}
-
 impl Forge for GitHubForge {
     fn probe(&self, repo: &str) -> Result<RemoteState, ForgeError> {
-        let (found, _, stderr) = gh(&["api", &format!("repos/{repo}"), "--silent"])?;
-        if !found && !is_not_found(&stderr) {
+        let (found, _, stderr) = ForgeCli::gh(&["api", &format!("repos/{repo}"), "--silent"])?;
+        if !found && !ForgeCli::is_not_found(&stderr) {
             return Err(ForgeError::Unreachable {
                 repo: repo.to_string(),
                 reason: stderr.trim().to_string(),
@@ -712,23 +666,23 @@ impl Forge for GitHubForge {
             return Ok(RemoteState::Absent);
         }
 
-        let (ok, _, stderr) = gh(&[
+        let (ok, _, stderr) = ForgeCli::gh(&[
             "api",
             &format!("repos/{repo}/commits?per_page=1"),
             "--silent",
         ])?;
         // 409 is GitHub's "the repository is empty" — an answer, not a failure.
-        if !ok && !stderr.contains("409") && !is_not_found(&stderr) {
+        if !ok && !stderr.contains("409") && !ForgeCli::is_not_found(&stderr) {
             return Err(ForgeError::Unreachable {
                 repo: repo.to_string(),
                 reason: stderr.trim().to_string(),
             });
         }
-        Ok(state_from(true, ok))
+        Ok(ForgeCli::state_from(true, ok))
     }
 
     fn read_steps_md(&self, repo: &str) -> Result<Option<String>, ForgeError> {
-        let (ok, body, stderr) = gh(&[
+        let (ok, body, stderr) = ForgeCli::gh(&[
             "api",
             "-H",
             "Accept: application/vnd.github.raw",
@@ -737,7 +691,7 @@ impl Forge for GitHubForge {
         if ok {
             return Ok(Some(body));
         }
-        if is_not_found(&stderr) {
+        if ForgeCli::is_not_found(&stderr) {
             return Ok(None);
         }
         Err(ForgeError::Unreachable {
@@ -747,12 +701,12 @@ impl Forge for GitHubForge {
     }
 
     fn probe_branch(&self, repo: &str, branch: &str) -> Result<RemoteState, ForgeError> {
-        let (found, _, stderr) = gh(&[
+        let (found, _, stderr) = ForgeCli::gh(&[
             "api",
             &format!("repos/{repo}/branches/{branch}"),
             "--silent",
         ])?;
-        if !found && !is_not_found(&stderr) {
+        if !found && !ForgeCli::is_not_found(&stderr) {
             return Err(ForgeError::Unreachable {
                 repo: format!("{repo}#{branch}"),
                 reason: stderr.trim().to_string(),
@@ -768,7 +722,7 @@ impl Forge for GitHubForge {
     }
 
     fn read_site_marker(&self, repo: &str, branch: &str) -> Result<Option<String>, ForgeError> {
-        let (ok, body, stderr) = gh(&[
+        let (ok, body, stderr) = ForgeCli::gh(&[
             "api",
             "-H",
             "Accept: application/vnd.github.raw",
@@ -777,7 +731,7 @@ impl Forge for GitHubForge {
         if ok {
             return Ok(Some(body));
         }
-        if is_not_found(&stderr) {
+        if ForgeCli::is_not_found(&stderr) {
             return Ok(None);
         }
         Err(ForgeError::Unreachable {
@@ -787,7 +741,7 @@ impl Forge for GitHubForge {
     }
 
     fn enable_pages(&self, repo: &str, branch: &str) -> Result<PagesAction, ForgeError> {
-        let action = pages_action(Self::pages_state(repo)?.as_ref(), branch);
+        let action = ForgeCli::pages_action(Self::pages_state(repo)?.as_ref(), branch);
         let create = match &action {
             // Somebody's live site. Read-only from here.
             PagesAction::LeaveAlone { .. } => return Ok(action),
@@ -799,9 +753,9 @@ impl Forge for GitHubForge {
             PagesAction::Repoint => false,
         };
 
-        let args = pages_source_args(repo, branch, create);
+        let args = ForgeCli::pages_source_args(repo, branch, create);
         let borrowed: Vec<&str> = args.iter().map(String::as_str).collect();
-        let (ok, _, stderr) = gh(&borrowed)?;
+        let (ok, _, stderr) = ForgeCli::gh(&borrowed)?;
         if !ok {
             return Err(ForgeError::Failed {
                 what: format!(
@@ -820,7 +774,8 @@ impl Forge for GitHubForge {
     }
 
     fn create(&self, repo: &str, description: &str) -> Result<(), ForgeError> {
-        let (ok, _, stderr) = gh(&["repo", "create", repo, "--public", "-d", description])?;
+        let (ok, _, stderr) =
+            ForgeCli::gh(&["repo", "create", repo, "--public", "-d", description])?;
         if ok {
             Ok(())
         } else {
@@ -841,7 +796,7 @@ impl Forge for GitHubForge {
         // own rendered output.
         let staging = std::env::temp_dir().join(format!("bower-site-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&staging);
-        copy_tree(dir, &staging).map_err(|e| fail("staging the site", e.to_string()))?;
+        ForgeCli::copy_tree(dir, &staging).map_err(|e| fail("staging the site", e.to_string()))?;
 
         let git = |args: &[&str]| -> Result<(bool, String), ForgeError> {
             let out = std::process::Command::new("git")
@@ -884,12 +839,15 @@ impl Forge for GitHubForge {
         // Force, without a lease: an orphan commit shares no history with what
         // is there, so a lease could only ever say no. The gate has already
         // established that this branch is ours.
-        let (ok, _, stderr) = git_in(&staging, &site_push_args(&remote_url(repo), branch))?;
+        let (ok, _, stderr) = ForgeCli::git_in(
+            &staging,
+            &ForgeCli::site_push_args(&ForgeCli::remote_url(repo), branch),
+        )?;
         if !ok {
             return Err(fail("git push --force (site)", stderr));
         }
 
-        let files = count_files(&staging);
+        let files = ForgeCli::count_files(&staging);
         let _ = std::fs::remove_dir_all(&staging);
         Ok(PushOutcome {
             commits: 1,
@@ -906,8 +864,8 @@ impl Forge for GitHubForge {
 
         // `gh release create` fails outright on an existing tag, so which
         // command to run is a question that has to be asked first.
-        let (found, _, stderr) = gh(&["release", "view", &release.tag, "--repo", repo])?;
-        if !found && !release_absent(&stderr) {
+        let (found, _, stderr) = ForgeCli::gh(&["release", "view", &release.tag, "--repo", repo])?;
+        if !found && !ForgeCli::release_absent(&stderr) {
             return Err(ForgeError::Unreachable {
                 repo: repo.to_string(),
                 reason: stderr.trim().to_string(),
@@ -940,7 +898,7 @@ impl Forge for GitHubForge {
         };
         args.extend(paths.iter().map(String::as_str));
 
-        let (ok, _, stderr) = gh(&args)?;
+        let (ok, _, stderr) = ForgeCli::gh(&args)?;
         if !ok {
             return Err(ForgeError::Failed {
                 what: format!("gh release {}", if found { "upload" } else { "create" }),
@@ -952,7 +910,7 @@ impl Forge for GitHubForge {
 
     fn remote_heads(&self, repo: &str) -> Result<BTreeMap<String, String>, ForgeError> {
         let out = std::process::Command::new("git")
-            .args(["ls-remote", "--heads", &remote_url(repo)])
+            .args(["ls-remote", "--heads", &ForgeCli::remote_url(repo)])
             .output()
             .map_err(|e| ForgeError::Failed {
                 what: "git ls-remote --heads".to_string(),
@@ -964,12 +922,14 @@ impl Forge for GitHubForge {
                 reason: String::from_utf8_lossy(&out.stderr).trim().to_string(),
             });
         }
-        Ok(parse_ls_remote(&String::from_utf8_lossy(&out.stdout)))
+        Ok(ForgeCli::parse_ls_remote(&String::from_utf8_lossy(
+            &out.stdout,
+        )))
     }
 
     fn remote_tags(&self, repo: &str) -> Result<BTreeMap<String, String>, ForgeError> {
         let out = std::process::Command::new("git")
-            .args(["ls-remote", "--tags", &remote_url(repo)])
+            .args(["ls-remote", "--tags", &ForgeCli::remote_url(repo)])
             .output()
             .map_err(|e| ForgeError::Failed {
                 what: "git ls-remote --tags".to_string(),
@@ -981,22 +941,22 @@ impl Forge for GitHubForge {
                 reason: String::from_utf8_lossy(&out.stderr).trim().to_string(),
             });
         }
-        Ok(Self::peel_tags(parse_ls_remote(&String::from_utf8_lossy(
-            &out.stdout,
-        ))))
+        Ok(Self::peel_tags(ForgeCli::parse_ls_remote(
+            &String::from_utf8_lossy(&out.stdout),
+        )))
     }
 
     fn pull_requests(&self, repo: &str) -> Result<Vec<ForgePr>, ForgeError> {
-        let args = pr_list_args(repo);
+        let args = ForgeCli::pr_list_args(repo);
         let borrowed: Vec<&str> = args.iter().map(String::as_str).collect();
-        let (ok, body, stderr) = gh(&borrowed)?;
+        let (ok, body, stderr) = ForgeCli::gh(&borrowed)?;
         if !ok {
             return Err(ForgeError::Unreachable {
                 repo: repo.to_string(),
                 reason: stderr.trim().to_string(),
             });
         }
-        Ok(parse_pr_list(&body))
+        Ok(ForgeCli::parse_pr_list(&body))
     }
 
     fn push_ref(
@@ -1009,7 +969,8 @@ impl Forge for GitHubForge {
     ) -> Result<String, ForgeError> {
         // Resolve first: the refspec carries a SHA, and the SHA is what the
         // next push of `dst` leases against.
-        let (ok, stdout, stderr) = git_in(dir, &["rev-parse".into(), format!("{src}^{{commit}}")])?;
+        let (ok, stdout, stderr) =
+            ForgeCli::git_in(dir, &["rev-parse".into(), format!("{src}^{{commit}}")])?;
         if !ok {
             return Err(ForgeError::Failed {
                 what: format!("git rev-parse {src}"),
@@ -1017,8 +978,8 @@ impl Forge for GitHubForge {
             });
         }
         let sha = stdout.trim().to_string();
-        let args = push_ref_args(&remote_url(repo), &sha, dst, lease);
-        let (ok, _, stderr) = git_in(dir, &args)?;
+        let args = ForgeCli::push_ref_args(&ForgeCli::remote_url(repo), &sha, dst, lease);
+        let (ok, _, stderr) = ForgeCli::git_in(dir, &args)?;
         if !ok {
             return Err(ForgeError::Failed {
                 what: format!("git push {src} → {dst}"),
@@ -1039,7 +1000,7 @@ impl Forge for GitHubForge {
         let mut shas = Vec::with_capacity(refs.len());
         for r in refs {
             let (ok, stdout, stderr) =
-                git_in(dir, &["rev-parse".into(), format!("{}^{{commit}}", r.src)])?;
+                ForgeCli::git_in(dir, &["rev-parse".into(), format!("{}^{{commit}}", r.src)])?;
             if !ok {
                 return Err(ForgeError::Failed {
                     what: format!("git rev-parse {}", r.src),
@@ -1053,8 +1014,8 @@ impl Forge for GitHubForge {
             .zip(&shas)
             .map(|(r, sha)| (sha.as_str(), r.dst.as_str(), r.lease.as_deref()))
             .collect();
-        let args = push_refs_args(&remote_url(repo), &spec);
-        let (ok, _, stderr) = git_in(dir, &args)?;
+        let args = ForgeCli::push_refs_args(&ForgeCli::remote_url(repo), &spec);
+        let (ok, _, stderr) = ForgeCli::git_in(dir, &args)?;
         if !ok {
             let names: Vec<String> = refs
                 .iter()
@@ -1074,23 +1035,23 @@ impl Forge for GitHubForge {
         let args: Vec<String> = vec![
             "push".into(),
             "--force".into(),
-            remote_url(repo),
+            ForgeCli::remote_url(repo),
             "--tags".into(),
         ];
-        let (ok, _, stderr) = git_in(dir, &args)?;
+        let (ok, _, stderr) = ForgeCli::git_in(dir, &args)?;
         if !ok {
             return Err(ForgeError::Failed {
                 what: "git push --force --tags".to_string(),
                 stderr: stderr.trim().to_string(),
             });
         }
-        Ok(count(dir, &["tag", "--list"]))
+        Ok(ForgeCli::count(dir, &["tag", "--list"]))
     }
 
     fn set_default_branch(&self, repo: &str, branch: &str) -> Result<(), ForgeError> {
-        let args = default_branch_args(repo, branch);
+        let args = ForgeCli::default_branch_args(repo, branch);
         let borrowed: Vec<&str> = args.iter().map(String::as_str).collect();
-        let (ok, _, stderr) = gh(&borrowed)?;
+        let (ok, _, stderr) = ForgeCli::gh(&borrowed)?;
         if ok {
             Ok(())
         } else {
@@ -1111,7 +1072,7 @@ impl Forge for GitHubForge {
         // `--flag=value`, so a body that starts with `---` (Decision 23's
         // footer, when the book gives no description) is never read as a flag.
         let (title, body) = (format!("--title={title}"), format!("--body={body}"));
-        let (ok, stdout, stderr) = gh(&[
+        let (ok, stdout, stderr) = ForgeCli::gh(&[
             "pr", "create", "-R", repo, "--base", MAIN, "--head", branch, &title, &body,
         ])?;
         if !ok {
@@ -1120,7 +1081,7 @@ impl Forge for GitHubForge {
                 stderr: stderr.trim().to_string(),
             });
         }
-        pr_number_from_url(&stdout).ok_or_else(|| ForgeError::Failed {
+        ForgeCli::pr_number_from_url(&stdout).ok_or_else(|| ForgeError::Failed {
             what: format!("gh pr create --head {branch}"),
             stderr: format!("no PR number in `{}`", stdout.trim()),
         })
@@ -1135,7 +1096,7 @@ impl Forge for GitHubForge {
     ) -> Result<(), ForgeError> {
         let n = number.to_string();
         let (title, body) = (format!("--title={title}"), format!("--body={body}"));
-        let (ok, _, stderr) = gh(&["pr", "edit", &n, "-R", repo, &title, &body])?;
+        let (ok, _, stderr) = ForgeCli::gh(&["pr", "edit", &n, "-R", repo, &title, &body])?;
         if ok {
             Ok(())
         } else {
@@ -1145,60 +1106,6 @@ impl Forge for GitHubForge {
             })
         }
     }
-}
-
-/// Whether `gh release view` failed because there is no such release.
-///
-/// The same distinction this module draws for repositories, and drawn for
-/// the same reason: "no release yet" means create one, while "we could not
-/// look" must never be mistaken for it and quietly create a second.
-#[must_use]
-pub fn release_absent(stderr: &str) -> bool {
-    let lower = stderr.to_ascii_lowercase();
-    lower.contains("release not found") || lower.contains("no release found")
-}
-
-/// Recursively copy `from` into `to`, skipping any `.git` already present.
-fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(to)?;
-    for entry in std::fs::read_dir(from)? {
-        let path = entry?.path();
-        let Some(name) = path.file_name() else {
-            continue;
-        };
-        if name == ".git" {
-            continue;
-        }
-        let target = to.join(name);
-        if path.is_dir() {
-            copy_tree(&path, &target)?;
-        } else {
-            std::fs::copy(&path, &target)?;
-        }
-    }
-    Ok(())
-}
-
-fn count_files(dir: &Path) -> usize {
-    let mut n = 0;
-    let mut stack = vec![dir.to_path_buf()];
-    while let Some(d) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&d) else {
-            continue;
-        };
-        for e in entries.flatten() {
-            let p = e.path();
-            if p.file_name().is_some_and(|f| f == ".git") {
-                continue;
-            }
-            if p.is_dir() {
-                stack.push(p);
-            } else {
-                n += 1;
-            }
-        }
-    }
-    n
 }
 
 /// What GitHub currently believes about a repository's Pages.
@@ -1234,166 +1141,6 @@ pub enum PagesAction {
     LeaveAlone { serving: String },
 }
 
-/// Decide what a site push should do about Pages.
-///
-/// The rule is "never take a served site away from its owner". A repository
-/// with no Pages, or with Pages that has never built, is nobody's yet —
-/// GitHub hands out a `build_type: "workflow"` default that waits on an
-/// Actions workflow this project never writes, so a book pushed to a fresh
-/// repository would 404 forever unless something repoints it. A repository
-/// that is genuinely serving pages is left alone, whatever it is serving.
-#[must_use]
-pub fn pages_action(current: Option<&PagesState>, want_branch: &str) -> PagesAction {
-    match current {
-        None => PagesAction::Create,
-        Some(s) if !s.ever_built => PagesAction::Repoint,
-        Some(s) if s.build_type == "legacy" && s.branch.as_deref() == Some(want_branch) => {
-            PagesAction::BuildOnly
-        }
-        Some(s) => PagesAction::LeaveAlone {
-            serving: match (&s.branch, s.build_type.as_str()) {
-                (_, "workflow") => "a GitHub Actions workflow".to_string(),
-                (Some(b), _) => format!("branch `{b}`"),
-                (None, t) => format!("`{t}`"),
-            },
-        },
-    }
-}
-
-/// The value of a top-level JSON string field, or `None` for `null`/absent.
-///
-/// Three fields out of a twelve-field object do not justify pulling
-/// `serde_json` into the base binary, where it is an optional dependency of
-/// the preprocessor and nothing else.
-fn json_str<'a>(body: &'a str, key: &str) -> Option<&'a str> {
-    let after = body.split(&format!("\"{key}\":")).nth(1)?.trim_start();
-    let rest = after.strip_prefix('"')?;
-    rest.split('"').next()
-}
-
-/// Read a `GET /repos/{repo}/pages` body into the three fields a decision needs.
-///
-/// `source.branch` is read after the `"source"` key so a `branch` field
-/// somewhere else in the object could never be mistaken for it.
-#[must_use]
-pub fn parse_pages_state(body: &str) -> PagesState {
-    let source = body.split("\"source\":").nth(1).unwrap_or("");
-    PagesState {
-        build_type: json_str(body, "build_type").unwrap_or_default().to_string(),
-        branch: json_str(source, "branch").map(str::to_string),
-        // `"status": null` is the state that matters: configured, never served.
-        ever_built: json_str(body, "status").is_some(),
-    }
-}
-
-/// The `gh` arguments that point `repo`'s Pages at `branch`.
-///
-/// `build_type=legacy` is "deploy from a branch". The default on a repository
-/// nobody has configured is `workflow`, which waits for an Actions workflow
-/// this project never writes and reads the wrong branch regardless.
-///
-/// `create` chooses the verb: Pages that does not exist is `POST`ed into being,
-/// Pages that does is `PUT` over. The payload is identical either way.
-#[must_use]
-pub fn pages_source_args(repo: &str, branch: &str, create: bool) -> Vec<String> {
-    vec![
-        "api".into(),
-        "-X".into(),
-        if create { "POST".into() } else { "PUT".into() },
-        format!("repos/{repo}/pages"),
-        "-f".into(),
-        "build_type=legacy".into(),
-        "-f".into(),
-        format!("source[branch]={branch}"),
-        "-f".into(),
-        "source[path]=/".into(),
-    ]
-}
-
-/// The `gh` arguments that ask for one Pages build.
-///
-/// Pages builds on a *push* to its source branch, and Bower pushes the branch
-/// before it can configure Pages — so the push that would have triggered the
-/// first build has already happened by the time Pages is listening. Without
-/// this the settings read correctly, the build list is empty, and the URL 404s
-/// indefinitely. Later pushes need no such help.
-#[must_use]
-pub fn pages_build_args(repo: &str) -> Vec<String> {
-    vec![
-        "api".into(),
-        "-X".into(),
-        "POST".into(),
-        format!("repos/{repo}/pages/builds"),
-    ]
-}
-
-/// The arguments that push commit `src` to the remote ref `dst`, leased
-/// against `lease` — what the remote held when Bower last looked, or the
-/// commit Bower itself pushed there a moment ago (EPIC-09 Decision 21).
-///
-/// `src` is a SHA, resolved in the built repository before the push, so a
-/// tag name can never be misread as a branch. A ref that is not there yet
-/// needs no force and has nothing to protect.
-#[must_use]
-pub fn push_ref_args(url: &str, src: &str, dst: &str, lease: Option<&str>) -> Vec<String> {
-    push_args(url, &[(src, dst, lease)], false)
-}
-
-/// The arguments that force the staged site commit onto the remote `branch`.
-///
-/// The branch is named only inside an explicit `HEAD:refs/heads/<branch>`
-/// refspec, never as a bare argument: git reads a bare `--mirror` there as the
-/// option, and a mirror push deletes every remote ref the staging repository
-/// does not have — every branch and tag the book published. `plan_push`
-/// refuses such a name before any forge call; this is the guard behind it.
-#[must_use]
-pub fn site_push_args(url: &str, branch: &str) -> Vec<String> {
-    vec![
-        "push".into(),
-        "--force".into(),
-        url.into(),
-        format!("HEAD:refs/heads/{branch}"),
-    ]
-}
-
-/// The arguments that push every `(sha, dst, lease)` in one atomic push
-/// ([`Forge::push_refs`]): `--atomic`, one `--force-with-lease=<dst>:<lease>`
-/// per ref that has a lease, in ref order, the URL, then one `<sha>:<dst>`
-/// refspec per ref. As in [`push_ref_args`], a ref with no lease is one the
-/// remote does not have: no force, and no lease flag.
-#[must_use]
-pub fn push_refs_args(url: &str, refs: &[(&str, &str, Option<&str>)]) -> Vec<String> {
-    push_args(url, refs, true)
-}
-
-/// [`push_ref_args`] and [`push_refs_args`]: one shape, with or without
-/// `--atomic`.
-fn push_args(url: &str, refs: &[(&str, &str, Option<&str>)], atomic: bool) -> Vec<String> {
-    let mut args = vec!["push".to_string()];
-    if atomic {
-        args.push("--atomic".into());
-    }
-    args.extend(
-        refs.iter()
-            .filter_map(|(_, dst, lease)| lease.map(|l| format!("--force-with-lease={dst}:{l}"))),
-    );
-    args.push(url.to_string());
-    args.extend(refs.iter().map(|(sha, dst, _)| format!("{sha}:{dst}")));
-    args
-}
-
-/// `git ls-remote --heads` output, as full ref → SHA. An empty repository
-/// prints nothing, which is an empty map.
-#[must_use]
-pub fn parse_ls_remote(text: &str) -> BTreeMap<String, String> {
-    text.lines()
-        .filter_map(|l| {
-            let (sha, name) = l.split_once('\t')?;
-            Some((name.trim().to_string(), sha.trim().to_string()))
-        })
-        .collect()
-}
-
 /// The `jq` program `gh pr list` runs: one tab-separated line per PR —
 /// number, state, head branch, head SHA, and the `bower-pr:` digest or `-`.
 /// A filter rather than JSON, because the base binary parses no JSON.
@@ -1405,114 +1152,383 @@ pub fn parse_ls_remote(text: &str) -> BTreeMap<String, String> {
 /// Bower only ever acts on PRs from branches of the repository itself.
 pub const PR_LIST_JQ: &str = r#".[] | select(.isCrossRepository | not) | [(.number|tostring), .state, .headRefName, .headRefOid, ((.body // "") | (capture("bower-pr: (?<d>[0-9a-f]+)").d // "-"))] | join("\t")"#;
 
-/// The `gh` arguments that list every PR against main, in any state.
-#[must_use]
-pub fn pr_list_args(repo: &str) -> Vec<String> {
-    [
-        "pr",
-        "list",
-        "-R",
-        repo,
-        "--base",
-        MAIN,
-        "--state",
-        "all",
-        "--limit",
-        "1000",
-        "--json",
-        "number,state,headRefName,headRefOid,body,isCrossRepository",
-        "--jq",
-        PR_LIST_JQ,
-    ]
-    .iter()
-    .map(ToString::to_string)
-    .collect()
-}
+/// The `git` and `gh` command lines a forge runs, and the parsers for what
+/// they print.
+pub struct ForgeCli;
 
-/// Read [`PR_LIST_JQ`]'s lines. A line that does not have its shape is
-/// skipped rather than guessed at.
-#[must_use]
-pub fn parse_pr_list(text: &str) -> Vec<ForgePr> {
-    text.lines()
-        .filter_map(|l| {
-            let f: Vec<&str> = l.split('\t').collect();
-            let [number, state, branch, head, digest] = f.as_slice() else {
-                return None;
+impl ForgeCli {
+    /// The HTTPS remote for `owner/name`.
+    ///
+    /// Pure so it can be tested; the network cannot.
+    #[must_use]
+    pub fn remote_url(repo: &str) -> String {
+        format!("https://github.com/{repo}.git")
+    }
+
+    /// Turn two API answers into a state.
+    ///
+    /// `repo_found` is whether `repos/{repo}` returned successfully; `has_commits`
+    /// whether `repos/{repo}/commits` did. GitHub answers `409 Git Repository is
+    /// empty` for the second on a repository with no commits, which is a different
+    /// thing from a repository that is not there.
+    #[must_use]
+    pub fn state_from(repo_found: bool, has_commits: bool) -> RemoteState {
+        match (repo_found, has_commits) {
+            (false, _) => RemoteState::Absent,
+            (true, false) => RemoteState::Empty,
+            (true, true) => RemoteState::HasContent,
+        }
+    }
+
+    fn gh(args: &[&str]) -> Result<(bool, String, String), ForgeError> {
+        let out = std::process::Command::new("gh")
+            .args(args)
+            .output()
+            .map_err(|e| ForgeError::Failed {
+                what: format!("gh {}", args.join(" ")),
+                stderr: e.to_string(),
+            })?;
+        Ok((
+            out.status.success(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        ))
+    }
+
+    /// Distinguish "this is not there" from "we could not look".
+    ///
+    /// A `404` is an answer. Anything else — a `401`, a `403`, a network failure —
+    /// is a refusal to answer, and must never be reported as absence.
+    fn is_not_found(stderr: &str) -> bool {
+        stderr.contains("404") || stderr.contains("Not Found")
+    }
+
+    /// Whether `gh release view` failed because there is no such release.
+    ///
+    /// The same distinction this module draws for repositories, and drawn for
+    /// the same reason: "no release yet" means create one, while "we could not
+    /// look" must never be mistaken for it and quietly create a second.
+    #[must_use]
+    pub fn release_absent(stderr: &str) -> bool {
+        let lower = stderr.to_ascii_lowercase();
+        lower.contains("release not found") || lower.contains("no release found")
+    }
+
+    /// Recursively copy `from` into `to`, skipping any `.git` already present.
+    fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(to)?;
+        for entry in std::fs::read_dir(from)? {
+            let path = entry?.path();
+            let Some(name) = path.file_name() else {
+                continue;
             };
-            let state = match *state {
-                "OPEN" => ForgePrState::Open,
-                "MERGED" => ForgePrState::Merged,
-                "CLOSED" => ForgePrState::Closed,
-                _ => return None,
+            if name == ".git" {
+                continue;
+            }
+            let target = to.join(name);
+            if path.is_dir() {
+                Self::copy_tree(&path, &target)?;
+            } else {
+                std::fs::copy(&path, &target)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn count_files(dir: &Path) -> usize {
+        let mut n = 0;
+        let mut stack = vec![dir.to_path_buf()];
+        while let Some(d) = stack.pop() {
+            let Ok(entries) = std::fs::read_dir(&d) else {
+                continue;
             };
-            Some(ForgePr {
-                number: number.parse().ok()?,
-                branch: (*branch).to_string(),
-                state,
-                head: (*head).to_string(),
-                digest: (*digest != "-").then(|| (*digest).to_string()),
+            for e in entries.flatten() {
+                let p = e.path();
+                if p.file_name().is_some_and(|f| f == ".git") {
+                    continue;
+                }
+                if p.is_dir() {
+                    stack.push(p);
+                } else {
+                    n += 1;
+                }
+            }
+        }
+        n
+    }
+
+    /// Decide what a site push should do about Pages.
+    ///
+    /// The rule is "never take a served site away from its owner". A repository
+    /// with no Pages, or with Pages that has never built, is nobody's yet —
+    /// GitHub hands out a `build_type: "workflow"` default that waits on an
+    /// Actions workflow this project never writes, so a book pushed to a fresh
+    /// repository would 404 forever unless something repoints it. A repository
+    /// that is genuinely serving pages is left alone, whatever it is serving.
+    #[must_use]
+    pub fn pages_action(current: Option<&PagesState>, want_branch: &str) -> PagesAction {
+        match current {
+            None => PagesAction::Create,
+            Some(s) if !s.ever_built => PagesAction::Repoint,
+            Some(s) if s.build_type == "legacy" && s.branch.as_deref() == Some(want_branch) => {
+                PagesAction::BuildOnly
+            }
+            Some(s) => PagesAction::LeaveAlone {
+                serving: match (&s.branch, s.build_type.as_str()) {
+                    (_, "workflow") => "a GitHub Actions workflow".to_string(),
+                    (Some(b), _) => format!("branch `{b}`"),
+                    (None, t) => format!("`{t}`"),
+                },
+            },
+        }
+    }
+
+    /// The value of a top-level JSON string field, or `None` for `null`/absent.
+    ///
+    /// Three fields out of a twelve-field object do not justify pulling
+    /// `serde_json` into the base binary, where it is an optional dependency of
+    /// the preprocessor and nothing else.
+    fn json_str<'a>(body: &'a str, key: &str) -> Option<&'a str> {
+        let after = body.split(&format!("\"{key}\":")).nth(1)?.trim_start();
+        let rest = after.strip_prefix('"')?;
+        rest.split('"').next()
+    }
+
+    /// Read a `GET /repos/{repo}/pages` body into the three fields a decision needs.
+    ///
+    /// `source.branch` is read after the `"source"` key so a `branch` field
+    /// somewhere else in the object could never be mistaken for it.
+    #[must_use]
+    pub fn parse_pages_state(body: &str) -> PagesState {
+        let source = body.split("\"source\":").nth(1).unwrap_or("");
+        PagesState {
+            build_type: Self::json_str(body, "build_type")
+                .unwrap_or_default()
+                .to_string(),
+            branch: Self::json_str(source, "branch").map(str::to_string),
+            // `"status": null` is the state that matters: configured, never served.
+            ever_built: Self::json_str(body, "status").is_some(),
+        }
+    }
+
+    /// The `gh` arguments that point `repo`'s Pages at `branch`.
+    ///
+    /// `build_type=legacy` is "deploy from a branch". The default on a repository
+    /// nobody has configured is `workflow`, which waits for an Actions workflow
+    /// this project never writes and reads the wrong branch regardless.
+    ///
+    /// `create` chooses the verb: Pages that does not exist is `POST`ed into being,
+    /// Pages that does is `PUT` over. The payload is identical either way.
+    #[must_use]
+    pub fn pages_source_args(repo: &str, branch: &str, create: bool) -> Vec<String> {
+        vec![
+            "api".into(),
+            "-X".into(),
+            if create { "POST".into() } else { "PUT".into() },
+            format!("repos/{repo}/pages"),
+            "-f".into(),
+            "build_type=legacy".into(),
+            "-f".into(),
+            format!("source[branch]={branch}"),
+            "-f".into(),
+            "source[path]=/".into(),
+        ]
+    }
+
+    /// The `gh` arguments that ask for one Pages build.
+    ///
+    /// Pages builds on a *push* to its source branch, and Bower pushes the branch
+    /// before it can configure Pages — so the push that would have triggered the
+    /// first build has already happened by the time Pages is listening. Without
+    /// this the settings read correctly, the build list is empty, and the URL 404s
+    /// indefinitely. Later pushes need no such help.
+    #[must_use]
+    pub fn pages_build_args(repo: &str) -> Vec<String> {
+        vec![
+            "api".into(),
+            "-X".into(),
+            "POST".into(),
+            format!("repos/{repo}/pages/builds"),
+        ]
+    }
+
+    /// The arguments that push commit `src` to the remote ref `dst`, leased
+    /// against `lease` — what the remote held when Bower last looked, or the
+    /// commit Bower itself pushed there a moment ago (EPIC-09 Decision 21).
+    ///
+    /// `src` is a SHA, resolved in the built repository before the push, so a
+    /// tag name can never be misread as a branch. A ref that is not there yet
+    /// needs no force and has nothing to protect.
+    #[must_use]
+    pub fn push_ref_args(url: &str, src: &str, dst: &str, lease: Option<&str>) -> Vec<String> {
+        Self::push_args(url, &[(src, dst, lease)], false)
+    }
+
+    /// The arguments that force the staged site commit onto the remote `branch`.
+    ///
+    /// The branch is named only inside an explicit `HEAD:refs/heads/<branch>`
+    /// refspec, never as a bare argument: git reads a bare `--mirror` there as the
+    /// option, and a mirror push deletes every remote ref the staging repository
+    /// does not have — every branch and tag the book published. `plan_push`
+    /// refuses such a name before any forge call; this is the guard behind it.
+    #[must_use]
+    pub fn site_push_args(url: &str, branch: &str) -> Vec<String> {
+        vec![
+            "push".into(),
+            "--force".into(),
+            url.into(),
+            format!("HEAD:refs/heads/{branch}"),
+        ]
+    }
+
+    /// The arguments that push every `(sha, dst, lease)` in one atomic push
+    /// ([`Forge::push_refs`]): `--atomic`, one `--force-with-lease=<dst>:<lease>`
+    /// per ref that has a lease, in ref order, the URL, then one `<sha>:<dst>`
+    /// refspec per ref. As in [`ForgeCli::push_ref_args`], a ref with no lease is one the
+    /// remote does not have: no force, and no lease flag.
+    #[must_use]
+    pub fn push_refs_args(url: &str, refs: &[(&str, &str, Option<&str>)]) -> Vec<String> {
+        Self::push_args(url, refs, true)
+    }
+
+    /// [`push_ref_args`] and [`push_refs_args`]: one shape, with or without
+    /// `--atomic`.
+    fn push_args(url: &str, refs: &[(&str, &str, Option<&str>)], atomic: bool) -> Vec<String> {
+        let mut args = vec!["push".to_string()];
+        if atomic {
+            args.push("--atomic".into());
+        }
+        args.extend(
+            refs.iter().filter_map(|(_, dst, lease)| {
+                lease.map(|l| format!("--force-with-lease={dst}:{l}"))
+            }),
+        );
+        args.push(url.to_string());
+        args.extend(refs.iter().map(|(sha, dst, _)| format!("{sha}:{dst}")));
+        args
+    }
+
+    /// `git ls-remote --heads` output, as full ref → SHA. An empty repository
+    /// prints nothing, which is an empty map.
+    #[must_use]
+    pub fn parse_ls_remote(text: &str) -> BTreeMap<String, String> {
+        text.lines()
+            .filter_map(|l| {
+                let (sha, name) = l.split_once('\t')?;
+                Some((name.trim().to_string(), sha.trim().to_string()))
             })
-        })
+            .collect()
+    }
+
+    /// The `gh` arguments that list every PR against main, in any state.
+    #[must_use]
+    pub fn pr_list_args(repo: &str) -> Vec<String> {
+        [
+            "pr",
+            "list",
+            "-R",
+            repo,
+            "--base",
+            MAIN,
+            "--state",
+            "all",
+            "--limit",
+            "1000",
+            "--json",
+            "number,state,headRefName,headRefOid,body,isCrossRepository",
+            "--jq",
+            PR_LIST_JQ,
+        ]
+        .iter()
+        .map(ToString::to_string)
         .collect()
-}
+    }
 
-/// The PR number at the end of the URL `gh pr create` prints.
-#[must_use]
-pub fn pr_number_from_url(url: &str) -> Option<u64> {
-    let url = url.trim();
-    let (rest, number) = url.rsplit_once('/')?;
-    rest.ends_with("/pull").then(|| number.parse().ok())?
-}
+    /// Read [`PR_LIST_JQ`]'s lines. A line that does not have its shape is
+    /// skipped rather than guessed at.
+    #[must_use]
+    pub fn parse_pr_list(text: &str) -> Vec<ForgePr> {
+        text.lines()
+            .filter_map(|l| {
+                let f: Vec<&str> = l.split('\t').collect();
+                let [number, state, branch, head, digest] = f.as_slice() else {
+                    return None;
+                };
+                let state = match *state {
+                    "OPEN" => ForgePrState::Open,
+                    "MERGED" => ForgePrState::Merged,
+                    "CLOSED" => ForgePrState::Closed,
+                    _ => return None,
+                };
+                Some(ForgePr {
+                    number: number.parse().ok()?,
+                    branch: (*branch).to_string(),
+                    state,
+                    head: (*head).to_string(),
+                    digest: (*digest != "-").then(|| (*digest).to_string()),
+                })
+            })
+            .collect()
+    }
 
-/// The `gh` arguments that make `branch` the repository's default
-/// (EPIC-09 Decision 26).
-#[must_use]
-pub fn default_branch_args(repo: &str, branch: &str) -> Vec<String> {
-    vec![
-        "api".into(),
-        "-X".into(),
-        "PATCH".into(),
-        format!("repos/{repo}"),
-        "-f".into(),
-        format!("default_branch={branch}"),
-    ]
-}
+    /// The PR number at the end of the URL `gh pr create` prints.
+    #[must_use]
+    pub fn pr_number_from_url(url: &str) -> Option<u64> {
+        let url = url.trim();
+        let (rest, number) = url.rsplit_once('/')?;
+        rest.ends_with("/pull").then(|| number.parse().ok())?
+    }
 
-/// Run `git -C dir args…`: success, stdout, stderr.
-fn git_in(dir: &Path, args: &[String]) -> Result<(bool, String, String), ForgeError> {
-    let out = std::process::Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .output()
-        .map_err(|e| ForgeError::Failed {
-            what: format!("git {}", args.join(" ")),
-            stderr: e.to_string(),
-        })?;
-    Ok((
-        out.status.success(),
-        String::from_utf8_lossy(&out.stdout).into_owned(),
-        String::from_utf8_lossy(&out.stderr).into_owned(),
-    ))
-}
+    /// The `gh` arguments that make `branch` the repository's default
+    /// (EPIC-09 Decision 26).
+    #[must_use]
+    pub fn default_branch_args(repo: &str, branch: &str) -> Vec<String> {
+        vec![
+            "api".into(),
+            "-X".into(),
+            "PATCH".into(),
+            format!("repos/{repo}"),
+            "-f".into(),
+            format!("default_branch={branch}"),
+        ]
+    }
 
-/// Best-effort count for the report. A wrong count is cosmetic; refusing to
-/// report a successful push because counting failed would not be.
-fn count(dir: &Path, args: &[&str]) -> usize {
-    std::process::Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map_or(0, |o| {
-            let text = String::from_utf8_lossy(&o.stdout);
-            let trimmed = text.trim();
-            trimmed
-                .parse::<usize>()
-                .unwrap_or_else(|_| trimmed.lines().count())
-        })
+    /// Run `git -C dir args…`: success, stdout, stderr.
+    fn git_in(dir: &Path, args: &[String]) -> Result<(bool, String, String), ForgeError> {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .output()
+            .map_err(|e| ForgeError::Failed {
+                what: format!("git {}", args.join(" ")),
+                stderr: e.to_string(),
+            })?;
+        Ok((
+            out.status.success(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        ))
+    }
+
+    /// Best-effort count for the report. A wrong count is cosmetic; refusing to
+    /// report a successful push because counting failed would not be.
+    fn count(dir: &Path, args: &[&str]) -> usize {
+        std::process::Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map_or(0, |o| {
+                let text = String::from_utf8_lossy(&o.stdout);
+                let trimmed = text.trim();
+                trimmed
+                    .parse::<usize>()
+                    .unwrap_or_else(|_| trimmed.lines().count())
+            })
+    }
 }
 
 #[cfg(test)]
@@ -1520,15 +1536,19 @@ fn count(dir: &Path, args: &[&str]) -> usize {
 mod forge_tests {
     use super::*;
 
-    const URL: &str = "https://github.com/folkengine/rust4failures.git";
+    struct Fx;
 
-    fn pages(build_type: &str, branch: Option<&str>, ever_built: bool) -> PagesState {
-        PagesState {
-            build_type: build_type.to_string(),
-            branch: branch.map(str::to_string),
-            ever_built,
+    impl Fx {
+        fn pages(build_type: &str, branch: Option<&str>, ever_built: bool) -> PagesState {
+            PagesState {
+                build_type: build_type.to_string(),
+                branch: branch.map(str::to_string),
+                ever_built,
+            }
         }
     }
+
+    const URL: &str = "https://github.com/folkengine/rust4failures.git";
 
     // The two responses `folkengine/rust4failures` actually returned on
     // 5 September 2026, before and after its Pages source was corrected.
@@ -1540,7 +1560,7 @@ mod forge_tests {
         // The one rule that could cost somebody something. A repository with a
         // live site keeps it, and `enable_pages` must not have written.
         let mut f = FakeForge::new(RemoteState::HasContent, None);
-        f.pages = Some(parse_pages_state(PAGES_FIXED));
+        f.pages = Some(ForgeCli::parse_pages_state(PAGES_FIXED));
         // Serving `gh-pages` already; we want `docs`. Someone else's site.
         let got = f.enable_pages("o/r", "docs").unwrap();
         assert!(matches!(got, PagesAction::LeaveAlone { .. }), "{got:?}");
@@ -1554,7 +1574,7 @@ mod forge_tests {
     #[test]
     fn enable_pages__repoints_a_repository_that_never_served() {
         let mut f = FakeForge::new(RemoteState::HasContent, None);
-        f.pages = Some(parse_pages_state(PAGES_BROKEN));
+        f.pages = Some(ForgeCli::parse_pages_state(PAGES_BROKEN));
         assert_eq!(
             f.enable_pages("o/r", "gh-pages").unwrap(),
             PagesAction::Repoint
@@ -1564,7 +1584,7 @@ mod forge_tests {
 
     #[test]
     fn parse_pages_state__reads_the_response_that_was_404ing() {
-        let got = parse_pages_state(PAGES_BROKEN);
+        let got = ForgeCli::parse_pages_state(PAGES_BROKEN);
         assert_eq!(got.build_type, "workflow");
         assert_eq!(got.branch.as_deref(), Some("main"));
         assert!(!got.ever_built, "`status: null` is not a build");
@@ -1572,7 +1592,7 @@ mod forge_tests {
 
     #[test]
     fn parse_pages_state__reads_the_response_that_was_serving() {
-        let got = parse_pages_state(PAGES_FIXED);
+        let got = ForgeCli::parse_pages_state(PAGES_FIXED);
         assert_eq!(got.build_type, "legacy");
         assert_eq!(got.branch.as_deref(), Some("gh-pages"));
         assert!(got.ever_built);
@@ -1583,18 +1603,21 @@ mod forge_tests {
         // The whole point, stated once: the broken repository gets repointed,
         // the working one is only asked to build.
         assert_eq!(
-            pages_action(Some(&parse_pages_state(PAGES_BROKEN)), "gh-pages"),
+            ForgeCli::pages_action(Some(&ForgeCli::parse_pages_state(PAGES_BROKEN)), "gh-pages"),
             PagesAction::Repoint
         );
         assert_eq!(
-            pages_action(Some(&parse_pages_state(PAGES_FIXED)), "gh-pages"),
+            ForgeCli::pages_action(Some(&ForgeCli::parse_pages_state(PAGES_FIXED)), "gh-pages"),
             PagesAction::BuildOnly
         );
     }
 
     #[test]
     fn pages_action__no_pages_at_all_is_created() {
-        assert_eq!(pages_action(None, "gh-pages"), PagesAction::Create);
+        assert_eq!(
+            ForgeCli::pages_action(None, "gh-pages"),
+            PagesAction::Create
+        );
     }
 
     #[test]
@@ -1603,15 +1626,18 @@ mod forge_tests {
         // out `build_type: "workflow"` pointing at `main`, `status` was null,
         // and the build list was empty. Nothing was being served, so nothing
         // could be taken away — and leaving it alone would 404 forever.
-        let found = pages("workflow", Some("main"), false);
-        assert_eq!(pages_action(Some(&found), "gh-pages"), PagesAction::Repoint);
+        let found = Fx::pages("workflow", Some("main"), false);
+        assert_eq!(
+            ForgeCli::pages_action(Some(&found), "gh-pages"),
+            PagesAction::Repoint
+        );
     }
 
     #[test]
     fn pages_action__already_pointed_here_only_needs_a_build() {
-        let found = pages("legacy", Some("gh-pages"), true);
+        let found = Fx::pages("legacy", Some("gh-pages"), true);
         assert_eq!(
-            pages_action(Some(&found), "gh-pages"),
+            ForgeCli::pages_action(Some(&found), "gh-pages"),
             PagesAction::BuildOnly
         );
     }
@@ -1620,14 +1646,17 @@ mod forge_tests {
     fn pages_action__a_site_someone_is_serving_is_never_touched() {
         // The rule that matters. A repository publishing something real keeps
         // publishing it, whatever Bower would have preferred.
-        let workflow = pages("workflow", Some("main"), true);
-        let PagesAction::LeaveAlone { serving } = pages_action(Some(&workflow), "gh-pages") else {
+        let workflow = Fx::pages("workflow", Some("main"), true);
+        let PagesAction::LeaveAlone { serving } =
+            ForgeCli::pages_action(Some(&workflow), "gh-pages")
+        else {
             panic!("a served site must be left alone");
         };
         assert!(serving.contains("workflow"), "{serving}");
 
-        let other_branch = pages("legacy", Some("docs"), true);
-        let PagesAction::LeaveAlone { serving } = pages_action(Some(&other_branch), "gh-pages")
+        let other_branch = Fx::pages("legacy", Some("docs"), true);
+        let PagesAction::LeaveAlone { serving } =
+            ForgeCli::pages_action(Some(&other_branch), "gh-pages")
         else {
             panic!("a served site must be left alone");
         };
@@ -1638,7 +1667,7 @@ mod forge_tests {
     fn pages_source_args__match_the_call_that_actually_worked() {
         // Verified by hand against a real repository before this was written.
         assert_eq!(
-            pages_source_args("folkengine/rust4failures", "gh-pages", false),
+            ForgeCli::pages_source_args("folkengine/rust4failures", "gh-pages", false),
             vec![
                 "api",
                 "-X",
@@ -1656,20 +1685,20 @@ mod forge_tests {
 
     #[test]
     fn pages_source_args__creating_posts_instead_of_putting() {
-        let create = pages_source_args("o/r", "gh-pages", true);
+        let create = ForgeCli::pages_source_args("o/r", "gh-pages", true);
         assert!(create.contains(&"POST".to_string()), "{create:?}");
         assert!(!create.contains(&"PUT".to_string()), "{create:?}");
         // The payload does not change with the verb.
         assert_eq!(
             &create[3..],
-            &pages_source_args("o/r", "gh-pages", false)[3..]
+            &ForgeCli::pages_source_args("o/r", "gh-pages", false)[3..]
         );
     }
 
     #[test]
     fn pages_build_args__ask_for_one_build() {
         assert_eq!(
-            pages_build_args("folkengine/rust4failures"),
+            ForgeCli::pages_build_args("folkengine/rust4failures"),
             vec![
                 "api",
                 "-X",
@@ -1682,7 +1711,7 @@ mod forge_tests {
     #[test]
     fn remote_url__is_https() {
         assert_eq!(
-            remote_url("ImperialBower/hello-playbook"),
+            ForgeCli::remote_url("ImperialBower/hello-playbook"),
             "https://github.com/ImperialBower/hello-playbook.git"
         );
     }
@@ -1691,25 +1720,27 @@ mod forge_tests {
     fn state_from__separates_absent_from_empty() {
         // GitHub answers 409 for an empty repository's commits, which is not
         // the same as the repository not being there.
-        assert_eq!(state_from(false, false), RemoteState::Absent);
-        assert_eq!(state_from(true, false), RemoteState::Empty);
-        assert_eq!(state_from(true, true), RemoteState::HasContent);
+        assert_eq!(ForgeCli::state_from(false, false), RemoteState::Absent);
+        assert_eq!(ForgeCli::state_from(true, false), RemoteState::Empty);
+        assert_eq!(ForgeCli::state_from(true, true), RemoteState::HasContent);
     }
 
     #[test]
     fn is_not_found__only_for_404() {
-        assert!(is_not_found("gh: Not Found (HTTP 404)"));
+        assert!(ForgeCli::is_not_found("gh: Not Found (HTTP 404)"));
         // A 401 means we could not look. Reporting that as absence would let
         // an expired token look like an empty remote, and an empty remote is
         // safe to overwrite.
-        assert!(!is_not_found("gh: HTTP 401: Bad credentials"));
-        assert!(!is_not_found("dial tcp: lookup github.com: no such host"));
+        assert!(!ForgeCli::is_not_found("gh: HTTP 401: Bad credentials"));
+        assert!(!ForgeCli::is_not_found(
+            "dial tcp: lookup github.com: no such host"
+        ));
     }
 
     #[test]
     fn push_ref_args__lease_against_the_value_read() {
         assert_eq!(
-            push_ref_args(URL, "abc123", "refs/heads/main", Some("def456")),
+            ForgeCli::push_ref_args(URL, "abc123", "refs/heads/main", Some("def456")),
             [
                 "push",
                 "--force-with-lease=refs/heads/main:def456",
@@ -1721,14 +1752,14 @@ mod forge_tests {
 
     #[test]
     fn push_ref_args__a_ref_that_is_not_there_forces_nothing() {
-        let args = push_ref_args(URL, "abc123", "refs/heads/try/x", None);
+        let args = ForgeCli::push_ref_args(URL, "abc123", "refs/heads/try/x", None);
         assert_eq!(args, ["push", URL, "abc123:refs/heads/try/x"]);
         assert!(!args.iter().any(|a| a.contains("force")), "{args:?}");
     }
 
     #[test]
     fn push_refs_args__one_atomic_push_with_a_lease_per_leased_ref() {
-        let args = push_refs_args(
+        let args = ForgeCli::push_refs_args(
             URL,
             &[
                 ("aaa111", "refs/heads/try/x", None),
@@ -1760,12 +1791,12 @@ mod forge_tests {
     #[test]
     fn site_push_args__name_the_branch_only_inside_a_refspec() {
         assert_eq!(
-            site_push_args(URL, "gh-pages"),
+            ForgeCli::site_push_args(URL, "gh-pages"),
             ["push", "--force", URL, "HEAD:refs/heads/gh-pages"]
         );
         // The guard behind the plan-time refusal: even a name git would read
         // as `--mirror` reaches git only as the right-hand side of a refspec.
-        let args = site_push_args(URL, "--mirror");
+        let args = ForgeCli::site_push_args(URL, "--mirror");
         assert_eq!(
             args.last().map(String::as_str),
             Some("HEAD:refs/heads/--mirror")
@@ -1776,12 +1807,12 @@ mod forge_tests {
     #[test]
     fn parse_ls_remote__reads_every_head() {
         let text = "1111111111111111111111111111111111111111\trefs/heads/main\n2222222222222222222222222222222222222222\trefs/heads/try/shout\n";
-        let heads = parse_ls_remote(text);
+        let heads = ForgeCli::parse_ls_remote(text);
         assert_eq!(heads.len(), 2);
         assert_eq!(heads["refs/heads/main"], "1".repeat(40));
         assert_eq!(heads["refs/heads/try/shout"], "2".repeat(40));
         assert!(
-            parse_ls_remote("").is_empty(),
+            ForgeCli::parse_ls_remote("").is_empty(),
             "an empty repository has no heads"
         );
     }
@@ -1791,7 +1822,7 @@ mod forge_tests {
         let text = "1111111111111111111111111111111111111111\trefs/tags/step-001-kata\n\
                     2222222222222222222222222222222222222222\trefs/tags/step-001-kata^{}\n\
                     3333333333333333333333333333333333333333\trefs/tags/v0.1.0\n";
-        let tags = GitHubForge::peel_tags(parse_ls_remote(text));
+        let tags = GitHubForge::peel_tags(ForgeCli::parse_ls_remote(text));
         assert_eq!(tags.len(), 2, "{tags:?}");
         assert_eq!(tags["refs/tags/step-001-kata"], "2".repeat(40));
         assert_eq!(
@@ -1803,7 +1834,7 @@ mod forge_tests {
 
     #[test]
     fn pr_list_args__ask_for_every_state_against_main() {
-        let args = pr_list_args("o/n");
+        let args = ForgeCli::pr_list_args("o/n");
         assert_eq!(&args[..5], ["pr", "list", "-R", "o/n", "--base"]);
         assert!(args.contains(&"main".to_string()), "{args:?}");
         assert!(args.windows(2).any(|w| w == ["--state", "all"]), "{args:?}");
@@ -1833,7 +1864,7 @@ mod forge_tests {
             "3\tOPEN\ttry/abandon\t2c754e9e638914b95dadaf478990a9c084b19d6f\t0123456789abcdef\n",
             "1\tCLOSED\ttry/old\tb907fbfa529ed2c9dc1133728fb94ca7f9b04b3f\t-\n",
         );
-        let prs = parse_pr_list(text);
+        let prs = ForgeCli::parse_pr_list(text);
         assert_eq!(prs.len(), 3);
         assert_eq!(prs[0].number, 4);
         assert_eq!(prs[0].state, ForgePrState::Merged);
@@ -1844,25 +1875,28 @@ mod forge_tests {
         assert_eq!(prs[2].state, ForgePrState::Closed);
         // A line that is not ours is skipped, never guessed at.
         assert!(
-            parse_pr_list("garbage\n").is_empty(),
+            ForgeCli::parse_pr_list("garbage\n").is_empty(),
             "{:?}",
-            parse_pr_list("garbage\n")
+            ForgeCli::parse_pr_list("garbage\n")
         );
     }
 
     #[test]
     fn pr_number_from_url__reads_the_last_segment() {
         assert_eq!(
-            pr_number_from_url("https://github.com/o/n/pull/42\n"),
+            ForgeCli::pr_number_from_url("https://github.com/o/n/pull/42\n"),
             Some(42)
         );
-        assert_eq!(pr_number_from_url("https://github.com/o/n/issues"), None);
+        assert_eq!(
+            ForgeCli::pr_number_from_url("https://github.com/o/n/issues"),
+            None
+        );
     }
 
     #[test]
     fn default_branch_args__patch_the_repository() {
         assert_eq!(
-            default_branch_args("o/n", "main"),
+            ForgeCli::default_branch_args("o/n", "main"),
             [
                 "api",
                 "-X",

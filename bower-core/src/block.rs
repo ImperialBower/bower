@@ -6,7 +6,7 @@
 //! someone else's code block (say, a chapter of the book showing Bower's
 //! own syntax) is never parsed as one.
 
-use crate::branch::branch_name_problem;
+use crate::branch::BranchSummary;
 use crate::directive::{Capture, Directive, Expect, Op};
 use crate::source::{BookSource, Chapter, Location, RepoCatalog, RepoName};
 use crate::{BowerError, Errors};
@@ -455,7 +455,7 @@ impl Fence {
     /// Where the fence after `from` opens and closes, blank lines between allowed:
     /// `Some((opener, closer))`, with `closer == None` when it never closes, or
     /// `None` when no fence follows. The one scanner behind `capture_block` and
-    /// `capture::rewrite`.
+    /// `capture::Recorded::rewrite`.
     pub(crate) fn span(lines: &[&str], from: usize) -> Option<(usize, Option<usize>)> {
         let mut j = from;
         while j < lines.len() && lines[j].trim().is_empty() {
@@ -638,7 +638,7 @@ impl Block {
         // Checked where the name is written, so the error points at the typo and
         // not at whichever step first trips over it (Decision 6).
         for name in [&directive.branch, &directive.merge].into_iter().flatten() {
-            if let Some(reason) = branch_name_problem(name) {
+            if let Some(reason) = BranchSummary::branch_name_problem(name) {
                 errors.push(BowerError::InvalidBranchName {
                     loc: loc.clone(),
                     name: name.clone(),

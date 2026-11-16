@@ -28,20 +28,20 @@ use proptest::prelude::*;
 
 proptest! {
     #[test]
-    fn generated_books_plan_cleanly((book, catalog) in arb_book()) {
+    fn generated_books_plan_cleanly((book, catalog) in Generators::arb_book()) {
         let result = BookPlan::resolve(&book, &catalog);
         prop_assert!(result.is_ok(), "generated book failed:\n{}", result.unwrap_err());
     }
 
     #[test]
-    fn plan_is_deterministic((book, catalog) in arb_book()) {
+    fn plan_is_deterministic((book, catalog) in Generators::arb_book()) {
         let a = BookPlan::resolve(&book, &catalog).unwrap();
         let b = BookPlan::resolve(&book, &catalog).unwrap();
         prop_assert_eq!(a, b);
     }
 
     #[test]
-    fn line_map_is_exact((book, catalog) in arb_book()) {
+    fn line_map_is_exact((book, catalog) in Generators::arb_book()) {
         let p = BookPlan::resolve(&book, &catalog).unwrap();
         for repo in &p.repos {
             for step in &repo.steps {
@@ -62,7 +62,7 @@ proptest! {
     }
 
     #[test]
-    fn lock_text_is_deterministic((book, catalog) in arb_book()) {
+    fn lock_text_is_deterministic((book, catalog) in Generators::arb_book()) {
         let a = BookPlan::resolve(&book, &catalog).unwrap().lock_text();
         let b = BookPlan::resolve(&book, &catalog).unwrap().lock_text();
         prop_assert_eq!(a, b);
@@ -102,8 +102,8 @@ proptest! {
 
     #[test]
     fn plan_ignores_parts(
-        (book, catalog, parts) in arb_book().prop_flat_map(|(book, catalog)| {
-            let parts = arb_parts(&book);
+        (book, catalog, parts) in Generators::arb_book().prop_flat_map(|(book, catalog)| {
+            let parts = Generators::arb_parts(&book);
             (Just(book), Just(catalog), parts)
         })
     ) {
@@ -115,14 +115,14 @@ proptest! {
     }
 
     #[test]
-    fn normalize_is_idempotent(raw in arb_raw_output()) {
-        let once = normalize(&raw, &Scrub::default());
-        let twice = normalize(&once.join("\n"), &Scrub::default());
+    fn normalize_is_idempotent(raw in Generators::arb_raw_output()) {
+        let once = Recorded::normalize(&raw, &Scrub::default());
+        let twice = Recorded::normalize(&once.join("\n"), &Scrub::default());
         prop_assert_eq!(once, twice);
     }
 
     #[test]
-    fn normalize_ignores_ansi_and_crlf(lines in arb_plain_lines()) {
+    fn normalize_ignores_ansi_and_crlf(lines in Generators::arb_plain_lines()) {
         let plain = lines.join("\n");
         let dressed = lines
             .iter()
@@ -130,14 +130,14 @@ proptest! {
             .collect::<Vec<_>>()
             .join("\r\n");
         prop_assert_eq!(
-            normalize(&dressed, &Scrub::default()),
-            normalize(&plain, &Scrub::default())
+            Recorded::normalize(&dressed, &Scrub::default()),
+            Recorded::normalize(&plain, &Scrub::default())
         );
     }
 
     #[test]
-    fn rewrite_round_trips_through_plan(raw in arb_raw_output()) {
-        let live = normalize(&raw, &Scrub::default());
+    fn rewrite_round_trips_through_plan(raw in Generators::arb_raw_output()) {
+        let live = Recorded::normalize(&raw, &Scrub::default());
         // Line 8 is the output directive.
         let chapter = concat!(
             "# Out\n\n",
@@ -145,7 +145,7 @@ proptest! {
             "<!-- bower repo=\"gen\" output=\"check\" -->\n```text\n```\n\n",
             "The end.\n",
         );
-        let text = rewrite(chapter, 8, &live);
+        let text = Recorded::rewrite(chapter, 8, &live);
         let book = BookSource::from_chapters(vec![Chapter::new("out.md", &text)]);
         let p = BookPlan::resolve(&book, &RepoCatalog::from_names(&["gen"])).unwrap();
         prop_assert_eq!(&p.repos[0].steps[0].outputs[0].lines, &live);
@@ -153,28 +153,28 @@ proptest! {
 
     #[test]
     fn rewrite_touches_nothing_outside_the_fence(
-        live in arb_plain_lines(),
-        before in arb_words(),
-        after in arb_words(),
+        live in Generators::arb_plain_lines(),
+        before in Generators::arb_words(),
+        after in Generators::arb_words(),
     ) {
         let head: String = before.iter().map(|l| format!("{l}\n")).collect::<String>()
             + "<!-- bower repo=\"gen\" output=\"check\" -->\n";
         let tail: String = "\n".to_string()
             + &after.iter().map(|l| format!("{l}\n")).collect::<String>();
         let text = format!("{head}```text\nold\n```{tail}");
-        let out = rewrite(&text, before.len() + 1, &live);
+        let out = Recorded::rewrite(&text, before.len() + 1, &live);
         prop_assert!(out.starts_with(&head), "{out}");
         prop_assert!(out.ends_with(&tail), "{out}");
     }
 
     #[test]
-    fn generated_branch_books_plan_cleanly((book, catalog) in arb_branch_book()) {
+    fn generated_branch_books_plan_cleanly((book, catalog) in Generators::arb_branch_book()) {
         let result = BookPlan::resolve(&book, &catalog);
         prop_assert!(result.is_ok(), "generated book failed:\n{}", result.unwrap_err());
     }
 
     #[test]
-    fn a_merge_with_nothing_new_on_main_is_the_branch_head((book, catalog) in arb_branch_book()) {
+    fn a_merge_with_nothing_new_on_main_is_the_branch_head((book, catalog) in Generators::arb_branch_book()) {
         let p = BookPlan::resolve(&book, &catalog).unwrap();
         let repo = &p.repos[0];
         let side = &repo.branches[0];
@@ -189,7 +189,7 @@ proptest! {
     }
 
     #[test]
-    fn every_parent_comes_before_its_child((book, catalog) in arb_branch_book()) {
+    fn every_parent_comes_before_its_child((book, catalog) in Generators::arb_branch_book()) {
         let p = BookPlan::resolve(&book, &catalog).unwrap();
         for s in &p.repos[0].steps {
             prop_assert!(!s.parents.is_empty());
@@ -200,7 +200,7 @@ proptest! {
     }
 
     #[test]
-    fn a_branch_head_is_the_last_step_on_its_line((book, catalog) in arb_branch_book()) {
+    fn a_branch_head_is_the_last_step_on_its_line((book, catalog) in Generators::arb_branch_book()) {
         let p = BookPlan::resolve(&book, &catalog).unwrap();
         let repo = &p.repos[0];
         for b in &repo.branches {
@@ -217,7 +217,7 @@ proptest! {
 
 #[test]
 fn line_map_is_exact_on_the_fixture_corpus() {
-    for f in fixtures::valid() {
+    for f in fixtures::Fixture::valid() {
         let p = BookPlan::resolve(&f.book, &f.catalog).unwrap();
         for repo in &p.repos {
             for step in &repo.steps {

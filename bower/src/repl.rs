@@ -16,10 +16,10 @@ use std::path::{Path, PathBuf};
 use bower_core::prelude::{BookPlan, Capture, CapturedOutput, PlannedStep, ReplCell};
 
 use crate::config::{BookConfig, LinkTemplates};
-use crate::materialize::{Blobs, blobs_of, check_path, read_dir_recursive, write_tree_to_disk};
+use crate::materialize::{Blobs, Materialize};
 use crate::publish::{AssetSource, RenderAsset, Target};
 use crate::render::StepText;
-use crate::verify::{DEFAULT_TIMEOUT, TOOLCHAIN_PROBE, run_tree};
+use crate::verify::{DEFAULT_TIMEOUT, TOOLCHAIN_PROBE, Verifier};
 
 /// The REPL control's render and build.
 pub struct Repl;
@@ -114,7 +114,7 @@ impl Repl {
     ) -> Result<Vec<RenderAsset>, String> {
         match target {
             Target::Html => {
-                let work = crate::verify::default_work_dir(book_root).join(Self::DIR);
+                let work = crate::verify::Verifier::default_work_dir(book_root).join(Self::DIR);
                 Self::build(plan, config, book_root, &work)
             }
             Target::Epub | Target::Pdf => Ok(Vec::new()),
@@ -152,15 +152,15 @@ impl Repl {
             if steps.is_empty() {
                 continue;
             }
-            check_path(name).map_err(|e| e.to_string())?;
+            Materialize::check_path(name).map_err(|e| e.to_string())?;
             let scaffolding = match &cfg.template {
-                Some(dir) => read_dir_recursive(&book_root.join(dir))
+                Some(dir) => Materialize::read_dir_recursive(&book_root.join(dir))
                     .map_err(|e| format!("cannot read {}: {e}", dir.display()))?,
                 None => Blobs::new(),
             };
             for step in steps {
                 let mut blobs = scaffolding.clone();
-                blobs.extend(blobs_of(&step.tree));
+                blobs.extend(Materialize::blobs_of(&step.tree));
                 let dir = Self::module_dir(name, step);
                 let built = Self::build_one(command, &blobs, cfg, work, &dir)
                     .map_err(|why| format!("{}: {why}", step.repls[0].loc))?;
@@ -193,11 +193,12 @@ impl Repl {
                     .map_err(|e| format!("cannot clear {}: {e}", d.display()))?;
             }
         }
-        write_tree_to_disk(&tree, blobs).map_err(|e| format!("cannot write the tree: {e}"))?;
+        Materialize::write_tree_to_disk(&tree, blobs)
+            .map_err(|e| format!("cannot write the tree: {e}"))?;
         std::fs::create_dir_all(&built)
             .map_err(|e| format!("cannot create {}: {e}", built.display()))?;
         let cmd = command.replace("{out}", &built.display().to_string());
-        let ran = run_tree(
+        let ran = Verifier::run_tree(
             &tree,
             &work.join("target"),
             blobs,
@@ -305,35 +306,49 @@ mod repl_tests {
     use bower_core::prelude::{BookPlan, Location, RepoCatalog};
     use bower_core::source::{BookSource, Chapter};
 
+    struct Fx;
+
+    impl Fx {
+        fn planned() -> BookPlan {
+            let book = BookSource::from_chapters(vec![Chapter::new("src/sub/ch.md", CH)]);
+            BookPlan::resolve(&book, &RepoCatalog::from_names(&["r"])).unwrap()
+        }
+
+        fn rendered(target: Target, with_script: bool) -> String {
+            let p = Self::planned();
+            let step = &p.repos[0].steps[0];
+            Repl::render(
+                "src/sub/ch.md",
+                "r",
+                step,
+                &step.repls[0],
+                None,
+                target,
+                with_script,
+            )
+            .join("\n")
+        }
+
+        fn scratch(case: &str) -> PathBuf {
+            let dir = std::env::temp_dir()
+                .join("bower-repl-tests")
+                .join(case)
+                .join(std::process::id().to_string());
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            dir
+        }
+    }
+
     const CH: &str = concat!(
         "<!-- bower repo=\"r\" step=\"s\" file=\"a.rs\" -->\n```rust\nx\n```\n",
         "<!-- bower repo=\"r\" repl=\"cargo run -q --example repl\" -->\n",
         "```text\n> <Ada>\nHello, <Ada>!\n```\n",
     );
 
-    fn planned() -> BookPlan {
-        let book = BookSource::from_chapters(vec![Chapter::new("src/sub/ch.md", CH)]);
-        BookPlan::resolve(&book, &RepoCatalog::from_names(&["r"])).unwrap()
-    }
-
-    fn rendered(target: Target, with_script: bool) -> String {
-        let p = planned();
-        let step = &p.repos[0].steps[0];
-        Repl::render(
-            "src/sub/ch.md",
-            "r",
-            step,
-            &step.repls[0],
-            None,
-            target,
-            with_script,
-        )
-        .join("\n")
-    }
-
     #[test]
     fn render__html_is_a_control_over_the_escaped_transcript() {
-        let html = rendered(Target::Html, true);
+        let html = Fx::rendered(Target::Html, true);
         assert!(
             html.contains(r#"<div class="bower-repl" data-module="../repl/r/001/session.js" data-prompt="&gt;">"#),
             "{html}"
@@ -354,18 +369,18 @@ mod repl_tests {
 
     #[test]
     fn render__html_carries_the_prompt() {
-        let html = rendered(Target::Html, true);
+        let html = Fx::rendered(Target::Html, true);
         assert!(html.contains(r#" data-prompt="&gt;">"#), "{html}");
     }
 
     #[test]
     fn render__the_script_loads_once() {
-        assert!(!rendered(Target::Html, false).contains("<script"));
+        assert!(!Fx::rendered(Target::Html, false).contains("<script"));
     }
 
     #[test]
     fn render__paper_is_the_transcript_as_text() {
-        let epub = rendered(Target::Epub, true);
+        let epub = Fx::rendered(Target::Epub, true);
         assert!(
             epub.ends_with("```text\n> <Ada>\nHello, <Ada>!\n```"),
             "{epub}"
@@ -373,19 +388,9 @@ mod repl_tests {
         assert!(!epub.contains("bower-repl"), "{epub}");
     }
 
-    fn scratch(case: &str) -> PathBuf {
-        let dir = std::env::temp_dir()
-            .join("bower-repl-tests")
-            .join(case)
-            .join(std::process::id().to_string());
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
     #[test]
     fn collect__publishes_every_file_and_the_entry_as_session_js() {
-        let dir = scratch("collect");
+        let dir = Fx::scratch("collect");
         std::fs::write(dir.join("hello.js"), "export class Session {}").unwrap();
         std::fs::write(dir.join("hello_bg.wasm"), b"\0asm").unwrap();
         std::fs::write(dir.join(".gitignore"), "*").unwrap();
@@ -403,7 +408,7 @@ mod repl_tests {
 
     #[test]
     fn collect__a_module_without_session_is_refused() {
-        let dir = scratch("no-session");
+        let dir = Fx::scratch("no-session");
         std::fs::write(dir.join("hello.js"), "export class Other {}").unwrap();
         let err = Repl::collect(&dir, "repl/r/001").unwrap_err();
         assert!(err.contains("does not export `Session`"), "{err}");
@@ -411,7 +416,7 @@ mod repl_tests {
 
     #[test]
     fn collect__no_module_is_refused() {
-        let dir = scratch("empty");
+        let dir = Fx::scratch("empty");
         assert!(Repl::collect(&dir, "repl/r/001").is_err());
     }
 
@@ -423,8 +428,8 @@ mod repl_tests {
             "[repos.r]\n",
         ))
         .unwrap();
-        let work = scratch("no-build");
-        let assets = Repl::build(&planned(), &cfg, &work, &work).unwrap();
+        let work = Fx::scratch("no-build");
+        let assets = Repl::build(&Fx::planned(), &cfg, &work, &work).unwrap();
         assert_eq!(assets.len(), 0);
     }
 
@@ -447,7 +452,7 @@ mod repl_tests {
             "[repos.r]\nrepl_build = \"sh build.sh {out}\"\n",
         ))
         .unwrap();
-        let work = scratch("build");
+        let work = Fx::scratch("build");
         let assets = Repl::build(&p, &cfg, &work, &work).unwrap();
         let rels: Vec<&str> = assets.iter().map(|a| a.rel.as_str()).collect();
         assert_eq!(
@@ -474,7 +479,7 @@ mod repl_tests {
             "[repos.r]\nrepl_build = \"false\"\n",
         ))
         .unwrap();
-        let work = scratch("fail");
+        let work = Fx::scratch("fail");
         let err = Repl::build(&p, &cfg, &work, &work).unwrap_err();
         assert!(
             err.starts_with("src/ch.md:5: repl_build `false` failed"),

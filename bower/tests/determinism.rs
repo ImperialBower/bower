@@ -13,80 +13,15 @@ use std::process::Command;
 
 use bower_testkit::fixtures::{HELLO_PLAYBOOK_FINAL_PATHS, HELLO_PLAYBOOK_TAGS};
 
-fn book_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("books")
-        .join("hello-playbook")
-}
-
-/// A scratch directory unique to this case, removed on entry so every run
-/// starts from nothing.
-fn scratch(case: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("bower-determinism-{case}"));
-    let _ = std::fs::remove_dir_all(&dir);
-    dir
-}
-
-/// Run `bower build` and return the HEAD id it reports.
-fn build(out: &Path) -> String {
-    build_from(&book_root(), out)
-}
-
-/// `build`, for any book.
-fn build_from(book: &Path, out: &Path) -> String {
-    let output = Command::new(env!("CARGO_BIN_EXE_bower"))
-        .arg("--book")
-        .arg(book)
-        .arg("build")
-        .arg("-o")
-        .arg(out)
-        .output()
-        .expect("the bower binary must run");
-
-    assert!(
-        output.status.success(),
-        "bower build failed:\n{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let head = stdout
-        .split("HEAD ")
-        .nth(1)
-        .and_then(|rest| rest.split_whitespace().next())
-        .expect("build must report a HEAD id");
-    assert_eq!(head.len(), 40, "a HEAD id is 40 hex characters: {head}");
-    head.to_string()
-}
-
-/// Copy a book, leaving out mdBook's render output, which is not part of it.
-fn copy_dir(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap();
-    for entry in std::fs::read_dir(from).unwrap() {
-        let path = entry.unwrap().path();
-        let name = path.file_name().unwrap();
-        if name == "book" {
-            continue;
-        }
-        let target = to.join(name);
-        if path.is_dir() {
-            copy_dir(&path, &target);
-        } else {
-            std::fs::copy(&path, &target).unwrap();
-        }
-    }
-}
-
 /// Recording an output rewrites a fence, which moves every later line of its
 /// chapter. Commits name steps by id, never by line, so no SHA may move
 /// (EPIC-11 Decision 9, exit criterion 5). No compiler needed: any new fence
 /// body proves it.
 #[test]
 fn replay__recording_an_output_moves_no_sha() {
-    let book = scratch("sha-book");
-    copy_dir(&book_root(), &book);
-    let before = build_from(&book, &scratch("sha-before"));
+    let book = Fx::scratch("sha-book");
+    Fx::copy_dir(&Fx::book_root(), &book);
+    let before = Fx::build_from(&book, &Fx::scratch("sha-before"));
 
     let chapter = book
         .join("src")
@@ -101,68 +36,37 @@ fn replay__recording_an_output_moves_no_sha() {
         .iter()
         .map(ToString::to_string)
         .collect();
-    std::fs::write(&chapter, bower_core::prelude::rewrite(&text, line, &longer)).unwrap();
+    std::fs::write(
+        &chapter,
+        bower_core::prelude::Recorded::rewrite(&text, line, &longer),
+    )
+    .unwrap();
 
-    let after = build_from(&book, &scratch("sha-after"));
+    let after = Fx::build_from(&book, &Fx::scratch("sha-after"));
     assert_eq!(before, after, "a fence body is not part of any commit");
-}
-
-/// Loose refs under `.git/refs/tags`, read from disk rather than through a git
-/// library, so the test cannot share a bug with the code it checks.
-fn tags(out: &Path) -> BTreeSet<String> {
-    let dir = out.join(".git").join("refs").join("tags");
-    std::fs::read_dir(&dir)
-        .expect("a replayed repo has tags")
-        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-        .collect()
-}
-
-/// Every file in the working tree, `.git` excluded, repo-relative.
-fn worktree_files(out: &Path) -> BTreeSet<String> {
-    let mut found = BTreeSet::new();
-    let mut stack = vec![out.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        for entry in std::fs::read_dir(&dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.file_name().is_some_and(|n| n == ".git") {
-                continue;
-            }
-            if path.is_dir() {
-                stack.push(path);
-            } else {
-                found.insert(
-                    path.strip_prefix(out)
-                        .unwrap()
-                        .to_string_lossy()
-                        .replace('\\', "/"),
-                );
-            }
-        }
-    }
-    found
 }
 
 #[test]
 fn hello_playbook_is_byte_identical_across_runs() {
-    let a = scratch("run-a");
-    let b = scratch("run-b");
+    let a = Fx::scratch("run-a");
+    let b = Fx::scratch("run-b");
 
-    let head_a = build(&a);
-    let head_b = build(&b);
+    let head_a = Fx::build(&a);
+    let head_b = Fx::build(&b);
 
     assert_eq!(head_a, head_b, "two replays of one book must agree");
 }
 
 #[test]
 fn starts_from_empty_even_over_a_dirty_directory() {
-    let dir = scratch("dirty");
-    let clean_head = build(&dir);
+    let dir = Fx::scratch("dirty");
+    let clean_head = Fx::build(&dir);
 
     // Junk a merging implementation would carry forward.
     std::fs::write(dir.join("STOWAWAY.md"), "should not survive").unwrap();
     std::fs::write(dir.join("Cargo.toml"), "garbage").unwrap();
 
-    let second_head = build(&dir);
+    let second_head = Fx::build(&dir);
 
     assert_eq!(
         second_head, clean_head,
@@ -176,9 +80,9 @@ fn starts_from_empty_even_over_a_dirty_directory() {
 
 #[test]
 fn tags_match_the_planned_tags() {
-    let dir = scratch("tags");
-    build(&dir);
-    let found = tags(&dir);
+    let dir = Fx::scratch("tags");
+    Fx::build(&dir);
+    let found = Fx::tags(&dir);
 
     for tag in HELLO_PLAYBOOK_TAGS {
         assert!(found.contains(*tag), "missing tag {tag}");
@@ -194,8 +98,8 @@ fn tags_match_the_planned_tags() {
 
 #[test]
 fn final_worktree_is_the_kernels_tree_plus_scaffolding_and_steps_md() {
-    let dir = scratch("worktree");
-    build(&dir);
+    let dir = Fx::scratch("worktree");
+    Fx::build(&dir);
 
     let mut expected: BTreeSet<String> = HELLO_PLAYBOOK_FINAL_PATHS
         .iter()
@@ -219,13 +123,13 @@ fn final_worktree_is_the_kernels_tree_plus_scaffolding_and_steps_md() {
         expected.insert(scaffold.to_string());
     }
 
-    assert_eq!(worktree_files(&dir), expected);
+    assert_eq!(Fx::worktree_files(&dir), expected);
 }
 
 #[test]
 fn steps_md_indexes_every_step_back_into_the_book() {
-    let dir = scratch("steps-md");
-    build(&dir);
+    let dir = Fx::scratch("steps-md");
+    Fx::build(&dir);
 
     let steps_md = std::fs::read_to_string(dir.join("STEPS.md")).unwrap();
     for tag in HELLO_PLAYBOOK_TAGS {
@@ -241,10 +145,10 @@ fn the_scaffolding_survives_every_step() {
     // *replaces* the tree, so a step built from the kernel's paths alone
     // silently deletes the licences, the README, and the .gitignore that the
     // scaffolding commit had just added.
-    let dir = scratch("scaffolding");
-    build(&dir);
+    let dir = Fx::scratch("scaffolding");
+    Fx::build(&dir);
 
-    let files = worktree_files(&dir);
+    let files = Fx::worktree_files(&dir);
     for expected in [
         "LICENSE-MIT",
         "LICENSE-APACHE",
@@ -264,8 +168,8 @@ fn the_scaffolding_survives_every_step() {
 
 #[test]
 fn hello_playbook_keeps_its_branches_as_refs() {
-    let dir = scratch("branches");
-    build(&dir);
+    let dir = Fx::scratch("branches");
+    Fx::build(&dir);
     for b in ["try/shout", "feat/greet-many"] {
         assert!(
             dir.join(".git/refs/heads").join(b).is_file(),
@@ -283,10 +187,10 @@ fn hello_playbook_keeps_its_branches_as_refs() {
 /// the check shares no code with the replay.
 #[test]
 fn editing_a_branch_step_moves_only_what_descends_from_it() {
-    let book = scratch("blast-book");
-    copy_dir(&book_root(), &book);
-    let before = scratch("blast-before");
-    build_from(&book, &before);
+    let book = Fx::scratch("blast-book");
+    Fx::copy_dir(&Fx::book_root(), &book);
+    let before = Fx::scratch("blast-before");
+    Fx::build_from(&book, &before);
 
     let chapter = book.join("src").join("ch07-try-it-on-a-branch.md");
     let text = std::fs::read_to_string(&chapter).unwrap();
@@ -297,8 +201,8 @@ fn editing_a_branch_step_moves_only_what_descends_from_it() {
     );
     assert_ne!(text, edited);
     std::fs::write(&chapter, edited).unwrap();
-    let after = scratch("blast-after");
-    build_from(&book, &after);
+    let after = Fx::scratch("blast-after");
+    Fx::build_from(&book, &after);
 
     let sha = |dir: &Path, r: &str| std::fs::read_to_string(dir.join(".git").join(r)).unwrap();
     // The merge's descendants on main move with it: chapters 8 and 9 come after it.
@@ -334,4 +238,108 @@ fn editing_a_branch_step_moves_only_what_descends_from_it() {
         sha(&before, "refs/heads/try/shout"),
         sha(&after, "refs/heads/try/shout")
     );
+}
+
+struct Fx;
+
+impl Fx {
+    fn book_root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("books")
+            .join("hello-playbook")
+    }
+
+    /// A scratch directory unique to this case, removed on entry so every run
+    /// starts from nothing.
+    fn scratch(case: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("bower-determinism-{case}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir
+    }
+
+    /// Run `bower build` and return the HEAD id it reports.
+    fn build(out: &Path) -> String {
+        Self::build_from(&Self::book_root(), out)
+    }
+
+    /// `build`, for any book.
+    fn build_from(book: &Path, out: &Path) -> String {
+        let output = Command::new(env!("CARGO_BIN_EXE_bower"))
+            .arg("--book")
+            .arg(book)
+            .arg("build")
+            .arg("-o")
+            .arg(out)
+            .output()
+            .expect("the bower binary must run");
+
+        assert!(
+            output.status.success(),
+            "bower build failed:\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let head = stdout
+            .split("HEAD ")
+            .nth(1)
+            .and_then(|rest| rest.split_whitespace().next())
+            .expect("build must report a HEAD id");
+        assert_eq!(head.len(), 40, "a HEAD id is 40 hex characters: {head}");
+        head.to_string()
+    }
+
+    /// Copy a book, leaving out mdBook's render output, which is not part of it.
+    fn copy_dir(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for entry in std::fs::read_dir(from).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap();
+            if name == "book" {
+                continue;
+            }
+            let target = to.join(name);
+            if path.is_dir() {
+                Self::copy_dir(&path, &target);
+            } else {
+                std::fs::copy(&path, &target).unwrap();
+            }
+        }
+    }
+
+    /// Loose refs under `.git/refs/tags`, read from disk rather than through a git
+    /// library, so the test cannot share a bug with the code it checks.
+    fn tags(out: &Path) -> BTreeSet<String> {
+        let dir = out.join(".git").join("refs").join("tags");
+        std::fs::read_dir(&dir)
+            .expect("a replayed repo has tags")
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect()
+    }
+
+    /// Every file in the working tree, `.git` excluded, repo-relative.
+    fn worktree_files(out: &Path) -> BTreeSet<String> {
+        let mut found = BTreeSet::new();
+        let mut stack = vec![out.to_path_buf()];
+        while let Some(dir) = stack.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.file_name().is_some_and(|n| n == ".git") {
+                    continue;
+                }
+                if path.is_dir() {
+                    stack.push(path);
+                } else {
+                    found.insert(
+                        path.strip_prefix(out)
+                            .unwrap()
+                            .to_string_lossy()
+                            .replace('\\', "/"),
+                    );
+                }
+            }
+        }
+        found
+    }
 }

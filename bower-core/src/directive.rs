@@ -544,8 +544,12 @@ mod directive_tests {
     use super::*;
     use rstest::rstest;
 
-    fn loc() -> Location {
-        Location::new("ch01.md", 1)
+    struct Fx;
+
+    impl Fx {
+        fn loc() -> Location {
+            Location::new("ch01.md", 1)
+        }
     }
 
     #[rstest]
@@ -562,7 +566,7 @@ mod directive_tests {
     fn parse__full_key_set() {
         let d = Directive::parse(
             "<!-- bower repo=\"failers\" file=\"src/rank.rs\" op=\"region\" region=\"from_char\" step=\"rank\" msg=\"m\" expect=\"compile_fail\" hidden=\"false\" show=\"a\" after=\"init\" -->",
-            &loc(),
+            &Fx::loc(),
         )
         .unwrap();
         assert_eq!(d.repo.as_deref(), Some("failers"));
@@ -576,7 +580,7 @@ mod directive_tests {
 
     #[test]
     fn parse__part_key_is_read() {
-        let d = Directive::parse("<!-- bower part=\"x\" -->", &loc()).unwrap();
+        let d = Directive::parse("<!-- bower part=\"x\" -->", &Fx::loc()).unwrap();
         assert_eq!(d.part.as_deref(), Some("x"));
     }
 
@@ -584,7 +588,7 @@ mod directive_tests {
     fn parse__repl_key_is_read() {
         let d = Directive::parse(
             "<!-- bower repo=\"r\" repl=\"cargo run -q --example repl\" -->",
-            &loc(),
+            &Fx::loc(),
         )
         .unwrap();
         assert_eq!(d.repl.as_deref(), Some("cargo run -q --example repl"));
@@ -592,13 +596,14 @@ mod directive_tests {
 
     #[test]
     fn parse__prompt_key_is_read_without_trailing_space() {
-        let d = Directive::parse("<!-- bower repl=\"r\" prompt=\"hand> \" -->", &loc()).unwrap();
+        let d =
+            Directive::parse("<!-- bower repl=\"r\" prompt=\"hand> \" -->", &Fx::loc()).unwrap();
         assert_eq!(d.prompt.as_deref(), Some("hand>"));
     }
 
     #[test]
     fn parse__blank_prompt_is_a_bad_value() {
-        let errs = Directive::parse("<!-- bower prompt=\" \" -->", &loc()).unwrap_err();
+        let errs = Directive::parse("<!-- bower prompt=\" \" -->", &Fx::loc()).unwrap_err();
         assert!(
             matches!(&errs.0[0], BowerError::BadValue { key, .. } if key == "prompt"),
             "{errs}"
@@ -607,7 +612,7 @@ mod directive_tests {
 
     #[test]
     fn parse__blank_repl_is_a_bad_value() {
-        let errs = Directive::parse("<!-- bower repl=\" \" -->", &loc()).unwrap_err();
+        let errs = Directive::parse("<!-- bower repl=\" \" -->", &Fx::loc()).unwrap_err();
         assert!(
             matches!(&errs.0[0], BowerError::BadValue { key, .. } if key == "repl"),
             "{errs}"
@@ -616,7 +621,7 @@ mod directive_tests {
 
     #[test]
     fn parse__empty_part_is_a_bad_value() {
-        let errs = Directive::parse("<!-- bower part=\"\" -->", &loc()).unwrap_err();
+        let errs = Directive::parse("<!-- bower part=\"\" -->", &Fx::loc()).unwrap_err();
         assert!(
             matches!(&errs.0[0], BowerError::BadValue { key, .. } if key == "part"),
             "{errs}"
@@ -627,7 +632,7 @@ mod directive_tests {
     fn parse__exercise_is_a_plain_string_key() {
         let d = Directive::parse(
             "<!-- bower repo=\"failers\" exercise=\"Make this compile\" -->",
-            &loc(),
+            &Fx::loc(),
         )
         .unwrap();
         assert_eq!(d.exercise.as_deref(), Some("Make this compile"));
@@ -637,7 +642,10 @@ mod directive_tests {
     fn parse__output_accepts_check_and_verify() {
         for (value, want) in [("check", Capture::Check), ("verify", Capture::Verify)] {
             let line = format!("<!-- bower repo=\"failers\" output=\"{value}\" -->");
-            assert_eq!(Directive::parse(&line, &loc()).unwrap().output, Some(want));
+            assert_eq!(
+                Directive::parse(&line, &Fx::loc()).unwrap().output,
+                Some(want)
+            );
         }
     }
 
@@ -645,8 +653,8 @@ mod directive_tests {
     fn parse__output_rejects_any_other_value() {
         // The idea's bare `<!-- bower output -->` does not parse at all, and
         // a stream name is not a capture: captures name commands.
-        let errs =
-            Directive::parse("<!-- bower repo=\"r\" output=\"stderr\" -->", &loc()).unwrap_err();
+        let errs = Directive::parse("<!-- bower repo=\"r\" output=\"stderr\" -->", &Fx::loc())
+            .unwrap_err();
         assert!(
             matches!(&errs.0[0], BowerError::BadValue { key, value, .. } if key == "output" && value == "stderr"),
             "{errs}"
@@ -657,7 +665,7 @@ mod directive_tests {
     fn parse__output_accepts_run() {
         let line =
             "<!-- bower repo=\"failers\" output=\"run\" run=\"cargo run -q --example deal\" -->";
-        let d = Directive::parse(line, &loc()).unwrap();
+        let d = Directive::parse(line, &Fx::loc()).unwrap();
         assert_eq!(d.output, Some(Capture::Run));
         assert_eq!(d.run.as_deref(), Some("cargo run -q --example deal"));
     }
@@ -688,7 +696,7 @@ mod directive_tests {
     fn parse__paths_splits_on_commas() {
         let d = Directive::parse(
             "<!-- bower repo=\"r\" op=\"delete\" paths=\"a.rs, b.rs\" -->",
-            &loc(),
+            &Fx::loc(),
         )
         .unwrap();
         assert_eq!(d.paths, vec!["a.rs".to_string(), "b.rs".to_string()]);
@@ -698,7 +706,7 @@ mod directive_tests {
     fn parse__unknown_key_and_bad_op_both_reported() {
         let errs = Directive::parse(
             "<!-- bower repo=\"r\" flavor=\"salt\" op=\"explode\" -->",
-            &loc(),
+            &Fx::loc(),
         )
         .unwrap_err();
         assert_eq!(errs.len(), 2);
@@ -707,14 +715,15 @@ mod directive_tests {
     #[test]
     fn parse__home_key_is_read() {
         for kind in HomeKind::all() {
-            let d = Directive::parse(&format!("<!-- bower home=\"{kind}\" -->"), &loc()).unwrap();
+            let d =
+                Directive::parse(&format!("<!-- bower home=\"{kind}\" -->"), &Fx::loc()).unwrap();
             assert_eq!(d.home, Some(kind));
         }
     }
 
     #[test]
     fn parse__home_with_an_unknown_value_is_refused() {
-        let errs = Directive::parse("<!-- bower home=\"blurb\" -->", &loc()).unwrap_err();
+        let errs = Directive::parse("<!-- bower home=\"blurb\" -->", &Fx::loc()).unwrap_err();
         assert!(matches!(
             errs.0.first(),
             Some(BowerError::BadValue { key, value, .. }) if key == "home" && value == "blurb"
@@ -723,16 +732,17 @@ mod directive_tests {
 
     #[test]
     fn only_home__is_false_beside_any_other_key() {
-        let alone = Directive::parse("<!-- bower home=\"cover\" -->", &loc()).unwrap();
+        let alone = Directive::parse("<!-- bower home=\"cover\" -->", &Fx::loc()).unwrap();
         assert!(alone.only_home());
-        let paired = Directive::parse("<!-- bower home=\"cover\" repo=\"r\" -->", &loc()).unwrap();
+        let paired =
+            Directive::parse("<!-- bower home=\"cover\" repo=\"r\" -->", &Fx::loc()).unwrap();
         assert!(!paired.only_home());
         assert!(!Directive::default().only_home());
     }
 
     #[test]
     fn parse__unterminated_value_is_an_error() {
-        let errs = Directive::parse("<!-- bower repo=\"r -->", &loc()).unwrap_err();
+        let errs = Directive::parse("<!-- bower repo=\"r -->", &Fx::loc()).unwrap_err();
         assert_eq!(errs.len(), 1);
     }
 
@@ -772,7 +782,7 @@ mod directive_tests {
     fn parse__line_keys_are_plain_strings() {
         let d = Directive::parse(
             "<!-- bower repo=\"failers\" branch=\"try/lookup-table\" from=\"rank-enum\" merge=\"from-char\" pr=\"Try it\" -->",
-            &loc(),
+            &Fx::loc(),
         )
         .unwrap();
         assert_eq!(d.branch.as_deref(), Some("try/lookup-table"));

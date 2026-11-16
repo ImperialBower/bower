@@ -199,7 +199,7 @@ fn the_preprocessor_puts_the_element_in_the_page() {
 fn render__bowery_paper_still_is_an_asset_and_its_link_is_rebased() {
     use bower::config::BookConfig;
     use bower::loader::BookLoader;
-    use bower::publish::{BookMeta, Target, book_assets};
+    use bower::publish::{BookMeta, Publish, Target};
     use bower::tables::Tables;
 
     let root = Book::fixture();
@@ -207,7 +207,7 @@ fn render__bowery_paper_still_is_an_asset_and_its_link_is_rebased() {
     let book = BookLoader::new(&root).load().unwrap();
     let resolved = bower_core::prelude::BookPlan::resolve(&book, &cfg.catalog()).unwrap();
     let tables = Tables::check(&book, &root).unwrap();
-    let mut assets = book_assets(&root);
+    let mut assets = Publish::book_assets(&root);
     assets.extend(tables.stills());
     let plan = tables
         .renders(Target::Epub, cfg.site.as_deref())

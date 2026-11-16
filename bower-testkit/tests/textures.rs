@@ -4,17 +4,13 @@
 #![allow(non_snake_case, clippy::unwrap_used, clippy::expect_used)]
 
 use bower_testkit::prelude::*;
-use bower_testkit::textures::{self, scrub};
-
-fn v(lines: &[&str]) -> Vec<String> {
-    lines.iter().map(ToString::to_string).collect()
-}
+use bower_testkit::textures::{self, Textures};
 
 #[test]
 fn texture__e0004_keeps_the_spans_and_notes() {
     assert_eq!(
-        normalize(textures::E0004, &scrub()),
-        v(&[
+        Recorded::normalize(textures::E0004, &Textures::scrub()),
+        Fx::v(&[
             "error[E0004]: non-exhaustive patterns: `'\\0'..='@'`, `'B'..='J'`, `'L'..='`'` and 3 more not covered",
             "  --> src/lib.rs:8:15",
             "   |",
@@ -36,14 +32,20 @@ fn texture__e0004_keeps_the_spans_and_notes() {
 
 #[test]
 fn texture__colour_and_crlf_change_nothing() {
-    let plain = normalize(textures::E0004, &scrub());
-    assert_eq!(normalize(textures::E0004_ANSI, &scrub()), plain);
-    assert_eq!(normalize(&textures::e0004_crlf(), &scrub()), plain);
+    let plain = Recorded::normalize(textures::E0004, &Textures::scrub());
+    assert_eq!(
+        Recorded::normalize(textures::E0004_ANSI, &Textures::scrub()),
+        plain
+    );
+    assert_eq!(
+        Recorded::normalize(&textures::Textures::e0004_crlf(), &Textures::scrub()),
+        plain
+    );
 }
 
 #[test]
 fn texture__the_test_panic_loses_its_thread_id_clock_and_paths() {
-    let lines = normalize(textures::TEST_PANIC, &scrub());
+    let lines = Recorded::normalize(textures::TEST_PANIC, &Textures::scrub());
     assert_eq!(lines[0], "running 2 tests");
     assert!(
         lines.contains(
@@ -77,7 +79,7 @@ fn texture__the_test_panic_loses_its_thread_id_clock_and_paths() {
 
 #[test]
 fn texture__a_warning_only_check_keeps_the_warning() {
-    let lines = normalize(textures::WARNING_ONLY, &scrub());
+    let lines = Recorded::normalize(textures::WARNING_ONLY, &Textures::scrub());
     assert_eq!(
         lines[0],
         "warning: method `hello__world` should have a snake case name"
@@ -91,7 +93,7 @@ fn texture__a_warning_only_check_keeps_the_warning() {
 #[test]
 fn texture__the_manifest_error_names_a_relative_path() {
     assert_eq!(
-        normalize(textures::MANIFEST_ERROR, &scrub())[0],
+        Recorded::normalize(textures::MANIFEST_ERROR, &Textures::scrub())[0],
         "error: failed to parse manifest at `Cargo.toml`"
     );
 }
@@ -99,22 +101,28 @@ fn texture__the_manifest_error_names_a_relative_path() {
 #[test]
 fn texture__two_runs_of_one_suite_normalize_alike() {
     assert_eq!(
-        normalize(textures::TIMED_PASS_SHUFFLED, &scrub()),
-        normalize(textures::TIMED_PASS, &scrub())
+        Recorded::normalize(textures::TIMED_PASS_SHUFFLED, &Textures::scrub()),
+        Recorded::normalize(textures::TIMED_PASS, &Textures::scrub())
     );
 }
 
 #[test]
 fn texture__error_codes_come_from_the_headline() {
     assert_eq!(
-        error_codes(&normalize(textures::E0004, &scrub())),
+        Recorded::error_codes(&Recorded::normalize(textures::E0004, &Textures::scrub())),
         vec!["E0004"]
     );
     assert_eq!(
-        error_codes(&normalize(textures::E0308, &scrub())),
+        Recorded::error_codes(&Recorded::normalize(textures::E0308, &Textures::scrub())),
         vec!["E0308"]
     );
-    assert!(error_codes(&normalize(textures::TEST_PANIC, &scrub())).is_empty());
+    assert!(
+        Recorded::error_codes(&Recorded::normalize(
+            textures::TEST_PANIC,
+            &Textures::scrub()
+        ))
+        .is_empty()
+    );
 }
 
 #[test]
@@ -146,4 +154,12 @@ fn part_split__unlined_drops_only_chapter_line_numbers() {
         PartSplit::unlined("001 s anchor=ch/a.md:12 files=a.rs\n    output check at=b.md:3\n"),
         "001 s anchor=ch/a.md files=a.rs\n    output check at=b.md\n"
     );
+}
+
+struct Fx;
+
+impl Fx {
+    fn v(lines: &[&str]) -> Vec<String> {
+        lines.iter().map(ToString::to_string).collect()
+    }
 }

@@ -8,7 +8,7 @@ use bower_testkit::prelude::*;
 
 #[test]
 fn every_valid_fixture_plans_cleanly() {
-    for f in fixtures::valid() {
+    for f in fixtures::Fixture::valid() {
         let result = BookPlan::resolve(&f.book, &f.catalog);
         assert!(
             result.is_ok(),
@@ -21,7 +21,7 @@ fn every_valid_fixture_plans_cleanly() {
 
 #[test]
 fn every_broken_fixture_produces_its_named_error() {
-    for (variant, f) in fixtures::broken() {
+    for (variant, f) in fixtures::Fixture::broken() {
         let errs = BookPlan::resolve(&f.book, &f.catalog)
             .err()
             .unwrap_or_else(|| panic!("broken fixture `{variant}` planned cleanly"));
@@ -35,8 +35,8 @@ fn every_broken_fixture_produces_its_named_error() {
 
 #[test]
 fn corpus_state_coverage_is_complete() {
-    let mut corpus = fixtures::valid();
-    corpus.extend(fixtures::broken().into_iter().map(|(_, f)| f));
+    let mut corpus = fixtures::Fixture::valid();
+    corpus.extend(fixtures::Fixture::broken().into_iter().map(|(_, f)| f));
     let report = CoverageReport::measure(&corpus);
     assert!(report.is_complete(), "coverage gaps:\n{report}");
     // The exercise axis is a set of its own: an exercise on every `expect`.
@@ -56,7 +56,7 @@ fn corpus_state_coverage_is_complete() {
 
 #[test]
 fn captured_outputs_bind_every_legal_pair() {
-    let f = fixtures::captured_outputs();
+    let f = fixtures::Fixture::captured_outputs();
     let p = BookPlan::resolve(&f.book, &f.catalog).unwrap();
     let steps = &p.repo("failers").unwrap().steps;
     let captures = |id: &str| {
@@ -107,7 +107,7 @@ fn captured_outputs_bind_every_legal_pair() {
 
 #[test]
 fn rank_saga_replays_the_diary_story() {
-    let f = fixtures::rank_saga();
+    let f = fixtures::Fixture::rank_saga();
     let p = BookPlan::resolve(&f.book, &f.catalog).unwrap();
     let repo = p.repo("failers").unwrap();
 
@@ -131,7 +131,7 @@ fn rank_saga_replays_the_diary_story() {
 
 #[test]
 fn display_textures_render_and_map() {
-    let f = fixtures::display_textures();
+    let f = fixtures::Fixture::display_textures();
     let p = BookPlan::resolve(&f.book, &f.catalog).unwrap();
     let repo = p.repo("failers").unwrap();
 
@@ -159,7 +159,7 @@ fn display_textures_render_and_map() {
 
 #[test]
 fn op_sampler_folds_every_op() {
-    let f = fixtures::op_sampler();
+    let f = fixtures::Fixture::op_sampler();
     let p = BookPlan::resolve(&f.book, &f.catalog).unwrap();
     let repo = p.repo("failers").unwrap();
     let last = repo.steps.last().unwrap();
@@ -183,7 +183,7 @@ fn op_sampler_folds_every_op() {
 
 #[test]
 fn multi_repo_after_bends_order() {
-    let f = fixtures::multi_repo();
+    let f = fixtures::Fixture::multi_repo();
     let p = BookPlan::resolve(&f.book, &f.catalog).unwrap();
     let failers = p.repo("failers").unwrap();
     assert_eq!(failers.steps[0].id.0, "late");
@@ -193,7 +193,7 @@ fn multi_repo_after_bends_order() {
 
 #[test]
 fn include_library_merges_defaults_and_overrides() {
-    let f = fixtures::include_library();
+    let f = fixtures::Fixture::include_library();
     let p = BookPlan::resolve(&f.book, &f.catalog).unwrap();
     let step = &p.repo("failers").unwrap().steps[0];
     assert_eq!(step.msg, "Rank enum — the café edition ♠");
@@ -205,7 +205,7 @@ fn include_library_merges_defaults_and_overrides() {
 
 #[test]
 fn notebook_play_binds_cells_to_steps() {
-    let f = fixtures::notebook_play();
+    let f = fixtures::Fixture::notebook_play();
     let p = BookPlan::resolve(&f.book, &f.catalog).unwrap();
     let repo = p.repo("failers").unwrap();
 
@@ -232,7 +232,7 @@ fn notebook_play_binds_cells_to_steps() {
 
 #[test]
 fn exercise_forms_bind_both_forms_on_every_expect() {
-    let f = fixtures::exercise_forms();
+    let f = fixtures::Fixture::exercise_forms();
     let p = BookPlan::resolve(&f.book, &f.catalog).unwrap();
     let steps = &p.repo("failers").unwrap().steps;
     let by_id = |id: &str| steps.iter().find(|s| s.id.0 == id).unwrap();
@@ -264,7 +264,7 @@ fn exercise_forms_bind_both_forms_on_every_expect() {
 
 #[test]
 fn self_hosting_chapter_ignores_fenced_directives() {
-    let f = fixtures::self_hosting_chapter();
+    let f = fixtures::Fixture::self_hosting_chapter();
     let p = BookPlan::resolve(&f.book, &f.catalog).unwrap();
     let repo = p.repo("failers").unwrap();
     assert_eq!(repo.steps.len(), 1);

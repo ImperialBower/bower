@@ -9,9 +9,9 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use bower_core::prelude::rewrite;
+use bower_core::prelude::Recorded;
 
-use crate::materialize::check_path;
+use crate::materialize::Materialize;
 use crate::verify::{OutputResult, VerifyReport};
 
 /// One fence to rewrite.
@@ -64,9 +64,9 @@ impl Recording {
                 continue;
             };
             list.sort_by_key(|r| std::cmp::Reverse(r.line));
-            let text = list
-                .iter()
-                .fold(original.clone(), |t, r| rewrite(&t, r.line, &r.lines));
+            let text = list.iter().fold(original.clone(), |t, r| {
+                Recorded::rewrite(&t, r.line, &r.lines)
+            });
             if &text != original {
                 changed.insert(chapter.to_string(), text);
             }
@@ -95,7 +95,7 @@ impl ChapterWriter {
     /// An unsafe path (`InvalidInput`), or a failed write or rename.
     pub fn write(book_root: &Path, changed: &BTreeMap<String, String>) -> std::io::Result<()> {
         for path in changed.keys() {
-            check_path(path)?;
+            Materialize::check_path(path)?;
         }
         let mut staged = Vec::with_capacity(changed.len());
         for (path, text) in changed {
@@ -171,32 +171,40 @@ mod record_tests {
     use crate::verify::{OutputVerdict, StepVerdict, Verdict};
     use bower_core::prelude::{Capture, Drift, Expect, Location, StepId};
 
-    fn v(lines: &[&str]) -> Vec<String> {
-        lines.iter().map(ToString::to_string).collect()
-    }
+    struct Fx;
 
-    fn report(outputs: Vec<(usize, OutputResult, &[&str])>) -> VerifyReport {
-        VerifyReport {
-            repo: "r".to_string(),
-            verdicts: vec![StepVerdict {
-                seq: 1,
-                id: StepId("s".to_string()),
-                anchor: Location::new("src/ch.md", 1),
-                expect: Expect::CompileFail,
-                verdict: Verdict::Upheld,
-                outputs: outputs
-                    .into_iter()
-                    .map(|(line, result, live)| OutputVerdict {
-                        loc: Location::new("src/ch.md", line),
-                        capture: Capture::Check,
-                        run: None,
-                        live: v(live),
-                        result,
-                        repl: false,
-                    })
-                    .collect(),
-            }],
-            unpinned_step: None,
+    impl Fx {
+        fn v(lines: &[&str]) -> Vec<String> {
+            lines.iter().map(ToString::to_string).collect()
+        }
+
+        fn report(outputs: Vec<(usize, OutputResult, &[&str])>) -> VerifyReport {
+            VerifyReport {
+                repo: "r".to_string(),
+                verdicts: vec![StepVerdict {
+                    seq: 1,
+                    id: StepId("s".to_string()),
+                    anchor: Location::new("src/ch.md", 1),
+                    expect: Expect::CompileFail,
+                    verdict: Verdict::Upheld,
+                    outputs: outputs
+                        .into_iter()
+                        .map(|(line, result, live)| OutputVerdict {
+                            loc: Location::new("src/ch.md", line),
+                            capture: Capture::Check,
+                            run: None,
+                            live: Self::v(live),
+                            result,
+                            repl: false,
+                        })
+                        .collect(),
+                }],
+                unpinned_step: None,
+            }
+        }
+
+        fn texts() -> BTreeMap<String, String> {
+            BTreeMap::from([("src/ch.md".to_string(), CH.to_string())])
         }
     }
 
@@ -207,20 +215,16 @@ mod record_tests {
         "```text\nerror: old\n```\n",                   // 8-10
     );
 
-    fn texts() -> BTreeMap<String, String> {
-        BTreeMap::from([("src/ch.md".to_string(), CH.to_string())])
-    }
-
     #[test]
     fn record__keeps_a_trim_that_still_matches() {
-        let recs = Recording::from_reports(&[report(vec![(
+        let recs = Recording::from_reports(&[Fx::report(vec![(
             1,
             OutputResult::Matches,
             &["a", "error: kept", "b"],
         )])]);
         assert!(recs.is_empty(), "{recs:?}");
         assert!(
-            Recording::apply(&texts(), &recs).is_empty(),
+            Recording::apply(&Fx::texts(), &recs).is_empty(),
             "nothing changed, nothing written"
         );
     }
@@ -232,7 +236,7 @@ mod record_tests {
             recorded: Some("Hello, Ada!".to_string()),
             live: Some("Hi, Ada!".to_string()),
         });
-        let mut r = report(vec![(7, drifted, &["Hi, Ada!"])]);
+        let mut r = Fx::report(vec![(7, drifted, &["Hi, Ada!"])]);
         r.verdicts[0].outputs[0].repl = true;
         assert_eq!(Recording::from_reports(&[r]).len(), 0);
     }
@@ -245,8 +249,8 @@ mod record_tests {
             live: None,
         });
         let recs =
-            Recording::from_reports(&[report(vec![(1, drifted, &["a", "error: new", "b"])])]);
-        let changed = Recording::apply(&texts(), &recs);
+            Recording::from_reports(&[Fx::report(vec![(1, drifted, &["a", "error: new", "b"])])]);
+        let changed = Recording::apply(&Fx::texts(), &recs);
         assert!(
             changed["src/ch.md"].starts_with(
                 "<!-- bower repo=\"r\" output=\"check\" -->\n```text\na\nerror: new\nb\n```\n"
@@ -258,19 +262,20 @@ mod record_tests {
     #[test]
     fn record__never_writes_an_unjudged_output() {
         assert!(
-            Recording::from_reports(&[report(vec![(7, OutputResult::Unjudged, &[])])]).is_empty(),
+            Recording::from_reports(&[Fx::report(vec![(7, OutputResult::Unjudged, &[])])])
+                .is_empty(),
             "{:?}",
-            Recording::from_reports(&[report(vec![(7, OutputResult::Unjudged, &[])])])
+            Recording::from_reports(&[Fx::report(vec![(7, OutputResult::Unjudged, &[])])])
         );
     }
 
     #[test]
     fn record__rewrites_bottom_up_so_both_fences_land() {
-        let recs = Recording::from_reports(&[report(vec![
+        let recs = Recording::from_reports(&[Fx::report(vec![
             (1, OutputResult::NotRecorded, &["one", "two", "three"]),
             (7, OutputResult::NotRecorded, &["four"]),
         ])]);
-        let changed = Recording::apply(&texts(), &recs);
+        let changed = Recording::apply(&Fx::texts(), &recs);
         assert_eq!(
             changed["src/ch.md"],
             concat!(

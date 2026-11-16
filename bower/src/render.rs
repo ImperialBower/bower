@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 use bower_core::prelude::{
     BlockDisplay, BookPlan, Capture, CapturedOutput, Directive, Exercise, ExerciseForm, Expect,
-    Line, LineRange, PlannedStep, ReplCell, RepoPlan, ShowMark, StepId, error_codes, show_marker,
+    Line, LineRange, PlannedStep, Recorded, ReplCell, RepoPlan, ShowMark, StepId, TreeState,
 };
 
 use crate::config::{DEFAULT_CHECK, DEFAULT_VERIFY, LinkTemplates};
@@ -737,13 +737,13 @@ impl Fence {
         target: Target,
         full_file: Option<&str>,
     ) -> Vec<String> {
-        if !raw.iter().any(|l| show_marker(l).is_some()) {
+        if !raw.iter().any(|l| TreeState::show_marker(l).is_some()) {
             return raw.to_vec();
         }
 
         // Which spans actually render is the kernel's answer, not ours: a `show=`
         // key on the directive narrows a block to named spans
-        // (`bower-core`'s `display::filter_by_show`). Re-deriving that from the
+        // (`bower-core`'s `display::BlockDisplay::filter_by_show`). Re-deriving that from the
         // markers alone renders every marked span, so the page would show what the
         // footer does not link.
         let kept: Option<Vec<Option<String>>> =
@@ -769,7 +769,7 @@ impl Fence {
         };
 
         for line in raw {
-            match show_marker(line) {
+            match TreeState::show_marker(line) {
                 Some(ShowMark::Begin(name)) => {
                     flush(&mut out, &mut elided);
                     // A span the kernel dropped is elided like any unmarked code.
@@ -1083,7 +1083,7 @@ impl StepText {
     /// whole opinion about looks.
     #[must_use]
     pub fn error_caption(output: &CapturedOutput, links: Option<&LinkTemplates>) -> Option<String> {
-        let codes: Vec<String> = error_codes(&output.lines)
+        let codes: Vec<String> = Recorded::error_codes(&output.lines)
             .into_iter()
             .map(|code| match links.and_then(|l| l.error_code.as_deref()) {
                 Some(template) => format!("[{code}]({})", template.replace("{code}", &code)),
@@ -1691,7 +1691,7 @@ mod render_tests {
 
     #[test]
     fn render__honours_the_show_key() {
-        // The kernel filters spans by `show=` (`display::filter_by_show`).
+        // The kernel filters spans by `show=` (`display::BlockDisplay::filter_by_show`).
         // Walking the raw markers instead renders every marked span, so the
         // page shows two and the footer links one.
         let plan = Fx::tiny_plan(SHOW_KEY_CH);

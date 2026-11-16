@@ -385,16 +385,20 @@ struct WireLinks {
 mod config_tests {
     use super::*;
 
-    fn sample_book_root() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("books")
-            .join("hello-playbook")
+    struct Fx;
+
+    impl Fx {
+        fn sample_book_root() -> PathBuf {
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("..")
+                .join("books")
+                .join("hello-playbook")
+        }
     }
 
     #[test]
     fn config__loads_the_sample_book() {
-        let cfg = BookConfig::load(&sample_book_root()).unwrap();
+        let cfg = BookConfig::load(&Fx::sample_book_root()).unwrap();
 
         assert_eq!(cfg.epoch.to_string(), "2026-09-01 0:00:00.0 +00:00:00");
         assert_eq!(
@@ -539,7 +543,7 @@ mod config_tests {
 
     #[test]
     fn config__catalog_carries_only_kernel_settings() {
-        let cfg = BookConfig::load(&sample_book_root()).unwrap();
+        let cfg = BookConfig::load(&Fx::sample_book_root()).unwrap();
         let catalog = cfg.catalog();
 
         assert!(catalog.contains("hello-playbook"));

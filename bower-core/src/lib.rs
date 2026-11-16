@@ -46,7 +46,10 @@ pub mod prelude {
     pub use crate::BowerError;
     pub use crate::block::{Block, BlockContent};
     pub use crate::branch::{BranchSummary, Line, PrState, PullRequest};
-    pub use crate::capture::{Drift, ELISION, Scrub, drift, error_codes, normalize, rewrite, tidy};
+    #[allow(deprecated)]
+    pub use crate::capture::{
+        Drift, ELISION, Recorded, Scrub, drift, error_codes, normalize, rewrite, tidy,
+    };
     pub use crate::directive::{Capture, Directive, Expect, HomeKind, Op};
     pub use crate::display::{BlockDisplay, DisplaySpan, LineRange};
     pub use crate::home::HomeBlock;
@@ -59,6 +62,7 @@ pub mod prelude {
         BookSource, Chapter, Location, PartError, PartMark, RepoCatalog, RepoName, RepoSpec,
     };
     pub use crate::step::StepId;
+    #[allow(deprecated)]
     pub use crate::tree::{FileBody, ShowMark, TreeState, show_marker};
 }
 
@@ -736,17 +740,21 @@ mod lib_tests {
     use super::*;
     use crate::source::Location;
 
-    fn loc() -> Location {
-        Location {
-            chapter: "ch01.md".to_string(),
-            line: 7,
+    struct Fx;
+
+    impl Fx {
+        fn loc() -> Location {
+            Location {
+                chapter: "ch01.md".to_string(),
+                line: 7,
+            }
         }
     }
 
     #[test]
     fn display__carries_location() {
         let e = BowerError::UnknownRepo {
-            loc: loc(),
+            loc: Fx::loc(),
             repo: "nope".to_string(),
         };
         assert_eq!(

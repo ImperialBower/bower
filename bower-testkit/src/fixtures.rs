@@ -1,5 +1,5 @@
 //! The fixture corpus: every fixture is a complete, named book source with
-//! its catalog. `valid()` fixtures must plan cleanly; `broken()` fixtures
+//! its catalog. `Fixture::valid()` fixtures must plan cleanly; `Fixture::broken()` fixtures
 //! must each produce their named error. A test that needs "a book shaped
 //! like X" takes it from here instead of inventing one inline.
 
@@ -21,14 +21,6 @@ impl Fixture {
             catalog,
         }
     }
-}
-
-fn failers() -> RepoCatalog {
-    RepoCatalog::from_names(&["failers"])
-}
-
-fn chapter(path: &str, text: &str) -> Chapter {
-    Chapter::new(path, text)
 }
 
 /// Every tag `hello-playbook` produces, in order. Public so the kernel's tests
@@ -86,382 +78,6 @@ pub const HELLO_PLAYBOOK_FINAL_PATHS: &[&str] = &[
     "src/session.rs",
 ];
 
-fn hello_playbook_catalog() -> RepoCatalog {
-    RepoCatalog::from_names(&["hello-playbook"])
-}
-
-/// The sample book: a dev-playbook-shaped Rust hello world, taught in eight
-/// chapters — the seventh on branches, the eighth a REPL — that build the repository they
-/// describe, plus two appendices — one crediting the cover artwork, one
-/// holding the figures gallery (EPIC-18) — and a footnotes page, which carry
-/// no directives at all: the fixture's prose-only chapters.
-///
-/// The chapters live on disk under `books/hello-playbook/src/` and are pulled
-/// in with `include_str!`, which resolves at compile time — the kernel still
-/// sees nothing but text, and the testkit does no runtime I/O.
-#[must_use]
-pub fn hello_playbook() -> Fixture {
-    Fixture::new(
-        "hello-playbook",
-        BookSource::from_chapters(vec![
-            chapter(
-                "src/home.md",
-                include_str!("../../books/hello-playbook/src/home.md"),
-            ),
-            chapter(
-                "src/ch01-a-repo-that-builds.md",
-                include_str!("../../books/hello-playbook/src/ch01-a-repo-that-builds.md"),
-            ),
-            chapter(
-                "src/ch02-the-gate.md",
-                include_str!("../../books/hello-playbook/src/ch02-the-gate.md"),
-            ),
-            chapter(
-                "src/ch03-lints-and-format.md",
-                include_str!("../../books/hello-playbook/src/ch03-lints-and-format.md"),
-            ),
-            chapter(
-                "src/ch04-tests-and-failing-on-purpose.md",
-                include_str!("../../books/hello-playbook/src/ch04-tests-and-failing-on-purpose.md"),
-            ),
-            chapter(
-                "src/ch05-supply-chain.md",
-                include_str!("../../books/hello-playbook/src/ch05-supply-chain.md"),
-            ),
-            chapter(
-                "src/ch06-ci.md",
-                include_str!("../../books/hello-playbook/src/ch06-ci.md"),
-            ),
-            chapter(
-                "src/ch07-try-it-on-a-branch.md",
-                include_str!("../../books/hello-playbook/src/ch07-try-it-on-a-branch.md"),
-            ),
-            chapter(
-                "src/ch08-talk-to-it.md",
-                include_str!("../../books/hello-playbook/src/ch08-talk-to-it.md"),
-            ),
-            chapter(
-                "src/ch09-when-it-breaks.md",
-                include_str!("../../books/hello-playbook/src/ch09-when-it-breaks.md"),
-            ),
-            chapter(
-                "src/appendix-credits.md",
-                include_str!("../../books/hello-playbook/src/appendix-credits.md"),
-            ),
-            chapter(
-                "src/appendix-figures.md",
-                include_str!("../../books/hello-playbook/src/appendix-figures.md"),
-            ),
-            chapter(
-                "src/FOOTNOTES.md",
-                include_str!("../../books/hello-playbook/src/FOOTNOTES.md"),
-            ),
-        ])
-        // The three parts of `SUMMARY.md`, grouped by the gate (EPIC-17). The
-        // appendix sits under a separator, outside Part III.
-        .with_parts(vec![
-            PartMark::new(
-                "Part I: A repo and its gate",
-                "src/ch01-a-repo-that-builds.md",
-            ),
-            PartMark::new(
-                "Part II: What the gate checks",
-                "src/ch03-lints-and-format.md",
-            ),
-            PartMark::new("Part III: The gate at work", "src/ch06-ci.md"),
-        ])
-        .unwrap_or_else(|e| unreachable!("the sample's parts fit its chapters: {e}")),
-        hello_playbook_catalog(),
-    )
-}
-
-/// The smallest possible book: one chapter, one create block.
-#[must_use]
-pub fn minimal() -> Fixture {
-    Fixture::new(
-        "minimal",
-        BookSource::from_chapters(vec![chapter(
-            "ch01.md",
-            concat!(
-                "# Hello\n\n",
-                "<!-- bower repo=\"failers\" file=\"src/lib.rs\" -->\n",
-                "```rust\npub fn hello() {}\n```\n",
-            ),
-        )]),
-        failers(),
-    )
-}
-
-/// The spec § 9 worked example as an executable fixture: the `Rank` story
-/// from pkcore's DIARY — create, an intentionally failing region step, the
-/// fix plus appended tests as one multi-block step.
-#[must_use]
-pub fn rank_saga() -> Fixture {
-    Fixture::new(
-        "rank_saga",
-        BookSource::from_chapters(vec![chapter(
-            "ch01-ranks.md",
-            concat!(
-                "# Introduce Rank\n\n",
-                "<!-- bower repo=\"failers\" file=\"src/rank.rs\" step=\"rank-enum\" -->\n",
-                "```rust\n",
-                "#[derive(Clone, Copy, Debug, Eq, PartialEq)]\n",
-                "pub enum Rank { Ace, King }\n",
-                "// bower:begin from_char\n",
-                "// bower:end from_char\n",
-                "// bower:begin tests\n",
-                "// bower:end tests\n",
-                "```\n\n",
-                "## The failing version\n\n",
-                "<!-- bower repo=\"failers\" file=\"src/rank.rs\" op=\"region\" region=\"from_char\" step=\"from-char-broken\" expect=\"compile_fail\" -->\n",
-                "```rust\n",
-                "impl From<char> for Rank {\n",
-                "    fn from(c: char) -> Self { match c { 'A' => Rank::Ace } }\n",
-                "}\n",
-                "```\n\n",
-                "## The fix, tested the brute-force way\n\n",
-                "<!-- bower repo=\"failers\" file=\"src/rank.rs\" op=\"region\" region=\"from_char\" step=\"from-char\" -->\n",
-                "```rust\n",
-                "impl From<char> for Rank {\n",
-                "    fn from(c: char) -> Self {\n",
-                "        match c { 'A' => Rank::Ace, _ => Rank::King }\n",
-                "    }\n",
-                "}\n",
-                "```\n\n",
-                "<!-- bower repo=\"failers\" file=\"src/rank.rs\" op=\"region\" region=\"tests\" step=\"from-char\" -->\n",
-                "```rust\n",
-                "#[cfg(test)]\n",
-                "mod rank_tests {\n",
-                "    use super::*;\n",
-                "    #[test]\n",
-                "    fn from__ace() { assert_eq!(Rank::from('A'), Rank::Ace); }\n",
-                "}\n",
-                "```\n",
-            ),
-        )]),
-        failers(),
-    )
-}
-
-/// One book feeding two repos, with an `after=` bend in the order.
-#[must_use]
-pub fn multi_repo() -> Fixture {
-    Fixture::new(
-        "multi_repo",
-        BookSource::from_chapters(vec![chapter(
-            "ch01.md",
-            concat!(
-                "# Two repos\n\n",
-                "<!-- bower repo=\"failers\" file=\"a.rs\" step=\"early\" after=\"late\" -->\n",
-                "```rust\nfn a() {}\n```\n\n",
-                "<!-- bower repo=\"clock\" file=\"c.rs\" -->\n",
-                "```rust\nfn c() {}\n```\n\n",
-                "<!-- bower repo=\"failers\" file=\"b.rs\" step=\"late\" -->\n",
-                "```rust\nfn b() {}\n```\n",
-            ),
-        )]),
-        RepoCatalog::from_names(&["failers", "clock"]),
-    )
-}
-
-/// Every display-marker texture at once: hidden lines, an anonymous span,
-/// named spans with a `show=` filter, and a fully-elided block.
-#[must_use]
-pub fn display_textures() -> Fixture {
-    Fixture::new(
-        "display_textures",
-        BookSource::from_chapters(vec![chapter(
-            "ch02-display.md",
-            concat!(
-                "# Display\n\n",
-                "<!-- bower repo=\"failers\" file=\"src/show.rs\" step=\"show\" -->\n",
-                "```rust\n",
-                "# use std::fmt::Debug;\n",
-                "fn boilerplate() {}\n",
-                "// bower:show\n",
-                "pub fn the_point() {}\n",
-                "// bower:show end\n",
-                "```\n\n",
-                "<!-- bower repo=\"failers\" file=\"src/named.rs\" step=\"named\" show=\"two\" -->\n",
-                "```rust\n",
-                "// bower:show begin one\n",
-                "fn first() {}\n",
-                "// bower:show end\n",
-                "// bower:show begin two\n",
-                "fn second() {}\n",
-                "// bower:show end\n",
-                "```\n\n",
-                "<!-- bower repo=\"failers\" file=\"src/silent.rs\" step=\"silent\" hidden=\"false\" -->\n",
-                "```rust\n",
-                "# fn never_in_repo() {}\n",
-                "fn in_repo() {}\n",
-                "```\n",
-            ),
-        )]),
-        failers(),
-    )
-}
-
-/// Every remaining op in one book: replace, append, delete (with `paths`),
-/// copy, and a prose-only step.
-#[must_use]
-pub fn op_sampler() -> Fixture {
-    let mut book = BookSource::from_chapters(vec![chapter(
-        "ch03-ops.md",
-        concat!(
-            "# Ops\n\n",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nv1\n```\n\n",
-            "<!-- bower repo=\"failers\" file=\"b.rs\" -->\n```rust\nkeep\n```\n\n",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" op=\"replace\" -->\n```rust\nv2\n```\n\n",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" op=\"append\" msg=\"grow a\" -->\n```rust\nv3\n```\n\n",
-            "<!-- bower repo=\"failers\" file=\"logo.png\" op=\"copy\" src=\"img/logo.png\" -->\n\n",
-            "<!-- bower repo=\"failers\" op=\"none\" msg=\"a refactor the book narrates\" expect=\"none\" -->\n\n",
-            "<!-- bower repo=\"failers\" op=\"delete\" file=\"a.rs\" paths=\"logo.png\" -->\n",
-        ),
-    )]);
-    book.assets
-        .insert("img/logo.png".to_string(), vec![0x89, 0x50, 0x4e, 0x47]);
-    Fixture::new("op_sampler", book, failers())
-}
-
-/// The block library in use: chapter includes a library block and
-/// overrides its message; unicode in the message for good measure.
-#[must_use]
-pub fn include_library() -> Fixture {
-    let mut book = BookSource::from_chapters(vec![chapter(
-        "ch04-include.md",
-        "# Include\n\n<!-- bower include=\"blocks/rank.md\" msg=\"Rank enum — the café edition ♠\" -->\n",
-    )]);
-    book.library.insert(
-        "blocks/rank.md".to_string(),
-        concat!(
-            "<!-- bower repo=\"failers\" file=\"src/rank.rs\" msg=\"library default\" -->\n",
-            "```rust\npub enum Rank { Ace }\n```\n",
-        )
-        .to_string(),
-    );
-    Fixture::new("include_library", book, failers())
-}
-
-/// Directives that must NOT be parsed: inside a foreign fence, and inside
-/// a wider fence showing Bower's own syntax.
-#[must_use]
-pub fn self_hosting_chapter() -> Fixture {
-    Fixture::new(
-        "self_hosting_chapter",
-        BookSource::from_chapters(vec![chapter(
-            "ch05-meta.md",
-            concat!(
-                "# How Bower works\n\n",
-                "````markdown\n",
-                "<!-- bower repo=\"failers\" file=\"would-be-a-bug.rs\" -->\n",
-                "```rust\nnot real\n```\n",
-                "````\n\n",
-                "<!-- bower repo=\"failers\" file=\"real.rs\" -->\n",
-                "```rust\nreal\n```\n",
-            ),
-        )]),
-        failers(),
-    )
-}
-
-/// The § 15 play track: a step, a doc-order play cell bound to it, and
-/// an explicitly-bound play cell from a later chapter position.
-#[must_use]
-pub fn notebook_play() -> Fixture {
-    Fixture::new(
-        "notebook_play",
-        BookSource::from_chapters(vec![chapter(
-            "ch06-notebook.md",
-            concat!(
-                "# Playable Rank\n\n",
-                "<!-- bower repo=\"failers\" file=\"src/rank.rs\" step=\"rank\" -->\n",
-                "```rust\npub enum Rank { Ace }\n```\n\n",
-                "<!-- bower repo=\"failers\" notebook=\"play\" -->\n",
-                "```python\nfrom failers import Rank\nRank.from_char(\"A\")\n```\n\n",
-                "<!-- bower repo=\"failers\" file=\"src/lo.rs\" step=\"lo\" -->\n",
-                "```rust\npub enum Lo { Wheel }\n```\n\n",
-                "<!-- bower repo=\"failers\" notebook=\"play\" step=\"rank\" -->\n",
-                "```python\nRank.from_char(\"Z\")  # now break it\n```\n",
-            ),
-        )]),
-        failers(),
-    )
-}
-
-/// Every exercise form on every `expect`: a key form on a `compile_fail`
-/// step, a positional block form on a `pass` step, an explicitly bound block
-/// form on a `test_fail` step, and a key form on a prose (`none`) step. The
-/// last step carries none, because nothing follows it to be the answer.
-#[must_use]
-pub fn exercise_forms() -> Fixture {
-    Fixture::new(
-        "exercise_forms",
-        BookSource::from_chapters(vec![chapter(
-            "ch07-exercises.md",
-            concat!(
-                "# Your turn\n\n",
-                "<!-- bower repo=\"failers\" file=\"src/lib.rs\" step=\"broken\" expect=\"compile_fail\" exercise=\"Make this compile\" -->\n",
-                "```rust\npub fn answer() -> u32 { \"42\" }\n```\n\n",
-                "<!-- bower repo=\"failers\" file=\"src/lib.rs\" op=\"replace\" step=\"fixed\" -->\n",
-                "```rust\npub fn answer() -> u32 { 42 }\n```\n\n",
-                "<!-- bower repo=\"failers\" exercise=\"Do it without a literal\" -->\n",
-                "```markdown\nParse text instead.\n\n- `str::parse` is one way.\n```\n\n",
-                "<!-- bower repo=\"failers\" file=\"src/lib.rs\" op=\"append\" step=\"tested\" expect=\"test_fail\" -->\n",
-                "```rust\n#[test]\nfn answers() { assert_eq!(answer(), 41); }\n```\n\n",
-                "<!-- bower repo=\"failers\" file=\"src/lib.rs\" op=\"replace\" step=\"green\" -->\n",
-                "```rust\npub fn answer() -> u32 { 42 }\n#[test]\nfn answers() { assert_eq!(answer(), 42); }\n```\n\n",
-                "<!-- bower repo=\"failers\" exercise=\"Make the test pass\" step=\"tested\" -->\n",
-                "```markdown\nThe test is right. The function is not.\n```\n\n",
-                "<!-- bower repo=\"failers\" op=\"none\" step=\"narrated\" expect=\"none\" msg=\"docs: a refactor the book only describes\" exercise=\"Try the refactor yourself\" -->\n\n",
-                "<!-- bower repo=\"failers\" file=\"src/lib.rs\" op=\"append\" step=\"end\" -->\n",
-                "```rust\n// fin\n```\n",
-            ),
-        )]),
-        failers(),
-    )
-}
-
-/// Every legal `capture × expect` pair, bound both ways: `check` on a green
-/// step and its `verify` reaching back by `step=` from the end of the chapter,
-/// a `run` on the green step, `check` on a `compile_fail` step, and `check`,
-/// `run` and `verify` on a `test_fail` step. Two fences
-/// are empty: recorded and not-yet-recorded outputs plan alike.
-#[must_use]
-pub fn captured_outputs() -> Fixture {
-    Fixture::new(
-        "captured_outputs",
-        BookSource::from_chapters(vec![chapter(
-            "ch08-outputs.md",
-            concat!(
-                "# What the compiler said\n\n",
-                "<!-- bower repo=\"failers\" file=\"src/lib.rs\" step=\"green\" -->\n",
-                "```rust\npub fn answer() -> u32 { 42 }\n```\n\n",
-                "<!-- bower repo=\"failers\" output=\"check\" -->\n",
-                "```text\n```\n\n",
-                "<!-- bower repo=\"failers\" output=\"run\" run=\"cargo run -q --example answer\" -->\n",
-                "```text\n42\n```\n\n",
-                "<!-- bower repo=\"failers\" file=\"src/lib.rs\" op=\"replace\" step=\"broken\" expect=\"compile_fail\" -->\n",
-                "```rust\npub fn answer() -> u32 { \"42\" }\n```\n\n",
-                "<!-- bower repo=\"failers\" output=\"check\" -->\n",
-                "```text\nerror[E0308]: mismatched types\n[...]\n```\n\n",
-                "<!-- bower repo=\"failers\" file=\"src/lib.rs\" op=\"replace\" step=\"red\" expect=\"test_fail\" -->\n",
-                "```rust\npub fn answer() -> u32 { 41 }\n#[test]\nfn answers() { assert_eq!(answer(), 42); }\n```\n\n",
-                "<!-- bower repo=\"failers\" output=\"check\" -->\n",
-                "```text\n```\n\n",
-                "<!-- bower repo=\"failers\" output=\"run\" run=\"cargo run -q --example answer\" -->\n",
-                "```text\n41\n```\n\n",
-                "<!-- bower repo=\"failers\" output=\"verify\" -->\n",
-                "```text\n[...]\ntest answers ... FAILED\n[...]\n```\n\n",
-                "Back to the green step, by name:\n\n",
-                "<!-- bower repo=\"failers\" output=\"verify\" step=\"green\" -->\n",
-                "```text\n[...]\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n```\n",
-            ),
-        )]),
-        failers(),
-    )
-}
-
 /// The branch saga (EPIC-09): the spike's six steps as a chapter. One branch
 /// fails and is left standing; one is broken, fixed, and merged; main moves on
 /// a different file in between. Public so tests can derive variants from the
@@ -490,344 +106,6 @@ pub const BRANCH_SAGA: &str = concat!(
     "<!-- bower repo=\"failers\" step=\"merge-from-char\" merge=\"from-char\" op=\"none\" msg=\"ch02: merge from-char\" -->\n",
 );
 
-/// [`BRANCH_SAGA`] as a fixture.
-#[must_use]
-pub fn branch_saga() -> Fixture {
-    Fixture::new(
-        "branch_saga",
-        BookSource::from_chapters(vec![chapter("ch01-saga.md", BRANCH_SAGA)]),
-        failers(),
-    )
-}
-
-/// Every `line × expect` pair (EPIC-09): four main steps, four branches, and
-/// four merges, each set on `pass`, `compile_fail`, `test_fail`, and `none`.
-/// Every branch writes its own file, so nothing conflicts.
-#[must_use]
-pub fn line_textures() -> Fixture {
-    Fixture::new(
-        "line_textures",
-        BookSource::from_chapters(vec![chapter(
-            "ch09-lines.md",
-            concat!(
-                "# Every line, every claim\n\n",
-                "<!-- bower repo=\"failers\" step=\"m-pass\" file=\"a.rs\" -->\n```rust\na\n```\n",
-                "<!-- bower repo=\"failers\" step=\"m-cf\" file=\"a.rs\" op=\"append\" expect=\"compile_fail\" -->\n```rust\nb\n```\n",
-                "<!-- bower repo=\"failers\" step=\"m-tf\" file=\"a.rs\" op=\"append\" expect=\"test_fail\" -->\n```rust\nc\n```\n",
-                "<!-- bower repo=\"failers\" step=\"m-none\" op=\"none\" expect=\"none\" msg=\"a narrated step\" -->\n\n",
-                "<!-- bower repo=\"failers\" step=\"b-pass\" branch=\"b-pass\" file=\"b1.rs\" -->\n```rust\nx\n```\n",
-                "<!-- bower repo=\"failers\" step=\"j-pass\" merge=\"b-pass\" op=\"none\" msg=\"merge b-pass\" -->\n\n",
-                "<!-- bower repo=\"failers\" step=\"b-cf\" branch=\"b-cf\" file=\"b2.rs\" expect=\"compile_fail\" -->\n```rust\nx\n```\n",
-                "<!-- bower repo=\"failers\" step=\"j-cf\" merge=\"b-cf\" op=\"none\" expect=\"compile_fail\" msg=\"merge b-cf\" -->\n\n",
-                "<!-- bower repo=\"failers\" step=\"b-tf\" branch=\"b-tf\" file=\"b3.rs\" expect=\"test_fail\" -->\n```rust\nx\n```\n",
-                "<!-- bower repo=\"failers\" step=\"j-tf\" merge=\"b-tf\" op=\"none\" expect=\"test_fail\" msg=\"merge b-tf\" -->\n\n",
-                "<!-- bower repo=\"failers\" step=\"b-none\" branch=\"b-none\" file=\"b4.rs\" expect=\"none\" -->\n```rust\nx\n```\n",
-                "<!-- bower repo=\"failers\" step=\"j-none\" merge=\"b-none\" op=\"none\" expect=\"none\" msg=\"merge b-none\" -->\n",
-            ),
-        )]),
-        failers(),
-    )
-}
-
-/// Every valid fixture, for corpus-wide properties and the coverage report.
-#[must_use]
-pub fn valid() -> Vec<Fixture> {
-    vec![
-        minimal(),
-        rank_saga(),
-        multi_repo(),
-        display_textures(),
-        op_sampler(),
-        include_library(),
-        self_hosting_chapter(),
-        notebook_play(),
-        exercise_forms(),
-        captured_outputs(),
-        branch_saga(),
-        line_textures(),
-        PartFixtures::part_groups(),
-        hello_playbook(),
-    ]
-}
-
-/// A broken book that is one chapter of `text`, named for the
-/// [`BowerError`] variant it must produce.
-fn single(name: &'static str, text: &str) -> (&'static str, Fixture) {
-    (
-        name,
-        Fixture::new(
-            name,
-            BookSource::from_chapters(vec![chapter("bad.md", text)]),
-            failers(),
-        ),
-    )
-}
-
-/// Errors raised while reading the book source: directives, fences, and
-/// the block library.
-fn broken_source() -> Vec<(&'static str, Fixture)> {
-    vec![
-        single(
-            "UnknownRepo",
-            "<!-- bower repo=\"typo\" file=\"a.rs\" -->\n```rust\nx\n```\n",
-        ),
-        single(
-            "MissingKey",
-            "<!-- bower repo=\"failers\" -->\n```rust\nx\n```\n",
-        ),
-        single(
-            "UnknownKey",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" flavor=\"salt\" -->\n```rust\nx\n```\n",
-        ),
-        single(
-            "BadValue",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" op=\"explode\" -->\n```rust\nx\n```\n",
-        ),
-        single(
-            "DirectiveParse",
-            "<!-- bower repo=\"failers file=\"a.rs\" -->\n```rust\nx\n```\n",
-        ),
-        single(
-            "DirectiveWithoutBlock",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\nprose instead\n",
-        ),
-        single(
-            "UnclosedFence",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nnever closes\n",
-        ),
-        single(
-            "IncludeMissing",
-            "<!-- bower include=\"blocks/ghost.md\" -->\n",
-        ),
-    ]
-}
-
-/// Errors raised while folding steps into a tree, and while ordering them.
-fn broken_tree() -> Vec<(&'static str, Fixture)> {
-    vec![
-        single(
-            "FileAlreadyExists",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\ny\n```\n",
-        ),
-        single(
-            "FileNotCreated",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" op=\"append\" -->\n```rust\nx\n```\n",
-        ),
-        single(
-            "RegionMissing",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nplain\n```\n<!-- bower repo=\"failers\" file=\"a.rs\" op=\"region\" region=\"ghost\" -->\n```rust\nx\n```\n",
-        ),
-        single(
-            "RegionUnbalanced",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\n// bower:begin b\n```\n<!-- bower repo=\"failers\" file=\"a.rs\" op=\"region\" region=\"b\" -->\n```rust\nx\n```\n",
-        ),
-        single(
-            "RegionNested",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\n// bower:begin outer\n// bower:begin inner\n// bower:end inner\n// bower:end outer\n```\n",
-        ),
-        single(
-            "DuplicateFileInStep",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" step=\"s\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" file=\"a.rs\" step=\"s\" op=\"append\" -->\n```rust\ny\n```\n",
-        ),
-        single(
-            "ConflictingExpectInStep",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" step=\"s\" expect=\"pass\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" file=\"b.rs\" step=\"s\" expect=\"test_fail\" -->\n```rust\ny\n```\n",
-        ),
-        single(
-            "OrphanAfter",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" after=\"ghost\" -->\n```rust\nx\n```\n",
-        ),
-        single(
-            "OrderingCycle",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" step=\"a\" after=\"b\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" file=\"b.rs\" step=\"b\" after=\"a\" -->\n```rust\ny\n```\n",
-        ),
-    ]
-}
-
-/// Errors raised by display spans, copied assets, and notebook play cells.
-fn broken_display() -> Vec<(&'static str, Fixture)> {
-    vec![
-        single(
-            "UnclosedShowSpan",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\n// bower:show\nx\n```\n",
-        ),
-        single(
-            "NestedShowSpan",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\n// bower:show\n// bower:show\nx\n// bower:show end\n```\n",
-        ),
-        single(
-            "OrphanShowEnd",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\n// bower:show end\nx\n```\n",
-        ),
-        single(
-            "UnknownShowSpan",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" show=\"ghost\" -->\n```rust\n// bower:show begin real\nx\n// bower:show end\n```\n",
-        ),
-        single(
-            "AssetMissing",
-            "<!-- bower repo=\"failers\" file=\"logo.png\" op=\"copy\" src=\"img/ghost.png\" -->\n",
-        ),
-        single(
-            "PlayCellUnbound",
-            "<!-- bower repo=\"failers\" notebook=\"play\" -->\n```python\nx\n```\n<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n",
-        ),
-        single(
-            "PlayCellUnknownStep",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" notebook=\"play\" step=\"ghost\" -->\n```python\nx\n```\n",
-        ),
-        single(
-            "PlayCellConflictingKeys",
-            "<!-- bower repo=\"failers\" notebook=\"play\" file=\"a.rs\" -->\n```python\nx\n```\n",
-        ),
-    ]
-}
-
-/// Errors raised by exercises: binding, duplication, the missing answer, and
-/// the play-cell collision.
-fn broken_exercises() -> Vec<(&'static str, Fixture)> {
-    vec![
-        single(
-            "ExerciseUnbound",
-            "<!-- bower repo=\"failers\" exercise=\"Try\" -->\n```markdown\nx\n```\n<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n",
-        ),
-        single(
-            "ExerciseUnknownStep",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" exercise=\"Try\" step=\"ghost\" -->\n```markdown\nx\n```\n",
-        ),
-        single(
-            "ExerciseDuplicate",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" step=\"one\" exercise=\"First\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" exercise=\"Second\" -->\n```markdown\nx\n```\n<!-- bower repo=\"failers\" file=\"b.rs\" -->\n```rust\ny\n```\n",
-        ),
-        single(
-            "ExerciseWithoutAnswer",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" exercise=\"Try\" -->\n```rust\nx\n```\n",
-        ),
-        single(
-            "ExerciseConflictingKeys",
-            "<!-- bower repo=\"failers\" notebook=\"play\" exercise=\"Try\" -->\n```python\nx\n```\n",
-        ),
-    ]
-}
-
-/// Errors raised by output blocks: binding, a key of another kind of block, a
-/// second block for one capture (for `run`, one command), a capture the
-/// verifier never runs, and a `run=` command missing or misplaced.
-fn broken_outputs() -> Vec<(&'static str, Fixture)> {
-    vec![
-        single(
-            "OutputUnbound",
-            "<!-- bower repo=\"failers\" output=\"check\" -->\n```text\n```\n<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n",
-        ),
-        single(
-            "OutputUnknownStep",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" output=\"check\" step=\"ghost\" -->\n```text\n```\n",
-        ),
-        single(
-            "OutputConflictingKeys",
-            "<!-- bower repo=\"failers\" output=\"check\" file=\"a.rs\" -->\n```text\n```\n",
-        ),
-        single(
-            "OutputDuplicate",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" output=\"check\" -->\n```text\n```\n<!-- bower repo=\"failers\" output=\"check\" -->\n```text\n```\n",
-        ),
-        single(
-            "OutputNeverRuns",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" expect=\"compile_fail\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" output=\"verify\" -->\n```text\n```\n",
-        ),
-        single(
-            "RunCommandMissing",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" output=\"run\" -->\n```text\n```\n",
-        ),
-        single(
-            "RunCommandMisplaced",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" run=\"cargo run -q\" -->\n```rust\nx\n```\n",
-        ),
-    ]
-}
-
-/// Errors raised by lines of history (EPIC-09): names, keys that disagree,
-/// the fold, and pull requests.
-fn broken_branches() -> Vec<(&'static str, Fixture)> {
-    vec![
-        single(
-            "InvalidBranchName",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" branch=\"main\" -->\n```rust\nx\n```\n",
-        ),
-        single(
-            "ConflictingLineInStep",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" step=\"s\" branch=\"x\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" file=\"b.rs\" step=\"s\" branch=\"y\" -->\n```rust\ny\n```\n",
-        ),
-        single(
-            "MergeUnknownBranch",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" step=\"m\" merge=\"ghost\" op=\"none\" -->\n",
-        ),
-        single(
-            "MergeOnBranch",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" step=\"side\" branch=\"b\" file=\"b.rs\" -->\n```rust\ny\n```\n<!-- bower repo=\"failers\" step=\"m\" branch=\"b\" merge=\"b\" op=\"none\" -->\n",
-        ),
-        single(
-            "BranchAlreadyMerged",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" step=\"side\" branch=\"b\" file=\"b.rs\" -->\n```rust\ny\n```\n<!-- bower repo=\"failers\" step=\"m\" merge=\"b\" op=\"none\" -->\n<!-- bower repo=\"failers\" step=\"late\" branch=\"b\" file=\"b.rs\" op=\"append\" -->\n```rust\nz\n```\n",
-        ),
-        single(
-            "UnknownFrom",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" step=\"side\" branch=\"b\" from=\"ghost\" file=\"b.rs\" -->\n```rust\ny\n```\n",
-        ),
-        single(
-            "FromNotOnMain",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" step=\"x\" branch=\"x\" file=\"x.rs\" -->\n```rust\ny\n```\n<!-- bower repo=\"failers\" step=\"side\" branch=\"b\" from=\"x\" file=\"b.rs\" -->\n```rust\nz\n```\n",
-        ),
-        single(
-            "FromOnLaterStep",
-            "<!-- bower repo=\"failers\" step=\"base\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" step=\"s1\" branch=\"b\" file=\"b.rs\" -->\n```rust\ny\n```\n<!-- bower repo=\"failers\" step=\"s2\" branch=\"b\" from=\"base\" file=\"b.rs\" op=\"append\" -->\n```rust\nz\n```\n",
-        ),
-        single(
-            "MergeConflict",
-            "<!-- bower repo=\"failers\" step=\"base\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" step=\"side\" branch=\"b\" file=\"a.rs\" op=\"append\" -->\n```rust\ny\n```\n<!-- bower repo=\"failers\" step=\"later\" file=\"a.rs\" op=\"replace\" -->\n```rust\nz\n```\n<!-- bower repo=\"failers\" step=\"m\" merge=\"b\" op=\"none\" -->\n",
-        ),
-        single(
-            "PrWithoutBranch",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" pr=\"On main\" -->\n```rust\nx\n```\n",
-        ),
-        single(
-            "PrUnknownBranch",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" branch=\"ghost\" pr=\"Nowhere\" -->\n```markdown\nx\n```\n",
-        ),
-        single(
-            "PrDuplicate",
-            "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" step=\"side\" branch=\"b\" file=\"b.rs\" pr=\"One\" -->\n```rust\ny\n```\n<!-- bower repo=\"failers\" branch=\"b\" pr=\"Two\" -->\n```markdown\nx\n```\n",
-        ),
-    ]
-}
-
-/// Broken books, one per error family. The paired name states the
-/// [`BowerError`] variant the fixture must produce.
-#[must_use]
-pub fn broken() -> Vec<(&'static str, Fixture)> {
-    let mut cases = broken_source();
-    cases.extend(broken_tree());
-    cases.extend(broken_display());
-    cases.extend(broken_exercises());
-    cases.extend(broken_outputs());
-    cases.extend(broken_branches());
-    cases.extend(PartFixtures::broken());
-    cases.extend(ReplFixtures::broken());
-
-    let mut malformed_include = BookSource::from_chapters(vec![chapter(
-        "bad.md",
-        "<!-- bower include=\"blocks/empty.md\" -->\n",
-    )]);
-    malformed_include
-        .library
-        .insert("blocks/empty.md".to_string(), "no fence here\n".to_string());
-    cases.push((
-        "IncludeMalformed",
-        Fixture::new("IncludeMalformed", malformed_include, failers()),
-    ));
-
-    cases
-}
-
 /// Books that write one file as several fences (EPIC-24).
 pub struct PartFixtures;
 
@@ -840,7 +118,7 @@ impl PartFixtures {
     pub fn part_groups() -> Fixture {
         Fixture::new(
             "part_groups",
-            BookSource::from_chapters(vec![chapter(
+            BookSource::from_chapters(vec![Fixture::chapter(
                 "ch05-parts.md",
                 concat!(
                     "# Parts
@@ -864,26 +142,26 @@ impl PartFixtures {
                     "```rust\n}\n```\n",
                 ),
             )]),
-            failers(),
+            Fixture::failers(),
         )
     }
 
     /// One broken book per part refusal.
     fn broken() -> Vec<(&'static str, Fixture)> {
         vec![
-            single(
+            Fixture::single(
                 "PartWithoutHead",
                 "<!-- bower part=\"two\" -->\n```rust\nx\n```\n",
             ),
-            single(
+            Fixture::single(
                 "DuplicatePart",
                 "<!-- bower repo=\"failers\" file=\"a.rs\" part=\"one\" -->\n```rust\nx\n```\n<!-- bower part=\"one\" -->\n```rust\ny\n```\n",
             ),
-            single(
+            Fixture::single(
                 "PartForeignKey",
                 "<!-- bower repo=\"failers\" file=\"a.rs\" part=\"one\" -->\n```rust\nx\n```\n<!-- bower part=\"two\" step=\"s\" -->\n```rust\ny\n```\n",
             ),
-            single(
+            Fixture::single(
                 "PartLanguageMismatch",
                 "<!-- bower repo=\"failers\" file=\"a.rs\" part=\"one\" -->\n```rust\nx\n```\n<!-- bower part=\"two\" -->\n```toml\ny\n```\n",
             ),
@@ -899,26 +177,752 @@ impl ReplFixtures {
     #[must_use]
     pub fn broken() -> Vec<(&'static str, Fixture)> {
         vec![
-            single(
+            Fixture::single(
                 "ReplUnbound",
                 "<!-- bower repo=\"failers\" repl=\"cargo run -q\" -->\n```text\n> a\n```\n<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n",
             ),
-            single(
+            Fixture::single(
                 "ReplUnknownStep",
                 "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" repl=\"cargo run -q\" step=\"ghost\" -->\n```text\n> a\n```\n",
             ),
-            single(
+            Fixture::single(
                 "ReplConflictingKeys",
                 "<!-- bower repo=\"failers\" repl=\"cargo run -q\" file=\"a.rs\" -->\n```text\n> a\n```\n",
             ),
-            single(
+            Fixture::single(
                 "ReplNeverRuns",
                 "<!-- bower repo=\"failers\" file=\"a.rs\" expect=\"compile_fail\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" repl=\"cargo run -q\" -->\n```text\n> a\n```\n",
             ),
-            single(
+            Fixture::single(
                 "ReplReplyBeforeInput",
                 "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" repl=\"cargo run -q\" -->\n```text\nhello\n```\n",
             ),
         ]
+    }
+}
+
+impl Fixture {
+    fn failers() -> RepoCatalog {
+        RepoCatalog::from_names(&["failers"])
+    }
+
+    fn chapter(path: &str, text: &str) -> Chapter {
+        Chapter::new(path, text)
+    }
+
+    fn hello_playbook_catalog() -> RepoCatalog {
+        RepoCatalog::from_names(&["hello-playbook"])
+    }
+
+    /// The sample book: a dev-playbook-shaped Rust hello world, taught in eight
+    /// chapters — the seventh on branches, the eighth a REPL — that build the repository they
+    /// describe, plus two appendices — one crediting the cover artwork, one
+    /// holding the figures gallery (EPIC-18) — and a footnotes page, which carry
+    /// no directives at all: the fixture's prose-only chapters.
+    ///
+    /// The chapters live on disk under `books/hello-playbook/src/` and are pulled
+    /// in with `include_str!`, which resolves at compile time — the kernel still
+    /// sees nothing but text, and the testkit does no runtime I/O.
+    #[must_use]
+    pub fn hello_playbook() -> Fixture {
+        Fixture::new(
+            "hello-playbook",
+            BookSource::from_chapters(vec![
+                Self::chapter(
+                    "src/home.md",
+                    include_str!("../../books/hello-playbook/src/home.md"),
+                ),
+                Self::chapter(
+                    "src/ch01-a-repo-that-builds.md",
+                    include_str!("../../books/hello-playbook/src/ch01-a-repo-that-builds.md"),
+                ),
+                Self::chapter(
+                    "src/ch02-the-gate.md",
+                    include_str!("../../books/hello-playbook/src/ch02-the-gate.md"),
+                ),
+                Self::chapter(
+                    "src/ch03-lints-and-format.md",
+                    include_str!("../../books/hello-playbook/src/ch03-lints-and-format.md"),
+                ),
+                Self::chapter(
+                    "src/ch04-tests-and-failing-on-purpose.md",
+                    include_str!(
+                        "../../books/hello-playbook/src/ch04-tests-and-failing-on-purpose.md"
+                    ),
+                ),
+                Self::chapter(
+                    "src/ch05-supply-chain.md",
+                    include_str!("../../books/hello-playbook/src/ch05-supply-chain.md"),
+                ),
+                Self::chapter(
+                    "src/ch06-ci.md",
+                    include_str!("../../books/hello-playbook/src/ch06-ci.md"),
+                ),
+                Self::chapter(
+                    "src/ch07-try-it-on-a-branch.md",
+                    include_str!("../../books/hello-playbook/src/ch07-try-it-on-a-branch.md"),
+                ),
+                Self::chapter(
+                    "src/ch08-talk-to-it.md",
+                    include_str!("../../books/hello-playbook/src/ch08-talk-to-it.md"),
+                ),
+                Self::chapter(
+                    "src/ch09-when-it-breaks.md",
+                    include_str!("../../books/hello-playbook/src/ch09-when-it-breaks.md"),
+                ),
+                Self::chapter(
+                    "src/appendix-credits.md",
+                    include_str!("../../books/hello-playbook/src/appendix-credits.md"),
+                ),
+                Self::chapter(
+                    "src/appendix-figures.md",
+                    include_str!("../../books/hello-playbook/src/appendix-figures.md"),
+                ),
+                Self::chapter(
+                    "src/FOOTNOTES.md",
+                    include_str!("../../books/hello-playbook/src/FOOTNOTES.md"),
+                ),
+            ])
+            // The three parts of `SUMMARY.md`, grouped by the gate (EPIC-17). The
+            // appendix sits under a separator, outside Part III.
+            .with_parts(vec![
+                PartMark::new(
+                    "Part I: A repo and its gate",
+                    "src/ch01-a-repo-that-builds.md",
+                ),
+                PartMark::new(
+                    "Part II: What the gate checks",
+                    "src/ch03-lints-and-format.md",
+                ),
+                PartMark::new("Part III: The gate at work", "src/ch06-ci.md"),
+            ])
+            .unwrap_or_else(|e| unreachable!("the sample's parts fit its chapters: {e}")),
+            Self::hello_playbook_catalog(),
+        )
+    }
+
+    /// The smallest possible book: one chapter, one create block.
+    #[must_use]
+    pub fn minimal() -> Fixture {
+        Fixture::new(
+            "minimal",
+            BookSource::from_chapters(vec![Self::chapter(
+                "ch01.md",
+                concat!(
+                    "# Hello\n\n",
+                    "<!-- bower repo=\"failers\" file=\"src/lib.rs\" -->\n",
+                    "```rust\npub fn hello() {}\n```\n",
+                ),
+            )]),
+            Self::failers(),
+        )
+    }
+
+    /// The spec § 9 worked example as an executable fixture: the `Rank` story
+    /// from pkcore's DIARY — create, an intentionally failing region step, the
+    /// fix plus appended tests as one multi-block step.
+    #[must_use]
+    pub fn rank_saga() -> Fixture {
+        Fixture::new(
+            "rank_saga",
+            BookSource::from_chapters(vec![Self::chapter(
+                "ch01-ranks.md",
+                concat!(
+                    "# Introduce Rank\n\n",
+                    "<!-- bower repo=\"failers\" file=\"src/rank.rs\" step=\"rank-enum\" -->\n",
+                    "```rust\n",
+                    "#[derive(Clone, Copy, Debug, Eq, PartialEq)]\n",
+                    "pub enum Rank { Ace, King }\n",
+                    "// bower:begin from_char\n",
+                    "// bower:end from_char\n",
+                    "// bower:begin tests\n",
+                    "// bower:end tests\n",
+                    "```\n\n",
+                    "## The failing version\n\n",
+                    "<!-- bower repo=\"failers\" file=\"src/rank.rs\" op=\"region\" region=\"from_char\" step=\"from-char-broken\" expect=\"compile_fail\" -->\n",
+                    "```rust\n",
+                    "impl From<char> for Rank {\n",
+                    "    fn from(c: char) -> Self { match c { 'A' => Rank::Ace } }\n",
+                    "}\n",
+                    "```\n\n",
+                    "## The fix, tested the brute-force way\n\n",
+                    "<!-- bower repo=\"failers\" file=\"src/rank.rs\" op=\"region\" region=\"from_char\" step=\"from-char\" -->\n",
+                    "```rust\n",
+                    "impl From<char> for Rank {\n",
+                    "    fn from(c: char) -> Self {\n",
+                    "        match c { 'A' => Rank::Ace, _ => Rank::King }\n",
+                    "    }\n",
+                    "}\n",
+                    "```\n\n",
+                    "<!-- bower repo=\"failers\" file=\"src/rank.rs\" op=\"region\" region=\"tests\" step=\"from-char\" -->\n",
+                    "```rust\n",
+                    "#[cfg(test)]\n",
+                    "mod rank_tests {\n",
+                    "    use super::*;\n",
+                    "    #[test]\n",
+                    "    fn from__ace() { assert_eq!(Rank::from('A'), Rank::Ace); }\n",
+                    "}\n",
+                    "```\n",
+                ),
+            )]),
+            Self::failers(),
+        )
+    }
+
+    /// One book feeding two repos, with an `after=` bend in the order.
+    #[must_use]
+    pub fn multi_repo() -> Fixture {
+        Fixture::new(
+            "multi_repo",
+            BookSource::from_chapters(vec![Self::chapter(
+                "ch01.md",
+                concat!(
+                    "# Two repos\n\n",
+                    "<!-- bower repo=\"failers\" file=\"a.rs\" step=\"early\" after=\"late\" -->\n",
+                    "```rust\nfn a() {}\n```\n\n",
+                    "<!-- bower repo=\"clock\" file=\"c.rs\" -->\n",
+                    "```rust\nfn c() {}\n```\n\n",
+                    "<!-- bower repo=\"failers\" file=\"b.rs\" step=\"late\" -->\n",
+                    "```rust\nfn b() {}\n```\n",
+                ),
+            )]),
+            RepoCatalog::from_names(&["failers", "clock"]),
+        )
+    }
+
+    /// Every display-marker texture at once: hidden lines, an anonymous span,
+    /// named spans with a `show=` filter, and a fully-elided block.
+    #[must_use]
+    pub fn display_textures() -> Fixture {
+        Fixture::new(
+            "display_textures",
+            BookSource::from_chapters(vec![Self::chapter(
+                "ch02-display.md",
+                concat!(
+                    "# Display\n\n",
+                    "<!-- bower repo=\"failers\" file=\"src/show.rs\" step=\"show\" -->\n",
+                    "```rust\n",
+                    "# use std::fmt::Debug;\n",
+                    "fn boilerplate() {}\n",
+                    "// bower:show\n",
+                    "pub fn the_point() {}\n",
+                    "// bower:show end\n",
+                    "```\n\n",
+                    "<!-- bower repo=\"failers\" file=\"src/named.rs\" step=\"named\" show=\"two\" -->\n",
+                    "```rust\n",
+                    "// bower:show begin one\n",
+                    "fn first() {}\n",
+                    "// bower:show end\n",
+                    "// bower:show begin two\n",
+                    "fn second() {}\n",
+                    "// bower:show end\n",
+                    "```\n\n",
+                    "<!-- bower repo=\"failers\" file=\"src/silent.rs\" step=\"silent\" hidden=\"false\" -->\n",
+                    "```rust\n",
+                    "# fn never_in_repo() {}\n",
+                    "fn in_repo() {}\n",
+                    "```\n",
+                ),
+            )]),
+            Self::failers(),
+        )
+    }
+
+    /// Every remaining op in one book: replace, append, delete (with `paths`),
+    /// copy, and a prose-only step.
+    #[must_use]
+    pub fn op_sampler() -> Fixture {
+        let mut book = BookSource::from_chapters(vec![Self::chapter(
+            "ch03-ops.md",
+            concat!(
+                "# Ops\n\n",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nv1\n```\n\n",
+                "<!-- bower repo=\"failers\" file=\"b.rs\" -->\n```rust\nkeep\n```\n\n",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" op=\"replace\" -->\n```rust\nv2\n```\n\n",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" op=\"append\" msg=\"grow a\" -->\n```rust\nv3\n```\n\n",
+                "<!-- bower repo=\"failers\" file=\"logo.png\" op=\"copy\" src=\"img/logo.png\" -->\n\n",
+                "<!-- bower repo=\"failers\" op=\"none\" msg=\"a refactor the book narrates\" expect=\"none\" -->\n\n",
+                "<!-- bower repo=\"failers\" op=\"delete\" file=\"a.rs\" paths=\"logo.png\" -->\n",
+            ),
+        )]);
+        book.assets
+            .insert("img/logo.png".to_string(), vec![0x89, 0x50, 0x4e, 0x47]);
+        Fixture::new("op_sampler", book, Self::failers())
+    }
+
+    /// The block library in use: chapter includes a library block and
+    /// overrides its message; unicode in the message for good measure.
+    #[must_use]
+    pub fn include_library() -> Fixture {
+        let mut book = BookSource::from_chapters(vec![Self::chapter(
+            "ch04-include.md",
+            "# Include\n\n<!-- bower include=\"blocks/rank.md\" msg=\"Rank enum — the café edition ♠\" -->\n",
+        )]);
+        book.library.insert(
+            "blocks/rank.md".to_string(),
+            concat!(
+                "<!-- bower repo=\"failers\" file=\"src/rank.rs\" msg=\"library default\" -->\n",
+                "```rust\npub enum Rank { Ace }\n```\n",
+            )
+            .to_string(),
+        );
+        Fixture::new("include_library", book, Self::failers())
+    }
+
+    /// Directives that must NOT be parsed: inside a foreign fence, and inside
+    /// a wider fence showing Bower's own syntax.
+    #[must_use]
+    pub fn self_hosting_chapter() -> Fixture {
+        Fixture::new(
+            "self_hosting_chapter",
+            BookSource::from_chapters(vec![Self::chapter(
+                "ch05-meta.md",
+                concat!(
+                    "# How Bower works\n\n",
+                    "````markdown\n",
+                    "<!-- bower repo=\"failers\" file=\"would-be-a-bug.rs\" -->\n",
+                    "```rust\nnot real\n```\n",
+                    "````\n\n",
+                    "<!-- bower repo=\"failers\" file=\"real.rs\" -->\n",
+                    "```rust\nreal\n```\n",
+                ),
+            )]),
+            Self::failers(),
+        )
+    }
+
+    /// The § 15 play track: a step, a doc-order play cell bound to it, and
+    /// an explicitly-bound play cell from a later chapter position.
+    #[must_use]
+    pub fn notebook_play() -> Fixture {
+        Fixture::new(
+            "notebook_play",
+            BookSource::from_chapters(vec![Self::chapter(
+                "ch06-notebook.md",
+                concat!(
+                    "# Playable Rank\n\n",
+                    "<!-- bower repo=\"failers\" file=\"src/rank.rs\" step=\"rank\" -->\n",
+                    "```rust\npub enum Rank { Ace }\n```\n\n",
+                    "<!-- bower repo=\"failers\" notebook=\"play\" -->\n",
+                    "```python\nfrom failers import Rank\nRank.from_char(\"A\")\n```\n\n",
+                    "<!-- bower repo=\"failers\" file=\"src/lo.rs\" step=\"lo\" -->\n",
+                    "```rust\npub enum Lo { Wheel }\n```\n\n",
+                    "<!-- bower repo=\"failers\" notebook=\"play\" step=\"rank\" -->\n",
+                    "```python\nRank.from_char(\"Z\")  # now break it\n```\n",
+                ),
+            )]),
+            Self::failers(),
+        )
+    }
+
+    /// Every exercise form on every `expect`: a key form on a `compile_fail`
+    /// step, a positional block form on a `pass` step, an explicitly bound block
+    /// form on a `test_fail` step, and a key form on a prose (`none`) step. The
+    /// last step carries none, because nothing follows it to be the answer.
+    #[must_use]
+    pub fn exercise_forms() -> Fixture {
+        Fixture::new(
+            "exercise_forms",
+            BookSource::from_chapters(vec![Self::chapter(
+                "ch07-exercises.md",
+                concat!(
+                    "# Your turn\n\n",
+                    "<!-- bower repo=\"failers\" file=\"src/lib.rs\" step=\"broken\" expect=\"compile_fail\" exercise=\"Make this compile\" -->\n",
+                    "```rust\npub fn answer() -> u32 { \"42\" }\n```\n\n",
+                    "<!-- bower repo=\"failers\" file=\"src/lib.rs\" op=\"replace\" step=\"fixed\" -->\n",
+                    "```rust\npub fn answer() -> u32 { 42 }\n```\n\n",
+                    "<!-- bower repo=\"failers\" exercise=\"Do it without a literal\" -->\n",
+                    "```markdown\nParse text instead.\n\n- `str::parse` is one way.\n```\n\n",
+                    "<!-- bower repo=\"failers\" file=\"src/lib.rs\" op=\"append\" step=\"tested\" expect=\"test_fail\" -->\n",
+                    "```rust\n#[test]\nfn answers() { assert_eq!(answer(), 41); }\n```\n\n",
+                    "<!-- bower repo=\"failers\" file=\"src/lib.rs\" op=\"replace\" step=\"green\" -->\n",
+                    "```rust\npub fn answer() -> u32 { 42 }\n#[test]\nfn answers() { assert_eq!(answer(), 42); }\n```\n\n",
+                    "<!-- bower repo=\"failers\" exercise=\"Make the test pass\" step=\"tested\" -->\n",
+                    "```markdown\nThe test is right. The function is not.\n```\n\n",
+                    "<!-- bower repo=\"failers\" op=\"none\" step=\"narrated\" expect=\"none\" msg=\"docs: a refactor the book only describes\" exercise=\"Try the refactor yourself\" -->\n\n",
+                    "<!-- bower repo=\"failers\" file=\"src/lib.rs\" op=\"append\" step=\"end\" -->\n",
+                    "```rust\n// fin\n```\n",
+                ),
+            )]),
+            Self::failers(),
+        )
+    }
+
+    /// Every legal `capture × expect` pair, bound both ways: `check` on a green
+    /// step and its `verify` reaching back by `step=` from the end of the chapter,
+    /// a `run` on the green step, `check` on a `compile_fail` step, and `check`,
+    /// `run` and `verify` on a `test_fail` step. Two fences
+    /// are empty: recorded and not-yet-recorded outputs plan alike.
+    #[must_use]
+    pub fn captured_outputs() -> Fixture {
+        Fixture::new(
+            "captured_outputs",
+            BookSource::from_chapters(vec![Self::chapter(
+                "ch08-outputs.md",
+                concat!(
+                    "# What the compiler said\n\n",
+                    "<!-- bower repo=\"failers\" file=\"src/lib.rs\" step=\"green\" -->\n",
+                    "```rust\npub fn answer() -> u32 { 42 }\n```\n\n",
+                    "<!-- bower repo=\"failers\" output=\"check\" -->\n",
+                    "```text\n```\n\n",
+                    "<!-- bower repo=\"failers\" output=\"run\" run=\"cargo run -q --example answer\" -->\n",
+                    "```text\n42\n```\n\n",
+                    "<!-- bower repo=\"failers\" file=\"src/lib.rs\" op=\"replace\" step=\"broken\" expect=\"compile_fail\" -->\n",
+                    "```rust\npub fn answer() -> u32 { \"42\" }\n```\n\n",
+                    "<!-- bower repo=\"failers\" output=\"check\" -->\n",
+                    "```text\nerror[E0308]: mismatched types\n[...]\n```\n\n",
+                    "<!-- bower repo=\"failers\" file=\"src/lib.rs\" op=\"replace\" step=\"red\" expect=\"test_fail\" -->\n",
+                    "```rust\npub fn answer() -> u32 { 41 }\n#[test]\nfn answers() { assert_eq!(answer(), 42); }\n```\n\n",
+                    "<!-- bower repo=\"failers\" output=\"check\" -->\n",
+                    "```text\n```\n\n",
+                    "<!-- bower repo=\"failers\" output=\"run\" run=\"cargo run -q --example answer\" -->\n",
+                    "```text\n41\n```\n\n",
+                    "<!-- bower repo=\"failers\" output=\"verify\" -->\n",
+                    "```text\n[...]\ntest answers ... FAILED\n[...]\n```\n\n",
+                    "Back to the green step, by name:\n\n",
+                    "<!-- bower repo=\"failers\" output=\"verify\" step=\"green\" -->\n",
+                    "```text\n[...]\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n```\n",
+                ),
+            )]),
+            Self::failers(),
+        )
+    }
+
+    /// [`BRANCH_SAGA`] as a fixture.
+    #[must_use]
+    pub fn branch_saga() -> Fixture {
+        Fixture::new(
+            "branch_saga",
+            BookSource::from_chapters(vec![Self::chapter("ch01-saga.md", BRANCH_SAGA)]),
+            Self::failers(),
+        )
+    }
+
+    /// Every `line × expect` pair (EPIC-09): four main steps, four branches, and
+    /// four merges, each set on `pass`, `compile_fail`, `test_fail`, and `none`.
+    /// Every branch writes its own file, so nothing conflicts.
+    #[must_use]
+    pub fn line_textures() -> Fixture {
+        Fixture::new(
+            "line_textures",
+            BookSource::from_chapters(vec![Self::chapter(
+                "ch09-lines.md",
+                concat!(
+                    "# Every line, every claim\n\n",
+                    "<!-- bower repo=\"failers\" step=\"m-pass\" file=\"a.rs\" -->\n```rust\na\n```\n",
+                    "<!-- bower repo=\"failers\" step=\"m-cf\" file=\"a.rs\" op=\"append\" expect=\"compile_fail\" -->\n```rust\nb\n```\n",
+                    "<!-- bower repo=\"failers\" step=\"m-tf\" file=\"a.rs\" op=\"append\" expect=\"test_fail\" -->\n```rust\nc\n```\n",
+                    "<!-- bower repo=\"failers\" step=\"m-none\" op=\"none\" expect=\"none\" msg=\"a narrated step\" -->\n\n",
+                    "<!-- bower repo=\"failers\" step=\"b-pass\" branch=\"b-pass\" file=\"b1.rs\" -->\n```rust\nx\n```\n",
+                    "<!-- bower repo=\"failers\" step=\"j-pass\" merge=\"b-pass\" op=\"none\" msg=\"merge b-pass\" -->\n\n",
+                    "<!-- bower repo=\"failers\" step=\"b-cf\" branch=\"b-cf\" file=\"b2.rs\" expect=\"compile_fail\" -->\n```rust\nx\n```\n",
+                    "<!-- bower repo=\"failers\" step=\"j-cf\" merge=\"b-cf\" op=\"none\" expect=\"compile_fail\" msg=\"merge b-cf\" -->\n\n",
+                    "<!-- bower repo=\"failers\" step=\"b-tf\" branch=\"b-tf\" file=\"b3.rs\" expect=\"test_fail\" -->\n```rust\nx\n```\n",
+                    "<!-- bower repo=\"failers\" step=\"j-tf\" merge=\"b-tf\" op=\"none\" expect=\"test_fail\" msg=\"merge b-tf\" -->\n\n",
+                    "<!-- bower repo=\"failers\" step=\"b-none\" branch=\"b-none\" file=\"b4.rs\" expect=\"none\" -->\n```rust\nx\n```\n",
+                    "<!-- bower repo=\"failers\" step=\"j-none\" merge=\"b-none\" op=\"none\" expect=\"none\" msg=\"merge b-none\" -->\n",
+                ),
+            )]),
+            Self::failers(),
+        )
+    }
+
+    /// Every valid fixture, for corpus-wide properties and the coverage report.
+    #[must_use]
+    pub fn valid() -> Vec<Fixture> {
+        vec![
+            Self::minimal(),
+            Self::rank_saga(),
+            Self::multi_repo(),
+            Self::display_textures(),
+            Self::op_sampler(),
+            Self::include_library(),
+            Self::self_hosting_chapter(),
+            Self::notebook_play(),
+            Self::exercise_forms(),
+            Self::captured_outputs(),
+            Self::branch_saga(),
+            Self::line_textures(),
+            PartFixtures::part_groups(),
+            Self::hello_playbook(),
+        ]
+    }
+
+    /// A broken book that is one chapter of `text`, named for the
+    /// [`BowerError`] variant it must produce.
+    fn single(name: &'static str, text: &str) -> (&'static str, Fixture) {
+        (
+            name,
+            Fixture::new(
+                name,
+                BookSource::from_chapters(vec![Self::chapter("bad.md", text)]),
+                Self::failers(),
+            ),
+        )
+    }
+
+    /// Errors raised while reading the book source: directives, fences, and
+    /// the block library.
+    fn broken_source() -> Vec<(&'static str, Fixture)> {
+        vec![
+            Self::single(
+                "UnknownRepo",
+                "<!-- bower repo=\"typo\" file=\"a.rs\" -->\n```rust\nx\n```\n",
+            ),
+            Self::single(
+                "MissingKey",
+                "<!-- bower repo=\"failers\" -->\n```rust\nx\n```\n",
+            ),
+            Self::single(
+                "UnknownKey",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" flavor=\"salt\" -->\n```rust\nx\n```\n",
+            ),
+            Self::single(
+                "BadValue",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" op=\"explode\" -->\n```rust\nx\n```\n",
+            ),
+            Self::single(
+                "DirectiveParse",
+                "<!-- bower repo=\"failers file=\"a.rs\" -->\n```rust\nx\n```\n",
+            ),
+            Self::single(
+                "DirectiveWithoutBlock",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" -->\nprose instead\n",
+            ),
+            Self::single(
+                "UnclosedFence",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nnever closes\n",
+            ),
+            Self::single(
+                "IncludeMissing",
+                "<!-- bower include=\"blocks/ghost.md\" -->\n",
+            ),
+        ]
+    }
+
+    /// Errors raised while folding steps into a tree, and while ordering them.
+    fn broken_tree() -> Vec<(&'static str, Fixture)> {
+        vec![
+            Self::single(
+                "FileAlreadyExists",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\ny\n```\n",
+            ),
+            Self::single(
+                "FileNotCreated",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" op=\"append\" -->\n```rust\nx\n```\n",
+            ),
+            Self::single(
+                "RegionMissing",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nplain\n```\n<!-- bower repo=\"failers\" file=\"a.rs\" op=\"region\" region=\"ghost\" -->\n```rust\nx\n```\n",
+            ),
+            Self::single(
+                "RegionUnbalanced",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\n// bower:begin b\n```\n<!-- bower repo=\"failers\" file=\"a.rs\" op=\"region\" region=\"b\" -->\n```rust\nx\n```\n",
+            ),
+            Self::single(
+                "RegionNested",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\n// bower:begin outer\n// bower:begin inner\n// bower:end inner\n// bower:end outer\n```\n",
+            ),
+            Self::single(
+                "DuplicateFileInStep",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" step=\"s\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" file=\"a.rs\" step=\"s\" op=\"append\" -->\n```rust\ny\n```\n",
+            ),
+            Self::single(
+                "ConflictingExpectInStep",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" step=\"s\" expect=\"pass\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" file=\"b.rs\" step=\"s\" expect=\"test_fail\" -->\n```rust\ny\n```\n",
+            ),
+            Self::single(
+                "OrphanAfter",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" after=\"ghost\" -->\n```rust\nx\n```\n",
+            ),
+            Self::single(
+                "OrderingCycle",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" step=\"a\" after=\"b\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" file=\"b.rs\" step=\"b\" after=\"a\" -->\n```rust\ny\n```\n",
+            ),
+        ]
+    }
+
+    /// Errors raised by display spans, copied assets, and notebook play cells.
+    fn broken_display() -> Vec<(&'static str, Fixture)> {
+        vec![
+            Self::single(
+                "UnclosedShowSpan",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\n// bower:show\nx\n```\n",
+            ),
+            Self::single(
+                "NestedShowSpan",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\n// bower:show\n// bower:show\nx\n// bower:show end\n```\n",
+            ),
+            Self::single(
+                "OrphanShowEnd",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\n// bower:show end\nx\n```\n",
+            ),
+            Self::single(
+                "UnknownShowSpan",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" show=\"ghost\" -->\n```rust\n// bower:show begin real\nx\n// bower:show end\n```\n",
+            ),
+            Self::single(
+                "AssetMissing",
+                "<!-- bower repo=\"failers\" file=\"logo.png\" op=\"copy\" src=\"img/ghost.png\" -->\n",
+            ),
+            Self::single(
+                "PlayCellUnbound",
+                "<!-- bower repo=\"failers\" notebook=\"play\" -->\n```python\nx\n```\n<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n",
+            ),
+            Self::single(
+                "PlayCellUnknownStep",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" notebook=\"play\" step=\"ghost\" -->\n```python\nx\n```\n",
+            ),
+            Self::single(
+                "PlayCellConflictingKeys",
+                "<!-- bower repo=\"failers\" notebook=\"play\" file=\"a.rs\" -->\n```python\nx\n```\n",
+            ),
+        ]
+    }
+
+    /// Errors raised by exercises: binding, duplication, the missing answer, and
+    /// the play-cell collision.
+    fn broken_exercises() -> Vec<(&'static str, Fixture)> {
+        vec![
+            Self::single(
+                "ExerciseUnbound",
+                "<!-- bower repo=\"failers\" exercise=\"Try\" -->\n```markdown\nx\n```\n<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n",
+            ),
+            Self::single(
+                "ExerciseUnknownStep",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" exercise=\"Try\" step=\"ghost\" -->\n```markdown\nx\n```\n",
+            ),
+            Self::single(
+                "ExerciseDuplicate",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" step=\"one\" exercise=\"First\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" exercise=\"Second\" -->\n```markdown\nx\n```\n<!-- bower repo=\"failers\" file=\"b.rs\" -->\n```rust\ny\n```\n",
+            ),
+            Self::single(
+                "ExerciseWithoutAnswer",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" exercise=\"Try\" -->\n```rust\nx\n```\n",
+            ),
+            Self::single(
+                "ExerciseConflictingKeys",
+                "<!-- bower repo=\"failers\" notebook=\"play\" exercise=\"Try\" -->\n```python\nx\n```\n",
+            ),
+        ]
+    }
+
+    /// Errors raised by output blocks: binding, a key of another kind of block, a
+    /// second block for one capture (for `run`, one command), a capture the
+    /// verifier never runs, and a `run=` command missing or misplaced.
+    fn broken_outputs() -> Vec<(&'static str, Fixture)> {
+        vec![
+            Self::single(
+                "OutputUnbound",
+                "<!-- bower repo=\"failers\" output=\"check\" -->\n```text\n```\n<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n",
+            ),
+            Self::single(
+                "OutputUnknownStep",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" output=\"check\" step=\"ghost\" -->\n```text\n```\n",
+            ),
+            Self::single(
+                "OutputConflictingKeys",
+                "<!-- bower repo=\"failers\" output=\"check\" file=\"a.rs\" -->\n```text\n```\n",
+            ),
+            Self::single(
+                "OutputDuplicate",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" output=\"check\" -->\n```text\n```\n<!-- bower repo=\"failers\" output=\"check\" -->\n```text\n```\n",
+            ),
+            Self::single(
+                "OutputNeverRuns",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" expect=\"compile_fail\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" output=\"verify\" -->\n```text\n```\n",
+            ),
+            Self::single(
+                "RunCommandMissing",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" output=\"run\" -->\n```text\n```\n",
+            ),
+            Self::single(
+                "RunCommandMisplaced",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" run=\"cargo run -q\" -->\n```rust\nx\n```\n",
+            ),
+        ]
+    }
+
+    /// Errors raised by lines of history (EPIC-09): names, keys that disagree,
+    /// the fold, and pull requests.
+    fn broken_branches() -> Vec<(&'static str, Fixture)> {
+        vec![
+            Self::single(
+                "InvalidBranchName",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" branch=\"main\" -->\n```rust\nx\n```\n",
+            ),
+            Self::single(
+                "ConflictingLineInStep",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" step=\"s\" branch=\"x\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" file=\"b.rs\" step=\"s\" branch=\"y\" -->\n```rust\ny\n```\n",
+            ),
+            Self::single(
+                "MergeUnknownBranch",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" step=\"m\" merge=\"ghost\" op=\"none\" -->\n",
+            ),
+            Self::single(
+                "MergeOnBranch",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" step=\"side\" branch=\"b\" file=\"b.rs\" -->\n```rust\ny\n```\n<!-- bower repo=\"failers\" step=\"m\" branch=\"b\" merge=\"b\" op=\"none\" -->\n",
+            ),
+            Self::single(
+                "BranchAlreadyMerged",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" step=\"side\" branch=\"b\" file=\"b.rs\" -->\n```rust\ny\n```\n<!-- bower repo=\"failers\" step=\"m\" merge=\"b\" op=\"none\" -->\n<!-- bower repo=\"failers\" step=\"late\" branch=\"b\" file=\"b.rs\" op=\"append\" -->\n```rust\nz\n```\n",
+            ),
+            Self::single(
+                "UnknownFrom",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" step=\"side\" branch=\"b\" from=\"ghost\" file=\"b.rs\" -->\n```rust\ny\n```\n",
+            ),
+            Self::single(
+                "FromNotOnMain",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" step=\"x\" branch=\"x\" file=\"x.rs\" -->\n```rust\ny\n```\n<!-- bower repo=\"failers\" step=\"side\" branch=\"b\" from=\"x\" file=\"b.rs\" -->\n```rust\nz\n```\n",
+            ),
+            Self::single(
+                "FromOnLaterStep",
+                "<!-- bower repo=\"failers\" step=\"base\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" step=\"s1\" branch=\"b\" file=\"b.rs\" -->\n```rust\ny\n```\n<!-- bower repo=\"failers\" step=\"s2\" branch=\"b\" from=\"base\" file=\"b.rs\" op=\"append\" -->\n```rust\nz\n```\n",
+            ),
+            Self::single(
+                "MergeConflict",
+                "<!-- bower repo=\"failers\" step=\"base\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" step=\"side\" branch=\"b\" file=\"a.rs\" op=\"append\" -->\n```rust\ny\n```\n<!-- bower repo=\"failers\" step=\"later\" file=\"a.rs\" op=\"replace\" -->\n```rust\nz\n```\n<!-- bower repo=\"failers\" step=\"m\" merge=\"b\" op=\"none\" -->\n",
+            ),
+            Self::single(
+                "PrWithoutBranch",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" pr=\"On main\" -->\n```rust\nx\n```\n",
+            ),
+            Self::single(
+                "PrUnknownBranch",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" branch=\"ghost\" pr=\"Nowhere\" -->\n```markdown\nx\n```\n",
+            ),
+            Self::single(
+                "PrDuplicate",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" step=\"side\" branch=\"b\" file=\"b.rs\" pr=\"One\" -->\n```rust\ny\n```\n<!-- bower repo=\"failers\" branch=\"b\" pr=\"Two\" -->\n```markdown\nx\n```\n",
+            ),
+        ]
+    }
+
+    /// Broken books, one per error family. The paired name states the
+    /// [`BowerError`] variant the fixture must produce.
+    #[must_use]
+    pub fn broken() -> Vec<(&'static str, Fixture)> {
+        let mut cases = Self::broken_source();
+        cases.extend(Self::broken_tree());
+        cases.extend(Self::broken_display());
+        cases.extend(Self::broken_exercises());
+        cases.extend(Self::broken_outputs());
+        cases.extend(Self::broken_branches());
+        cases.extend(PartFixtures::broken());
+        cases.extend(ReplFixtures::broken());
+
+        let mut malformed_include = BookSource::from_chapters(vec![Self::chapter(
+            "bad.md",
+            "<!-- bower include=\"blocks/empty.md\" -->\n",
+        )]);
+        malformed_include
+            .library
+            .insert("blocks/empty.md".to_string(), "no fence here\n".to_string());
+        cases.push((
+            "IncludeMalformed",
+            Fixture::new("IncludeMalformed", malformed_include, Self::failers()),
+        ));
+
+        cases
     }
 }

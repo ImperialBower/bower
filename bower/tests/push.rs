@@ -13,105 +13,19 @@ use std::process::{Command, Output};
 use bower::config::BookConfig;
 use bower::forge::{FakeForge, RemoteState};
 use bower::loader::BookLoader;
-use bower::materialize::write_files;
-use bower::push::{PushPlan, plan_push};
-use bower::replay::{book_name, expected_branches, expected_tags, final_blobs, scaffolding};
-use bower::trailers::marker_line;
+use bower::materialize::Materialize;
+use bower::push::PushPlan;
+use bower::replay::Replayer;
+use bower::trailers::Trailers;
 use bower_core::prelude::{BookPlan, RepoPlan};
-
-fn book_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("books")
-        .join("hello-playbook")
-}
-
-fn scratch(case: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("bower-pushtest-{case}"));
-    let _ = std::fs::remove_dir_all(&dir);
-    dir
-}
-
-fn bower(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_bower"))
-        .arg("--book")
-        .arg(book_root())
-        .args(args)
-        .output()
-        .expect("the bower binary must run")
-}
 
 /// A fingerprint standing in for a real book's. These tests are about the
 /// gate, not about what makes a render stale.
 const FP: &str = "0123456789abcdef";
 
-fn sample_plan() -> (BookConfig, RepoPlan) {
-    let cfg = BookConfig::load(&book_root()).unwrap();
-    let book = BookLoader::new(&book_root()).load().unwrap();
-    let mut resolved = BookPlan::resolve(&book, &cfg.catalog()).unwrap();
-    (cfg, resolved.repos.remove(0))
-}
-
-/// A repository shaped like `bower build`'s output, without running git.
-fn built(case: &str, p: &RepoPlan, cfg: &BookConfig) -> PathBuf {
-    let dir = scratch(case);
-    std::fs::create_dir_all(&dir).unwrap();
-    let tags = dir.join(".git").join("refs").join("tags");
-    std::fs::create_dir_all(&tags).unwrap();
-    for tag in expected_tags(p) {
-        std::fs::write(tags.join(tag), "0\n").unwrap();
-    }
-    for branch in expected_branches(p) {
-        let head = dir.join(".git").join("refs").join("heads").join(&branch);
-        std::fs::create_dir_all(head.parent().unwrap()).unwrap();
-        std::fs::write(head, "0\n").unwrap();
-    }
-    let name = book_name(&book_root(), &p.repo.0);
-    let scaffold = scaffolding(cfg, &book_root(), &p.repo.0).unwrap();
-    write_files(&dir, &final_blobs(p, &name, cfg.site.as_deref(), &scaffold)).unwrap();
-    dir
-}
-
-/// A copy of the sample book with its `github` key removed.
-///
-/// The test below owns its fixture rather than leaning on the sample book's
-/// configuration: the sample now publishes to a real remote, and a test that
-/// asserts what it does *not* declare breaks the day someone configures it —
-/// which is exactly what happened on 2 September 2026.
-fn book_that_does_not_publish(case: &str) -> PathBuf {
-    let dir = scratch(case);
-    copy_dir(&book_root(), &dir);
-    let toml = dir.join("bower.toml");
-    let text = std::fs::read_to_string(&toml).unwrap();
-    let stripped: String = text
-        .lines()
-        .filter(|l| !l.trim_start().starts_with("github ="))
-        .collect::<Vec<_>>()
-        .join("\n");
-    std::fs::write(&toml, stripped).unwrap();
-    dir
-}
-
-fn copy_dir(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap();
-    for entry in std::fs::read_dir(from).unwrap() {
-        let path = entry.unwrap().path();
-        let name = path.file_name().unwrap();
-        if name == "book" {
-            continue;
-        }
-        let target = to.join(name);
-        if path.is_dir() {
-            copy_dir(&path, &target);
-        } else {
-            std::fs::copy(&path, &target).unwrap();
-        }
-    }
-}
-
 #[test]
 fn a_book_without_a_github_key_publishes_nothing_and_says_so() {
-    let book = book_that_does_not_publish("no-github-key");
+    let book = Fx::book_that_does_not_publish("no-github-key");
     let out = Command::new(env!("CARGO_BIN_EXE_bower"))
         .arg("--book")
         .arg(&book)
@@ -131,7 +45,7 @@ fn a_book_without_a_github_key_publishes_nothing_and_says_so() {
 #[test]
 fn the_sample_book_now_declares_a_remote() {
     // The counterweight, and the thing the old test was accidentally asserting.
-    let cfg = BookConfig::load(&book_root()).unwrap();
+    let cfg = BookConfig::load(&Fx::book_root()).unwrap();
     assert_eq!(
         cfg.repos["hello-playbook"].github.as_deref(),
         Some("abstecker/hello-playbook")
@@ -142,7 +56,7 @@ fn the_sample_book_now_declares_a_remote() {
 fn dry_run_is_the_default_and_no_flag_overrides_the_guard() {
     // Exit criterion 5, made a test rather than a promise: the help text is the
     // whole surface a user can reach, and it must offer no way past the gate.
-    let out = bower(&["push", "--help"]);
+    let out = Fx::bower(&["push", "--help"]);
     let text = String::from_utf8_lossy(&out.stdout).to_lowercase();
     assert!(text.contains("--execute"), "{text}");
     for escape in [
@@ -165,7 +79,7 @@ fn dry_run_is_the_default_and_no_flag_overrides_the_guard() {
 fn push__has_no_merge_or_close_flag() {
     // EPIC-09 Decision 22: Bower never merges or closes a PR on the forge,
     // and offers no way to.
-    let out = bower(&["push", "--help"]);
+    let out = Fx::bower(&["push", "--help"]);
     let text = String::from_utf8_lossy(&out.stdout).to_lowercase();
     for flag in ["--merge-pr", "--close-pr", "--merge", "--close"] {
         assert!(!text.contains(flag), "`{flag}`: {text}");
@@ -176,20 +90,20 @@ fn push__has_no_merge_or_close_flag() {
 fn a_remote_that_is_not_ours_is_refused_and_nothing_is_sent() {
     // The assertion that matters: not that a refusal was printed, but that the
     // forge was never asked to change anything.
-    let (cfg, p) = sample_plan();
+    let (cfg, p) = Fx::sample_plan();
     let mut cfg = cfg;
     cfg.repos.get_mut("hello-playbook").unwrap().github = Some("ImperialBower/pkcore".to_string());
-    let dir = built("not-ours", &p, &cfg);
+    let dir = Fx::built("not-ours", &p, &cfg);
 
     let forge = FakeForge::new(RemoteState::HasContent, None);
-    let got = plan_push(
+    let got = PushPlan::plan_push(
         &forge,
         &cfg,
         FP,
         &p,
         &dir,
         Path::new("/no-site"),
-        &book_root(),
+        &Fx::book_root(),
     )
     .unwrap();
 
@@ -202,7 +116,7 @@ fn a_remote_that_is_not_ours_is_refused_and_nothing_is_sent() {
 
 #[test]
 fn a_declared_edition_ships_its_downloads_and_the_dry_run_still_sends_nothing() {
-    let (cfg, p) = sample_plan();
+    let (cfg, p) = Fx::sample_plan();
     let mut cfg = cfg;
     let repo = cfg.repos.get_mut("hello-playbook").unwrap();
     repo.github = Some("ImperialBower/hello-playbook".to_string());
@@ -215,8 +129,8 @@ fn a_declared_edition_ships_its_downloads_and_the_dry_run_still_sends_nothing() 
     // Named `hello-playbook`, because the marker every blob carries is the
     // book's *directory* name — a copy under any other name reads as a
     // different book and the repository looks stale.
-    let root = scratch("release-book").join("hello-playbook");
-    copy_dir(&book_root(), &root);
+    let root = Fx::scratch("release-book").join("hello-playbook");
+    Fx::copy_dir(&Fx::book_root(), &root);
     let published = root.join("published");
     // The copy brings the real book's `published/` with it, so emptying it is
     // what makes the sentence above true rather than lucky. It used to be
@@ -232,11 +146,12 @@ fn a_declared_edition_ships_its_downloads_and_the_dry_run_still_sends_nothing() 
     ] {
         std::fs::write(published.join(name), "x").unwrap();
     }
-    let dir = built("release-repo", &p, &cfg);
+    let dir = Fx::built("release-repo", &p, &cfg);
 
-    let steps = format!("# Steps\n\n{}\n", marker_line("hello-playbook"));
+    let steps = format!("# Steps\n\n{}\n", Trailers::marker_line("hello-playbook"));
     let forge = FakeForge::new(RemoteState::HasContent, Some(steps));
-    let got = plan_push(&forge, &cfg, FP, &p, &dir, Path::new("/no-site"), &root).unwrap();
+    let got =
+        PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, Path::new("/no-site"), &root).unwrap();
 
     let PushPlan::Ready { release, .. } = got else {
         panic!("expected Ready, got {got:?}");
@@ -257,7 +172,7 @@ fn a_declared_edition_ships_its_downloads_and_the_dry_run_still_sends_nothing() 
 
 #[test]
 fn our_own_remote_is_ready_and_the_dry_run_still_sends_nothing() {
-    let (cfg, p) = sample_plan();
+    let (cfg, p) = Fx::sample_plan();
     let mut cfg = cfg;
     cfg.repos.get_mut("hello-playbook").unwrap().github =
         Some("ImperialBower/hello-playbook".to_string());
@@ -269,18 +184,18 @@ fn our_own_remote_is_ready_and_the_dry_run_still_sends_nothing() {
     // had run `make pdf` lately.
     cfg.repos.get_mut("hello-playbook").unwrap().site_branch = None;
     cfg.repos.get_mut("hello-playbook").unwrap().assets = None;
-    let dir = built("ours", &p, &cfg);
+    let dir = Fx::built("ours", &p, &cfg);
 
-    let steps = format!("# Steps\n\n{}\n", marker_line("hello-playbook"));
+    let steps = format!("# Steps\n\n{}\n", Trailers::marker_line("hello-playbook"));
     let forge = FakeForge::new(RemoteState::HasContent, Some(steps));
-    let got = plan_push(
+    let got = PushPlan::plan_push(
         &forge,
         &cfg,
         FP,
         &p,
         &dir,
         Path::new("/no-site"),
-        &book_root(),
+        &Fx::book_root(),
     )
     .unwrap();
 
@@ -291,4 +206,98 @@ fn our_own_remote_is_ready_and_the_dry_run_still_sends_nothing() {
     assert!(!create, "the remote already exists");
     // Deciding is not doing.
     assert!(!forge.mutated(), "{:?}", forge.calls());
+}
+
+struct Fx;
+
+impl Fx {
+    fn book_root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("books")
+            .join("hello-playbook")
+    }
+
+    fn scratch(case: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("bower-pushtest-{case}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir
+    }
+
+    fn bower(args: &[&str]) -> Output {
+        Command::new(env!("CARGO_BIN_EXE_bower"))
+            .arg("--book")
+            .arg(Self::book_root())
+            .args(args)
+            .output()
+            .expect("the bower binary must run")
+    }
+
+    fn sample_plan() -> (BookConfig, RepoPlan) {
+        let cfg = BookConfig::load(&Self::book_root()).unwrap();
+        let book = BookLoader::new(&Self::book_root()).load().unwrap();
+        let mut resolved = BookPlan::resolve(&book, &cfg.catalog()).unwrap();
+        (cfg, resolved.repos.remove(0))
+    }
+
+    /// A repository shaped like `bower build`'s output, without running git.
+    fn built(case: &str, p: &RepoPlan, cfg: &BookConfig) -> PathBuf {
+        let dir = Self::scratch(case);
+        std::fs::create_dir_all(&dir).unwrap();
+        let tags = dir.join(".git").join("refs").join("tags");
+        std::fs::create_dir_all(&tags).unwrap();
+        for tag in Replayer::expected_tags(p) {
+            std::fs::write(tags.join(tag), "0\n").unwrap();
+        }
+        for branch in Replayer::expected_branches(p) {
+            let head = dir.join(".git").join("refs").join("heads").join(&branch);
+            std::fs::create_dir_all(head.parent().unwrap()).unwrap();
+            std::fs::write(head, "0\n").unwrap();
+        }
+        let name = Replayer::book_name(&Self::book_root(), &p.repo.0);
+        let scaffold = Replayer::scaffolding(cfg, &Self::book_root(), &p.repo.0).unwrap();
+        Materialize::write_files(
+            &dir,
+            &Replayer::final_blobs(p, &name, cfg.site.as_deref(), &scaffold),
+        )
+        .unwrap();
+        dir
+    }
+
+    /// A copy of the sample book with its `github` key removed.
+    ///
+    /// The test below owns its fixture rather than leaning on the sample book's
+    /// configuration: the sample now publishes to a real remote, and a test that
+    /// asserts what it does *not* declare breaks the day someone configures it —
+    /// which is exactly what happened on 2 September 2026.
+    fn book_that_does_not_publish(case: &str) -> PathBuf {
+        let dir = Self::scratch(case);
+        Self::copy_dir(&Self::book_root(), &dir);
+        let toml = dir.join("bower.toml");
+        let text = std::fs::read_to_string(&toml).unwrap();
+        let stripped: String = text
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("github ="))
+            .collect::<Vec<_>>()
+            .join("\n");
+        std::fs::write(&toml, stripped).unwrap();
+        dir
+    }
+
+    fn copy_dir(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for entry in std::fs::read_dir(from).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap();
+            if name == "book" {
+                continue;
+            }
+            let target = to.join(name);
+            if path.is_dir() {
+                Self::copy_dir(&path, &target);
+            } else {
+                std::fs::copy(&path, &target).unwrap();
+            }
+        }
+    }
 }

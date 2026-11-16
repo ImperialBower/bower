@@ -50,7 +50,7 @@ impl RepoPlan {
     /// rendered page must not show.
     #[must_use]
     pub fn strips_line(&self, line: &str) -> bool {
-        !self.show_region_markers && crate::tree::region_marker(line).is_some()
+        !self.show_region_markers && crate::tree::TreeState::region_marker(line).is_some()
     }
 }
 
@@ -247,7 +247,7 @@ pub struct CapturedOutput {
     pub run: Option<String>,
     /// The author's fence info string, kept on rewrite.
     pub info: String,
-    /// The fence body, tidied (`capture::tidy`). Empty means "not recorded
+    /// The fence body, tidied (`capture::Recorded::tidy`). Empty means "not recorded
     /// yet".
     pub lines: Vec<String>,
 }
@@ -378,7 +378,7 @@ impl BookPlan {
         let (exercise_blocks, code_blocks): (Vec<_>, Vec<_>) =
             rest.into_iter().partition(|b| b.exercise_block);
 
-        let steps = step::group(code_blocks, &mut errors);
+        let steps = step::Step::group(code_blocks, &mut errors);
 
         let mut repos = Vec::new();
         for (name, spec) in &catalog.0 {
@@ -386,7 +386,7 @@ impl BookPlan {
             if mine.is_empty() {
                 continue;
             }
-            let ordered = step::order(name, mine, &mut errors);
+            let ordered = step::Step::order(name, mine, &mut errors);
 
             let mut fold = Fold::new(&book.assets);
             let mut planned = Vec::new();
@@ -417,7 +417,7 @@ impl BookPlan {
                 });
             }
             let mut branches = fold.finish();
-            branch::bind_prs(&mut branches, &ordered, &pr_blocks, name, &mut errors);
+            branch::BranchSummary::bind_prs(&mut branches, &ordered, &pr_blocks, name, &mut errors);
             Self::check_branch_refs(&branches, &planned, &mut errors);
 
             let index = StepIndex::new(&ordered, &planned);
@@ -468,7 +468,7 @@ impl BookPlan {
             let count = fences.len();
             let mut floor = 0;
             for (k, fence) in fences.iter().enumerate() {
-                let mut d = display::analyze(fence, errors);
+                let mut d = display::BlockDisplay::analyze(fence, errors);
                 d.resolve_ranges_from(tree, keep_region_markers, &s.id.0, floor, errors);
                 floor = d
                     .ranges
@@ -711,7 +711,7 @@ impl BookPlan {
                 capture,
                 run: b.run.clone(),
                 info: b.content.info.clone(),
-                lines: capture::tidy(&b.content.lines),
+                lines: capture::Recorded::tidy(&b.content.lines),
             });
         }
     }

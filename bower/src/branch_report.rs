@@ -20,9 +20,9 @@ use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::config::{DEFAULT_CHECK, DEFAULT_VERIFY, RepoConfig};
-use crate::forge::{Forge, ForgeError, remote_url};
-use crate::materialize::read_dir_recursive;
-use crate::verify::{DEFAULT_TIMEOUT, TOOLCHAIN_PROBE, TreeOutcome, VerifyError, run_tree};
+use crate::forge::{Forge, ForgeCli, ForgeError};
+use crate::materialize::Materialize;
+use crate::verify::{DEFAULT_TIMEOUT, TOOLCHAIN_PROBE, TreeOutcome, Verifier, VerifyError};
 
 /// Why fetching or exporting a branch's tree failed.
 #[derive(Debug)]
@@ -46,44 +46,6 @@ impl fmt::Display for BranchReportError {
 
 impl std::error::Error for BranchReportError {}
 
-/// Fetch `branch`'s tip tree from `remote` into `dest` (emptied first,
-/// `target/` kept — `bin/check-branches`'s own export discipline, so a
-/// dependency compiled for one branch does not have to compile again for
-/// the next), via a scratch bare repo at `scratch_bare`, created once and
-/// reused across every branch of the same remote so a shared-history pack
-/// is fetched once rather than once per branch. Returns the tip's SHA as
-/// hex.
-///
-/// `branch` is the short, stripped name (`"other"`, never
-/// `"refs/heads/other"`) — the same convention [`build_report`] already
-/// uses it for display and for naming `dest`. The actual `git fetch`
-/// argument is built from it as a full ref (`refs/heads/<branch>`), never
-/// passed as the bare short name: a real GitHub remote can have a tag
-/// sharing `branch`'s name, in which case `git fetch <remote> <branch>`
-/// silently resolves the *tag* instead, fetching the wrong tree; and a
-/// branch literally named like an option (e.g. `--no-write-fetch-head`,
-/// which `git check-ref-format` accepts) would otherwise be parsed by `git
-/// fetch` as a flag rather than a ref argument, leaving `FETCH_HEAD`
-/// pointed at whatever the *previous* fetch left there and silently
-/// reporting that stale tree under the new branch's name. A fully
-/// qualified ref never starts with `-` and is never ambiguous with a tag
-/// of the same (short) name, so `git fetch` resolves it unambiguously
-/// either way.
-///
-/// # Errors
-///
-/// Returns [`BranchReportError::Fetch`] if the scratch repo cannot be
-/// created, the fetch fails (including because `branch` does not exist on
-/// `remote`), or the archive/extract step fails.
-pub fn fetch_branch_tree(
-    remote: &str,
-    branch: &str,
-    scratch_bare: &Path,
-    dest: &Path,
-) -> Result<String, BranchReportError> {
-    RefKind::Branch.fetch_tree(remote, branch, scratch_bare, dest)
-}
-
 /// Which namespace of the remote a report row came from.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RefKind {
@@ -101,7 +63,7 @@ impl RefKind {
         }
     }
 
-    /// [`fetch_branch_tree`], for either namespace. `name` is the short
+    /// [`BranchReport::fetch_branch_tree`], for either namespace. `name` is the short
     /// name; the fetch always names the full ref, so a branch and a tag
     /// sharing a name never shadow each other. Returns the *commit* SHA —
     /// an annotated tag's `FETCH_HEAD` is its tag object, peeled here so a
@@ -109,7 +71,7 @@ impl RefKind {
     ///
     /// # Errors
     ///
-    /// As [`fetch_branch_tree`].
+    /// As [`BranchReport::fetch_branch_tree`].
     pub fn fetch_tree(
         self,
         remote: &str,
@@ -122,12 +84,12 @@ impl RefKind {
             reason,
         };
 
-        ensure_scratch_bare(scratch_bare).map_err(fail)?;
+        BranchReport::ensure_scratch_bare(scratch_bare).map_err(fail)?;
 
         // `GIT_TERMINAL_PROMPT=0` turns a hung auth prompt into a fast
         // failure — there is no terminal here to answer it anyway.
         let full_ref = format!("{}{name}", self.prefix());
-        let (ok, _, stderr) = git_in(
+        let (ok, _, stderr) = BranchReport::git_in(
             scratch_bare,
             &["fetch", remote, &full_ref],
             &[("GIT_TERMINAL_PROMPT", "0")],
@@ -138,14 +100,15 @@ impl RefKind {
         }
 
         let (ok, stdout, stderr) =
-            git_in(scratch_bare, &["rev-parse", "FETCH_HEAD^{commit}"], &[]).map_err(fail)?;
+            BranchReport::git_in(scratch_bare, &["rev-parse", "FETCH_HEAD^{commit}"], &[])
+                .map_err(fail)?;
         if !ok {
             return Err(fail(stderr));
         }
         let sha = stdout.trim().to_string();
 
-        empty_except_target(dest).map_err(fail)?;
-        archive_into(scratch_bare, &sha, dest).map_err(fail)?;
+        BranchReport::empty_except_target(dest).map_err(fail)?;
+        BranchReport::archive_into(scratch_bare, &sha, dest).map_err(fail)?;
 
         Ok(sha)
     }
@@ -160,278 +123,12 @@ impl fmt::Display for RefKind {
     }
 }
 
-/// `git init --bare scratch_bare`, unless it is already one — reused across
-/// every branch of the same remote, so the presence of `HEAD` is the whole
-/// check: a bare repo always has one, a directory that is merely empty or
-/// missing does not.
-///
-/// Reuse is gated on ownership ([`ensure_owned_by_us`]), not merely on
-/// `HEAD` existing: `--work` defaults to a fresh, unpredictable directory
-/// ([`fresh_work_dir`]) precisely so there is nothing at a known path for
-/// another local user to pre-seed, but a caller who points `--work` at a
-/// directory they do not exclusively control gets a second, independent
-/// guard here — reusing a scratch bare repo this process did not create
-/// would silently trust whatever `url.*.insteadOf`, `credential.helper`, or
-/// `http.proxy` someone else's `git config` already put there.
-fn ensure_scratch_bare(scratch_bare: &Path) -> Result<(), String> {
-    if scratch_bare.join("HEAD").exists() {
-        return ensure_owned_by_us(scratch_bare);
-    }
-    let out = Command::new("git")
-        .arg("init")
-        .arg("--bare")
-        .arg(scratch_bare)
-        .output()
-        .map_err(|e| e.to_string())?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        Err(String::from_utf8_lossy(&out.stderr).into_owned())
-    }
-}
-
 /// How many fresh-directory names [`fresh_work_dir`] tries before giving up.
 /// Each candidate mixes the current time (nanoseconds since the epoch), this
 /// process's own pid, and the attempt number, so a real collision is not
 /// expected; the retry is a hedge against a coarse or frozen clock, not a
 /// real budget.
 const FRESH_DIR_ATTEMPTS: u32 = 8;
-
-/// A freshly created, unpredictable scratch directory directly under
-/// `base` — the default `--work` for `bower branch-report`. In production
-/// `base` is always [`std::env::temp_dir`] itself, not an app-named
-/// subdirectory of it.
-///
-/// An intermediate subdirectory (the old `$TMPDIR/bower-branch-report/`)
-/// would itself be exactly the kind of fixed, shared location this
-/// function exists to avoid depending on: whoever's `bower branch-report`
-/// ran first on a machine would create it, owned by them at the default
-/// umask, and from then on it is a single fixed path every other local
-/// user's own, entirely legitimate run would have to refuse (the opposite
-/// failure mode from the one a predictable path invites). The system temp
-/// directory has no such single owner — it already carries the sticky bit
-/// on unix, shared by every local user by design — so creating `candidate`
-/// directly inside it needs no intermediate directory of this project's
-/// own to create, own, or defend.
-///
-/// Guards against a local attacker pre-seeding a *guessable* scratch
-/// directory (e.g. the old, fixed `$TMPDIR/bower-branch-report/<book>/`,
-/// whose book name was visible in this project's own Makefile) with a
-/// malicious `url.*.insteadOf` or `credential.helper` before the real run
-/// ever happens: `ensure_scratch_bare` only checks whether a scratch bare
-/// repo's `HEAD` exists, so a predictable path could be pre-seeded once and
-/// reused forever, invisibly. Mixing the current time in nanoseconds with
-/// this process's pid into the directory's name, and creating it with
-/// [`std::fs::create_dir`] (which fails atomically with `AlreadyExists` if
-/// anything is already there, rather than silently adopting it), means
-/// there is nothing to pre-seed: the name does not exist until this call
-/// picks it, and nothing else can know what that name will be in advance.
-///
-/// On unix, the directory is also created owner-only (`0700`) as a second,
-/// independent guard — even a name guessed after the fact grants no other
-/// local user permission to write into it.
-///
-/// `base` itself is never validated (no ownership or symlink check — unlike
-/// a now-removed earlier version of this function, which checked a shared,
-/// fixed, app-named `base` for exactly that reason). The system temp
-/// directory does not need it: it is not any one user's to own, and the
-/// unpredictability and permissions of `candidate` — not of `base` — are
-/// what actually stand between an attacker and this scratch space.
-///
-/// # Errors
-///
-/// If `base` cannot be created, every attempt collides (see
-/// `FRESH_DIR_ATTEMPTS` — astronomically unlikely), or the new directory's
-/// permissions could not be tightened.
-pub fn fresh_work_dir(base: &Path) -> std::io::Result<PathBuf> {
-    std::fs::create_dir_all(base)?;
-    for attempt in 0..FRESH_DIR_ATTEMPTS {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        let candidate = base.join(format!("{nanos:x}-{}-{attempt}", std::process::id()));
-        match std::fs::create_dir(&candidate) {
-            Ok(()) => {
-                set_private(&candidate)?;
-                return Ok(candidate);
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(e) => return Err(e),
-        }
-    }
-    Err(std::io::Error::other(format!(
-        "could not create a fresh scratch directory under {} after {FRESH_DIR_ATTEMPTS} attempts",
-        base.display()
-    )))
-}
-
-/// Owner-only (`0700`) — see [`fresh_work_dir`].
-#[cfg(unix)]
-fn set_private(path: &Path) -> std::io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))
-}
-
-/// No-op off unix, where there is no owner-only mode to set. The directory's
-/// name is still unpredictable, which is the fix's primary defense; this bit
-/// is the unix-only second layer on top of it.
-///
-/// # Errors
-///
-/// Never; the signature matches the unix version.
-#[cfg(not(unix))]
-fn set_private(_path: &Path) -> std::io::Result<()> {
-    Ok(())
-}
-
-/// Refuse to reuse `scratch_bare` if this process did not create it.
-///
-/// This check and the `git fetch` that follows it ([`fetch_branch_tree`])
-/// are two separate filesystem operations, each resolving `scratch_bare` by
-/// name, with a window between them — a textbook check-then-use race
-/// (CWE-367). Closing that race fully would need directory-fd-relative
-/// operations threaded through an external `git` subprocess that re-resolves
-/// paths by name itself, disproportionate for this layer. This check is
-/// therefore **best-effort**: it defends a caller who points `--work` at a
-/// location *shared* with a local attacker (the default `--work`, from
-/// [`fresh_work_dir`], never needs it — its parent is this process's own
-/// freshly created, exclusively owned, `0700` directory), but it is not an
-/// airtight guarantee against an attacker who can still write to
-/// `scratch_bare`'s parent at the exact moment between this check and the
-/// fetch that follows it.
-///
-/// # Errors
-///
-/// If `scratch_bare` exists but is owned by a different user.
-#[cfg(unix)]
-fn ensure_owned_by_us(scratch_bare: &Path) -> Result<(), String> {
-    use std::os::unix::fs::MetadataExt;
-    let theirs = std::fs::metadata(scratch_bare)
-        .map_err(|e| e.to_string())?
-        .uid();
-    let ours = current_uid().map_err(|e| e.to_string())?;
-    if uids_match(theirs, ours) {
-        Ok(())
-    } else {
-        Err(format!(
-            "{} already exists but is owned by a different user (uid {theirs}, this process is \
-             uid {ours}); refusing to reuse it — pass a fresh --work directory",
-            scratch_bare.display()
-        ))
-    }
-}
-
-/// No ownership model to check off unix; `--work`'s default is still
-/// unpredictable there ([`fresh_work_dir`]), which is this fix's primary
-/// defense.
-///
-/// # Errors
-///
-/// Never; the signature matches the unix version.
-#[cfg(not(unix))]
-fn ensure_owned_by_us(_scratch_bare: &Path) -> Result<(), String> {
-    Ok(())
-}
-
-/// This process's own uid, read off a scratch file it creates and removes on
-/// the spot — the only portable way to learn "our own" uid without a new
-/// dependency (`std` exposes no `geteuid`).
-///
-/// Uses `OpenOptions::create_new`, not `File::create`: the latter happily
-/// truncates and succeeds even when something already occupies the exact
-/// probe path, which — if that something were planted by, and owned by,
-/// another local user — would make this function silently report *their*
-/// uid as "ours". `create_new` fails closed instead
-/// (`io::ErrorKind::AlreadyExists`), and retries with a fresh name, the same
-/// nanos-plus-pid-plus-attempt scheme and attempt budget
-/// ([`FRESH_DIR_ATTEMPTS`]) [`fresh_work_dir`] uses for exactly the same
-/// reason.
-#[cfg(unix)]
-fn current_uid() -> std::io::Result<u32> {
-    use std::fs::OpenOptions;
-    use std::os::unix::fs::MetadataExt;
-
-    for attempt in 0..FRESH_DIR_ATTEMPTS {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        let probe = std::env::temp_dir().join(format!(
-            "bower-uid-probe-{nanos:x}-{}-{attempt}",
-            std::process::id()
-        ));
-        match OpenOptions::new().write(true).create_new(true).open(&probe) {
-            Ok(_) => {
-                let uid = std::fs::metadata(&probe)?.uid();
-                let _ = std::fs::remove_file(&probe);
-                return Ok(uid);
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(e) => return Err(e),
-        }
-    }
-    Err(std::io::Error::other(format!(
-        "could not create a uid probe file under {} after {FRESH_DIR_ATTEMPTS} attempts",
-        std::env::temp_dir().display()
-    )))
-}
-
-/// Pulled out of [`ensure_owned_by_us`] so the comparison itself is
-/// testable with synthetic uids — simulating a genuinely different OS user
-/// needs multi-user test infrastructure this project does not have.
-#[cfg(unix)]
-fn uids_match(theirs: u32, ours: u32) -> bool {
-    theirs == ours
-}
-
-/// Empty `dest` of everything but `target/` — the same rule
-/// `bin/check-branches` applies to its scratch tree, so a dependency built
-/// for one branch does not have to compile again for the next. `dest` is
-/// created first, so a fresh (never-used) destination is not an error.
-fn empty_except_target(dest: &Path) -> Result<(), String> {
-    std::fs::create_dir_all(dest).map_err(|e| e.to_string())?;
-    for entry in std::fs::read_dir(dest).map_err(|e| e.to_string())? {
-        let entry = entry.map_err(|e| e.to_string())?;
-        if entry.file_name() == "target" {
-            continue;
-        }
-        let path = entry.path();
-        if path.is_dir() {
-            std::fs::remove_dir_all(&path)
-        } else {
-            std::fs::remove_file(&path)
-        }
-        .map_err(|e| e.to_string())?;
-    }
-    Ok(())
-}
-
-/// `git archive <sha> | tar -x -m -C dest` against the scratch bare repo —
-/// the same pipeline `bin/check-branches` runs against local history, now
-/// pointed at the scratch repo's. `tar -m` stamps extracted files with the
-/// extraction time rather than the commit time, so an older branch's
-/// sources never look older than the last build and cargo does not skip
-/// them.
-///
-/// Both children's stderr is captured and folded into the error, same as
-/// every `git_in`-based step above — a bad SHA or a disk-full extraction
-/// should say why, not just that something failed.
-fn archive_into(scratch_bare: &Path, sha: &str, dest: &Path) -> Result<(), String> {
-    let mut archive = Command::new("git");
-    archive.arg("-C").arg(scratch_bare).arg("archive").arg(sha);
-
-    let mut tar = Command::new("tar");
-    tar.arg("-x").arg("-m").arg("-C").arg(dest);
-
-    let out = pipe_through(archive, tar)?;
-
-    if !out.first_ok {
-        return Err(format!("git archive {sha}: {}", out.first_stderr.trim()));
-    }
-    if !out.second_ok {
-        return Err(format!("tar extraction: {}", out.second_stderr.trim()));
-    }
-    Ok(())
-}
 
 /// Both children of a piped pair, judged separately — `first`'s stderr (the
 /// producer, e.g. `git archive`) and `second`'s exit/stderr (the consumer,
@@ -442,106 +139,6 @@ struct PipedOutput {
     first_stderr: String,
     second_ok: bool,
     second_stderr: String,
-}
-
-/// Run `first`, piping its stdout into `second`'s stdin, the way a shell's
-/// `first | second` would — without either child's stderr risking a
-/// deadlock, and without a `second` that exits early leaving `first` stuck.
-///
-/// `first`'s stderr is drained on its own thread, concurrently with the
-/// main thread waiting on `second` via `output()` (which both runs `second`
-/// to completion and captures its stderr). That concurrency is the whole
-/// point: if `first`'s stderr pipe were left unread until after `second`
-/// finishes — the seemingly simpler "wait, then read stderr" order — enough
-/// stderr from `first` to fill the OS pipe buffer (64KiB on Linux, 16KiB on
-/// macOS) before `first` is done writing its stdout would block `first` on
-/// that stderr write. That stalls `first`'s stdout with it, so `second`
-/// never sees EOF on its stdin, and the pair hangs forever. Draining stderr
-/// on a thread the moment it is spawned means that pipe is never left
-/// unread long enough to fill, no matter how much `first` writes to it or
-/// when.
-///
-/// `second.output()` returning only means `second`'s own process is done —
-/// not that it ever read all of `first`'s stdout. `second` (the `Command`
-/// value itself, owned by this function) still holds, inside its own
-/// `stdin` field, the `Stdio` built from `first_stdout`'s file descriptor —
-/// and holds it until `second` drops, which without the `drop` below would
-/// not happen until this function returns. Until then, *this* process still
-/// counts as a reader of that pipe from the kernel's point of view, even
-/// after `second`'s own child has exited and stopped reading it for real.
-/// If `second` exits before draining `first`'s stdout (it fails fast on bad
-/// input, say), `first` can still block on a write to that now-full pipe —
-/// and because some reader (this leftover fd) is still technically open,
-/// the kernel never delivers SIGPIPE to unblock it. That stalls `first`
-/// forever, and since `stderr_reader`'s `join()` below waits for `first` to
-/// finish, the whole function hangs with it. Dropping `second` immediately
-/// after `output()` returns, before that join, closes this process's own
-/// copy of the fd: once `second`'s child has also exited, that was the
-/// pipe's last reader, so `first`'s next write gets SIGPIPE/EPIPE instead of
-/// blocking, and it — and this function — can finish.
-fn pipe_through(mut first: Command, mut second: Command) -> Result<PipedOutput, String> {
-    let mut first_child = first
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    let first_stdout = first_child
-        .stdout
-        .take()
-        .ok_or_else(|| "the first command produced no stdout pipe".to_string())?;
-    let mut first_stderr_pipe = first_child
-        .stderr
-        .take()
-        .ok_or_else(|| "the first command produced no stderr pipe".to_string())?;
-
-    let stderr_reader = thread::spawn(move || {
-        let mut buf = String::new();
-        let _ = first_stderr_pipe.read_to_string(&mut buf);
-        buf
-    });
-
-    let second_out = second
-        .stdin(first_stdout)
-        .output()
-        .map_err(|e| e.to_string())?;
-    // See this function's own doc comment: `second` itself must go before
-    // anything below waits on `first`, or a `second` that exited early
-    // leaves this process holding the pipe's last open read end, and
-    // `first` can block on it forever.
-    drop(second);
-
-    let first_stderr = stderr_reader.join().unwrap_or_default();
-    let first_status = first_child.wait().map_err(|e| e.to_string())?;
-
-    Ok(PipedOutput {
-        first_ok: first_status.success(),
-        first_stderr,
-        second_ok: second_out.status.success(),
-        second_stderr: String::from_utf8_lossy(&second_out.stderr).into_owned(),
-    })
-}
-
-/// Run `git -C dir args…`, with `envs` set on the child: success, stdout,
-/// stderr. A copy of `forge.rs`'s `git_in` of the same shape, kept private
-/// to this module — that one is private to `forge.rs` too, and a shared
-/// helper is not worth a third module just to avoid eleven duplicated
-/// lines.
-fn git_in(
-    dir: &Path,
-    args: &[&str],
-    envs: &[(&str, &str)],
-) -> Result<(bool, String, String), String> {
-    let mut cmd = Command::new("git");
-    cmd.arg("-C").arg(dir).args(args);
-    for (key, value) in envs {
-        cmd.env(key, value);
-    }
-    let out = cmd.output().map_err(|e| e.to_string())?;
-    Ok((
-        out.status.success(),
-        String::from_utf8_lossy(&out.stdout).into_owned(),
-        String::from_utf8_lossy(&out.stderr).into_owned(),
-    ))
 }
 
 /// One `[repos.<name>]` table's branches and tags, as its GitHub remote
@@ -601,137 +198,6 @@ pub enum BranchOutcome {
     Error(BranchReportError),
 }
 
-/// Build a `BranchReport` for one `[repos.<name>]` table.
-///
-/// `repo` is its `github` slug; `scratch_bare` and `work_dir` are scratch
-/// space the caller owns (one `scratch_bare` per repo, reused across its
-/// branches, so a shared-history pack is fetched once — see
-/// [`fetch_branch_tree`]).
-///
-/// A `Forge::remote_heads` failure is fatal to the whole report: without the
-/// branch list there is nothing to iterate. A single branch's fetch or
-/// verify failure is not: it is recorded on that branch's `outcome` and the
-/// loop continues, so one unreachable or broken branch never hides the rest.
-#[must_use]
-pub fn build_report(
-    forge: &dyn Forge,
-    repo: &str,
-    cfg: &RepoConfig,
-    scratch_bare: &Path,
-    work_dir: &Path,
-    generated_at: &str,
-) -> BranchReport {
-    let listed = forge
-        .remote_heads(repo)
-        .and_then(|heads| Ok((heads, forge.remote_tags(repo)?)));
-    let (heads, tags) = match listed {
-        Ok(listed) => listed,
-        Err(e) => {
-            return BranchReport {
-                repo: repo.to_string(),
-                generated_at: generated_at.to_string(),
-                branches: Err(e),
-            };
-        }
-    };
-
-    let remote = remote_url(repo);
-    // One enumeration across both, so a tag's scratch directory continues
-    // the branches' numbering instead of reusing `tree-000`.
-    let branches = heads
-        .into_iter()
-        .map(|r| (RefKind::Branch, r))
-        .chain(tags.into_iter().map(|r| (RefKind::Tag, r)))
-        .enumerate()
-        .map(|(index, (kind, (full_ref, snapshot_sha)))| {
-            let name = full_ref
-                .strip_prefix(kind.prefix())
-                .unwrap_or(&full_ref)
-                .to_string();
-            if kind == RefKind::Branch && cfg.site_branch.as_deref() == Some(name.as_str()) {
-                return BranchResult {
-                    kind,
-                    name,
-                    sha: snapshot_sha,
-                    outcome: BranchOutcome::SiteBranch,
-                };
-            }
-            match run_branch(&remote, kind, &name, index, cfg, scratch_bare, work_dir) {
-                Ok((sha, outcome)) => BranchResult {
-                    kind,
-                    name,
-                    sha,
-                    outcome: BranchOutcome::Tested(outcome),
-                },
-                Err(e) => BranchResult {
-                    kind,
-                    name,
-                    sha: snapshot_sha,
-                    outcome: BranchOutcome::Error(e),
-                },
-            }
-        })
-        .collect();
-
-    BranchReport {
-        repo: repo.to_string(),
-        generated_at: generated_at.to_string(),
-        branches: Ok(branches),
-    }
-}
-
-/// Fetch one branch's tip tree and run the repo's `check`/`verify` against
-/// it. Returns the SHA actually fetched alongside the outcome — the one
-/// [`build_report`] stores on [`BranchResult`], never `remote_heads`' own
-/// snapshot (see that field's own doc comment for why).
-///
-/// `index` — the branch's 0-based position in this call's iteration order,
-/// never derived from `name` — names the scratch directories: `tree-NNN` and
-/// `target-NNN`, the same `tree-{:03}` convention `verify.rs`'s own
-/// `run_steps` already uses for one scratch directory per unit of work keyed
-/// by position. Deriving the directory from `name` instead (e.g. replacing
-/// `/` with `_`) looks safe but is not injective: branches literally named
-/// `"a/b"` and `"a_b"` would both resolve to the same sanitized directory and
-/// silently clobber each other's tree and build output. A position can never
-/// collide with another position in the same call, so it is the only key
-/// that is safe without knowing every other branch's name in advance.
-/// `BranchResult.name` still carries the real, unsanitized name — slash and
-/// all.
-fn run_branch(
-    remote: &str,
-    kind: RefKind,
-    name: &str,
-    index: usize,
-    cfg: &RepoConfig,
-    scratch_bare: &Path,
-    work_dir: &Path,
-) -> Result<(String, TreeOutcome), BranchReportError> {
-    let dest = work_dir.join(format!("tree-{index:03}"));
-    let sha = kind.fetch_tree(remote, name, scratch_bare, &dest)?;
-
-    let blobs = read_dir_recursive(&dest).map_err(|source| {
-        BranchReportError::Verify(VerifyError::Io {
-            path: dest.clone(),
-            source,
-        })
-    })?;
-
-    let outcome = run_tree(
-        &dest,
-        &work_dir.join(format!("target-{index:03}")),
-        &blobs,
-        cfg.check.as_deref().unwrap_or(DEFAULT_CHECK),
-        Some(cfg.verify.as_deref().unwrap_or(DEFAULT_VERIFY)),
-        cfg.toolchain.as_deref(),
-        TOOLCHAIN_PROBE,
-        false, // records_output: a branch tip records no output fences.
-        cfg.timeout.unwrap_or(DEFAULT_TIMEOUT),
-    )
-    .map_err(BranchReportError::Verify)?;
-
-    Ok((sha, outcome))
-}
-
 impl BranchReport {
     /// Whether this report should fail `bower branch-report`'s exit code:
     /// the repo was unreachable, or any branch could not be fetched/verified,
@@ -753,7 +219,7 @@ impl BranchReport {
     }
 }
 
-/// Why [`run_branch_report`] could not run at all — distinct from
+/// Why [`BranchReport::run_branch_report`] could not run at all — distinct from
 /// [`BranchReportError`], which covers one branch's own fetch or verify
 /// failure without stopping the rest of that repo's report.
 #[derive(Debug)]
@@ -790,111 +256,11 @@ impl fmt::Display for BranchReportRunError {
 
 impl std::error::Error for BranchReportRunError {}
 
-/// Build and write a [`BranchReport`] for every selected `[repos.<name>]`
-/// table — the repo-selection and file-naming orchestration behind `bower
-/// branch-report`, kept here rather than in `main.rs` so it is unit-testable
-/// against a `FakeForge` directly, the way `plan_push` is
-/// (`bower/tests/push.rs`), without needing the compiled binary.
-///
-/// Iterates `repos` directly, never through the kernel's resolved plan — a
-/// branch report needs no step plan, only each table's own `github` slug and
-/// `check`/`verify` commands. `only` filters to one table by its
-/// `[repos.<name>]` key; `None` selects every table that has a `github` key,
-/// silently skipping the rest (a local-only book publishes nothing to report
-/// on). Naming a table with no `github` key explicitly is an error instead of
-/// a silent zero-branch report.
-///
-/// `work` is scratch space this call owns. Each selected table gets its own
-/// bare scratch repo at `work.join("<name>.git")`, reused across its branches
-/// (see [`fetch_branch_tree`]), and its own tree/target scratch directory at
-/// `work.join("<name>")`. Keyed by the config key, not the `github` slug —
-/// the slug itself may contain a `/`, which a directory name cannot.
-///
-/// When more than one table is selected, each report is written to
-/// `out.join("<name>-BRANCH_REPORT.md")`; with exactly one (the normal case
-/// for every book this project ships today), it is written to `out` as given
-/// — the same `single` rule `run_push` applies to `--out` (`main.rs`).
-///
-/// # Errors
-///
-/// [`BranchReportRunError::NotConfigured`] if `only` names a table with no
-/// `github` key; [`BranchReportRunError::NoMatch`] if nothing was selected;
-/// [`BranchReportRunError::Io`] if a report could not be written to disk.
-pub fn run_branch_report(
-    forge: &dyn Forge,
-    repos: &BTreeMap<String, RepoConfig>,
-    only: Option<&str>,
-    out: &Path,
-    work: &Path,
-    generated_at: &str,
-) -> Result<Vec<BranchReport>, BranchReportRunError> {
-    let mut selected: Vec<(&str, &RepoConfig, &str)> = Vec::new();
-    for (name, cfg) in repos {
-        if only.is_some_and(|want| want != name) {
-            continue;
-        }
-        match &cfg.github {
-            Some(slug) => selected.push((name.as_str(), cfg, slug.as_str())),
-            None if only.is_some() => {
-                return Err(BranchReportRunError::NotConfigured(name.clone()));
-            }
-            None => {}
-        }
-    }
-
-    if selected.is_empty() {
-        return Err(BranchReportRunError::NoMatch);
-    }
-
-    let single = selected.len() == 1;
-    let mut reports = Vec::with_capacity(selected.len());
-
-    for (name, cfg, slug) in selected {
-        let scratch_bare = work.join(format!("{name}.git"));
-        let work_dir = work.join(name);
-        let report = build_report(forge, slug, cfg, &scratch_bare, &work_dir, generated_at);
-
-        let path = if single {
-            out.to_path_buf()
-        } else {
-            out.join(format!("{name}-BRANCH_REPORT.md"))
-        };
-        write_report(&path, &report)?;
-        reports.push(report);
-    }
-
-    Ok(reports)
-}
-
-/// Write `report`'s `Display` output to `path`, creating its parent
-/// directory first — `out`'s directory need not exist yet.
-fn write_report(path: &Path, report: &BranchReport) -> Result<(), BranchReportRunError> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|source| BranchReportRunError::Io {
-            path: parent.to_path_buf(),
-            source,
-        })?;
-    }
-    std::fs::write(path, report.to_string()).map_err(|source| BranchReportRunError::Io {
-        path: path.to_path_buf(),
-        source,
-    })
-}
-
 /// At most this many lines of a failing command's output are shown; the rest
 /// are summarized. The same convention, and the same limit, as
 /// `StatusReport`'s own `Display` (`status.rs`'s `SHOWN`): a report longer
 /// than a screen is a report nobody reads.
 const SHOWN: usize = 5;
-
-/// Escape a branch name for a Markdown table cell: a literal `|` would
-/// otherwise be read as a cell boundary, splitting the row. Git ref names
-/// may legally contain one (`git check-ref-format` does not forbid it),
-/// unusual as that is in practice. `\` goes first, so escaping `|` never
-/// doubles up a backslash that was already there for it.
-fn escape_cell(name: &str) -> String {
-    name.replace('\\', "\\\\").replace('|', "\\|")
-}
 
 impl fmt::Display for BranchReport {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -926,7 +292,11 @@ impl fmt::Display for BranchReport {
         let mut failures: Vec<(&BranchResult, String)> = Vec::new();
 
         for branch in branches {
-            let cells = format!("{} | {}", escape_cell(&branch.name), branch.kind);
+            let cells = format!(
+                "{} | {}",
+                BranchReport::escape_cell(&branch.name),
+                branch.kind
+            );
             match &branch.outcome {
                 BranchOutcome::SiteBranch => {
                     writeln!(
@@ -991,6 +361,644 @@ impl fmt::Display for BranchReport {
     }
 }
 
+impl BranchReport {
+    /// Fetch `branch`'s tip tree from `remote` into `dest` (emptied first,
+    /// `target/` kept — `bin/check-branches`'s own export discipline, so a
+    /// dependency compiled for one branch does not have to compile again for
+    /// the next), via a scratch bare repo at `scratch_bare`, created once and
+    /// reused across every branch of the same remote so a shared-history pack
+    /// is fetched once rather than once per branch. Returns the tip's SHA as
+    /// hex.
+    ///
+    /// `branch` is the short, stripped name (`"other"`, never
+    /// `"refs/heads/other"`) — the same convention [`BranchReport::build_report`] already
+    /// uses it for display and for naming `dest`. The actual `git fetch`
+    /// argument is built from it as a full ref (`refs/heads/<branch>`), never
+    /// passed as the bare short name: a real GitHub remote can have a tag
+    /// sharing `branch`'s name, in which case `git fetch <remote> <branch>`
+    /// silently resolves the *tag* instead, fetching the wrong tree; and a
+    /// branch literally named like an option (e.g. `--no-write-fetch-head`,
+    /// which `git check-ref-format` accepts) would otherwise be parsed by `git
+    /// fetch` as a flag rather than a ref argument, leaving `FETCH_HEAD`
+    /// pointed at whatever the *previous* fetch left there and silently
+    /// reporting that stale tree under the new branch's name. A fully
+    /// qualified ref never starts with `-` and is never ambiguous with a tag
+    /// of the same (short) name, so `git fetch` resolves it unambiguously
+    /// either way.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BranchReportError::Fetch`] if the scratch repo cannot be
+    /// created, the fetch fails (including because `branch` does not exist on
+    /// `remote`), or the archive/extract step fails.
+    pub fn fetch_branch_tree(
+        remote: &str,
+        branch: &str,
+        scratch_bare: &Path,
+        dest: &Path,
+    ) -> Result<String, BranchReportError> {
+        RefKind::Branch.fetch_tree(remote, branch, scratch_bare, dest)
+    }
+
+    /// `git init --bare scratch_bare`, unless it is already one — reused across
+    /// every branch of the same remote, so the presence of `HEAD` is the whole
+    /// check: a bare repo always has one, a directory that is merely empty or
+    /// missing does not.
+    ///
+    /// Reuse is gated on ownership ([`ensure_owned_by_us`]), not merely on
+    /// `HEAD` existing: `--work` defaults to a fresh, unpredictable directory
+    /// ([`fresh_work_dir`]) precisely so there is nothing at a known path for
+    /// another local user to pre-seed, but a caller who points `--work` at a
+    /// directory they do not exclusively control gets a second, independent
+    /// guard here — reusing a scratch bare repo this process did not create
+    /// would silently trust whatever `url.*.insteadOf`, `credential.helper`, or
+    /// `http.proxy` someone else's `git config` already put there.
+    fn ensure_scratch_bare(scratch_bare: &Path) -> Result<(), String> {
+        if scratch_bare.join("HEAD").exists() {
+            return Self::ensure_owned_by_us(scratch_bare);
+        }
+        let out = Command::new("git")
+            .arg("init")
+            .arg("--bare")
+            .arg(scratch_bare)
+            .output()
+            .map_err(|e| e.to_string())?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err(String::from_utf8_lossy(&out.stderr).into_owned())
+        }
+    }
+
+    /// A freshly created, unpredictable scratch directory directly under
+    /// `base` — the default `--work` for `bower branch-report`. In production
+    /// `base` is always [`std::env::temp_dir`] itself, not an app-named
+    /// subdirectory of it.
+    ///
+    /// An intermediate subdirectory (the old `$TMPDIR/bower-branch-report/`)
+    /// would itself be exactly the kind of fixed, shared location this
+    /// function exists to avoid depending on: whoever's `bower branch-report`
+    /// ran first on a machine would create it, owned by them at the default
+    /// umask, and from then on it is a single fixed path every other local
+    /// user's own, entirely legitimate run would have to refuse (the opposite
+    /// failure mode from the one a predictable path invites). The system temp
+    /// directory has no such single owner — it already carries the sticky bit
+    /// on unix, shared by every local user by design — so creating `candidate`
+    /// directly inside it needs no intermediate directory of this project's
+    /// own to create, own, or defend.
+    ///
+    /// Guards against a local attacker pre-seeding a *guessable* scratch
+    /// directory (e.g. the old, fixed `$TMPDIR/bower-branch-report/<book>/`,
+    /// whose book name was visible in this project's own Makefile) with a
+    /// malicious `url.*.insteadOf` or `credential.helper` before the real run
+    /// ever happens: `ensure_scratch_bare` only checks whether a scratch bare
+    /// repo's `HEAD` exists, so a predictable path could be pre-seeded once and
+    /// reused forever, invisibly. Mixing the current time in nanoseconds with
+    /// this process's pid into the directory's name, and creating it with
+    /// [`std::fs::create_dir`] (which fails atomically with `AlreadyExists` if
+    /// anything is already there, rather than silently adopting it), means
+    /// there is nothing to pre-seed: the name does not exist until this call
+    /// picks it, and nothing else can know what that name will be in advance.
+    ///
+    /// On unix, the directory is also created owner-only (`0700`) as a second,
+    /// independent guard — even a name guessed after the fact grants no other
+    /// local user permission to write into it.
+    ///
+    /// `base` itself is never validated (no ownership or symlink check — unlike
+    /// a now-removed earlier version of this function, which checked a shared,
+    /// fixed, app-named `base` for exactly that reason). The system temp
+    /// directory does not need it: it is not any one user's to own, and the
+    /// unpredictability and permissions of `candidate` — not of `base` — are
+    /// what actually stand between an attacker and this scratch space.
+    ///
+    /// # Errors
+    ///
+    /// If `base` cannot be created, every attempt collides (see
+    /// `FRESH_DIR_ATTEMPTS` — astronomically unlikely), or the new directory's
+    /// permissions could not be tightened.
+    pub fn fresh_work_dir(base: &Path) -> std::io::Result<PathBuf> {
+        std::fs::create_dir_all(base)?;
+        for attempt in 0..FRESH_DIR_ATTEMPTS {
+            let nanos = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos());
+            let candidate = base.join(format!("{nanos:x}-{}-{attempt}", std::process::id()));
+            match std::fs::create_dir(&candidate) {
+                Ok(()) => {
+                    Self::set_private(&candidate)?;
+                    return Ok(candidate);
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Err(std::io::Error::other(format!(
+            "could not create a fresh scratch directory under {} after {FRESH_DIR_ATTEMPTS} attempts",
+            base.display()
+        )))
+    }
+
+    /// Owner-only (`0700`) — see [`fresh_work_dir`].
+    #[cfg(unix)]
+    fn set_private(path: &Path) -> std::io::Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))
+    }
+
+    /// No-op off unix, where there is no owner-only mode to set. The directory's
+    /// name is still unpredictable, which is the fix's primary defense; this bit
+    /// is the unix-only second layer on top of it.
+    ///
+    /// # Errors
+    ///
+    /// Never; the signature matches the unix version.
+    #[cfg(not(unix))]
+    fn set_private(_path: &Path) -> std::io::Result<()> {
+        Ok(())
+    }
+
+    /// Refuse to reuse `scratch_bare` if this process did not create it.
+    ///
+    /// This check and the `git fetch` that follows it ([`fetch_branch_tree`])
+    /// are two separate filesystem operations, each resolving `scratch_bare` by
+    /// name, with a window between them — a textbook check-then-use race
+    /// (CWE-367). Closing that race fully would need directory-fd-relative
+    /// operations threaded through an external `git` subprocess that re-resolves
+    /// paths by name itself, disproportionate for this layer. This check is
+    /// therefore **best-effort**: it defends a caller who points `--work` at a
+    /// location *shared* with a local attacker (the default `--work`, from
+    /// [`fresh_work_dir`], never needs it — its parent is this process's own
+    /// freshly created, exclusively owned, `0700` directory), but it is not an
+    /// airtight guarantee against an attacker who can still write to
+    /// `scratch_bare`'s parent at the exact moment between this check and the
+    /// fetch that follows it.
+    ///
+    /// # Errors
+    ///
+    /// If `scratch_bare` exists but is owned by a different user.
+    #[cfg(unix)]
+    fn ensure_owned_by_us(scratch_bare: &Path) -> Result<(), String> {
+        use std::os::unix::fs::MetadataExt;
+        let theirs = std::fs::metadata(scratch_bare)
+            .map_err(|e| e.to_string())?
+            .uid();
+        let ours = Self::current_uid().map_err(|e| e.to_string())?;
+        if Self::uids_match(theirs, ours) {
+            Ok(())
+        } else {
+            Err(format!(
+                "{} already exists but is owned by a different user (uid {theirs}, this process is \
+                 uid {ours}); refusing to reuse it — pass a fresh --work directory",
+                scratch_bare.display()
+            ))
+        }
+    }
+
+    /// No ownership model to check off unix; `--work`'s default is still
+    /// unpredictable there ([`fresh_work_dir`]), which is this fix's primary
+    /// defense.
+    ///
+    /// # Errors
+    ///
+    /// Never; the signature matches the unix version.
+    #[cfg(not(unix))]
+    fn ensure_owned_by_us(_scratch_bare: &Path) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// This process's own uid, read off a scratch file it creates and removes on
+    /// the spot — the only portable way to learn "our own" uid without a new
+    /// dependency (`std` exposes no `geteuid`).
+    ///
+    /// Uses `OpenOptions::create_new`, not `File::create`: the latter happily
+    /// truncates and succeeds even when something already occupies the exact
+    /// probe path, which — if that something were planted by, and owned by,
+    /// another local user — would make this function silently report *their*
+    /// uid as "ours". `create_new` fails closed instead
+    /// (`io::ErrorKind::AlreadyExists`), and retries with a fresh name, the same
+    /// nanos-plus-pid-plus-attempt scheme and attempt budget
+    /// ([`FRESH_DIR_ATTEMPTS`]) [`fresh_work_dir`] uses for exactly the same
+    /// reason.
+    #[cfg(unix)]
+    fn current_uid() -> std::io::Result<u32> {
+        use std::fs::OpenOptions;
+        use std::os::unix::fs::MetadataExt;
+
+        for attempt in 0..FRESH_DIR_ATTEMPTS {
+            let nanos = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos());
+            let probe = std::env::temp_dir().join(format!(
+                "bower-uid-probe-{nanos:x}-{}-{attempt}",
+                std::process::id()
+            ));
+            match OpenOptions::new().write(true).create_new(true).open(&probe) {
+                Ok(_) => {
+                    let uid = std::fs::metadata(&probe)?.uid();
+                    let _ = std::fs::remove_file(&probe);
+                    return Ok(uid);
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Err(std::io::Error::other(format!(
+            "could not create a uid probe file under {} after {FRESH_DIR_ATTEMPTS} attempts",
+            std::env::temp_dir().display()
+        )))
+    }
+
+    /// Pulled out of [`ensure_owned_by_us`] so the comparison itself is
+    /// testable with synthetic uids — simulating a genuinely different OS user
+    /// needs multi-user test infrastructure this project does not have.
+    #[cfg(unix)]
+    fn uids_match(theirs: u32, ours: u32) -> bool {
+        theirs == ours
+    }
+
+    /// Empty `dest` of everything but `target/` — the same rule
+    /// `bin/check-branches` applies to its scratch tree, so a dependency built
+    /// for one branch does not have to compile again for the next. `dest` is
+    /// created first, so a fresh (never-used) destination is not an error.
+    fn empty_except_target(dest: &Path) -> Result<(), String> {
+        std::fs::create_dir_all(dest).map_err(|e| e.to_string())?;
+        for entry in std::fs::read_dir(dest).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            if entry.file_name() == "target" {
+                continue;
+            }
+            let path = entry.path();
+            if path.is_dir() {
+                std::fs::remove_dir_all(&path)
+            } else {
+                std::fs::remove_file(&path)
+            }
+            .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    /// `git archive <sha> | tar -x -m -C dest` against the scratch bare repo —
+    /// the same pipeline `bin/check-branches` runs against local history, now
+    /// pointed at the scratch repo's. `tar -m` stamps extracted files with the
+    /// extraction time rather than the commit time, so an older branch's
+    /// sources never look older than the last build and cargo does not skip
+    /// them.
+    ///
+    /// Both children's stderr is captured and folded into the error, same as
+    /// every `git_in`-based step above — a bad SHA or a disk-full extraction
+    /// should say why, not just that something failed.
+    fn archive_into(scratch_bare: &Path, sha: &str, dest: &Path) -> Result<(), String> {
+        let mut archive = Command::new("git");
+        archive.arg("-C").arg(scratch_bare).arg("archive").arg(sha);
+
+        let mut tar = Command::new("tar");
+        tar.arg("-x").arg("-m").arg("-C").arg(dest);
+
+        let out = Self::pipe_through(archive, tar)?;
+
+        if !out.first_ok {
+            return Err(format!("git archive {sha}: {}", out.first_stderr.trim()));
+        }
+        if !out.second_ok {
+            return Err(format!("tar extraction: {}", out.second_stderr.trim()));
+        }
+        Ok(())
+    }
+
+    /// Run `first`, piping its stdout into `second`'s stdin, the way a shell's
+    /// `first | second` would — without either child's stderr risking a
+    /// deadlock, and without a `second` that exits early leaving `first` stuck.
+    ///
+    /// `first`'s stderr is drained on its own thread, concurrently with the
+    /// main thread waiting on `second` via `output()` (which both runs `second`
+    /// to completion and captures its stderr). That concurrency is the whole
+    /// point: if `first`'s stderr pipe were left unread until after `second`
+    /// finishes — the seemingly simpler "wait, then read stderr" order — enough
+    /// stderr from `first` to fill the OS pipe buffer (64KiB on Linux, 16KiB on
+    /// macOS) before `first` is done writing its stdout would block `first` on
+    /// that stderr write. That stalls `first`'s stdout with it, so `second`
+    /// never sees EOF on its stdin, and the pair hangs forever. Draining stderr
+    /// on a thread the moment it is spawned means that pipe is never left
+    /// unread long enough to fill, no matter how much `first` writes to it or
+    /// when.
+    ///
+    /// `second.output()` returning only means `second`'s own process is done —
+    /// not that it ever read all of `first`'s stdout. `second` (the `Command`
+    /// value itself, owned by this function) still holds, inside its own
+    /// `stdin` field, the `Stdio` built from `first_stdout`'s file descriptor —
+    /// and holds it until `second` drops, which without the `drop` below would
+    /// not happen until this function returns. Until then, *this* process still
+    /// counts as a reader of that pipe from the kernel's point of view, even
+    /// after `second`'s own child has exited and stopped reading it for real.
+    /// If `second` exits before draining `first`'s stdout (it fails fast on bad
+    /// input, say), `first` can still block on a write to that now-full pipe —
+    /// and because some reader (this leftover fd) is still technically open,
+    /// the kernel never delivers SIGPIPE to unblock it. That stalls `first`
+    /// forever, and since `stderr_reader`'s `join()` below waits for `first` to
+    /// finish, the whole function hangs with it. Dropping `second` immediately
+    /// after `output()` returns, before that join, closes this process's own
+    /// copy of the fd: once `second`'s child has also exited, that was the
+    /// pipe's last reader, so `first`'s next write gets SIGPIPE/EPIPE instead of
+    /// blocking, and it — and this function — can finish.
+    fn pipe_through(mut first: Command, mut second: Command) -> Result<PipedOutput, String> {
+        let mut first_child = first
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        let first_stdout = first_child
+            .stdout
+            .take()
+            .ok_or_else(|| "the first command produced no stdout pipe".to_string())?;
+        let mut first_stderr_pipe = first_child
+            .stderr
+            .take()
+            .ok_or_else(|| "the first command produced no stderr pipe".to_string())?;
+
+        let stderr_reader = thread::spawn(move || {
+            let mut buf = String::new();
+            let _ = first_stderr_pipe.read_to_string(&mut buf);
+            buf
+        });
+
+        let second_out = second
+            .stdin(first_stdout)
+            .output()
+            .map_err(|e| e.to_string())?;
+        // See this function's own doc comment: `second` itself must go before
+        // anything below waits on `first`, or a `second` that exited early
+        // leaves this process holding the pipe's last open read end, and
+        // `first` can block on it forever.
+        drop(second);
+
+        let first_stderr = stderr_reader.join().unwrap_or_default();
+        let first_status = first_child.wait().map_err(|e| e.to_string())?;
+
+        Ok(PipedOutput {
+            first_ok: first_status.success(),
+            first_stderr,
+            second_ok: second_out.status.success(),
+            second_stderr: String::from_utf8_lossy(&second_out.stderr).into_owned(),
+        })
+    }
+
+    /// Run `git -C dir args…`, with `envs` set on the child: success, stdout,
+    /// stderr. A copy of `forge.rs`'s `git_in` of the same shape, kept private
+    /// to this module — that one is private to `forge.rs` too, and a shared
+    /// helper is not worth a third module just to avoid eleven duplicated
+    /// lines.
+    fn git_in(
+        dir: &Path,
+        args: &[&str],
+        envs: &[(&str, &str)],
+    ) -> Result<(bool, String, String), String> {
+        let mut cmd = Command::new("git");
+        cmd.arg("-C").arg(dir).args(args);
+        for (key, value) in envs {
+            cmd.env(key, value);
+        }
+        let out = cmd.output().map_err(|e| e.to_string())?;
+        Ok((
+            out.status.success(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        ))
+    }
+
+    /// Build a `BranchReport` for one `[repos.<name>]` table.
+    ///
+    /// `repo` is its `github` slug; `scratch_bare` and `work_dir` are scratch
+    /// space the caller owns (one `scratch_bare` per repo, reused across its
+    /// branches, so a shared-history pack is fetched once — see
+    /// [`BranchReport::fetch_branch_tree`]).
+    ///
+    /// A `Forge::remote_heads` failure is fatal to the whole report: without the
+    /// branch list there is nothing to iterate. A single branch's fetch or
+    /// verify failure is not: it is recorded on that branch's `outcome` and the
+    /// loop continues, so one unreachable or broken branch never hides the rest.
+    #[must_use]
+    pub fn build_report(
+        forge: &dyn Forge,
+        repo: &str,
+        cfg: &RepoConfig,
+        scratch_bare: &Path,
+        work_dir: &Path,
+        generated_at: &str,
+    ) -> BranchReport {
+        let listed = forge
+            .remote_heads(repo)
+            .and_then(|heads| Ok((heads, forge.remote_tags(repo)?)));
+        let (heads, tags) = match listed {
+            Ok(listed) => listed,
+            Err(e) => {
+                return BranchReport {
+                    repo: repo.to_string(),
+                    generated_at: generated_at.to_string(),
+                    branches: Err(e),
+                };
+            }
+        };
+
+        let remote = ForgeCli::remote_url(repo);
+        // One enumeration across both, so a tag's scratch directory continues
+        // the branches' numbering instead of reusing `tree-000`.
+        let branches = heads
+            .into_iter()
+            .map(|r| (RefKind::Branch, r))
+            .chain(tags.into_iter().map(|r| (RefKind::Tag, r)))
+            .enumerate()
+            .map(|(index, (kind, (full_ref, snapshot_sha)))| {
+                let name = full_ref
+                    .strip_prefix(kind.prefix())
+                    .unwrap_or(&full_ref)
+                    .to_string();
+                if kind == RefKind::Branch && cfg.site_branch.as_deref() == Some(name.as_str()) {
+                    return BranchResult {
+                        kind,
+                        name,
+                        sha: snapshot_sha,
+                        outcome: BranchOutcome::SiteBranch,
+                    };
+                }
+                match Self::run_branch(&remote, kind, &name, index, cfg, scratch_bare, work_dir) {
+                    Ok((sha, outcome)) => BranchResult {
+                        kind,
+                        name,
+                        sha,
+                        outcome: BranchOutcome::Tested(outcome),
+                    },
+                    Err(e) => BranchResult {
+                        kind,
+                        name,
+                        sha: snapshot_sha,
+                        outcome: BranchOutcome::Error(e),
+                    },
+                }
+            })
+            .collect();
+
+        BranchReport {
+            repo: repo.to_string(),
+            generated_at: generated_at.to_string(),
+            branches: Ok(branches),
+        }
+    }
+
+    /// Fetch one branch's tip tree and run the repo's `check`/`verify` against
+    /// it. Returns the SHA actually fetched alongside the outcome — the one
+    /// [`build_report`] stores on [`BranchResult`], never `remote_heads`' own
+    /// snapshot (see that field's own doc comment for why).
+    ///
+    /// `index` — the branch's 0-based position in this call's iteration order,
+    /// never derived from `name` — names the scratch directories: `tree-NNN` and
+    /// `target-NNN`, the same `tree-{:03}` convention `verify.rs`'s own
+    /// `run_steps` already uses for one scratch directory per unit of work keyed
+    /// by position. Deriving the directory from `name` instead (e.g. replacing
+    /// `/` with `_`) looks safe but is not injective: branches literally named
+    /// `"a/b"` and `"a_b"` would both resolve to the same sanitized directory and
+    /// silently clobber each other's tree and build output. A position can never
+    /// collide with another position in the same call, so it is the only key
+    /// that is safe without knowing every other branch's name in advance.
+    /// `BranchResult.name` still carries the real, unsanitized name — slash and
+    /// all.
+    fn run_branch(
+        remote: &str,
+        kind: RefKind,
+        name: &str,
+        index: usize,
+        cfg: &RepoConfig,
+        scratch_bare: &Path,
+        work_dir: &Path,
+    ) -> Result<(String, TreeOutcome), BranchReportError> {
+        let dest = work_dir.join(format!("tree-{index:03}"));
+        let sha = kind.fetch_tree(remote, name, scratch_bare, &dest)?;
+
+        let blobs = Materialize::read_dir_recursive(&dest).map_err(|source| {
+            BranchReportError::Verify(VerifyError::Io {
+                path: dest.clone(),
+                source,
+            })
+        })?;
+
+        let outcome = Verifier::run_tree(
+            &dest,
+            &work_dir.join(format!("target-{index:03}")),
+            &blobs,
+            cfg.check.as_deref().unwrap_or(DEFAULT_CHECK),
+            Some(cfg.verify.as_deref().unwrap_or(DEFAULT_VERIFY)),
+            cfg.toolchain.as_deref(),
+            TOOLCHAIN_PROBE,
+            false, // records_output: a branch tip records no output fences.
+            cfg.timeout.unwrap_or(DEFAULT_TIMEOUT),
+        )
+        .map_err(BranchReportError::Verify)?;
+
+        Ok((sha, outcome))
+    }
+
+    /// Build and write a [`BranchReport`] for every selected `[repos.<name>]`
+    /// table — the repo-selection and file-naming orchestration behind `bower
+    /// branch-report`, kept here rather than in `main.rs` so it is unit-testable
+    /// against a `FakeForge` directly, the way `plan_push` is
+    /// (`bower/tests/push.rs`), without needing the compiled binary.
+    ///
+    /// Iterates `repos` directly, never through the kernel's resolved plan — a
+    /// branch report needs no step plan, only each table's own `github` slug and
+    /// `check`/`verify` commands. `only` filters to one table by its
+    /// `[repos.<name>]` key; `None` selects every table that has a `github` key,
+    /// silently skipping the rest (a local-only book publishes nothing to report
+    /// on). Naming a table with no `github` key explicitly is an error instead of
+    /// a silent zero-branch report.
+    ///
+    /// `work` is scratch space this call owns. Each selected table gets its own
+    /// bare scratch repo at `work.join("<name>.git")`, reused across its branches
+    /// (see [`BranchReport::fetch_branch_tree`]), and its own tree/target scratch directory at
+    /// `work.join("<name>")`. Keyed by the config key, not the `github` slug —
+    /// the slug itself may contain a `/`, which a directory name cannot.
+    ///
+    /// When more than one table is selected, each report is written to
+    /// `out.join("<name>-BRANCH_REPORT.md")`; with exactly one (the normal case
+    /// for every book this project ships today), it is written to `out` as given
+    /// — the same `single` rule `run_push` applies to `--out` (`main.rs`).
+    ///
+    /// # Errors
+    ///
+    /// [`BranchReportRunError::NotConfigured`] if `only` names a table with no
+    /// `github` key; [`BranchReportRunError::NoMatch`] if nothing was selected;
+    /// [`BranchReportRunError::Io`] if a report could not be written to disk.
+    pub fn run_branch_report(
+        forge: &dyn Forge,
+        repos: &BTreeMap<String, RepoConfig>,
+        only: Option<&str>,
+        out: &Path,
+        work: &Path,
+        generated_at: &str,
+    ) -> Result<Vec<BranchReport>, BranchReportRunError> {
+        let mut selected: Vec<(&str, &RepoConfig, &str)> = Vec::new();
+        for (name, cfg) in repos {
+            if only.is_some_and(|want| want != name) {
+                continue;
+            }
+            match &cfg.github {
+                Some(slug) => selected.push((name.as_str(), cfg, slug.as_str())),
+                None if only.is_some() => {
+                    return Err(BranchReportRunError::NotConfigured(name.clone()));
+                }
+                None => {}
+            }
+        }
+
+        if selected.is_empty() {
+            return Err(BranchReportRunError::NoMatch);
+        }
+
+        let single = selected.len() == 1;
+        let mut reports = Vec::with_capacity(selected.len());
+
+        for (name, cfg, slug) in selected {
+            let scratch_bare = work.join(format!("{name}.git"));
+            let work_dir = work.join(name);
+            let report =
+                Self::build_report(forge, slug, cfg, &scratch_bare, &work_dir, generated_at);
+
+            let path = if single {
+                out.to_path_buf()
+            } else {
+                out.join(format!("{name}-BRANCH_REPORT.md"))
+            };
+            Self::write_report(&path, &report)?;
+            reports.push(report);
+        }
+
+        Ok(reports)
+    }
+
+    /// Write `report`'s `Display` output to `path`, creating its parent
+    /// directory first — `out`'s directory need not exist yet.
+    fn write_report(path: &Path, report: &BranchReport) -> Result<(), BranchReportRunError> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|source| BranchReportRunError::Io {
+                path: parent.to_path_buf(),
+                source,
+            })?;
+        }
+        std::fs::write(path, report.to_string()).map_err(|source| BranchReportRunError::Io {
+            path: path.to_path_buf(),
+            source,
+        })
+    }
+
+    /// Escape a branch name for a Markdown table cell: a literal `|` would
+    /// otherwise be read as a cell boundary, splitting the row. Git ref names
+    /// may legally contain one (`git check-ref-format` does not forbid it),
+    /// unusual as that is in practice. `\` goes first, so escaping `|` never
+    /// doubles up a backslash that was already there for it.
+    fn escape_cell(name: &str) -> String {
+        name.replace('\\', "\\\\").replace('|', "\\|")
+    }
+}
+
 #[cfg(test)]
 #[allow(non_snake_case, clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -998,58 +1006,187 @@ mod tests {
 
     use super::*;
 
-    fn fresh_dir(case: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("bower-branch-report-{case}"));
-        let _ = std::fs::remove_dir_all(&dir);
-        dir
-    }
+    struct Fx;
 
-    fn git(dir: &Path, args: &[&str]) -> String {
-        let out = Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(
-            out.status.success(),
-            "git {args:?}: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-        String::from_utf8(out.stdout).unwrap()
-    }
+    impl Fx {
+        fn fresh_dir(case: &str) -> PathBuf {
+            let dir = std::env::temp_dir().join(format!("bower-branch-report-{case}"));
+            let _ = std::fs::remove_dir_all(&dir);
+            dir
+        }
 
-    /// A plain (non-bare) local repo with two branches: `main` has only
-    /// `a.txt` = "A"; `other` branches from it, drops `a.txt`, and adds
-    /// `b.txt` = "B" — asserting the fetched tree is `other`'s, not
-    /// `main`'s, needs the two branches' trees to actually differ, not just
-    /// their tips.
-    fn fixture_remote(case: &str) -> PathBuf {
-        let dir = fresh_dir(&format!("{case}-remote"));
-        std::fs::create_dir_all(&dir).unwrap();
-        git(&dir, &["init", "-q", "-b", "main"]);
-        git(&dir, &["config", "user.email", "t@example.invalid"]);
-        git(&dir, &["config", "user.name", "T"]);
-        std::fs::write(dir.join("a.txt"), "A\n").unwrap();
-        git(&dir, &["add", "a.txt"]);
-        git(&dir, &["commit", "-q", "-m", "a"]);
-        git(&dir, &["checkout", "-q", "-b", "other"]);
-        git(&dir, &["rm", "-q", "a.txt"]);
-        std::fs::write(dir.join("b.txt"), "B\n").unwrap();
-        git(&dir, &["add", "b.txt"]);
-        git(&dir, &["commit", "-q", "-m", "b"]);
-        dir
+        fn git(dir: &Path, args: &[&str]) -> String {
+            let out = Command::new("git")
+                .arg("-C")
+                .arg(dir)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "git {args:?}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            String::from_utf8(out.stdout).unwrap()
+        }
+
+        /// A plain (non-bare) local repo with two branches: `main` has only
+        /// `a.txt` = "A"; `other` branches from it, drops `a.txt`, and adds
+        /// `b.txt` = "B" — asserting the fetched tree is `other`'s, not
+        /// `main`'s, needs the two branches' trees to actually differ, not just
+        /// their tips.
+        fn fixture_remote(case: &str) -> PathBuf {
+            let dir = Self::fresh_dir(&format!("{case}-remote"));
+            std::fs::create_dir_all(&dir).unwrap();
+            Self::git(&dir, &["init", "-q", "-b", "main"]);
+            Self::git(&dir, &["config", "user.email", "t@example.invalid"]);
+            Self::git(&dir, &["config", "user.name", "T"]);
+            std::fs::write(dir.join("a.txt"), "A\n").unwrap();
+            Self::git(&dir, &["add", "a.txt"]);
+            Self::git(&dir, &["commit", "-q", "-m", "a"]);
+            Self::git(&dir, &["checkout", "-q", "-b", "other"]);
+            Self::git(&dir, &["rm", "-q", "a.txt"]);
+            std::fs::write(dir.join("b.txt"), "B\n").unwrap();
+            Self::git(&dir, &["add", "b.txt"]);
+            Self::git(&dir, &["commit", "-q", "-m", "b"]);
+            dir
+        }
+
+        fn write_files(dir: &Path, files: &[(&str, &str)]) {
+            for (path, content) in files {
+                let full = dir.join(path);
+                if let Some(parent) = full.parent() {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+                std::fs::write(full, content).unwrap();
+            }
+        }
+
+        /// Clear everything but `.git` from a working tree, so the next branch's
+        /// commit holds exactly the files it lists — never a leftover from the
+        /// branch committed before it.
+        fn clean_worktree(dir: &Path) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let entry = entry.unwrap();
+                if entry.file_name() == ".git" {
+                    continue;
+                }
+                let path = entry.path();
+                if path.is_dir() {
+                    std::fs::remove_dir_all(path).unwrap();
+                } else {
+                    std::fs::remove_file(path).unwrap();
+                }
+            }
+        }
+
+        /// A local (non-bare) repo with one orphan-committed branch per entry.
+        /// Unlike `fixture_remote` above (one branch built on the other), each
+        /// branch here is independent, which is what `build_report`'s tests need:
+        /// a tree with no `Cargo.toml` for a failing check, one with a failing
+        /// test for a failing verify, one with its own toolchain pin, and so on,
+        /// without one tree's scaffolding leaking into the next.
+        fn multi_branch_remote(case: &str, branches: &[(&str, &[(&str, &str)])]) -> PathBuf {
+            let dir = Self::fresh_dir(&format!("{case}-remote"));
+            std::fs::create_dir_all(&dir).unwrap();
+            let (first_name, first_files) = branches[0];
+            Self::git(&dir, &["init", "-q", "-b", first_name]);
+            Self::git(&dir, &["config", "user.email", "t@example.invalid"]);
+            Self::git(&dir, &["config", "user.name", "T"]);
+            Self::write_files(&dir, first_files);
+            Self::git(&dir, &["add", "-A"]);
+            Self::git(&dir, &["commit", "-q", "-m", first_name]);
+            for (name, files) in &branches[1..] {
+                Self::git(&dir, &["checkout", "-q", "--orphan", name]);
+                Self::clean_worktree(&dir);
+                Self::write_files(&dir, files);
+                Self::git(&dir, &["add", "-A"]);
+                Self::git(&dir, &["commit", "-q", "-m", name]);
+            }
+            dir
+        }
+
+        /// A bare scratch repo, already initialized and configured so that
+        /// fetching `build_report`'s computed `ForgeCli::remote_url(repo)` actually reaches
+        /// `fixture` on disk — `git config url.<fixture>.insteadOf <github-url>`,
+        /// the same URL-rewrite trick a developer uses to point a real remote at
+        /// a local mirror. `build_report` never learns of this: it calls
+        /// `BranchReport::fetch_branch_tree(&ForgeCli::remote_url(repo), …)` exactly as it would in
+        /// production, and `ensure_scratch_bare` only (re)initializes a
+        /// `scratch_bare` that has no `HEAD` yet, so pre-creating it here (with
+        /// this config already in place) is never clobbered.
+        fn redirecting_scratch_bare(case: &str, repo: &str, fixture: &Path) -> PathBuf {
+            let bare = Self::fresh_dir(&format!("{case}-bare"));
+            Self::redirecting_scratch_bare_at(&bare, repo, fixture);
+            bare
+        }
+
+        /// [`redirecting_scratch_bare`], at a caller-chosen path rather than one
+        /// computed from a case name — for
+        /// `run_branch_report__two_matched_repos_write_two_distinct_files`, which
+        /// needs the redirect pre-seeded at the exact `work.join("<name>.git")`
+        /// path `run_branch_report` itself will compute.
+        fn redirecting_scratch_bare_at(bare: &Path, repo: &str, fixture: &Path) {
+            let out = Command::new("git")
+                .arg("init")
+                .arg("-q")
+                .arg("--bare")
+                .arg(bare)
+                .output()
+                .unwrap();
+            assert!(out.status.success());
+            let out = Command::new("git")
+                .arg("-C")
+                .arg(bare)
+                .arg("config")
+                .arg(format!("url.{}.insteadOf", fixture.display()))
+                .arg(ForgeCli::remote_url(repo))
+                .output()
+                .unwrap();
+            assert!(out.status.success());
+        }
+
+        fn ok_outcome(cmd: &str) -> Outcome {
+            Outcome {
+                command: cmd.to_string(),
+                success: true,
+                timed_out: false,
+                output: String::new(),
+            }
+        }
+
+        /// Unwrap a [`BranchOutcome::Tested`], panicking with the actual variant
+        /// otherwise — the `BranchOutcome` equivalent of `Result::unwrap` for
+        /// tests that expect a branch to have actually run.
+        fn tested(outcome: &BranchOutcome) -> &TreeOutcome {
+            match outcome {
+                BranchOutcome::Tested(o) => o,
+                BranchOutcome::SiteBranch => panic!("expected Tested, got SiteBranch"),
+                BranchOutcome::Error(e) => panic!("expected Tested, got Error({e})"),
+            }
+        }
+
+        fn fail_outcome(cmd: &str, output: &str) -> Outcome {
+            Outcome {
+                command: cmd.to_string(),
+                success: false,
+                timed_out: false,
+                output: output.to_string(),
+            }
+        }
     }
 
     #[test]
     fn fetch_branch_tree__exports_the_tips_tree() {
-        let remote = fixture_remote("exports");
-        let scratch = fresh_dir("exports-bare");
-        let dest = fresh_dir("exports-dest");
+        let remote = Fx::fixture_remote("exports");
+        let scratch = Fx::fresh_dir("exports-bare");
+        let dest = Fx::fresh_dir("exports-dest");
 
-        let sha = fetch_branch_tree(remote.to_str().unwrap(), "other", &scratch, &dest).unwrap();
+        let sha =
+            BranchReport::fetch_branch_tree(remote.to_str().unwrap(), "other", &scratch, &dest)
+                .unwrap();
 
-        assert_eq!(sha, git(&remote, &["rev-parse", "other"]).trim());
+        assert_eq!(sha, Fx::git(&remote, &["rev-parse", "other"]).trim());
         assert_eq!(std::fs::read_to_string(dest.join("b.txt")).unwrap(), "B\n");
         assert!(!dest.join("a.txt").exists());
     }
@@ -1070,7 +1207,7 @@ mod tests {
             .arg("head -c 300000 /dev/zero | tr '\\0' e >&2; echo done");
         let second = Command::new("cat");
 
-        let out = pipe_through(first, second).unwrap();
+        let out = BranchReport::pipe_through(first, second).unwrap();
 
         assert!(out.first_ok, "stderr: {}", out.first_stderr);
         assert_eq!(out.first_stderr.len(), 300_000);
@@ -1095,7 +1232,7 @@ mod tests {
             first.arg("-c").arg("head -c 4000000 /dev/zero");
             let mut second = Command::new("sh");
             second.arg("-c").arg("exit 1");
-            let _ = tx.send(pipe_through(first, second));
+            let _ = tx.send(BranchReport::pipe_through(first, second));
         });
 
         let result = rx.recv_timeout(std::time::Duration::from_secs(10)).expect(
@@ -1108,13 +1245,14 @@ mod tests {
 
     #[test]
     fn fetch_branch_tree__empties_dest_of_stale_content_first() {
-        let remote = fixture_remote("stale");
-        let scratch = fresh_dir("stale-bare");
-        let dest = fresh_dir("stale-dest");
+        let remote = Fx::fixture_remote("stale");
+        let scratch = Fx::fresh_dir("stale-bare");
+        let dest = Fx::fresh_dir("stale-dest");
         std::fs::create_dir_all(&dest).unwrap();
         std::fs::write(dest.join("stale.txt"), "old").unwrap();
 
-        fetch_branch_tree(remote.to_str().unwrap(), "other", &scratch, &dest).unwrap();
+        BranchReport::fetch_branch_tree(remote.to_str().unwrap(), "other", &scratch, &dest)
+            .unwrap();
 
         assert!(
             !dest.join("stale.txt").exists(),
@@ -1125,11 +1263,16 @@ mod tests {
 
     #[test]
     fn fetch_branch_tree__unknown_branch_is_an_error() {
-        let remote = fixture_remote("unknown");
-        let scratch = fresh_dir("unknown-bare");
-        let dest = fresh_dir("unknown-dest");
+        let remote = Fx::fixture_remote("unknown");
+        let scratch = Fx::fresh_dir("unknown-bare");
+        let dest = Fx::fresh_dir("unknown-dest");
 
-        match fetch_branch_tree(remote.to_str().unwrap(), "no-such-branch", &scratch, &dest) {
+        match BranchReport::fetch_branch_tree(
+            remote.to_str().unwrap(),
+            "no-such-branch",
+            &scratch,
+            &dest,
+        ) {
             Err(BranchReportError::Fetch { .. }) => {}
             other => panic!("expected Fetch error, got {other:?}"),
         }
@@ -1141,22 +1284,24 @@ mod tests {
         // ambiguous once a tag of the same name exists, and resolves the
         // *tag* — silently fetching the wrong tree. Qualifying the fetch
         // argument as `refs/heads/<name>` is what this test proves.
-        let remote = fixture_remote("tagshadow");
+        let remote = Fx::fixture_remote("tagshadow");
         // `fixture_remote` leaves `main` on `a.txt` = "A" and builds branch
         // `other` on top with `a.txt` removed and `b.txt` = "B" added. A
         // tag named `other`, left on `main`'s commit, points at a tree that
         // still has `a.txt` and never had `b.txt` — different enough from
         // branch `other`'s tree that fetching the wrong one is obvious.
-        git(&remote, &["tag", "other", "main"]);
+        Fx::git(&remote, &["tag", "other", "main"]);
 
-        let scratch = fresh_dir("tagshadow-bare");
-        let dest = fresh_dir("tagshadow-dest");
+        let scratch = Fx::fresh_dir("tagshadow-bare");
+        let dest = Fx::fresh_dir("tagshadow-dest");
 
-        let sha = fetch_branch_tree(remote.to_str().unwrap(), "other", &scratch, &dest).unwrap();
+        let sha =
+            BranchReport::fetch_branch_tree(remote.to_str().unwrap(), "other", &scratch, &dest)
+                .unwrap();
 
         assert_eq!(
             sha,
-            git(&remote, &["rev-parse", "refs/heads/other"]).trim(),
+            Fx::git(&remote, &["rev-parse", "refs/heads/other"]).trim(),
             "must resolve the branch, not the tag of the same name"
         );
         assert_eq!(std::fs::read_to_string(dest.join("b.txt")).unwrap(), "B\n");
@@ -1178,26 +1323,26 @@ mod tests {
         // as a branch name; qualifying it as
         // `refs/heads/--no-write-fetch-head` never starts with `-`, so git
         // reads it as a ref unambiguously.
-        let remote = fresh_dir("optionish-remote");
+        let remote = Fx::fresh_dir("optionish-remote");
         std::fs::create_dir_all(&remote).unwrap();
-        git(&remote, &["init", "-q", "-b", "main"]);
-        git(&remote, &["config", "user.email", "t@example.invalid"]);
-        git(&remote, &["config", "user.name", "T"]);
+        Fx::git(&remote, &["init", "-q", "-b", "main"]);
+        Fx::git(&remote, &["config", "user.email", "t@example.invalid"]);
+        Fx::git(&remote, &["config", "user.name", "T"]);
         std::fs::write(remote.join("a.txt"), "A\n").unwrap();
-        git(&remote, &["add", "a.txt"]);
-        git(&remote, &["commit", "-q", "-m", "a"]);
+        Fx::git(&remote, &["add", "a.txt"]);
+        Fx::git(&remote, &["commit", "-q", "-m", "a"]);
         // `checkout -b` cannot take a branch name that looks like one of
         // its own flags; `update-ref` creates the same ref without that
         // ambiguity.
-        git(
+        Fx::git(
             &remote,
             &["update-ref", "refs/heads/--no-write-fetch-head", "HEAD"],
         );
 
-        let scratch = fresh_dir("optionish-bare");
-        let dest = fresh_dir("optionish-dest");
+        let scratch = Fx::fresh_dir("optionish-bare");
+        let dest = Fx::fresh_dir("optionish-dest");
 
-        let sha = fetch_branch_tree(
+        let sha = BranchReport::fetch_branch_tree(
             remote.to_str().unwrap(),
             "--no-write-fetch-head",
             &scratch,
@@ -1207,26 +1352,27 @@ mod tests {
 
         assert_eq!(
             sha,
-            git(&remote, &["rev-parse", "refs/heads/--no-write-fetch-head"]).trim()
+            Fx::git(&remote, &["rev-parse", "refs/heads/--no-write-fetch-head"]).trim()
         );
         assert_eq!(std::fs::read_to_string(dest.join("a.txt")).unwrap(), "A\n");
     }
 
     #[test]
     fn fetch_branch_tree__reuses_the_scratch_bare_repo_across_branches() {
-        let remote = fixture_remote("reuse");
-        let scratch = fresh_dir("reuse-bare");
+        let remote = Fx::fixture_remote("reuse");
+        let scratch = Fx::fresh_dir("reuse-bare");
 
-        fetch_branch_tree(
+        BranchReport::fetch_branch_tree(
             remote.to_str().unwrap(),
             "main",
             &scratch,
-            &fresh_dir("reuse-dest-1"),
+            &Fx::fresh_dir("reuse-dest-1"),
         )
         .unwrap();
         std::fs::write(scratch.join("sentinel"), "").unwrap();
-        let dest2 = fresh_dir("reuse-dest-2");
-        fetch_branch_tree(remote.to_str().unwrap(), "other", &scratch, &dest2).unwrap();
+        let dest2 = Fx::fresh_dir("reuse-dest-2");
+        BranchReport::fetch_branch_tree(remote.to_str().unwrap(), "other", &scratch, &dest2)
+            .unwrap();
 
         assert!(
             scratch.join("sentinel").exists(),
@@ -1237,10 +1383,10 @@ mod tests {
 
     #[test]
     fn fetch_tree__an_annotated_tag_exports_its_commits_tree_and_sha() {
-        let remote = fixture_remote("annotated");
-        git(&remote, &["tag", "-a", "-m", "release", "v1", "main"]);
-        let scratch = fresh_dir("annotated-bare");
-        let dest = fresh_dir("annotated-dest");
+        let remote = Fx::fixture_remote("annotated");
+        Fx::git(&remote, &["tag", "-a", "-m", "release", "v1", "main"]);
+        let scratch = Fx::fresh_dir("annotated-bare");
+        let dest = Fx::fresh_dir("annotated-dest");
 
         let sha = RefKind::Tag
             .fetch_tree(remote.to_str().unwrap(), "v1", &scratch, &dest)
@@ -1248,7 +1394,7 @@ mod tests {
 
         assert_eq!(
             sha,
-            git(&remote, &["rev-parse", "v1^{commit}"]).trim(),
+            Fx::git(&remote, &["rev-parse", "v1^{commit}"]).trim(),
             "the commit, not the tag object"
         );
         assert_eq!(std::fs::read_to_string(dest.join("a.txt")).unwrap(), "A\n");
@@ -1259,10 +1405,10 @@ mod tests {
     fn fetch_tree__a_branch_sharing_the_tags_name_does_not_shadow_it() {
         // The mirror of the branch-side test: `fixture_remote`'s branch
         // `other` has `b.txt`; a tag `other` on `main` does not.
-        let remote = fixture_remote("branchshadow");
-        git(&remote, &["tag", "other", "main"]);
-        let scratch = fresh_dir("branchshadow-bare");
-        let dest = fresh_dir("branchshadow-dest");
+        let remote = Fx::fixture_remote("branchshadow");
+        Fx::git(&remote, &["tag", "other", "main"]);
+        let scratch = Fx::fresh_dir("branchshadow-bare");
+        let dest = Fx::fresh_dir("branchshadow-dest");
 
         RefKind::Tag
             .fetch_tree(remote.to_str().unwrap(), "other", &scratch, &dest)
@@ -1283,106 +1429,12 @@ mod tests {
     use crate::forge::{FakeForge, RemoteState};
     use crate::verify::Outcome;
 
-    fn write_files(dir: &Path, files: &[(&str, &str)]) {
-        for (path, content) in files {
-            let full = dir.join(path);
-            if let Some(parent) = full.parent() {
-                std::fs::create_dir_all(parent).unwrap();
-            }
-            std::fs::write(full, content).unwrap();
-        }
-    }
-
-    /// Clear everything but `.git` from a working tree, so the next branch's
-    /// commit holds exactly the files it lists — never a leftover from the
-    /// branch committed before it.
-    fn clean_worktree(dir: &Path) {
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let entry = entry.unwrap();
-            if entry.file_name() == ".git" {
-                continue;
-            }
-            let path = entry.path();
-            if path.is_dir() {
-                std::fs::remove_dir_all(path).unwrap();
-            } else {
-                std::fs::remove_file(path).unwrap();
-            }
-        }
-    }
-
-    /// A local (non-bare) repo with one orphan-committed branch per entry.
-    /// Unlike `fixture_remote` above (one branch built on the other), each
-    /// branch here is independent, which is what `build_report`'s tests need:
-    /// a tree with no `Cargo.toml` for a failing check, one with a failing
-    /// test for a failing verify, one with its own toolchain pin, and so on,
-    /// without one tree's scaffolding leaking into the next.
-    fn multi_branch_remote(case: &str, branches: &[(&str, &[(&str, &str)])]) -> PathBuf {
-        let dir = fresh_dir(&format!("{case}-remote"));
-        std::fs::create_dir_all(&dir).unwrap();
-        let (first_name, first_files) = branches[0];
-        git(&dir, &["init", "-q", "-b", first_name]);
-        git(&dir, &["config", "user.email", "t@example.invalid"]);
-        git(&dir, &["config", "user.name", "T"]);
-        write_files(&dir, first_files);
-        git(&dir, &["add", "-A"]);
-        git(&dir, &["commit", "-q", "-m", first_name]);
-        for (name, files) in &branches[1..] {
-            git(&dir, &["checkout", "-q", "--orphan", name]);
-            clean_worktree(&dir);
-            write_files(&dir, files);
-            git(&dir, &["add", "-A"]);
-            git(&dir, &["commit", "-q", "-m", name]);
-        }
-        dir
-    }
-
-    /// A bare scratch repo, already initialized and configured so that
-    /// fetching `build_report`'s computed `remote_url(repo)` actually reaches
-    /// `fixture` on disk — `git config url.<fixture>.insteadOf <github-url>`,
-    /// the same URL-rewrite trick a developer uses to point a real remote at
-    /// a local mirror. `build_report` never learns of this: it calls
-    /// `fetch_branch_tree(&remote_url(repo), …)` exactly as it would in
-    /// production, and `ensure_scratch_bare` only (re)initializes a
-    /// `scratch_bare` that has no `HEAD` yet, so pre-creating it here (with
-    /// this config already in place) is never clobbered.
-    fn redirecting_scratch_bare(case: &str, repo: &str, fixture: &Path) -> PathBuf {
-        let bare = fresh_dir(&format!("{case}-bare"));
-        redirecting_scratch_bare_at(&bare, repo, fixture);
-        bare
-    }
-
-    /// [`redirecting_scratch_bare`], at a caller-chosen path rather than one
-    /// computed from a case name — for
-    /// `run_branch_report__two_matched_repos_write_two_distinct_files`, which
-    /// needs the redirect pre-seeded at the exact `work.join("<name>.git")`
-    /// path `run_branch_report` itself will compute.
-    fn redirecting_scratch_bare_at(bare: &Path, repo: &str, fixture: &Path) {
-        let out = Command::new("git")
-            .arg("init")
-            .arg("-q")
-            .arg("--bare")
-            .arg(bare)
-            .output()
-            .unwrap();
-        assert!(out.status.success());
-        let out = Command::new("git")
-            .arg("-C")
-            .arg(bare)
-            .arg("config")
-            .arg(format!("url.{}.insteadOf", fixture.display()))
-            .arg(remote_url(repo))
-            .output()
-            .unwrap();
-        assert!(out.status.success());
-    }
-
     const CARGO_TOML: &str =
         "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n";
 
     #[test]
     fn build_report__a_passing_branch_is_upheld() {
-        let fixture = multi_branch_remote(
+        let fixture = Fx::multi_branch_remote(
             "passing",
             &[(
                 "main",
@@ -1397,23 +1449,23 @@ mod tests {
             )],
         );
         let repo = "o/passing";
-        let scratch = redirecting_scratch_bare("passing", repo, &fixture);
+        let scratch = Fx::redirecting_scratch_bare("passing", repo, &fixture);
         let mut forge = FakeForge::new(RemoteState::HasContent, None);
         forge.heads = BTreeMap::from([("refs/heads/main".to_string(), "a".repeat(40))]);
 
-        let report = build_report(
+        let report = BranchReport::build_report(
             &forge,
             repo,
             &RepoConfig::default(),
             &scratch,
-            &fresh_dir("passing-work"),
+            &Fx::fresh_dir("passing-work"),
             "t",
         );
 
         let branches = report.branches.unwrap();
         assert_eq!(branches.len(), 1);
         assert_eq!(branches[0].name, "main");
-        let outcome = tested(&branches[0].outcome);
+        let outcome = Fx::tested(&branches[0].outcome);
         assert!(outcome.check.success, "check: {}", outcome.check.output);
         let verify = outcome.verify.as_ref().unwrap();
         assert!(verify.success, "verify: {}", verify.output);
@@ -1421,30 +1473,30 @@ mod tests {
 
     #[test]
     fn build_report__a_failing_check_skips_verify() {
-        let fixture = multi_branch_remote("nocargo", &[("main", &[("a.txt", "A\n")])]);
+        let fixture = Fx::multi_branch_remote("nocargo", &[("main", &[("a.txt", "A\n")])]);
         let repo = "o/nocargo";
-        let scratch = redirecting_scratch_bare("nocargo", repo, &fixture);
+        let scratch = Fx::redirecting_scratch_bare("nocargo", repo, &fixture);
         let mut forge = FakeForge::new(RemoteState::HasContent, None);
         forge.heads = BTreeMap::from([("refs/heads/main".to_string(), "a".repeat(40))]);
 
-        let report = build_report(
+        let report = BranchReport::build_report(
             &forge,
             repo,
             &RepoConfig::default(),
             &scratch,
-            &fresh_dir("nocargo-work"),
+            &Fx::fresh_dir("nocargo-work"),
             "t",
         );
 
         let branches = report.branches.unwrap();
-        let outcome = tested(&branches[0].outcome);
+        let outcome = Fx::tested(&branches[0].outcome);
         assert!(!outcome.check.success);
         assert!(outcome.verify.is_none());
     }
 
     #[test]
     fn build_report__a_failing_verify_is_reported() {
-        let fixture = multi_branch_remote(
+        let fixture = Fx::multi_branch_remote(
             "badtest",
             &[(
                 "main",
@@ -1458,21 +1510,21 @@ mod tests {
             )],
         );
         let repo = "o/badtest";
-        let scratch = redirecting_scratch_bare("badtest", repo, &fixture);
+        let scratch = Fx::redirecting_scratch_bare("badtest", repo, &fixture);
         let mut forge = FakeForge::new(RemoteState::HasContent, None);
         forge.heads = BTreeMap::from([("refs/heads/main".to_string(), "a".repeat(40))]);
 
-        let report = build_report(
+        let report = BranchReport::build_report(
             &forge,
             repo,
             &RepoConfig::default(),
             &scratch,
-            &fresh_dir("badtest-work"),
+            &Fx::fresh_dir("badtest-work"),
             "t",
         );
 
         let branches = report.branches.unwrap();
-        let outcome = tested(&branches[0].outcome);
+        let outcome = Fx::tested(&branches[0].outcome);
         assert!(outcome.check.success, "check: {}", outcome.check.output);
         let verify = outcome.verify.as_ref().unwrap();
         assert!(!verify.success);
@@ -1480,7 +1532,7 @@ mod tests {
 
     #[test]
     fn build_report__an_unfetchable_branch_is_a_branchreporterror_not_a_panic() {
-        let fixture = multi_branch_remote(
+        let fixture = Fx::multi_branch_remote(
             "missing",
             &[(
                 "main",
@@ -1491,7 +1543,7 @@ mod tests {
             )],
         );
         let repo = "o/missing";
-        let scratch = redirecting_scratch_bare("missing", repo, &fixture);
+        let scratch = Fx::redirecting_scratch_bare("missing", repo, &fixture);
         let mut forge = FakeForge::new(RemoteState::HasContent, None);
         // Alphabetically first, so its `Err` is produced — and the loop
         // keeps going to produce `main`'s `Ok` too — before the test could
@@ -1501,12 +1553,12 @@ mod tests {
             ("refs/heads/main".to_string(), "b".repeat(40)),
         ]);
 
-        let report = build_report(
+        let report = BranchReport::build_report(
             &forge,
             repo,
             &RepoConfig::default(),
             &scratch,
-            &fresh_dir("missing-work"),
+            &Fx::fresh_dir("missing-work"),
             "t",
         );
 
@@ -1533,7 +1585,7 @@ mod tests {
         // configured toolchain leak in either — only the tree's own pin
         // should ever decide, and the pin itself is never passed as an env
         // var, so the only correct thing for the script to see is "unset".
-        let fixture = multi_branch_remote(
+        let fixture = Fx::multi_branch_remote(
             "pinned",
             &[(
                 "main",
@@ -1544,7 +1596,7 @@ mod tests {
             )],
         );
         let repo = "o/pinned";
-        let scratch = redirecting_scratch_bare("pinned", repo, &fixture);
+        let scratch = Fx::redirecting_scratch_bare("pinned", repo, &fixture);
         let mut forge = FakeForge::new(RemoteState::HasContent, None);
         forge.heads = BTreeMap::from([("refs/heads/main".to_string(), "a".repeat(40))]);
         let cfg = RepoConfig {
@@ -1554,10 +1606,17 @@ mod tests {
             ..RepoConfig::default()
         };
 
-        let report = build_report(&forge, repo, &cfg, &scratch, &fresh_dir("pinned-work"), "t");
+        let report = BranchReport::build_report(
+            &forge,
+            repo,
+            &cfg,
+            &scratch,
+            &Fx::fresh_dir("pinned-work"),
+            "t",
+        );
 
         let branches = report.branches.unwrap();
-        let outcome = tested(&branches[0].outcome);
+        let outcome = Fx::tested(&branches[0].outcome);
         assert_eq!(outcome.check.output, "unset\n");
     }
 
@@ -1574,12 +1633,12 @@ mod tests {
         // anything new or touching the network, the same reason the pin
         // test above can use a bogus value safely (there, the tree's own
         // pin shadows it before it ever reaches rustup).
-        let fixture = multi_branch_remote(
+        let fixture = Fx::multi_branch_remote(
             "unpinned",
             &[("main", &[("s.sh", "echo \"${RUSTUP_TOOLCHAIN:-unset}\"\n")])],
         );
         let repo = "o/unpinned";
-        let scratch = redirecting_scratch_bare("unpinned", repo, &fixture);
+        let scratch = Fx::redirecting_scratch_bare("unpinned", repo, &fixture);
         let mut forge = FakeForge::new(RemoteState::HasContent, None);
         forge.heads = BTreeMap::from([("refs/heads/main".to_string(), "a".repeat(40))]);
         let cfg = RepoConfig {
@@ -1589,17 +1648,17 @@ mod tests {
             ..RepoConfig::default()
         };
 
-        let report = build_report(
+        let report = BranchReport::build_report(
             &forge,
             repo,
             &cfg,
             &scratch,
-            &fresh_dir("unpinned-work"),
+            &Fx::fresh_dir("unpinned-work"),
             "t",
         );
 
         let branches = report.branches.unwrap();
-        let outcome = tested(&branches[0].outcome);
+        let outcome = Fx::tested(&branches[0].outcome);
         assert_eq!(
             outcome.check.output, "1.99.0\n",
             "the repo's toolchain key must reach a tree that pins none of its own"
@@ -1609,12 +1668,12 @@ mod tests {
     #[test]
     fn build_report__an_unreachable_remote_is_reported_not_panicked() {
         let forge = FakeForge::unreachable("down");
-        let report = build_report(
+        let report = BranchReport::build_report(
             &forge,
             "o/r",
             &RepoConfig::default(),
-            &fresh_dir("unreachable-bare"),
-            &fresh_dir("unreachable-work"),
+            &Fx::fresh_dir("unreachable-bare"),
+            &Fx::fresh_dir("unreachable-work"),
             "t",
         );
         assert!(matches!(
@@ -1625,14 +1684,14 @@ mod tests {
 
     #[test]
     fn build_report__a_slash_in_the_branch_name_does_not_escape_work_dir() {
-        let fixture = multi_branch_remote("slash", &[("feat/greet-many", &[("c.txt", "C\n")])]);
+        let fixture = Fx::multi_branch_remote("slash", &[("feat/greet-many", &[("c.txt", "C\n")])]);
         let repo = "o/slash";
-        let scratch = redirecting_scratch_bare("slash", repo, &fixture);
+        let scratch = Fx::redirecting_scratch_bare("slash", repo, &fixture);
         let mut forge = FakeForge::new(RemoteState::HasContent, None);
         forge.heads = BTreeMap::from([("refs/heads/feat/greet-many".to_string(), "a".repeat(40))]);
-        let work_dir = fresh_dir("slash-work");
+        let work_dir = Fx::fresh_dir("slash-work");
 
-        let report = build_report(
+        let report = BranchReport::build_report(
             &forge,
             repo,
             &RepoConfig::default(),
@@ -1667,7 +1726,7 @@ mod tests {
         // it was ever checked. Position-keyed directories (`tree-000`,
         // `tree-001`, …) cannot collide this way: two branches never share a
         // position in the same call.
-        let fixture = multi_branch_remote(
+        let fixture = Fx::multi_branch_remote(
             "collide",
             &[
                 ("a/b", &[("x.txt", "FROM-A-SLASH-B\n")]),
@@ -1675,7 +1734,7 @@ mod tests {
             ],
         );
         let repo = "o/collide";
-        let scratch = redirecting_scratch_bare("collide", repo, &fixture);
+        let scratch = Fx::redirecting_scratch_bare("collide", repo, &fixture);
         let mut forge = FakeForge::new(RemoteState::HasContent, None);
         // `/` (0x2F) sorts before `_` (0x5F), so `BTreeMap` iteration visits
         // "a/b" (index 0) before "a_b" (index 1) — pinning the order this
@@ -1684,9 +1743,9 @@ mod tests {
             ("refs/heads/a/b".to_string(), "a".repeat(40)),
             ("refs/heads/a_b".to_string(), "b".repeat(40)),
         ]);
-        let work_dir = fresh_dir("collide-work");
+        let work_dir = Fx::fresh_dir("collide-work");
 
-        let report = build_report(
+        let report = BranchReport::build_report(
             &forge,
             repo,
             &RepoConfig::default(),
@@ -1712,9 +1771,9 @@ mod tests {
 
     #[test]
     fn build_report__honors_the_repos_configured_timeout() {
-        let fixture = multi_branch_remote("timeout", &[("main", &[("a.txt", "A\n")])]);
+        let fixture = Fx::multi_branch_remote("timeout", &[("main", &[("a.txt", "A\n")])]);
         let repo = "o/timeout";
-        let scratch = redirecting_scratch_bare("timeout", repo, &fixture);
+        let scratch = Fx::redirecting_scratch_bare("timeout", repo, &fixture);
         let mut forge = FakeForge::new(RemoteState::HasContent, None);
         forge.heads = BTreeMap::from([("refs/heads/main".to_string(), "a".repeat(40))]);
         let cfg = RepoConfig {
@@ -1723,17 +1782,17 @@ mod tests {
             ..RepoConfig::default()
         };
 
-        let report = build_report(
+        let report = BranchReport::build_report(
             &forge,
             repo,
             &cfg,
             &scratch,
-            &fresh_dir("timeout-work"),
+            &Fx::fresh_dir("timeout-work"),
             "t",
         );
 
         let branches = report.branches.unwrap();
-        let outcome = tested(&branches[0].outcome);
+        let outcome = Fx::tested(&branches[0].outcome);
         assert!(outcome.check.timed_out);
     }
 
@@ -1746,10 +1805,10 @@ mod tests {
         // Simulating that disagreement directly — handing `forge.heads` a
         // SHA the real remote never had — is simpler than racing a real
         // push, and proves the same thing.
-        let fixture = multi_branch_remote("staleish", &[("main", &[("a.txt", "A\n")])]);
+        let fixture = Fx::multi_branch_remote("staleish", &[("main", &[("a.txt", "A\n")])]);
         let repo = "o/staleish";
-        let scratch = redirecting_scratch_bare("staleish", repo, &fixture);
-        let real_sha = git(&fixture, &["rev-parse", "main"]).trim().to_string();
+        let scratch = Fx::redirecting_scratch_bare("staleish", repo, &fixture);
+        let real_sha = Fx::git(&fixture, &["rev-parse", "main"]).trim().to_string();
         let stale_sha = "f".repeat(40);
         assert_ne!(
             stale_sha, real_sha,
@@ -1758,12 +1817,12 @@ mod tests {
         let mut forge = FakeForge::new(RemoteState::HasContent, None);
         forge.heads = BTreeMap::from([("refs/heads/main".to_string(), stale_sha.clone())]);
 
-        let report = build_report(
+        let report = BranchReport::build_report(
             &forge,
             repo,
             &RepoConfig::default(),
             &scratch,
-            &fresh_dir("staleish-work"),
+            &Fx::fresh_dir("staleish-work"),
             "t",
         );
 
@@ -1782,7 +1841,7 @@ mod tests {
         // `cargo check`ing a rendered HTML site has no `Cargo.toml` and
         // fails every time, so without this skip every real book's report
         // would always be red.
-        let fixture = multi_branch_remote(
+        let fixture = Fx::multi_branch_remote(
             "site",
             &[
                 (
@@ -1796,7 +1855,7 @@ mod tests {
             ],
         );
         let repo = "o/site";
-        let scratch = redirecting_scratch_bare("site", repo, &fixture);
+        let scratch = Fx::redirecting_scratch_bare("site", repo, &fixture);
         let mut forge = FakeForge::new(RemoteState::HasContent, None);
         // "gh-pages" < "main" byte-for-byte, so `BTreeMap` iteration visits
         // it first (index 0); `main` is index 1.
@@ -1808,9 +1867,9 @@ mod tests {
             site_branch: Some("gh-pages".to_string()),
             ..RepoConfig::default()
         };
-        let work_dir = fresh_dir("site-work");
+        let work_dir = Fx::fresh_dir("site-work");
 
-        let report = build_report(&forge, repo, &cfg, &scratch, &work_dir, "t");
+        let report = BranchReport::build_report(&forge, repo, &cfg, &scratch, &work_dir, "t");
 
         assert!(
             !report.has_failure(),
@@ -1824,7 +1883,7 @@ mod tests {
             "the site branch must be skipped, not run"
         );
         assert_eq!(branches[1].name, "main");
-        let outcome = tested(&branches[1].outcome);
+        let outcome = Fx::tested(&branches[1].outcome);
         assert!(outcome.check.success, "check: {}", outcome.check.output);
 
         assert!(
@@ -1839,16 +1898,16 @@ mod tests {
 
     #[test]
     fn build_report__tags_follow_the_branches_in_their_own_scratch_directories() {
-        let fixture = multi_branch_remote(
+        let fixture = Fx::multi_branch_remote(
             "tags",
             &[
                 ("main", &[("x.txt", "FROM-MAIN\n")]),
                 ("release", &[("x.txt", "FROM-TAG\n")]),
             ],
         );
-        git(&fixture, &["tag", "-a", "-m", "v1", "v1", "release"]);
+        Fx::git(&fixture, &["tag", "-a", "-m", "v1", "v1", "release"]);
         let repo = "o/tags";
-        let scratch = redirecting_scratch_bare("tags", repo, &fixture);
+        let scratch = Fx::redirecting_scratch_bare("tags", repo, &fixture);
         let mut forge = FakeForge::new(RemoteState::HasContent, None);
         forge.heads = BTreeMap::from([("refs/heads/main".to_string(), "a".repeat(40))]);
         forge.tags = BTreeMap::from([("refs/tags/v1".to_string(), "b".repeat(40))]);
@@ -1857,9 +1916,9 @@ mod tests {
             verify: Some("true".to_string()),
             ..RepoConfig::default()
         };
-        let work_dir = fresh_dir("tags-work");
+        let work_dir = Fx::fresh_dir("tags-work");
 
-        let report = build_report(&forge, repo, &cfg, &scratch, &work_dir, "t");
+        let report = BranchReport::build_report(&forge, repo, &cfg, &scratch, &work_dir, "t");
 
         let refs = report.branches.unwrap();
         assert_eq!(refs.len(), 2);
@@ -1870,9 +1929,9 @@ mod tests {
         assert_eq!((refs[1].kind, refs[1].name.as_str()), (RefKind::Tag, "v1"));
         assert_eq!(
             refs[1].sha,
-            git(&fixture, &["rev-parse", "v1^{commit}"]).trim()
+            Fx::git(&fixture, &["rev-parse", "v1^{commit}"]).trim()
         );
-        assert!(tested(&refs[1].outcome).check.success);
+        assert!(Fx::tested(&refs[1].outcome).check.success);
         assert_eq!(
             std::fs::read_to_string(work_dir.join("tree-001").join("x.txt")).unwrap(),
             "FROM-TAG\n",
@@ -1882,10 +1941,10 @@ mod tests {
 
     #[test]
     fn build_report__a_tag_named_like_the_site_branch_is_still_tested() {
-        let fixture = multi_branch_remote("sitetag", &[("main", &[("x.txt", "X\n")])]);
-        git(&fixture, &["tag", "gh-pages", "main"]);
+        let fixture = Fx::multi_branch_remote("sitetag", &[("main", &[("x.txt", "X\n")])]);
+        Fx::git(&fixture, &["tag", "gh-pages", "main"]);
         let repo = "o/sitetag";
-        let scratch = redirecting_scratch_bare("sitetag", repo, &fixture);
+        let scratch = Fx::redirecting_scratch_bare("sitetag", repo, &fixture);
         let mut forge = FakeForge::new(RemoteState::HasContent, None);
         forge.heads = BTreeMap::new();
         forge.tags = BTreeMap::from([("refs/tags/gh-pages".to_string(), "a".repeat(40))]);
@@ -1896,12 +1955,12 @@ mod tests {
             ..RepoConfig::default()
         };
 
-        let report = build_report(
+        let report = BranchReport::build_report(
             &forge,
             repo,
             &cfg,
             &scratch,
-            &fresh_dir("sitetag-work"),
+            &Fx::fresh_dir("sitetag-work"),
             "t",
         );
 
@@ -1919,16 +1978,16 @@ mod tests {
         // attempting a real `git fetch https://github.com/o/r.git …` — which
         // this assertion does not need, and which would risk hanging rather
         // than failing fast on a sandboxed or air-gapped runner.
-        let fixture = multi_branch_remote("calls", &[("main", &[("a.txt", "A\n")])]);
+        let fixture = Fx::multi_branch_remote("calls", &[("main", &[("a.txt", "A\n")])]);
         let repo = "o/calls";
-        let scratch = redirecting_scratch_bare("calls", repo, &fixture);
+        let scratch = Fx::redirecting_scratch_bare("calls", repo, &fixture);
         let forge = FakeForge::new(RemoteState::HasContent, None);
-        let _ = build_report(
+        let _ = BranchReport::build_report(
             &forge,
             repo,
             &RepoConfig::default(),
             &scratch,
-            &fresh_dir("calls-work"),
+            &Fx::fresh_dir("calls-work"),
             "t",
         );
         for call in forge.calls() {
@@ -1940,35 +1999,6 @@ mod tests {
     }
 
     // --- `Display` ----------------------------------------------------------
-
-    fn ok_outcome(cmd: &str) -> Outcome {
-        Outcome {
-            command: cmd.to_string(),
-            success: true,
-            timed_out: false,
-            output: String::new(),
-        }
-    }
-
-    /// Unwrap a [`BranchOutcome::Tested`], panicking with the actual variant
-    /// otherwise — the `BranchOutcome` equivalent of `Result::unwrap` for
-    /// tests that expect a branch to have actually run.
-    fn tested(outcome: &BranchOutcome) -> &TreeOutcome {
-        match outcome {
-            BranchOutcome::Tested(o) => o,
-            BranchOutcome::SiteBranch => panic!("expected Tested, got SiteBranch"),
-            BranchOutcome::Error(e) => panic!("expected Tested, got Error({e})"),
-        }
-    }
-
-    fn fail_outcome(cmd: &str, output: &str) -> Outcome {
-        Outcome {
-            command: cmd.to_string(),
-            success: false,
-            timed_out: false,
-            output: output.to_string(),
-        }
-    }
 
     #[test]
     fn branch_report__renders_one_row_per_branch_with_a_log_excerpt_on_failure() {
@@ -1983,8 +2013,8 @@ mod tests {
                     name: "main".into(),
                     sha: main_sha.clone(),
                     outcome: BranchOutcome::Tested(TreeOutcome {
-                        check: ok_outcome("cargo check"),
-                        verify: Some(ok_outcome("cargo test")),
+                        check: Fx::ok_outcome("cargo check"),
+                        verify: Some(Fx::ok_outcome("cargo test")),
                     }),
                 },
                 BranchResult {
@@ -1992,8 +2022,8 @@ mod tests {
                     name: "try/shout".into(),
                     sha: shout_sha.clone(),
                     outcome: BranchOutcome::Tested(TreeOutcome {
-                        check: ok_outcome("cargo check"),
-                        verify: Some(fail_outcome("cargo test", "assertion failed")),
+                        check: Fx::ok_outcome("cargo check"),
+                        verify: Some(Fx::fail_outcome("cargo test", "assertion failed")),
                     }),
                 },
             ]),
@@ -2042,8 +2072,8 @@ mod tests {
                 name: "weird|name".into(),
                 sha: "a".repeat(40),
                 outcome: BranchOutcome::Tested(TreeOutcome {
-                    check: ok_outcome("cargo check"),
-                    verify: Some(ok_outcome("cargo test")),
+                    check: Fx::ok_outcome("cargo check"),
+                    verify: Some(Fx::ok_outcome("cargo test")),
                 }),
             }]),
         };
@@ -2058,7 +2088,7 @@ mod tests {
     fn branch_report__a_branch_and_a_tag_of_one_name_get_distinct_rows_and_excerpts() {
         let failing = || {
             BranchOutcome::Tested(TreeOutcome {
-                check: fail_outcome("cargo check", "error[E0308]"),
+                check: Fx::fail_outcome("cargo check", "error[E0308]"),
                 verify: None,
             })
         };
@@ -2105,10 +2135,11 @@ mod tests {
         // No heads: build_report never needs to fetch anything, so this test
         // needs no fixture remote.
         let forge = FakeForge::new(RemoteState::Empty, None);
-        let out = fresh_dir("skip-unnamed-out").join("BRANCH_REPORT.md");
-        let work = fresh_dir("skip-unnamed-work");
+        let out = Fx::fresh_dir("skip-unnamed-out").join("BRANCH_REPORT.md");
+        let work = Fx::fresh_dir("skip-unnamed-work");
 
-        let reports = run_branch_report(&forge, &repos, None, &out, &work, "t").unwrap();
+        let reports =
+            BranchReport::run_branch_report(&forge, &repos, None, &out, &work, "t").unwrap();
 
         assert_eq!(reports.len(), 1);
         assert_eq!(reports[0].repo, "o/published");
@@ -2126,10 +2157,11 @@ mod tests {
             },
         );
         let forge = FakeForge::new(RemoteState::Empty, None);
-        let out = fresh_dir("naming-error-out").join("BRANCH_REPORT.md");
-        let work = fresh_dir("naming-error-work");
+        let out = Fx::fresh_dir("naming-error-out").join("BRANCH_REPORT.md");
+        let work = Fx::fresh_dir("naming-error-work");
 
-        match run_branch_report(&forge, &repos, Some("local-only"), &out, &work, "t") {
+        match BranchReport::run_branch_report(&forge, &repos, Some("local-only"), &out, &work, "t")
+        {
             Err(BranchReportRunError::NotConfigured(name)) => assert_eq!(name, "local-only"),
             Err(other) => panic!("expected NotConfigured, got: {other}"),
             Ok(_) => panic!("expected NotConfigured, got Ok"),
@@ -2138,14 +2170,14 @@ mod tests {
 
     #[test]
     fn run_branch_report__two_matched_repos_write_two_distinct_files() {
-        let fixture_a = multi_branch_remote("rbr-a", &[("main", &[("x.txt", "FROM-A\n")])]);
-        let fixture_b = multi_branch_remote("rbr-b", &[("main", &[("x.txt", "FROM-B\n")])]);
-        let work = fresh_dir("rbr-two-work");
+        let fixture_a = Fx::multi_branch_remote("rbr-a", &[("main", &[("x.txt", "FROM-A\n")])]);
+        let fixture_b = Fx::multi_branch_remote("rbr-b", &[("main", &[("x.txt", "FROM-B\n")])]);
+        let work = Fx::fresh_dir("rbr-two-work");
 
         // Pre-seed each repo's scratch bare at the exact path
         // `run_branch_report` will compute internally: `work.join("<name>.git")`.
-        redirecting_scratch_bare_at(&work.join("repo-a.git"), "o/a", &fixture_a);
-        redirecting_scratch_bare_at(&work.join("repo-b.git"), "o/b", &fixture_b);
+        Fx::redirecting_scratch_bare_at(&work.join("repo-a.git"), "o/a", &fixture_a);
+        Fx::redirecting_scratch_bare_at(&work.join("repo-b.git"), "o/b", &fixture_b);
 
         let mut repos = BTreeMap::new();
         repos.insert(
@@ -2166,14 +2198,15 @@ mod tests {
         let mut forge = FakeForge::new(RemoteState::HasContent, None);
         forge.heads = BTreeMap::from([("refs/heads/main".to_string(), "a".repeat(40))]);
 
-        let out_dir = fresh_dir("rbr-two-out");
+        let out_dir = Fx::fresh_dir("rbr-two-out");
         // `out` is a *file* path by default (`BRANCH_REPORT.md`), the same as
         // the real CLI's default — with more than one repo selected, each
         // report's name is joined onto it, mirroring `run_push`'s own
         // single/multi split.
         let out = out_dir.join("BRANCH_REPORT.md");
 
-        let reports = run_branch_report(&forge, &repos, None, &out, &work, "t").unwrap();
+        let reports =
+            BranchReport::run_branch_report(&forge, &repos, None, &out, &work, "t").unwrap();
 
         assert_eq!(reports.len(), 2);
         let path_a = out.join("repo-a-BRANCH_REPORT.md");
@@ -2194,10 +2227,10 @@ mod tests {
 
     #[test]
     fn fresh_work_dir__returns_two_distinct_freshly_created_directories() {
-        let base = fresh_dir("fresh-work-base");
+        let base = Fx::fresh_dir("fresh-work-base");
 
-        let a = fresh_work_dir(&base).unwrap();
-        let b = fresh_work_dir(&base).unwrap();
+        let a = BranchReport::fresh_work_dir(&base).unwrap();
+        let b = BranchReport::fresh_work_dir(&base).unwrap();
 
         assert_ne!(a, b, "two calls must never return the same directory");
         assert!(a.is_dir(), "{} must have been created", a.display());
@@ -2208,9 +2241,9 @@ mod tests {
     #[test]
     fn fresh_work_dir__creates_the_directory_owner_only_on_unix() {
         use std::os::unix::fs::PermissionsExt;
-        let base = fresh_dir("fresh-work-private");
+        let base = Fx::fresh_dir("fresh-work-private");
 
-        let dir = fresh_work_dir(&base).unwrap();
+        let dir = BranchReport::fresh_work_dir(&base).unwrap();
 
         let mode = std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o700);
@@ -2222,10 +2255,10 @@ mod tests {
         // exists — but `create_dir_all` tolerates a `base` that does not
         // (this test's own `fresh_dir` never creates one), so a caller
         // passing some other, not-yet-created directory still works.
-        let base = fresh_dir("fresh-work-missing-base");
+        let base = Fx::fresh_dir("fresh-work-missing-base");
         assert!(!base.exists());
 
-        let dir = fresh_work_dir(&base).unwrap();
+        let dir = BranchReport::fresh_work_dir(&base).unwrap();
 
         assert!(dir.is_dir());
         assert!(dir.starts_with(&base));
@@ -2242,8 +2275,8 @@ mod tests {
         // infrastructure this project does not have — see
         // `uids_match__is_a_plain_equality_on_synthetic_values` below for
         // what *is* tested of that logic.
-        let a = current_uid().unwrap();
-        let b = current_uid().unwrap();
+        let a = BranchReport::current_uid().unwrap();
+        let b = BranchReport::current_uid().unwrap();
         assert_eq!(a, b);
     }
 
@@ -2256,9 +2289,9 @@ mod tests {
         // OS-level wiring around it (reading a real file's uid, denying
         // reuse on a mismatch) is covered by code reading, not a test — the
         // same tradeoff Task 2 already made for its redundant-probe case.
-        assert!(uids_match(1000, 1000));
-        assert!(!uids_match(1000, 1001));
-        assert!(!uids_match(0, 1000));
+        assert!(BranchReport::uids_match(1000, 1000));
+        assert!(!BranchReport::uids_match(1000, 1001));
+        assert!(!BranchReport::uids_match(0, 1000));
     }
 
     #[cfg(unix)]
@@ -2271,8 +2304,8 @@ mod tests {
         // guard's "same owner, allow it" branch has a test that says so
         // explicitly, rather than only as a side effect of a test written
         // for something else.
-        let scratch = fresh_dir("ensure-scratch-bare-reuse");
-        ensure_scratch_bare(&scratch).unwrap();
-        ensure_scratch_bare(&scratch).unwrap();
+        let scratch = Fx::fresh_dir("ensure-scratch-bare-reuse");
+        BranchReport::ensure_scratch_bare(&scratch).unwrap();
+        BranchReport::ensure_scratch_bare(&scratch).unwrap();
     }
 }

@@ -83,7 +83,7 @@ impl Preprocessor {
         let envelope: serde_json::Value =
             serde_json::from_str(&input).map_err(|e| format!("stdin is not valid JSON: {e}"))?;
 
-        let (context, book) = mdbook::split(envelope)?;
+        let (context, book) = mdbook::MdBook::split(envelope)?;
 
         let config = BookConfig::load(&context.root)
             .map_err(|e| format!("cannot load {}/bower.toml: {e}", context.root.display()))?;
@@ -94,14 +94,14 @@ impl Preprocessor {
         // mdBook hands over chapters, not the book's other files: the files an
         // `op="copy"` names are read here, as `bower` reads them at load.
         let source = BookLoader::new(&context.root)
-            .with_assets(mdbook::book_source(&book))
+            .with_assets(mdbook::MdBook::book_source(&book))
             .map_err(|e| e.to_string())?;
         let resolved = BookPlan::resolve(&source, &config.catalog())
             .map_err(|errs| format!("the book does not resolve:\n{errs}"))?;
 
         // Every ```bowery block is checked before any chapter is rewritten
         // (EPIC-21): a false table fails `mdbook build` with its chapter and line.
-        let tables = Tables::check(&mdbook::book_source(&book), &context.root)?;
+        let tables = Tables::check(&mdbook::MdBook::book_source(&book), &context.root)?;
 
         let mut book = book;
         let links: std::collections::BTreeMap<_, _> = config
@@ -115,7 +115,7 @@ impl Preprocessor {
         let meta = BookMeta::load(&context.root).map_err(|e| e.to_string())?;
         let mut renders = tables.renders(Target::Html, config.site.as_deref());
         renders.extend(Home::new(meta, &config).renders(&source, &resolved));
-        mdbook::map_chapters(&mut book, |path, text| {
+        mdbook::MdBook::map_chapters(&mut book, |path, text| {
             renders.chapter(text, path, &resolved, &links, Target::Html)
         });
 

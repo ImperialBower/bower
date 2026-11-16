@@ -60,7 +60,7 @@ impl TreeState {
         for (path, body) in &self.0 {
             let body = match body {
                 FileBody::Binary(b) => FileBody::Binary(b.clone()),
-                FileBody::Text(t) => FileBody::Text(strip_region_markers(t)),
+                FileBody::Text(t) => FileBody::Text(Self::strip_region_markers(t)),
             };
             out.insert(path.clone(), body);
         }
@@ -94,7 +94,7 @@ impl TreeState {
         let Some(file) = &block.file else {
             return;
         };
-        let Some(nested) = self.text(file).and_then(nested_region) else {
+        let Some(nested) = self.text(file).and_then(Self::nested_region) else {
             return;
         };
         let already = errors.0.iter().any(|e| {
@@ -182,7 +182,7 @@ impl TreeState {
         let Some(file) = &block.file else {
             return; // missing key already reported at extraction
         };
-        let incoming = assemble(block);
+        let incoming = Self::assemble(block);
 
         match block.op {
             Op::Create => {
@@ -194,7 +194,8 @@ impl TreeState {
                     });
                     return;
                 }
-                self.0.insert(file.clone(), FileBody::Text(join(&incoming)));
+                self.0
+                    .insert(file.clone(), FileBody::Text(Self::join(&incoming)));
             }
             Op::Replace => {
                 if !self.0.contains_key(file) {
@@ -205,7 +206,8 @@ impl TreeState {
                     });
                     return;
                 }
-                self.0.insert(file.clone(), FileBody::Text(join(&incoming)));
+                self.0
+                    .insert(file.clone(), FileBody::Text(Self::join(&incoming)));
             }
             Op::Append => {
                 let Some(FileBody::Text(existing)) = self.0.get(file) else {
@@ -216,7 +218,7 @@ impl TreeState {
                     });
                     return;
                 };
-                let merged = format!("{existing}{}", join(&incoming));
+                let merged = format!("{existing}{}", Self::join(&incoming));
                 self.0.insert(file.clone(), FileBody::Text(merged));
             }
             Op::Region => self.apply_region(block, step, file.clone(), &incoming, errors),
@@ -246,10 +248,10 @@ impl TreeState {
         let lines: Vec<&str> = existing.lines().collect();
         let begin = lines
             .iter()
-            .position(|l| region_marker(l) == Some((RegionMark::Begin, region.as_str())));
+            .position(|l| Self::region_marker(l) == Some((RegionMark::Begin, region.as_str())));
         let end = lines
             .iter()
-            .position(|l| region_marker(l) == Some((RegionMark::End, region.as_str())));
+            .position(|l| Self::region_marker(l) == Some((RegionMark::End, region.as_str())));
 
         match (begin, end) {
             (Some(b), Some(e)) if b < e => {
@@ -257,7 +259,7 @@ impl TreeState {
                 out.extend(lines[..=b].iter().map(ToString::to_string));
                 out.extend(incoming.iter().cloned());
                 out.extend(lines[e..].iter().map(ToString::to_string));
-                self.0.insert(file, FileBody::Text(join(&out)));
+                self.0.insert(file, FileBody::Text(Self::join(&out)));
             }
             (None, None) => errors.push(BowerError::RegionMissing {
                 loc: block.loc.clone(),
@@ -275,54 +277,9 @@ impl TreeState {
     }
 }
 
-/// Assemble a block's repo content: apply the mdBook hidden-line rule and
-/// drop display-marker lines. Region markers pass through — they live in
-/// the tree so later `op="region"` blocks can find them.
-#[must_use]
-pub fn assemble(block: &Block) -> Vec<String> {
-    let rustish = block.content.info.split([',', ' ']).next() == Some("rust");
-    let mut out = Vec::with_capacity(block.content.lines.len());
-    for raw in &block.content.lines {
-        let line = if rustish {
-            match hidden_line(raw) {
-                Hidden::No => raw.clone(),
-                Hidden::Yes(content) => {
-                    if block.hidden {
-                        content
-                    } else {
-                        continue; // hidden="false": hidden lines never reach the repo
-                    }
-                }
-            }
-        } else {
-            raw.clone()
-        };
-        if show_marker(&line).is_some() {
-            continue; // display markers are book concerns, never code
-        }
-        out.push(line);
-    }
-    out
-}
-
 pub(crate) enum Hidden {
     No,
     Yes(String),
-}
-
-/// mdBook's hidden-line rule for Rust blocks: a line whose first
-/// non-whitespace is `#` followed by a space (or a lone `#`) is hidden;
-/// `#[`, `#!` and friends are ordinary Rust and are not.
-pub(crate) fn hidden_line(raw: &str) -> Hidden {
-    let indent_len = raw.len() - raw.trim_start().len();
-    let (indent, t) = raw.split_at(indent_len);
-    if t == "#" {
-        return Hidden::Yes(String::new());
-    }
-    if let Some(rest) = t.strip_prefix("# ") {
-        return Hidden::Yes(format!("{indent}{rest}"));
-    }
-    Hidden::No
 }
 
 /// Kinds of `bower:show` marker lines.
@@ -339,86 +296,10 @@ pub enum ShowMark {
     End,
 }
 
-/// Recognize a display-marker line in any comment style the books will
-/// meet: `//`, `#`, `--`, `;`, or bare.
-#[must_use]
-pub fn show_marker(line: &str) -> Option<ShowMark> {
-    let body = comment_body(line)?;
-    let rest = body
-        .strip_prefix("bower:show")
-        .or_else(|| body.strip_prefix("bf:show"))?;
-    let rest = rest.trim();
-    if rest == "end" {
-        return Some(ShowMark::End);
-    }
-    if rest.is_empty() {
-        return Some(ShowMark::Begin(None));
-    }
-    if let Some(name) = rest.strip_prefix("begin") {
-        let name = name.trim();
-        return Some(ShowMark::Begin(
-            (!name.is_empty()).then(|| name.to_string()),
-        ));
-    }
-    None
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum RegionMark {
     Begin,
     End,
-}
-
-/// Recognize a region-marker line: `// bower:begin <name>` / `// bower:end <name>`.
-pub(crate) fn region_marker(line: &str) -> Option<(RegionMark, &str)> {
-    let body = comment_body(line)?;
-    let body = body
-        .strip_prefix("bf:")
-        .map_or_else(|| body.strip_prefix("bower:"), Some)?;
-    if let Some(name) = body.strip_prefix("begin ") {
-        return Some((RegionMark::Begin, name.trim()));
-    }
-    if let Some(name) = body.strip_prefix("end ") {
-        return Some((RegionMark::End, name.trim()));
-    }
-    None
-}
-
-/// Strip a leading comment token and return the trimmed remainder, but
-/// only for lines that then speak Bower's marker vocabulary.
-fn comment_body(line: &str) -> Option<&str> {
-    let t = line.trim();
-    let body = t
-        .strip_prefix("//")
-        .or_else(|| t.strip_prefix("#"))
-        .or_else(|| t.strip_prefix("--"))
-        .or_else(|| t.strip_prefix(";"))
-        .unwrap_or(t)
-        .trim();
-    (body.starts_with("bower:") || body.starts_with("bf:")).then_some(body)
-}
-
-/// The first region that opens while another is still open, as
-/// `(outer, inner)`; `None` when every region stands alone.
-fn nested_region(text: &str) -> Option<(String, String)> {
-    let mut open: Option<&str> = None;
-    for line in text.lines() {
-        match region_marker(line) {
-            Some((RegionMark::Begin, name)) => {
-                if let Some(outer) = open {
-                    return Some((outer.to_string(), name.to_string()));
-                }
-                open = Some(name);
-            }
-            Some((RegionMark::End, name)) if open == Some(name) => open = None,
-            _ => {}
-        }
-    }
-    None
-}
-
-fn strip_region_markers(text: &str) -> String {
-    join(&RegionMarkers::strip_lines(text.lines()))
 }
 
 /// The one rule for what a file looks like once its region markers are gone,
@@ -442,7 +323,7 @@ impl RegionMarkers {
         let mut kept: Vec<&str> = Vec::new();
         let mut stripped = false;
         for line in lines {
-            if region_marker(line).is_some() {
+            if TreeState::region_marker(line).is_some() {
                 stripped = true;
                 continue;
             }
@@ -459,25 +340,155 @@ impl RegionMarkers {
     }
 }
 
-/// Join lines into file text with a single trailing newline; an empty file
-/// is the empty string.
-fn join<S: AsRef<str>>(lines: &[S]) -> String {
-    if lines.is_empty() {
-        return String::new();
+impl TreeState {
+    /// Assemble a block's repo content: apply the mdBook hidden-line rule and
+    /// drop display-marker lines. Region markers pass through — they live in
+    /// the tree so later `op="region"` blocks can find them.
+    #[must_use]
+    pub fn assemble(block: &Block) -> Vec<String> {
+        let rustish = block.content.info.split([',', ' ']).next() == Some("rust");
+        let mut out = Vec::with_capacity(block.content.lines.len());
+        for raw in &block.content.lines {
+            let line = if rustish {
+                match Self::hidden_line(raw) {
+                    Hidden::No => raw.clone(),
+                    Hidden::Yes(content) => {
+                        if block.hidden {
+                            content
+                        } else {
+                            continue; // hidden="false": hidden lines never reach the repo
+                        }
+                    }
+                }
+            } else {
+                raw.clone()
+            };
+            if Self::show_marker(&line).is_some() {
+                continue; // display markers are book concerns, never code
+            }
+            out.push(line);
+        }
+        out
     }
-    let mut s = lines
-        .iter()
-        .map(AsRef::as_ref)
-        .collect::<Vec<_>>()
-        .join("\n");
-    s.push('\n');
-    s
+
+    /// mdBook's hidden-line rule for Rust blocks: a line whose first
+    /// non-whitespace is `#` followed by a space (or a lone `#`) is hidden;
+    /// `#[`, `#!` and friends are ordinary Rust and are not.
+    pub(crate) fn hidden_line(raw: &str) -> Hidden {
+        let indent_len = raw.len() - raw.trim_start().len();
+        let (indent, t) = raw.split_at(indent_len);
+        if t == "#" {
+            return Hidden::Yes(String::new());
+        }
+        if let Some(rest) = t.strip_prefix("# ") {
+            return Hidden::Yes(format!("{indent}{rest}"));
+        }
+        Hidden::No
+    }
+
+    /// Recognize a display-marker line in any comment style the books will
+    /// meet: `//`, `#`, `--`, `;`, or bare.
+    #[must_use]
+    pub fn show_marker(line: &str) -> Option<ShowMark> {
+        let body = Self::comment_body(line)?;
+        let rest = body
+            .strip_prefix("bower:show")
+            .or_else(|| body.strip_prefix("bf:show"))?;
+        let rest = rest.trim();
+        if rest == "end" {
+            return Some(ShowMark::End);
+        }
+        if rest.is_empty() {
+            return Some(ShowMark::Begin(None));
+        }
+        if let Some(name) = rest.strip_prefix("begin") {
+            let name = name.trim();
+            return Some(ShowMark::Begin(
+                (!name.is_empty()).then(|| name.to_string()),
+            ));
+        }
+        None
+    }
+
+    /// Recognize a region-marker line: `// bower:begin <name>` / `// bower:end <name>`.
+    pub(crate) fn region_marker(line: &str) -> Option<(RegionMark, &str)> {
+        let body = Self::comment_body(line)?;
+        let body = body
+            .strip_prefix("bf:")
+            .map_or_else(|| body.strip_prefix("bower:"), Some)?;
+        if let Some(name) = body.strip_prefix("begin ") {
+            return Some((RegionMark::Begin, name.trim()));
+        }
+        if let Some(name) = body.strip_prefix("end ") {
+            return Some((RegionMark::End, name.trim()));
+        }
+        None
+    }
+
+    /// Strip a leading comment token and return the trimmed remainder, but
+    /// only for lines that then speak Bower's marker vocabulary.
+    fn comment_body(line: &str) -> Option<&str> {
+        let t = line.trim();
+        let body = t
+            .strip_prefix("//")
+            .or_else(|| t.strip_prefix("#"))
+            .or_else(|| t.strip_prefix("--"))
+            .or_else(|| t.strip_prefix(";"))
+            .unwrap_or(t)
+            .trim();
+        (body.starts_with("bower:") || body.starts_with("bf:")).then_some(body)
+    }
+
+    /// The first region that opens while another is still open, as
+    /// `(outer, inner)`; `None` when every region stands alone.
+    fn nested_region(text: &str) -> Option<(String, String)> {
+        let mut open: Option<&str> = None;
+        for line in text.lines() {
+            match Self::region_marker(line) {
+                Some((RegionMark::Begin, name)) => {
+                    if let Some(outer) = open {
+                        return Some((outer.to_string(), name.to_string()));
+                    }
+                    open = Some(name);
+                }
+                Some((RegionMark::End, name)) if open == Some(name) => open = None,
+                _ => {}
+            }
+        }
+        None
+    }
+
+    fn strip_region_markers(text: &str) -> String {
+        Self::join(&RegionMarkers::strip_lines(text.lines()))
+    }
+
+    /// Join lines into file text with a single trailing newline; an empty file
+    /// is the empty string.
+    fn join<S: AsRef<str>>(lines: &[S]) -> String {
+        if lines.is_empty() {
+            return String::new();
+        }
+        let mut s = lines
+            .iter()
+            .map(AsRef::as_ref)
+            .collect::<Vec<_>>()
+            .join("\n");
+        s.push('\n');
+        s
+    }
+
+    /// A block's location, for callers assembling error context.
+    #[must_use]
+    pub fn block_loc(block: &Block) -> Location {
+        block.loc.clone()
+    }
 }
 
-/// A block's location, for callers assembling error context.
+/// Deprecated: kept for one release after the move into [`TreeState`].
+#[deprecated(since = "0.2.2", note = "use `TreeState::show_marker`")]
 #[must_use]
-pub fn block_loc(block: &Block) -> Location {
-    block.loc.clone()
+pub fn show_marker(line: &str) -> Option<ShowMark> {
+    TreeState::show_marker(line)
 }
 
 #[cfg(test)]
@@ -487,46 +498,50 @@ mod tree_tests {
     use crate::block::BlockContent;
     use crate::source::RepoName;
 
-    fn block(op: Op, file: &str, lines: &[&str]) -> Block {
-        Block {
-            loc: Location::new("ch01.md", 1),
-            repo: RepoName::new("failers"),
-            op,
-            expect: None,
-            hidden: true,
-            file: Some(file.to_string()),
-            paths: vec![],
-            region: None,
-            src: None,
-            show: None,
-            step: None,
-            msg: None,
-            after: None,
-            heading: None,
-            chapter_stem: "ch01".to_string(),
-            content: BlockContent {
-                info: "rust".to_string(),
-                lines: lines.iter().map(ToString::to_string).collect(),
-            },
-            seq_in_book: 0,
-            play: false,
-            exercise: None,
-            exercise_block: false,
-            output: None,
-            run: None,
-            branch: None,
-            from: None,
-            merge: None,
-            pr: None,
-            pr_block: false,
-            parts: Vec::new(),
-            repl: None,
-            prompt: None,
-        }
-    }
+    struct Fx;
 
-    fn no_assets() -> BTreeMap<String, Vec<u8>> {
-        BTreeMap::new()
+    impl Fx {
+        fn block(op: Op, file: &str, lines: &[&str]) -> Block {
+            Block {
+                loc: Location::new("ch01.md", 1),
+                repo: RepoName::new("failers"),
+                op,
+                expect: None,
+                hidden: true,
+                file: Some(file.to_string()),
+                paths: vec![],
+                region: None,
+                src: None,
+                show: None,
+                step: None,
+                msg: None,
+                after: None,
+                heading: None,
+                chapter_stem: "ch01".to_string(),
+                content: BlockContent {
+                    info: "rust".to_string(),
+                    lines: lines.iter().map(ToString::to_string).collect(),
+                },
+                seq_in_book: 0,
+                play: false,
+                exercise: None,
+                exercise_block: false,
+                output: None,
+                run: None,
+                branch: None,
+                from: None,
+                merge: None,
+                pr: None,
+                pr_block: false,
+                parts: Vec::new(),
+                repl: None,
+                prompt: None,
+            }
+        }
+
+        fn no_assets() -> BTreeMap<String, Vec<u8>> {
+            BTreeMap::new()
+        }
     }
 
     #[test]
@@ -534,21 +549,21 @@ mod tree_tests {
         let mut tree = TreeState::default();
         let mut errors = Errors::default();
         tree.apply_block(
-            &block(Op::Create, "a.rs", &["one"]),
+            &Fx::block(Op::Create, "a.rs", &["one"]),
             "s",
-            &no_assets(),
+            &Fx::no_assets(),
             &mut errors,
         );
         tree.apply_block(
-            &block(Op::Replace, "a.rs", &["two"]),
+            &Fx::block(Op::Replace, "a.rs", &["two"]),
             "s",
-            &no_assets(),
+            &Fx::no_assets(),
             &mut errors,
         );
         tree.apply_block(
-            &block(Op::Append, "a.rs", &["three"]),
+            &Fx::block(Op::Append, "a.rs", &["three"]),
             "s",
-            &no_assets(),
+            &Fx::no_assets(),
             &mut errors,
         );
         assert!(errors.is_empty(), "{errors}");
@@ -560,15 +575,15 @@ mod tree_tests {
         let mut tree = TreeState::default();
         let mut errors = Errors::default();
         tree.apply_block(
-            &block(Op::Create, "a.rs", &["x"]),
+            &Fx::block(Op::Create, "a.rs", &["x"]),
             "s",
-            &no_assets(),
+            &Fx::no_assets(),
             &mut errors,
         );
         tree.apply_block(
-            &block(Op::Create, "a.rs", &["y"]),
+            &Fx::block(Op::Create, "a.rs", &["y"]),
             "s",
-            &no_assets(),
+            &Fx::no_assets(),
             &mut errors,
         );
         assert!(matches!(errors.0[0], BowerError::FileAlreadyExists { .. }));
@@ -579,9 +594,9 @@ mod tree_tests {
         let mut tree = TreeState::default();
         let mut errors = Errors::default();
         tree.apply_block(
-            &block(Op::Append, "a.rs", &["x"]),
+            &Fx::block(Op::Append, "a.rs", &["x"]),
             "s",
-            &no_assets(),
+            &Fx::no_assets(),
             &mut errors,
         );
         assert!(matches!(errors.0[0], BowerError::FileNotCreated { .. }));
@@ -592,7 +607,7 @@ mod tree_tests {
         let mut tree = TreeState::default();
         let mut errors = Errors::default();
         tree.apply_block(
-            &block(
+            &Fx::block(
                 Op::Create,
                 "a.rs",
                 &[
@@ -604,12 +619,12 @@ mod tree_tests {
                 ],
             ),
             "s",
-            &no_assets(),
+            &Fx::no_assets(),
             &mut errors,
         );
-        let mut b = block(Op::Region, "a.rs", &["new", "lines"]);
+        let mut b = Fx::block(Op::Region, "a.rs", &["new", "lines"]);
         b.region = Some("body".to_string());
-        tree.apply_block(&b, "s", &no_assets(), &mut errors);
+        tree.apply_block(&b, "s", &Fx::no_assets(), &mut errors);
         assert!(errors.is_empty(), "{errors}");
         assert_eq!(
             tree.text("a.rs").unwrap(),
@@ -622,23 +637,23 @@ mod tree_tests {
         let mut tree = TreeState::default();
         let mut errors = Errors::default();
         tree.apply_block(
-            &block(
+            &Fx::block(
                 Op::Create,
                 "a.rs",
                 &["// bower:begin body", "// bower:end body"],
             ),
             "s",
-            &no_assets(),
+            &Fx::no_assets(),
             &mut errors,
         );
         assert!(errors.is_empty(), "{errors}");
-        let mut b = block(
+        let mut b = Fx::block(
             Op::Region,
             "a.rs",
             &["// bower:begin helper", "// bower:end helper"],
         );
         b.region = Some("body".to_string());
-        tree.apply_block(&b, "t", &no_assets(), &mut errors);
+        tree.apply_block(&b, "t", &Fx::no_assets(), &mut errors);
         assert!(
             matches!(
                 &errors.0[..],
@@ -654,7 +669,7 @@ mod tree_tests {
         let mut tree = TreeState::default();
         let mut errors = Errors::default();
         tree.apply_block(
-            &block(
+            &Fx::block(
                 Op::Create,
                 "a.rs",
                 &[
@@ -665,7 +680,7 @@ mod tree_tests {
                 ],
             ),
             "s",
-            &no_assets(),
+            &Fx::no_assets(),
             &mut errors,
         );
         assert!(errors.is_empty(), "{errors}");
@@ -676,16 +691,16 @@ mod tree_tests {
         let mut tree = TreeState::default();
         let mut errors = Errors::default();
         tree.apply_block(
-            &block(Op::Create, "a.rs", &["// bower:begin b", "// bower:end b"]),
+            &Fx::block(Op::Create, "a.rs", &["// bower:begin b", "// bower:end b"]),
             "s",
-            &no_assets(),
+            &Fx::no_assets(),
             &mut errors,
         );
-        let mut b = block(Op::Region, "a.rs", &["content"]);
+        let mut b = Fx::block(Op::Region, "a.rs", &["content"]);
         b.region = Some("b".to_string());
-        tree.apply_block(&b, "s", &no_assets(), &mut errors);
+        tree.apply_block(&b, "s", &Fx::no_assets(), &mut errors);
         let once = tree.clone();
-        tree.apply_block(&b, "s", &no_assets(), &mut errors);
+        tree.apply_block(&b, "s", &Fx::no_assets(), &mut errors);
         assert!(errors.is_empty(), "{errors}");
         assert_eq!(tree, once);
     }
@@ -695,26 +710,26 @@ mod tree_tests {
         let mut tree = TreeState::default();
         let mut errors = Errors::default();
         tree.apply_block(
-            &block(Op::Create, "a.rs", &["plain"]),
+            &Fx::block(Op::Create, "a.rs", &["plain"]),
             "s",
-            &no_assets(),
+            &Fx::no_assets(),
             &mut errors,
         );
-        let mut b = block(Op::Region, "a.rs", &["x"]);
+        let mut b = Fx::block(Op::Region, "a.rs", &["x"]);
         b.region = Some("ghost".to_string());
-        tree.apply_block(&b, "s", &no_assets(), &mut errors);
+        tree.apply_block(&b, "s", &Fx::no_assets(), &mut errors);
         assert!(matches!(errors.0[0], BowerError::RegionMissing { .. }));
     }
 
     #[test]
     fn assemble__hidden_lines_join_the_repo_but_attrs_do_not_trigger() {
-        let b = block(
+        let b = Fx::block(
             Op::Create,
             "a.rs",
             &["# use std::fmt;", "#[derive(Debug)]", "pub struct S;", "#"],
         );
         assert_eq!(
-            assemble(&b),
+            TreeState::assemble(&b),
             vec![
                 "use std::fmt;".to_string(),
                 "#[derive(Debug)]".to_string(),
@@ -726,19 +741,19 @@ mod tree_tests {
 
     #[test]
     fn assemble__hidden_false_drops_hidden_lines() {
-        let mut b = block(Op::Create, "a.rs", &["# secret", "visible"]);
+        let mut b = Fx::block(Op::Create, "a.rs", &["# secret", "visible"]);
         b.hidden = false;
-        assert_eq!(assemble(&b), vec!["visible".to_string()]);
+        assert_eq!(TreeState::assemble(&b), vec!["visible".to_string()]);
     }
 
     #[test]
     fn assemble__show_markers_never_reach_the_repo() {
-        let b = block(
+        let b = Fx::block(
             Op::Create,
             "a.rs",
             &["// bower:show", "kept", "// bower:show end"],
         );
-        assert_eq!(assemble(&b), vec!["kept".to_string()]);
+        assert_eq!(TreeState::assemble(&b), vec!["kept".to_string()]);
     }
 
     #[test]
@@ -746,13 +761,13 @@ mod tree_tests {
         let mut tree = TreeState::default();
         let mut errors = Errors::default();
         tree.apply_block(
-            &block(
+            &Fx::block(
                 Op::Create,
                 "a.rs",
                 &["// bower:begin b", "x", "// bower:end b"],
             ),
             "s",
-            &no_assets(),
+            &Fx::no_assets(),
             &mut errors,
         );
         assert_eq!(tree.materialized(false).text("a.rs").unwrap(), "x\n");
@@ -765,7 +780,7 @@ mod tree_tests {
     #[test]
     fn strip_region_markers__an_empty_last_region_leaves_no_trailing_blank() {
         assert_eq!(
-            strip_region_markers("}\n\n// bower:begin b\n// bower:end b\n"),
+            TreeState::strip_region_markers("}\n\n// bower:begin b\n// bower:end b\n"),
             "}\n"
         );
     }
@@ -773,7 +788,7 @@ mod tree_tests {
     #[test]
     fn strip_region_markers__an_empty_middle_region_leaves_one_blank() {
         assert_eq!(
-            strip_region_markers("a\n\n// bower:begin b\n// bower:end b\n\nc\n"),
+            TreeState::strip_region_markers("a\n\n// bower:begin b\n// bower:end b\n\nc\n"),
             "a\n\nc\n"
         );
     }
@@ -781,7 +796,7 @@ mod tree_tests {
     #[test]
     fn strip_region_markers__an_empty_first_region_leaves_no_leading_blank() {
         assert_eq!(
-            strip_region_markers("// bower:begin b\n// bower:end b\n\nc\n"),
+            TreeState::strip_region_markers("// bower:begin b\n// bower:end b\n\nc\n"),
             "c\n"
         );
     }
@@ -789,7 +804,7 @@ mod tree_tests {
     #[test]
     fn strip_region_markers__a_filled_region_keeps_its_separators() {
         assert_eq!(
-            strip_region_markers("a\n\n// bower:begin b\nx\n// bower:end b\n\nc\n"),
+            TreeState::strip_region_markers("a\n\n// bower:begin b\nx\n// bower:end b\n\nc\n"),
             "a\n\nx\n\nc\n"
         );
     }
@@ -799,20 +814,20 @@ mod tree_tests {
         let mut tree = TreeState::default();
         let mut errors = Errors::default();
         tree.apply_block(
-            &block(Op::Create, "a.rs", &["x"]),
+            &Fx::block(Op::Create, "a.rs", &["x"]),
             "s",
-            &no_assets(),
+            &Fx::no_assets(),
             &mut errors,
         );
         tree.apply_block(
-            &block(Op::Create, "b.rs", &["y"]),
+            &Fx::block(Op::Create, "b.rs", &["y"]),
             "s",
-            &no_assets(),
+            &Fx::no_assets(),
             &mut errors,
         );
-        let mut d = block(Op::Delete, "a.rs", &[]);
+        let mut d = Fx::block(Op::Delete, "a.rs", &[]);
         d.paths = vec!["b.rs".to_string()];
-        tree.apply_block(&d, "s", &no_assets(), &mut errors);
+        tree.apply_block(&d, "s", &Fx::no_assets(), &mut errors);
         assert!(errors.is_empty(), "{errors}");
         assert!(tree.is_empty());
     }
@@ -825,30 +840,30 @@ mod tree_tests {
         let mut tree = TreeState::default();
         let mut errors = Errors::default();
         tree.apply_block(
-            &block(Op::Create, "a.rs", &["old"]),
+            &Fx::block(Op::Create, "a.rs", &["old"]),
             "s",
-            &no_assets(),
+            &Fx::no_assets(),
             &mut errors,
         );
 
         tree.resolve_block(
-            &block(Op::Create, "a.rs", &["new"]),
+            &Fx::block(Op::Create, "a.rs", &["new"]),
             "m",
-            &no_assets(),
+            &Fx::no_assets(),
             &mut errors,
         );
         assert_eq!(tree.text("a.rs"), Some("new\n"));
         tree.resolve_block(
-            &block(Op::Replace, "b.rs", &["b"]),
+            &Fx::block(Op::Replace, "b.rs", &["b"]),
             "m",
-            &no_assets(),
+            &Fx::no_assets(),
             &mut errors,
         );
         assert_eq!(tree.text("b.rs"), Some("b\n"));
         tree.resolve_block(
-            &block(Op::Delete, "gone.rs", &[]),
+            &Fx::block(Op::Delete, "gone.rs", &[]),
             "m",
-            &no_assets(),
+            &Fx::no_assets(),
             &mut errors,
         );
         assert!(errors.is_empty(), "{errors}");
@@ -860,7 +875,7 @@ mod tree_tests {
         assets.insert("img/logo.png".to_string(), vec![1, 2, 3]);
         let mut tree = TreeState::default();
         let mut errors = Errors::default();
-        let mut c = block(Op::Copy, "assets/logo.png", &[]);
+        let mut c = Fx::block(Op::Copy, "assets/logo.png", &[]);
         c.src = Some("img/logo.png".to_string());
         tree.apply_block(&c, "s", &assets, &mut errors);
         assert!(errors.is_empty(), "{errors}");

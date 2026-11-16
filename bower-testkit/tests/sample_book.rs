@@ -1,6 +1,6 @@
 //! The sample book, `books/hello-playbook/`, planned and checked.
 //!
-//! The chapters are real files on disk, pulled in by `fixtures::hello_playbook()`
+//! The chapters are real files on disk, pulled in by `fixtures::Fixture::hello_playbook()`
 //! at compile time. If a chapter's directives drift, this test fails.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -10,32 +10,16 @@ use bower_testkit::prelude::*;
 const REPO: &str = "hello-playbook";
 
 use bower_testkit::fixtures::{HELLO_PLAYBOOK_FINAL_PATHS, HELLO_PLAYBOOK_TAGS};
-fn book_plan() -> BookPlan {
-    let f = fixtures::hello_playbook();
-    match BookPlan::resolve(&f.book, &f.catalog) {
-        Ok(p) => p,
-        Err(errs) => panic!("the sample book must plan cleanly:\n{errs}"),
-    }
-}
-
-fn tags(p: &BookPlan) -> Vec<String> {
-    p.repo(REPO)
-        .expect("the sample book targets `hello-playbook`")
-        .steps
-        .iter()
-        .map(PlannedStep::tag)
-        .collect()
-}
 
 #[test]
 fn plans_cleanly_with_the_expected_tags() {
-    let p = book_plan();
-    assert_eq!(tags(&p), HELLO_PLAYBOOK_TAGS);
+    let p = Fx::book_plan();
+    assert_eq!(Fx::tags(&p), HELLO_PLAYBOOK_TAGS);
 }
 
 #[test]
 fn records_the_two_deliberate_failures() {
-    let p = book_plan();
+    let p = Fx::book_plan();
     let repo = p.repo(REPO).expect("repo present");
     let expect_of = |id: &str| {
         repo.steps
@@ -53,7 +37,7 @@ fn records_the_two_deliberate_failures() {
 
 #[test]
 fn records_what_the_compiler_says_at_both_failures() {
-    let p = book_plan();
+    let p = Fx::book_plan();
     let repo = p.repo(REPO).expect("repo present");
     let outputs_of = |id: &str| {
         repo.steps
@@ -81,25 +65,19 @@ fn records_what_the_compiler_says_at_both_failures() {
     let broken = outputs_of("wont-compile");
     assert_eq!(broken[0].capture, Capture::Check);
     assert_eq!(broken[0].lines[0], "error[E0308]: mismatched types");
-    assert_eq!(error_codes(&broken[0].lines), vec!["E0308"]);
-}
-
-fn final_tree() -> TreeState {
-    let p = book_plan();
-    let repo = p.repo(REPO).expect("repo present");
-    repo.steps.last().expect("the book has steps").tree.clone()
+    assert_eq!(Recorded::error_codes(&broken[0].lines), vec!["E0308"]);
 }
 
 #[test]
 fn final_tree_holds_exactly_the_expected_files() {
-    let tree = final_tree();
+    let tree = Fx::final_tree();
     let paths: Vec<&str> = tree.paths().collect();
     assert_eq!(paths, HELLO_PLAYBOOK_FINAL_PATHS);
 }
 
 #[test]
 fn no_region_marker_survives_into_any_tree() {
-    let p = book_plan();
+    let p = Fx::book_plan();
     for step in &p.repo(REPO).expect("repo present").steps {
         for path in step.tree.paths() {
             let Some(text) = step.tree.text(path) else {
@@ -117,7 +95,7 @@ fn no_region_marker_survives_into_any_tree() {
 
 #[test]
 fn cargo_toml_and_lib_rs_match_their_goldens() {
-    let tree = final_tree();
+    let tree = Fx::final_tree();
 
     assert_eq!(
         tree.text("Cargo.toml").expect("Cargo.toml exists"),
@@ -173,7 +151,7 @@ fn cargo_toml_and_lib_rs_match_their_goldens() {
 
 #[test]
 fn makefile_ends_with_the_full_gate() {
-    let tree = final_tree();
+    let tree = Fx::final_tree();
     let mk = tree.text("Makefile").expect("Makefile exists");
     assert!(mk.contains("GATE := build fmt lint test audit"));
     assert!(mk.contains("audit:\n\t./bin/security-scan"));
@@ -182,12 +160,12 @@ fn makefile_ends_with_the_full_gate() {
 
 #[test]
 fn planning_twice_is_byte_identical() {
-    assert_eq!(book_plan(), book_plan());
+    assert_eq!(Fx::book_plan(), Fx::book_plan());
 }
 
 #[test]
 fn plans_the_branches_the_chapter_declares() {
-    let p = book_plan();
+    let p = Fx::book_plan();
     let repo = p.repo(REPO).expect("repo present");
     let names: Vec<&str> = repo.branches.iter().map(|b| b.name.as_str()).collect();
     assert_eq!(names, ["try/shout", "feat/greet-many"]);
@@ -224,4 +202,31 @@ fn plans_the_branches_the_chapter_declares() {
         merge.tree.text("CHANGELOG.md").is_some(),
         "main's own step survives the merge"
     );
+}
+
+struct Fx;
+
+impl Fx {
+    fn book_plan() -> BookPlan {
+        let f = fixtures::Fixture::hello_playbook();
+        match BookPlan::resolve(&f.book, &f.catalog) {
+            Ok(p) => p,
+            Err(errs) => panic!("the sample book must plan cleanly:\n{errs}"),
+        }
+    }
+
+    fn tags(p: &BookPlan) -> Vec<String> {
+        p.repo(REPO)
+            .expect("the sample book targets `hello-playbook`")
+            .steps
+            .iter()
+            .map(PlannedStep::tag)
+            .collect()
+    }
+
+    fn final_tree() -> TreeState {
+        let p = Self::book_plan();
+        let repo = p.repo(REPO).expect("repo present");
+        repo.steps.last().expect("the book has steps").tree.clone()
+    }
 }

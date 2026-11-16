@@ -143,7 +143,7 @@ impl BookMeta {
             authors: wire.book.authors,
             language: wire.book.language,
             description: wire.book.description.filter(|d| !d.trim().is_empty()),
-            cover: load_cover(book_root)?,
+            cover: Publish::load_cover(book_root)?,
         })
     }
 }
@@ -182,256 +182,6 @@ impl fmt::Debug for Cover {
     }
 }
 
-/// The composed cover of the book at `book_root`, if it ships one.
-///
-/// Found by convention beside `book.toml`, exactly as `template.typ` is
-/// (`bower/src/main.rs`): `cover.svg` is the title band, and `cover.png` /
-/// `cover.jpg` is optional artwork stacked below it. A book with the svg and
-/// no artwork gets a cover that is all title, which is what lets an author add
-/// the picture later without a second code path.
-///
-/// # Errors
-///
-/// [`PublishError::Read`] if a file that exists cannot be read.
-pub fn load_cover(book_root: &Path) -> Result<Option<Cover>, PublishError> {
-    let title = book_root.join("cover.svg");
-    if !title.exists() {
-        return Ok(None);
-    }
-    let text = std::fs::read_to_string(&title).map_err(|source| PublishError::Read {
-        path: title.clone(),
-        source,
-    })?;
-
-    // First match wins, in a fixed order: two artwork files would otherwise
-    // make the cover depend on directory iteration order, and this project
-    // does not have artifacts that depend on that.
-    for name in ["cover.png", "cover.jpg", "cover.jpeg"] {
-        let art = book_root.join(name);
-        if let Some(mime) = art_mime(&art).filter(|_| art.exists()) {
-            let bytes = std::fs::read(&art).map_err(|source| PublishError::Read {
-                path: art.clone(),
-                source,
-            })?;
-            return Ok(Some(Cover(compose_cover(&text, Some((&bytes, mime))))));
-        }
-    }
-    Ok(Some(Cover(compose_cover(&text, None))))
-}
-
-/// The MIME type of an artwork file, by extension.
-///
-/// A closed list, because the value is written into a `data:` URI: guessing
-/// wrong there produces a cover that renders in one reader and not the next.
-fn art_mime(path: &Path) -> Option<&'static str> {
-    match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
-        "png" => Some("image/png"),
-        "jpg" | "jpeg" => Some("image/jpeg"),
-        _ => None,
-    }
-}
-
-/// The cover page: a title band on top, artwork below it.
-///
-/// Pure, and the reason this is one function rather than two renderer methods:
-/// epub and PDF both need exactly **one** image file, so the stacking has to
-/// happen before either renderer sees it. Compose once, hand the same bytes to
-/// pandoc and to Typst, and the two formats cannot drift apart.
-///
-/// Artwork is embedded as a `data:` URI rather than linked, so the composed
-/// file is self-contained — a linked path would resolve differently in
-/// pandoc's working directory than in Typst's.
-#[must_use]
-pub fn compose_cover(title_svg: &str, art: Option<(&[u8], &str)>) -> String {
-    // A 2:3 page, the ordinary book-cover proportion. Fixed rather than
-    // configurable: this is a coordinate system, not a design decision — both
-    // renderers scale the result to whatever page they have.
-    const W: u32 = 1600;
-    const H: u32 = 2400;
-    const BAND: u32 = 800;
-
-    let band = if art.is_some() { BAND } else { H };
-    // Built in one `format!` rather than appended to: an SVG document has no
-    // meaning until it is whole, and a half-written one is not a thing this
-    // function should be able to hold.
-    let title = nest_svg(title_svg, 0, 0, W, band);
-    let artwork = art.map_or_else(String::new, |(bytes, mime)| {
-        // `slice` rather than `meet`: artwork fills its band and is cropped,
-        // because a letterboxed photo on a cover reads as a mistake.
-        format!(
-            "<image x=\"0\" y=\"{BAND}\" width=\"{W}\" height=\"{}\" \
-preserveAspectRatio=\"xMidYMid slice\" xlink:href=\"data:{mime};base64,{}\"/>",
-            H - BAND,
-            base64(bytes)
-        )
-    });
-    format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" \
-version=\"1.1\" width=\"{W}\" height=\"{H}\" viewBox=\"0 0 {W} {H}\">\
-<rect width=\"{W}\" height=\"{H}\" fill=\"#ffffff\"/>{title}{artwork}</svg>"
-    )
-}
-
-/// Place one SVG document inside another as a viewport at `(at_x, at_y)`.
-///
-/// The surgery is on the root start tag only: the prologue is dropped (an
-/// `<?xml?>` declaration is legal at the top of a file and illegal in the
-/// middle of one), and the sizing attributes are replaced with ours so the
-/// author's drawing scales into the band instead of overflowing it. Its
-/// `viewBox` is kept — that is what says how the drawing maps onto its own
-/// coordinates — and synthesized from `width`/`height` when it has none.
-fn nest_svg(svg: &str, at_x: u32, at_y: u32, width: u32, height: u32) -> String {
-    let body = strip_prologue(svg);
-    let Some(open) = body.find("<svg") else {
-        return String::new();
-    };
-    let rest = &body[open + "<svg".len()..];
-    let Some(close) = tag_end(rest) else {
-        return String::new();
-    };
-    let (mut inner, tail) = (&rest[..close], &rest[close + 1..]);
-
-    let self_closing = inner.trim_end().ends_with('/');
-    if self_closing {
-        inner = &inner[..inner.trim_end().len() - 1];
-    }
-    let attrs = attrs_of(inner);
-    let value = |name: &str| {
-        attrs
-            .iter()
-            .find(|(found, _)| found == name)
-            .map(|(_, v)| v.as_str())
-    };
-    let number =
-        |name: &str| value(name).and_then(|v| v.trim().trim_end_matches("px").parse::<f64>().ok());
-    let view_box = value("viewBox").map_or_else(
-        || match (number("width"), number("height")) {
-            (Some(wide), Some(high)) => format!("0 0 {wide} {high}"),
-            _ => format!("0 0 {width} {height}"),
-        },
-        ToString::to_string,
-    );
-    let kept = attrs
-        .iter()
-        .filter(|(name, _)| {
-            !matches!(
-                name.as_str(),
-                "x" | "y" | "width" | "height" | "viewBox" | "preserveAspectRatio"
-            )
-        })
-        .fold(String::new(), |mut acc, (name, v)| {
-            acc.push(' ');
-            acc.push_str(name);
-            acc.push_str("=\"");
-            acc.push_str(v);
-            acc.push('"');
-            acc
-        });
-
-    let head = format!(
-        "<svg{kept} x=\"{at_x}\" y=\"{at_y}\" width=\"{width}\" height=\"{height}\" \
-viewBox=\"{view_box}\" preserveAspectRatio=\"xMidYMid meet\""
-    );
-    if self_closing {
-        format!("{head}/>")
-    } else {
-        format!("{head}>{tail}")
-    }
-}
-
-/// Everything before an SVG's root element: declaration, doctype, comments.
-fn strip_prologue(svg: &str) -> &str {
-    svg.find("<svg").map_or(svg, |i| &svg[i..])
-}
-
-/// The offset of the `>` that closes a start tag, ignoring quoted `>`.
-fn tag_end(rest: &str) -> Option<usize> {
-    let mut quote = None;
-    for (i, c) in rest.char_indices() {
-        match (quote, c) {
-            (None, '"' | '\'') => quote = Some(c),
-            (Some(q), c) if c == q => quote = None,
-            (None, '>') => return Some(i),
-            _ => {}
-        }
-    }
-    None
-}
-
-/// The `name="value"` pairs inside a start tag.
-///
-/// A scanner rather than an XML parser: this crate parses its own directives by
-/// hand for the same reason, and the input here is one start tag.
-fn attrs_of(inner: &str) -> Vec<(String, String)> {
-    let chars: Vec<char> = inner.chars().collect();
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < chars.len() {
-        while chars.get(i).is_some_and(|c| c.is_whitespace()) {
-            i += 1;
-        }
-        let start = i;
-        while chars
-            .get(i)
-            .is_some_and(|c| !c.is_whitespace() && *c != '=')
-        {
-            i += 1;
-        }
-        if i == start {
-            break;
-        }
-        let name: String = chars[start..i].iter().collect();
-        while chars.get(i).is_some_and(|c| c.is_whitespace()) {
-            i += 1;
-        }
-        if chars.get(i) != Some(&'=') {
-            out.push((name, String::new()));
-            continue;
-        }
-        i += 1;
-        while chars.get(i).is_some_and(|c| c.is_whitespace()) {
-            i += 1;
-        }
-        let quote = chars.get(i).copied().filter(|c| *c == '"' || *c == '\'');
-        if quote.is_some() {
-            i += 1;
-        }
-        let vstart = i;
-        while chars
-            .get(i)
-            .is_some_and(|c| quote.map_or(!c.is_whitespace(), |q| *c != q))
-        {
-            i += 1;
-        }
-        let value: String = chars[vstart..i].iter().collect();
-        if i < chars.len() {
-            i += 1;
-        }
-        out.push((name, value));
-    }
-    out
-}
-
-/// Standard base64, written out rather than pulled in.
-///
-/// Same call as the FNV-1a digest below: a dependency for forty lines of table
-/// lookup is a dependency this project has declined before.
-pub(crate) fn base64(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let at = |i: usize| char::from(ALPHABET[i & 63]);
-
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let byte = |i: usize| usize::from(chunk.get(i).copied().unwrap_or(0));
-        let n = (byte(0) << 16) | (byte(1) << 8) | byte(2);
-        out.push(at(n >> 18));
-        out.push(at(n >> 12));
-        out.push(if chunk.len() > 1 { at(n >> 6) } else { '=' });
-        out.push(if chunk.len() > 2 { at(n) } else { '=' });
-    }
-    out
-}
-
 /// `book.toml` is mdBook's file, full of keys this crate does not own —
 /// `src`, `[output.html]`, `[preprocessor.bower]`. So, uniquely among this
 /// crate's wire structs, it does **not** carry `deny_unknown_fields`: rejecting
@@ -446,14 +196,10 @@ struct WireBookTable {
     title: String,
     #[serde(default)]
     authors: Vec<String>,
-    #[serde(default = "default_language")]
+    #[serde(default = "Publish::default_language")]
     language: String,
     #[serde(default)]
     description: Option<String>,
-}
-
-fn default_language() -> String {
-    "en".to_string()
 }
 
 /// One chapter, rendered for one target.
@@ -472,15 +218,6 @@ pub struct RenderedPart {
     pub title: String,
     /// Path of the [`RenderedChapter`] this part comes before.
     pub before: String,
-}
-
-/// The markdown handed to pandoc for one part title: the heading alone on a
-/// page. The page breaks are raw Typst, so the Typst writer emits them and the
-/// epub writer drops them, and one text serves both targets.
-#[must_use]
-pub fn part_divider(title: &str) -> String {
-    const BREAK: &str = "```{=typst}\n#pagebreak(weak: true)\n```\n";
-    format!("{BREAK}\n# {title}\n\n{BREAK}")
 }
 
 /// A file beside the chapters that a chapter links but does not contain — an
@@ -564,22 +301,8 @@ pub struct RenderPlan {
     pub assets: Vec<RenderAsset>,
 }
 
-/// Fold a loaded book and its resolved plan into a render plan.
-#[must_use]
-pub fn render_plan(
-    book: &BookSource,
-    plan: &BookPlan,
-    meta: BookMeta,
-    target: Target,
-    links: &BTreeMap<String, LinkTemplates>,
-    version: Option<String>,
-    assets: Vec<RenderAsset>,
-) -> RenderPlan {
-    Renders::default().render_plan(book, plan, meta, target, links, version, assets)
-}
-
 impl Renders {
-    /// [`render_plan`], with each table's render (EPIC-21) in place of its
+    /// [`Renders::render_plan`], with each table's render (EPIC-21) in place of its
     /// fence. The stills it links must already be among `assets`, so their
     /// links are rebased like any other asset's.
     #[must_use]
@@ -605,11 +328,11 @@ impl Renders {
                 let markdown = self.chapter(&c.text, &c.path, plan, links, target);
                 RenderedChapter {
                     path: c.path.clone(),
-                    title: heading_of(&c.text).unwrap_or_else(|| c.path.clone()),
+                    title: Publish::heading_of(&c.text).unwrap_or_else(|| c.path.clone()),
                     markdown: match target {
                         Target::Html => markdown,
                         Target::Epub | Target::Pdf => {
-                            rebase_asset_links(&markdown, &c.path, &assets)
+                            Publish::rebase_asset_links(&markdown, &c.path, &assets)
                         }
                     },
                 }
@@ -631,107 +354,6 @@ impl Renders {
             chapters,
         }
     }
-}
-
-/// Rewrite a chapter's links to book assets so they resolve from `src/`.
-///
-/// mdBook resolves a link against the chapter's own directory, so a chapter
-/// in `src/prelude/` rightly links `../images/a.jpg`. pandoc and typst see one
-/// flattened document whose assets are mirrored from `src/`, where that link
-/// climbs out of the book — typst refuses it, pandoc drops the image. Only a
-/// link that lands on a known asset is touched: a chapter link, a URL, or a
-/// typo is left exactly as written, for its own error to report.
-fn rebase_asset_links(markdown: &str, chapter: &str, assets: &[RenderAsset]) -> String {
-    let dir = chapter
-        .strip_prefix("src/")
-        .unwrap_or(chapter)
-        .rsplit_once('/')
-        .map_or("", |(dir, _)| dir);
-    if dir.is_empty() {
-        return markdown.to_string();
-    }
-    let mut out = String::with_capacity(markdown.len());
-    let mut rest = markdown;
-    while let Some(i) = rest.find("](") {
-        let (before, after) = rest.split_at(i + 2);
-        out.push_str(before);
-        let Some(j) = after.find(')') else {
-            rest = after;
-            break;
-        };
-        let inside = &after[..j];
-        // `(path "title")`: only the path moves.
-        let (target, title) = inside.split_once(' ').unwrap_or((inside, ""));
-        match rebased(dir, target, assets) {
-            Some(new) => {
-                out.push_str(&new);
-                if !title.is_empty() {
-                    out.push(' ');
-                    out.push_str(title);
-                }
-            }
-            None => out.push_str(inside),
-        }
-        out.push(')');
-        rest = &after[j + 1..];
-    }
-    out.push_str(rest);
-    out
-}
-
-/// `target`, read from `dir`, as a `src/`-relative path — when it names one of
-/// `assets`. Still percent-encoded as the author wrote it; decoded only to
-/// compare against the file on disk.
-fn rebased(dir: &str, target: &str, assets: &[RenderAsset]) -> Option<String> {
-    if target.is_empty() || target.contains("://") || target.starts_with(['#', '/']) {
-        return None;
-    }
-    let mut parts: Vec<&str> = dir.split('/').collect();
-    for seg in target.split('/') {
-        match seg {
-            "" | "." => {}
-            ".." => {
-                parts.pop()?;
-            }
-            _ => parts.push(seg),
-        }
-    }
-    let joined = parts.join("/");
-    let decoded = percent_decode(&joined);
-    assets.iter().any(|a| a.rel == decoded).then_some(joined)
-}
-
-/// `%XX` escapes decoded, anything malformed kept as is. Enough to match a
-/// link like `Sinfonie_5%2C_4.png` to the file `Sinfonie_5,_4.png`.
-fn percent_decode(s: &str) -> String {
-    let bytes = s.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%'
-            && let Some(hex) = s.get(i + 1..i + 3)
-            && let Ok(b) = u8::from_str_radix(hex, 16)
-        {
-            out.push(b);
-            i += 3;
-        } else {
-            out.push(bytes[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-/// A chapter's first ATX heading, if it has one.
-///
-/// Only a top-level `# `: a `##` is a section within the chapter, and naming a
-/// chapter after its second subsection would be worse than naming it after its
-/// file.
-pub(crate) fn heading_of(text: &str) -> Option<String> {
-    text.lines()
-        .find_map(|l| l.strip_prefix("# "))
-        .map(|h| h.trim().to_string())
-        .filter(|h| !h.is_empty())
 }
 
 /// What a render produced.
@@ -761,255 +383,12 @@ pub trait Renderer {
     fn render(&self, plan: &RenderPlan, out: &Path) -> Result<Artifact, PublishError>;
 }
 
-/// Whether a binary can be run at all.
-///
-/// Pure enough to test: point it at a name nothing could plausibly install.
-#[must_use]
-pub fn tool_present(tool: &str) -> bool {
-    std::process::Command::new(tool)
-        .arg("--version")
-        .output()
-        .is_ok_and(|o| o.status.success())
-}
-
-fn need(tool: &str, install: &str) -> Result<(), PublishError> {
-    if tool_present(tool) {
-        Ok(())
-    } else {
-        Err(PublishError::MissingTool {
-            tool: tool.to_string(),
-            install: install.to_string(),
-        })
-    }
-}
-
-/// What a rendered artifact is called: the book's slug, its version when it
-/// declares one, and the target's extension.
-///
-/// `Rust for Failures` at `0.1.0` becomes `rust-for-failures_0.1.0.epub`. A
-/// book with no `version` keeps the plain `hello-playbook.epub` — every book
-/// that existed before this did publishes under the name it always had.
-///
-/// The version is filtered rather than slugged: a dot separates a version's
-/// parts and must survive, while anything a filesystem or a URL would argue
-/// about is dropped.
-#[must_use]
-pub fn artifact_name(title: &str, version: Option<&str>, ext: &str) -> String {
-    let stem = slug(title);
-    match version.map(version_tag).filter(|v| !v.is_empty()) {
-        Some(v) => format!("{stem}_{v}.{ext}"),
-        None => format!("{stem}.{ext}"),
-    }
-}
-
-/// The filename-safe part of a version string.
-fn version_tag(version: &str) -> String {
-    version
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
-        .collect()
-}
-
-/// A filename-safe form of a book's title: `Hello, Playbook` → `hello-playbook`.
-#[must_use]
-pub fn slug(title: &str) -> String {
-    let mut out = String::with_capacity(title.len());
-    let mut dash = false;
-    for c in title.chars() {
-        if c.is_ascii_alphanumeric() {
-            out.push(c.to_ascii_lowercase());
-            dash = false;
-        } else if !dash && !out.is_empty() {
-            out.push('-');
-            dash = true;
-        }
-    }
-    // A title of pure punctuation would otherwise name a file `-`.
-    let trimmed = out.trim_end_matches('-');
-    if trimmed.is_empty() {
-        "book".to_string()
-    } else {
-        trimmed.to_string()
-    }
-}
-
-/// Write a plan's chapters to `dir` as numbered markdown files, in reading
-/// order, with a [`part_divider`] before each chapter a part opens at, and
-/// return them in that order.
-///
-/// Shared by every renderer that hands files to an external tool. Two copies of
-/// this loop would be two chances to order a book differently, and a reader
-/// would only find out at chapter 3.
-///
-/// # Errors
-///
-/// Any filesystem failure while clearing, creating, or writing.
-pub fn write_chapters(dir: &Path, plan: &RenderPlan) -> Result<Vec<PathBuf>, PublishError> {
-    let io = |path: &Path| {
-        let path = path.to_path_buf();
-        move |source| PublishError::Read { path, source }
-    };
-
-    if dir.exists() {
-        std::fs::remove_dir_all(dir).map_err(io(dir))?;
-    }
-    std::fs::create_dir_all(dir).map_err(io(dir))?;
-
-    let mut out = Vec::with_capacity(plan.chapters.len() + plan.parts.len());
-    // Numbered so the order an external tool receives is visible on disk.
-    // Dividers share the count, so a book without parts keeps its names.
-    let mut write = |stem: &str, text: &str| {
-        let file = dir.join(format!("{:03}-{stem}.md", out.len() + 1));
-        std::fs::write(&file, text).map_err(io(&file))?;
-        out.push(file);
-        Ok::<_, PublishError>(())
-    };
-    for chapter in &plan.chapters {
-        for part in plan.parts.iter().filter(|p| p.before == chapter.path) {
-            write("part", &part_divider(&part.title))?;
-        }
-        let stem = chapter
-            .path
-            .rsplit('/')
-            .next()
-            .unwrap_or(&chapter.path)
-            .trim_end_matches(".md");
-        write(stem, &chapter.markdown)?;
-    }
-    Ok(out)
-}
-
-/// Every non-markdown file under a book's `src/`, sorted, book-`src`-relative.
-///
-/// mdBook already does this for the HTML target, which is why a missing image
-/// only ever showed up in the epub and the PDF. The rule is mdBook's rule:
-/// markdown is a chapter, anything else is a file to carry along. Guessing at
-/// a list of image extensions instead would drop the next `.svg` or `.csv` a
-/// chapter links, and drop it silently.
-#[must_use]
-pub fn book_assets(book_root: &Path) -> Vec<RenderAsset> {
-    let src = book_root.join("src");
-    let mut out = Vec::new();
-    collect_assets_into(&src, &src, &mut out);
-    out.sort_by(|a, b| a.rel.cmp(&b.rel));
-    out
-}
-
-/// What the HTML book loads that is not under `src/`: `book.toml` and every
-/// file under `theme/`, sorted, book-root-relative (`theme/table.js`).
-///
-/// These never reach paper — a chapter cannot link them — so they are not
-/// [`book_assets`]. But they decide what the rendered site *is*: `book.toml`
-/// names the scripts and stylesheets, and `theme/` holds them. Until EPIC-19
-/// neither was fingerprinted, so editing the script that upgrades a picture
-/// left `bower status` saying the site was in sync (found by EPIC-18, which
-/// left it for the next EPIC rather than mark every book's site stale as a
-/// side effect of a spike).
-#[must_use]
-pub fn theme_assets(book_root: &Path) -> Vec<RenderAsset> {
-    let mut out = Vec::new();
-    let toml = book_root.join("book.toml");
-    if toml.is_file() {
-        out.push(RenderAsset {
-            rel: "book.toml".to_string(),
-            from: toml.into(),
-        });
-    }
-    let theme = book_root.join("theme");
-    let mut files = Vec::new();
-    collect_assets_into(&theme, &theme, &mut files);
-    out.extend(files.into_iter().map(|a| RenderAsset {
-        rel: format!("theme/{}", a.rel),
-        from: a.from,
-    }));
-    out.sort_by(|a, b| a.rel.cmp(&b.rel));
-    out
-}
-
-/// Walk `dir`, recording every non-markdown file relative to `src`.
-///
-/// A directory that cannot be read is skipped rather than fatal: a book whose
-/// `src/` has no extra files at all is the normal case, and an unreadable
-/// subdirectory is not a reason to refuse to render the prose.
-fn collect_assets_into(src: &Path, dir: &Path, out: &mut Vec<RenderAsset>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        // Dotfiles are the renderers' own scratch, never book content.
-        if path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .is_some_and(|n| n.starts_with('.'))
-        {
-            continue;
-        }
-        if path.is_dir() {
-            collect_assets_into(src, &path, out);
-        } else if !path
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("md"))
-            && let Ok(rel) = path.strip_prefix(src)
-        {
-            // Slashes, not the platform separator: this string is compared
-            // against what a markdown link says, and a link says `/`.
-            let rel = rel
-                .components()
-                .map(|c| c.as_os_str().to_string_lossy())
-                .collect::<Vec<_>>()
-                .join("/");
-            out.push(RenderAsset {
-                rel,
-                from: path.into(),
-            });
-        }
-    }
-}
-
-/// Copy a plan's assets under `dir`, keeping their relative paths.
-///
-/// `dir` is whatever the external tool resolves links against, and the two
-/// tools disagree: typst resolves against the `.typ` it is compiling, pandoc
-/// against its `--resource-path`. Both are satisfied by the same mirror, put
-/// in a different place.
-///
-/// # Errors
-///
-/// Any filesystem failure while creating a directory or copying a file.
-pub fn copy_assets(dir: &Path, assets: &[RenderAsset]) -> Result<(), PublishError> {
-    for asset in assets {
-        let dest = dir.join(&asset.rel);
-        if let Some(parent) = dest.parent() {
-            std::fs::create_dir_all(parent).map_err(|source| PublishError::Read {
-                path: parent.to_path_buf(),
-                source,
-            })?;
-        }
-        match &asset.from {
-            AssetSource::File(from) => {
-                std::fs::copy(from, &dest).map_err(|source| PublishError::Read {
-                    path: from.clone(),
-                    source,
-                })?;
-            }
-            AssetSource::Bytes(bytes) => {
-                std::fs::write(&dest, bytes).map_err(|source| PublishError::Read {
-                    path: dest.clone(),
-                    source,
-                })?;
-            }
-        }
-    }
-    Ok(())
-}
-
 /// The epub, via pandoc.
 pub struct PandocRenderer;
 
 impl Renderer for PandocRenderer {
     fn preflight(&self) -> Result<(), PublishError> {
-        need("pandoc", "brew install pandoc")
+        Publish::need("pandoc", "brew install pandoc")
     }
 
     fn render(&self, plan: &RenderPlan, out: &Path) -> Result<Artifact, PublishError> {
@@ -1020,11 +399,11 @@ impl Renderer for PandocRenderer {
 
         std::fs::create_dir_all(out).map_err(io(out))?;
         let chapters = out.join(".chapters");
-        let inputs = write_chapters(&chapters, plan)?;
+        let inputs = Publish::write_chapters(&chapters, plan)?;
         // After `write_chapters`, which clears the directory first.
-        copy_assets(&chapters, &plan.assets)?;
+        Publish::copy_assets(&chapters, &plan.assets)?;
 
-        let artifact = out.join(artifact_name(
+        let artifact = out.join(Publish::artifact_name(
             &plan.meta.title,
             plan.version.as_deref(),
             "epub",
@@ -1074,147 +453,9 @@ impl Renderer for PandocRenderer {
     }
 }
 
-/// A short, stable fingerprint of a plan.
-///
-/// FNV-1a, written out rather than pulled in: "did this change" needs no
-/// cryptography, and this project has declined a dependency for less. Stable
-/// across runs and machines, which is all the site marker asks of it.
-#[must_use]
-pub fn digest(text: &str) -> String {
-    digest_bytes(text.as_bytes())
-}
-
-/// [`digest`] over raw bytes. A figure's SVG is text; its `.wasm` is not, and
-/// the site fingerprint has to hash both.
-#[must_use]
-pub fn digest_bytes(bytes: &[u8]) -> String {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in bytes {
-        h ^= u64::from(*b);
-        h = h.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    format!("{h:016x}")
-}
-
-/// What the rendered book depends on, as one string to digest.
-///
-/// **Not just the lock.** `lock_text` records step ids, expectations, anchors,
-/// and files — but not commit subjects, and not a word of prose. Digesting it
-/// alone means an edited paragraph, or a changed `msg=`, leaves the site
-/// reporting "in sync" while serving different text. That was found live on
-/// 2 September 2026, by changing one `msg=` and watching the repo drift while
-/// the site did not.
-///
-/// So: the lock, plus every chapter's source, plus every part mark, plus the
-/// bytes of every file under `src/` that is not a chapter — a redrawn figure
-/// changes the render without changing a word (EPIC-18). Some
-/// changes this catches would render identically — a trailing space, say — and
-/// that is the right way to be wrong. A false "stale" costs one re-render; a false "in sync" serves the
-/// wrong book.
-#[must_use]
-pub fn site_fingerprint(book: &BookSource, lock: &str, assets: &[AssetBytes]) -> String {
-    let mut all = String::from(lock);
-    for chapter in &book.chapters {
-        all.push_str(&chapter.path);
-        all.push('\n');
-        all.push_str(&chapter.text);
-    }
-    // Parts go after chapters, and only when there are any, so a book without
-    // parts keeps the fingerprint it had before parts existed.
-    for part in &book.parts {
-        all.push_str("\npart\n");
-        all.push_str(&part.title);
-        all.push('\n');
-        all.push_str(&part.first);
-        all.push('\n');
-    }
-    // Assets go last by the same rule: a book without figures keeps the
-    // fingerprint it had before figures existed.
-    let mut bytes = all.into_bytes();
-    for (rel, data) in assets {
-        bytes.extend_from_slice(b"\nasset\n");
-        bytes.extend_from_slice(rel.as_bytes());
-        bytes.push(b'\n');
-        bytes.extend_from_slice(data);
-    }
-    digest_bytes(&bytes)
-}
-
 /// One asset as the site fingerprint reads it: its `src`-relative path and
 /// its bytes.
 pub type AssetBytes = (String, Vec<u8>);
-
-/// Read every asset [`book_assets`] found, keeping its order.
-///
-/// # Errors
-///
-/// [`PublishError::Read`] if a file cannot be read — removed between the walk
-/// and the read, or unreadable. A fingerprint that skipped it would claim a
-/// site is in sync with a book nobody could render.
-pub fn read_assets(assets: &[RenderAsset]) -> Result<Vec<AssetBytes>, PublishError> {
-    assets
-        .iter()
-        .map(|a| a.from.read().map(|bytes| (a.rel.clone(), bytes)))
-        .collect()
-}
-
-/// Every asset of the book at `book_root`, read — what [`site_fingerprint`]
-/// needs beside the book and the lock: the `src/` files paper also gets,
-/// then `book.toml` and `theme/**`, which only the HTML book loads
-/// ([`theme_assets`]). A book with neither keeps the fingerprint it had.
-///
-/// # Errors
-///
-/// As [`read_assets`].
-pub fn site_assets(book_root: &Path) -> Result<Vec<AssetBytes>, PublishError> {
-    let mut all = book_assets(book_root);
-    all.extend(theme_assets(book_root));
-    read_assets(&all)
-}
-
-/// The contents of `.bower-site`.
-///
-/// One file, two jobs. `marker_line` makes it readable by
-/// `trailers::book_named_in`, so `bower push`'s gate works on a site branch
-/// unchanged — a branch with content and no marker is refused. The digest lets
-/// `bower status` answer "is this site current?" without fetching a page.
-#[must_use]
-pub fn site_marker(book_name: &str, fingerprint: &str) -> String {
-    format!(
-        "{}\n\nplan-digest: {}\n",
-        crate::trailers::marker_line(book_name),
-        fingerprint
-    )
-}
-
-/// The plan digest a `.bower-site` records, if it carries one.
-///
-/// The inverse of the `plan-digest:` line [`site_marker`] writes. Together they
-/// answer "was this site rendered from the plan the book produces now?" without
-/// fetching a single page.
-#[must_use]
-pub fn site_plan_digest(marker: &str) -> Option<&str> {
-    marker
-        .lines()
-        .find_map(|l| l.trim().strip_prefix("plan-digest:"))
-        .map(str::trim)
-        .filter(|d| !d.is_empty())
-}
-
-/// Write the two files a static host needs beside the rendered book.
-///
-/// `.nojekyll` matters more than it looks: without it GitHub Pages runs Jekyll,
-/// which silently drops files and directories beginning with `_`. mdBook emits
-/// none today, so the failure mode is missing CSS with no error anywhere —
-/// exactly the class of bug that survives unnoticed.
-///
-/// # Errors
-///
-/// Any filesystem failure while writing.
-pub fn write_site_files(dir: &Path, marker: &str) -> std::io::Result<()> {
-    std::fs::write(dir.join(".nojekyll"), "")?;
-    std::fs::write(dir.join(".bower-site"), marker)
-}
 
 /// The HTML, via mdBook.
 ///
@@ -1262,10 +503,10 @@ impl MdBookRenderer {
 
 impl Renderer for MdBookRenderer {
     fn preflight(&self) -> Result<(), PublishError> {
-        need("mdbook", "cargo install mdbook")?;
+        Publish::need("mdbook", "cargo install mdbook")?;
         // `book.toml` declares `[preprocessor.bower]`, so mdBook will fail
         // without this on PATH — and failing here says why.
-        need(
+        Publish::need(
             "mdbook-bower",
             "cargo build -p bower && export PATH=\"$PWD/target/debug:$PATH\"",
         )
@@ -1297,9 +538,9 @@ impl Renderer for MdBookRenderer {
         }
         // Reporting 0 bytes for a file that is not there would hide exactly
         // the bug that `-d` relativity caused.
-        copy_assets(&dest, &self.extra)?;
+        Publish::copy_assets(&dest, &self.extra)?;
         if let Some(marker) = &self.site_marker {
-            write_site_files(&dest, marker).map_err(|source| PublishError::Read {
+            Publish::write_site_files(&dest, marker).map_err(|source| PublishError::Read {
                 path: dest.clone(),
                 source,
             })?;
@@ -1365,14 +606,14 @@ pub struct TypstRenderer {
 
 impl Renderer for TypstRenderer {
     fn preflight(&self) -> Result<(), PublishError> {
-        need("pandoc", "brew install pandoc")?;
-        need("typst", "brew install typst")?;
+        Publish::need("pandoc", "brew install pandoc")?;
+        Publish::need("typst", "brew install typst")?;
         if let Some(template) = &self.template {
             let text = std::fs::read_to_string(template).map_err(|source| PublishError::Read {
                 path: template.clone(),
                 source,
             })?;
-            check_fonts(&text)?;
+            Publish::check_fonts(&text)?;
         }
         Ok(())
     }
@@ -1385,10 +626,10 @@ impl Renderer for TypstRenderer {
 
         std::fs::create_dir_all(out).map_err(io(out))?;
         let work = out.join(".typst");
-        let inputs = write_chapters(&work.join("chapters"), plan)?;
+        let inputs = Publish::write_chapters(&work.join("chapters"), plan)?;
         // Beside `book.typ`, not beside the chapters: typst resolves an
         // `image("images/x.jpg")` against the `.typ` file it is compiling.
-        copy_assets(&work, &plan.assets)?;
+        Publish::copy_assets(&work, &plan.assets)?;
 
         // One `.typ` for the whole book: pandoc resolves cross-chapter links
         // and builds one document, which is what a PDF is.
@@ -1449,7 +690,7 @@ impl Renderer for TypstRenderer {
         text.push_str(&std::fs::read_to_string(&body).map_err(io(&body))?);
         std::fs::write(&source, text).map_err(io(&source))?;
 
-        let artifact = out.join(artifact_name(
+        let artifact = out.join(Publish::artifact_name(
             &plan.meta.title,
             plan.version.as_deref(),
             "pdf",
@@ -1479,59 +720,6 @@ impl Renderer for TypstRenderer {
             bytes,
         })
     }
-}
-
-/// Refuse a template naming a font Typst cannot see.
-///
-/// Typst substitutes silently for a missing font, which is precisely how the
-/// `⋯` glyph bug reached a spike unnoticed (EPIC-06, corrigendum item 7). A
-/// template that asks for a face nobody has should say so, not quietly render
-/// in something else.
-///
-/// # Errors
-///
-/// [`PublishError::MissingTool`] naming the font and how to see the list.
-pub fn check_fonts(template: &str) -> Result<(), PublishError> {
-    let available = std::process::Command::new("typst")
-        .arg("fonts")
-        .output()
-        .map_err(|e| PublishError::Failed {
-            what: "typst fonts".to_string(),
-            stderr: e.to_string(),
-        })?;
-    let have = String::from_utf8_lossy(&available.stdout);
-
-    for name in fonts_named_in(template) {
-        if !have.lines().any(|f| f.trim() == name) {
-            return Err(PublishError::MissingTool {
-                tool: format!("font `{name}`"),
-                install: "install it, or run `typst fonts` to see what is available".to_string(),
-            });
-        }
-    }
-    Ok(())
-}
-
-/// Every `font: "…"` a Typst template names.
-///
-/// Deliberately a scan rather than a parser: this is a guard, and a guard that
-/// needs a language front end to work is a guard that stops working.
-#[must_use]
-pub fn fonts_named_in(template: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut rest = template;
-    while let Some(i) = rest.find("font:") {
-        rest = &rest[i + 5..];
-        let Some(open) = rest.find('"') else { break };
-        let after = &rest[open + 1..];
-        let Some(close) = after.find('"') else { break };
-        let name = after[..close].to_string();
-        if !name.is_empty() && !out.contains(&name) {
-            out.push(name);
-        }
-        rest = &after[close + 1..];
-    }
-    out
 }
 
 /// A [`Renderer`] that writes nothing and remembers what it was handed.
@@ -1578,10 +766,907 @@ impl Renderer for FakeRenderer {
     }
 }
 
+/// The parts of `bower publish` no single renderer owns: the cover, the
+/// render plan, assets, and the site's fingerprint.
+pub struct Publish;
+
+impl Publish {
+    /// The composed cover of the book at `book_root`, if it ships one.
+    ///
+    /// Found by convention beside `book.toml`, exactly as `template.typ` is
+    /// (`bower/src/main.rs`): `cover.svg` is the title band, and `cover.png` /
+    /// `cover.jpg` is optional artwork stacked below it. A book with the svg and
+    /// no artwork gets a cover that is all title, which is what lets an author add
+    /// the picture later without a second code path.
+    ///
+    /// # Errors
+    ///
+    /// [`PublishError::Read`] if a file that exists cannot be read.
+    pub fn load_cover(book_root: &Path) -> Result<Option<Cover>, PublishError> {
+        let title = book_root.join("cover.svg");
+        if !title.exists() {
+            return Ok(None);
+        }
+        let text = std::fs::read_to_string(&title).map_err(|source| PublishError::Read {
+            path: title.clone(),
+            source,
+        })?;
+
+        // First match wins, in a fixed order: two artwork files would otherwise
+        // make the cover depend on directory iteration order, and this project
+        // does not have artifacts that depend on that.
+        for name in ["cover.png", "cover.jpg", "cover.jpeg"] {
+            let art = book_root.join(name);
+            if let Some(mime) = Self::art_mime(&art).filter(|_| art.exists()) {
+                let bytes = std::fs::read(&art).map_err(|source| PublishError::Read {
+                    path: art.clone(),
+                    source,
+                })?;
+                return Ok(Some(Cover(Self::compose_cover(
+                    &text,
+                    Some((&bytes, mime)),
+                ))));
+            }
+        }
+        Ok(Some(Cover(Self::compose_cover(&text, None))))
+    }
+
+    /// The MIME type of an artwork file, by extension.
+    ///
+    /// A closed list, because the value is written into a `data:` URI: guessing
+    /// wrong there produces a cover that renders in one reader and not the next.
+    fn art_mime(path: &Path) -> Option<&'static str> {
+        match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+            "png" => Some("image/png"),
+            "jpg" | "jpeg" => Some("image/jpeg"),
+            _ => None,
+        }
+    }
+
+    /// The cover page: a title band on top, artwork below it.
+    ///
+    /// Pure, and the reason this is one function rather than two renderer methods:
+    /// epub and PDF both need exactly **one** image file, so the stacking has to
+    /// happen before either renderer sees it. Compose once, hand the same bytes to
+    /// pandoc and to Typst, and the two formats cannot drift apart.
+    ///
+    /// Artwork is embedded as a `data:` URI rather than linked, so the composed
+    /// file is self-contained — a linked path would resolve differently in
+    /// pandoc's working directory than in Typst's.
+    #[must_use]
+    pub fn compose_cover(title_svg: &str, art: Option<(&[u8], &str)>) -> String {
+        // A 2:3 page, the ordinary book-cover proportion. Fixed rather than
+        // configurable: this is a coordinate system, not a design decision — both
+        // renderers scale the result to whatever page they have.
+        const W: u32 = 1600;
+        const H: u32 = 2400;
+        const BAND: u32 = 800;
+
+        let band = if art.is_some() { BAND } else { H };
+        // Built in one `format!` rather than appended to: an SVG document has no
+        // meaning until it is whole, and a half-written one is not a thing this
+        // function should be able to hold.
+        let title = Self::nest_svg(title_svg, 0, 0, W, band);
+        let artwork = art.map_or_else(String::new, |(bytes, mime)| {
+            // `slice` rather than `meet`: artwork fills its band and is cropped,
+            // because a letterboxed photo on a cover reads as a mistake.
+            format!(
+                "<image x=\"0\" y=\"{BAND}\" width=\"{W}\" height=\"{}\" \
+    preserveAspectRatio=\"xMidYMid slice\" xlink:href=\"data:{mime};base64,{}\"/>",
+                H - BAND,
+                Self::base64(bytes)
+            )
+        });
+        format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" \
+    version=\"1.1\" width=\"{W}\" height=\"{H}\" viewBox=\"0 0 {W} {H}\">\
+    <rect width=\"{W}\" height=\"{H}\" fill=\"#ffffff\"/>{title}{artwork}</svg>"
+        )
+    }
+
+    /// Place one SVG document inside another as a viewport at `(at_x, at_y)`.
+    ///
+    /// The surgery is on the root start tag only: the prologue is dropped (an
+    /// `<?xml?>` declaration is legal at the top of a file and illegal in the
+    /// middle of one), and the sizing attributes are replaced with ours so the
+    /// author's drawing scales into the band instead of overflowing it. Its
+    /// `viewBox` is kept — that is what says how the drawing maps onto its own
+    /// coordinates — and synthesized from `width`/`height` when it has none.
+    fn nest_svg(svg: &str, at_x: u32, at_y: u32, width: u32, height: u32) -> String {
+        let body = Self::strip_prologue(svg);
+        let Some(open) = body.find("<svg") else {
+            return String::new();
+        };
+        let rest = &body[open + "<svg".len()..];
+        let Some(close) = Self::tag_end(rest) else {
+            return String::new();
+        };
+        let (mut inner, tail) = (&rest[..close], &rest[close + 1..]);
+
+        let self_closing = inner.trim_end().ends_with('/');
+        if self_closing {
+            inner = &inner[..inner.trim_end().len() - 1];
+        }
+        let attrs = Self::attrs_of(inner);
+        let value = |name: &str| {
+            attrs
+                .iter()
+                .find(|(found, _)| found == name)
+                .map(|(_, v)| v.as_str())
+        };
+        let number = |name: &str| {
+            value(name).and_then(|v| v.trim().trim_end_matches("px").parse::<f64>().ok())
+        };
+        let view_box = value("viewBox").map_or_else(
+            || match (number("width"), number("height")) {
+                (Some(wide), Some(high)) => format!("0 0 {wide} {high}"),
+                _ => format!("0 0 {width} {height}"),
+            },
+            ToString::to_string,
+        );
+        let kept = attrs
+            .iter()
+            .filter(|(name, _)| {
+                !matches!(
+                    name.as_str(),
+                    "x" | "y" | "width" | "height" | "viewBox" | "preserveAspectRatio"
+                )
+            })
+            .fold(String::new(), |mut acc, (name, v)| {
+                acc.push(' ');
+                acc.push_str(name);
+                acc.push_str("=\"");
+                acc.push_str(v);
+                acc.push('"');
+                acc
+            });
+
+        let head = format!(
+            "<svg{kept} x=\"{at_x}\" y=\"{at_y}\" width=\"{width}\" height=\"{height}\" \
+    viewBox=\"{view_box}\" preserveAspectRatio=\"xMidYMid meet\""
+        );
+        if self_closing {
+            format!("{head}/>")
+        } else {
+            format!("{head}>{tail}")
+        }
+    }
+
+    /// Everything before an SVG's root element: declaration, doctype, comments.
+    fn strip_prologue(svg: &str) -> &str {
+        svg.find("<svg").map_or(svg, |i| &svg[i..])
+    }
+
+    /// The offset of the `>` that closes a start tag, ignoring quoted `>`.
+    fn tag_end(rest: &str) -> Option<usize> {
+        let mut quote = None;
+        for (i, c) in rest.char_indices() {
+            match (quote, c) {
+                (None, '"' | '\'') => quote = Some(c),
+                (Some(q), c) if c == q => quote = None,
+                (None, '>') => return Some(i),
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// The `name="value"` pairs inside a start tag.
+    ///
+    /// A scanner rather than an XML parser: this crate parses its own directives by
+    /// hand for the same reason, and the input here is one start tag.
+    fn attrs_of(inner: &str) -> Vec<(String, String)> {
+        let chars: Vec<char> = inner.chars().collect();
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < chars.len() {
+            while chars.get(i).is_some_and(|c| c.is_whitespace()) {
+                i += 1;
+            }
+            let start = i;
+            while chars
+                .get(i)
+                .is_some_and(|c| !c.is_whitespace() && *c != '=')
+            {
+                i += 1;
+            }
+            if i == start {
+                break;
+            }
+            let name: String = chars[start..i].iter().collect();
+            while chars.get(i).is_some_and(|c| c.is_whitespace()) {
+                i += 1;
+            }
+            if chars.get(i) != Some(&'=') {
+                out.push((name, String::new()));
+                continue;
+            }
+            i += 1;
+            while chars.get(i).is_some_and(|c| c.is_whitespace()) {
+                i += 1;
+            }
+            let quote = chars.get(i).copied().filter(|c| *c == '"' || *c == '\'');
+            if quote.is_some() {
+                i += 1;
+            }
+            let vstart = i;
+            while chars
+                .get(i)
+                .is_some_and(|c| quote.map_or(!c.is_whitespace(), |q| *c != q))
+            {
+                i += 1;
+            }
+            let value: String = chars[vstart..i].iter().collect();
+            if i < chars.len() {
+                i += 1;
+            }
+            out.push((name, value));
+        }
+        out
+    }
+
+    /// Standard base64, written out rather than pulled in.
+    ///
+    /// Same call as the FNV-1a digest below: a dependency for forty lines of table
+    /// lookup is a dependency this project has declined before.
+    pub(crate) fn base64(bytes: &[u8]) -> String {
+        const ALPHABET: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let at = |i: usize| char::from(ALPHABET[i & 63]);
+
+        let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+        for chunk in bytes.chunks(3) {
+            let byte = |i: usize| usize::from(chunk.get(i).copied().unwrap_or(0));
+            let n = (byte(0) << 16) | (byte(1) << 8) | byte(2);
+            out.push(at(n >> 18));
+            out.push(at(n >> 12));
+            out.push(if chunk.len() > 1 { at(n >> 6) } else { '=' });
+            out.push(if chunk.len() > 2 { at(n) } else { '=' });
+        }
+        out
+    }
+
+    fn default_language() -> String {
+        "en".to_string()
+    }
+
+    /// The markdown handed to pandoc for one part title: the heading alone on a
+    /// page. The page breaks are raw Typst, so the Typst writer emits them and the
+    /// epub writer drops them, and one text serves both targets.
+    #[must_use]
+    pub fn part_divider(title: &str) -> String {
+        const BREAK: &str = "```{=typst}\n#pagebreak(weak: true)\n```\n";
+        format!("{BREAK}\n# {title}\n\n{BREAK}")
+    }
+
+    /// Fold a loaded book and its resolved plan into a render plan.
+    #[must_use]
+    pub fn render_plan(
+        book: &BookSource,
+        plan: &BookPlan,
+        meta: BookMeta,
+        target: Target,
+        links: &BTreeMap<String, LinkTemplates>,
+        version: Option<String>,
+        assets: Vec<RenderAsset>,
+    ) -> RenderPlan {
+        Renders::default().render_plan(book, plan, meta, target, links, version, assets)
+    }
+
+    /// Rewrite a chapter's links to book assets so they resolve from `src/`.
+    ///
+    /// mdBook resolves a link against the chapter's own directory, so a chapter
+    /// in `src/prelude/` rightly links `../images/a.jpg`. pandoc and typst see one
+    /// flattened document whose assets are mirrored from `src/`, where that link
+    /// climbs out of the book — typst refuses it, pandoc drops the image. Only a
+    /// link that lands on a known asset is touched: a chapter link, a URL, or a
+    /// typo is left exactly as written, for its own error to report.
+    fn rebase_asset_links(markdown: &str, chapter: &str, assets: &[RenderAsset]) -> String {
+        let dir = chapter
+            .strip_prefix("src/")
+            .unwrap_or(chapter)
+            .rsplit_once('/')
+            .map_or("", |(dir, _)| dir);
+        if dir.is_empty() {
+            return markdown.to_string();
+        }
+        let mut out = String::with_capacity(markdown.len());
+        let mut rest = markdown;
+        while let Some(i) = rest.find("](") {
+            let (before, after) = rest.split_at(i + 2);
+            out.push_str(before);
+            let Some(j) = after.find(')') else {
+                rest = after;
+                break;
+            };
+            let inside = &after[..j];
+            // `(path "title")`: only the path moves.
+            let (target, title) = inside.split_once(' ').unwrap_or((inside, ""));
+            match Self::rebased(dir, target, assets) {
+                Some(new) => {
+                    out.push_str(&new);
+                    if !title.is_empty() {
+                        out.push(' ');
+                        out.push_str(title);
+                    }
+                }
+                None => out.push_str(inside),
+            }
+            out.push(')');
+            rest = &after[j + 1..];
+        }
+        out.push_str(rest);
+        out
+    }
+
+    /// `target`, read from `dir`, as a `src/`-relative path — when it names one of
+    /// `assets`. Still percent-encoded as the author wrote it; decoded only to
+    /// compare against the file on disk.
+    fn rebased(dir: &str, target: &str, assets: &[RenderAsset]) -> Option<String> {
+        if target.is_empty() || target.contains("://") || target.starts_with(['#', '/']) {
+            return None;
+        }
+        let mut parts: Vec<&str> = dir.split('/').collect();
+        for seg in target.split('/') {
+            match seg {
+                "" | "." => {}
+                ".." => {
+                    parts.pop()?;
+                }
+                _ => parts.push(seg),
+            }
+        }
+        let joined = parts.join("/");
+        let decoded = Self::percent_decode(&joined);
+        assets.iter().any(|a| a.rel == decoded).then_some(joined)
+    }
+
+    /// `%XX` escapes decoded, anything malformed kept as is. Enough to match a
+    /// link like `Sinfonie_5%2C_4.png` to the file `Sinfonie_5,_4.png`.
+    fn percent_decode(s: &str) -> String {
+        let bytes = s.as_bytes();
+        let mut out = Vec::with_capacity(bytes.len());
+        let mut i = 0;
+        while i < bytes.len() {
+            if bytes[i] == b'%'
+                && let Some(hex) = s.get(i + 1..i + 3)
+                && let Ok(b) = u8::from_str_radix(hex, 16)
+            {
+                out.push(b);
+                i += 3;
+            } else {
+                out.push(bytes[i]);
+                i += 1;
+            }
+        }
+        String::from_utf8_lossy(&out).into_owned()
+    }
+
+    /// A chapter's first ATX heading, if it has one.
+    ///
+    /// Only a top-level `# `: a `##` is a section within the chapter, and naming a
+    /// chapter after its second subsection would be worse than naming it after its
+    /// file.
+    pub(crate) fn heading_of(text: &str) -> Option<String> {
+        text.lines()
+            .find_map(|l| l.strip_prefix("# "))
+            .map(|h| h.trim().to_string())
+            .filter(|h| !h.is_empty())
+    }
+
+    /// Whether a binary can be run at all.
+    ///
+    /// Pure enough to test: point it at a name nothing could plausibly install.
+    #[must_use]
+    pub fn tool_present(tool: &str) -> bool {
+        std::process::Command::new(tool)
+            .arg("--version")
+            .output()
+            .is_ok_and(|o| o.status.success())
+    }
+
+    fn need(tool: &str, install: &str) -> Result<(), PublishError> {
+        if Self::tool_present(tool) {
+            Ok(())
+        } else {
+            Err(PublishError::MissingTool {
+                tool: tool.to_string(),
+                install: install.to_string(),
+            })
+        }
+    }
+
+    /// What a rendered artifact is called: the book's slug, its version when it
+    /// declares one, and the target's extension.
+    ///
+    /// `Rust for Failures` at `0.1.0` becomes `rust-for-failures_0.1.0.epub`. A
+    /// book with no `version` keeps the plain `hello-playbook.epub` — every book
+    /// that existed before this did publishes under the name it always had.
+    ///
+    /// The version is filtered rather than slugged: a dot separates a version's
+    /// parts and must survive, while anything a filesystem or a URL would argue
+    /// about is dropped.
+    #[must_use]
+    pub fn artifact_name(title: &str, version: Option<&str>, ext: &str) -> String {
+        let stem = Self::slug(title);
+        match version.map(Self::version_tag).filter(|v| !v.is_empty()) {
+            Some(v) => format!("{stem}_{v}.{ext}"),
+            None => format!("{stem}.{ext}"),
+        }
+    }
+
+    /// The filename-safe part of a version string.
+    fn version_tag(version: &str) -> String {
+        version
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+            .collect()
+    }
+
+    /// A filename-safe form of a book's title: `Hello, Playbook` → `hello-playbook`.
+    #[must_use]
+    pub fn slug(title: &str) -> String {
+        let mut out = String::with_capacity(title.len());
+        let mut dash = false;
+        for c in title.chars() {
+            if c.is_ascii_alphanumeric() {
+                out.push(c.to_ascii_lowercase());
+                dash = false;
+            } else if !dash && !out.is_empty() {
+                out.push('-');
+                dash = true;
+            }
+        }
+        // A title of pure punctuation would otherwise name a file `-`.
+        let trimmed = out.trim_end_matches('-');
+        if trimmed.is_empty() {
+            "book".to_string()
+        } else {
+            trimmed.to_string()
+        }
+    }
+
+    /// Write a plan's chapters to `dir` as numbered markdown files, in reading
+    /// order, with a [`Publish::part_divider`] before each chapter a part opens at, and
+    /// return them in that order.
+    ///
+    /// Shared by every renderer that hands files to an external tool. Two copies of
+    /// this loop would be two chances to order a book differently, and a reader
+    /// would only find out at chapter 3.
+    ///
+    /// # Errors
+    ///
+    /// Any filesystem failure while clearing, creating, or writing.
+    pub fn write_chapters(dir: &Path, plan: &RenderPlan) -> Result<Vec<PathBuf>, PublishError> {
+        let io = |path: &Path| {
+            let path = path.to_path_buf();
+            move |source| PublishError::Read { path, source }
+        };
+
+        if dir.exists() {
+            std::fs::remove_dir_all(dir).map_err(io(dir))?;
+        }
+        std::fs::create_dir_all(dir).map_err(io(dir))?;
+
+        let mut out = Vec::with_capacity(plan.chapters.len() + plan.parts.len());
+        // Numbered so the order an external tool receives is visible on disk.
+        // Dividers share the count, so a book without parts keeps its names.
+        let mut write = |stem: &str, text: &str| {
+            let file = dir.join(format!("{:03}-{stem}.md", out.len() + 1));
+            std::fs::write(&file, text).map_err(io(&file))?;
+            out.push(file);
+            Ok::<_, PublishError>(())
+        };
+        for chapter in &plan.chapters {
+            for part in plan.parts.iter().filter(|p| p.before == chapter.path) {
+                write("part", &Self::part_divider(&part.title))?;
+            }
+            let stem = chapter
+                .path
+                .rsplit('/')
+                .next()
+                .unwrap_or(&chapter.path)
+                .trim_end_matches(".md");
+            write(stem, &chapter.markdown)?;
+        }
+        Ok(out)
+    }
+
+    /// Every non-markdown file under a book's `src/`, sorted, book-`src`-relative.
+    ///
+    /// mdBook already does this for the HTML target, which is why a missing image
+    /// only ever showed up in the epub and the PDF. The rule is mdBook's rule:
+    /// markdown is a chapter, anything else is a file to carry along. Guessing at
+    /// a list of image extensions instead would drop the next `.svg` or `.csv` a
+    /// chapter links, and drop it silently.
+    #[must_use]
+    pub fn book_assets(book_root: &Path) -> Vec<RenderAsset> {
+        let src = book_root.join("src");
+        let mut out = Vec::new();
+        Self::collect_assets_into(&src, &src, &mut out);
+        out.sort_by(|a, b| a.rel.cmp(&b.rel));
+        out
+    }
+
+    /// What the HTML book loads that is not under `src/`: `book.toml` and every
+    /// file under `theme/`, sorted, book-root-relative (`theme/table.js`).
+    ///
+    /// These never reach paper — a chapter cannot link them — so they are not
+    /// [`Publish::book_assets`]. But they decide what the rendered site *is*: `book.toml`
+    /// names the scripts and stylesheets, and `theme/` holds them. Until EPIC-19
+    /// neither was fingerprinted, so editing the script that upgrades a picture
+    /// left `bower status` saying the site was in sync (found by EPIC-18, which
+    /// left it for the next EPIC rather than mark every book's site stale as a
+    /// side effect of a spike).
+    #[must_use]
+    pub fn theme_assets(book_root: &Path) -> Vec<RenderAsset> {
+        let mut out = Vec::new();
+        let toml = book_root.join("book.toml");
+        if toml.is_file() {
+            out.push(RenderAsset {
+                rel: "book.toml".to_string(),
+                from: toml.into(),
+            });
+        }
+        let theme = book_root.join("theme");
+        let mut files = Vec::new();
+        Self::collect_assets_into(&theme, &theme, &mut files);
+        out.extend(files.into_iter().map(|a| RenderAsset {
+            rel: format!("theme/{}", a.rel),
+            from: a.from,
+        }));
+        out.sort_by(|a, b| a.rel.cmp(&b.rel));
+        out
+    }
+
+    /// Walk `dir`, recording every non-markdown file relative to `src`.
+    ///
+    /// A directory that cannot be read is skipped rather than fatal: a book whose
+    /// `src/` has no extra files at all is the normal case, and an unreadable
+    /// subdirectory is not a reason to refuse to render the prose.
+    fn collect_assets_into(src: &Path, dir: &Path, out: &mut Vec<RenderAsset>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            // Dotfiles are the renderers' own scratch, never book content.
+            if path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with('.'))
+            {
+                continue;
+            }
+            if path.is_dir() {
+                Self::collect_assets_into(src, &path, out);
+            } else if !path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("md"))
+                && let Ok(rel) = path.strip_prefix(src)
+            {
+                // Slashes, not the platform separator: this string is compared
+                // against what a markdown link says, and a link says `/`.
+                let rel = rel
+                    .components()
+                    .map(|c| c.as_os_str().to_string_lossy())
+                    .collect::<Vec<_>>()
+                    .join("/");
+                out.push(RenderAsset {
+                    rel,
+                    from: path.into(),
+                });
+            }
+        }
+    }
+
+    /// Copy a plan's assets under `dir`, keeping their relative paths.
+    ///
+    /// `dir` is whatever the external tool resolves links against, and the two
+    /// tools disagree: typst resolves against the `.typ` it is compiling, pandoc
+    /// against its `--resource-path`. Both are satisfied by the same mirror, put
+    /// in a different place.
+    ///
+    /// # Errors
+    ///
+    /// Any filesystem failure while creating a directory or copying a file.
+    pub fn copy_assets(dir: &Path, assets: &[RenderAsset]) -> Result<(), PublishError> {
+        for asset in assets {
+            let dest = dir.join(&asset.rel);
+            if let Some(parent) = dest.parent() {
+                std::fs::create_dir_all(parent).map_err(|source| PublishError::Read {
+                    path: parent.to_path_buf(),
+                    source,
+                })?;
+            }
+            match &asset.from {
+                AssetSource::File(from) => {
+                    std::fs::copy(from, &dest).map_err(|source| PublishError::Read {
+                        path: from.clone(),
+                        source,
+                    })?;
+                }
+                AssetSource::Bytes(bytes) => {
+                    std::fs::write(&dest, bytes).map_err(|source| PublishError::Read {
+                        path: dest.clone(),
+                        source,
+                    })?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// A short, stable fingerprint of a plan.
+    ///
+    /// FNV-1a, written out rather than pulled in: "did this change" needs no
+    /// cryptography, and this project has declined a dependency for less. Stable
+    /// across runs and machines, which is all the site marker asks of it.
+    #[must_use]
+    pub fn digest(text: &str) -> String {
+        Self::digest_bytes(text.as_bytes())
+    }
+
+    /// [`Publish::digest`] over raw bytes. A figure's SVG is text; its `.wasm` is not, and
+    /// the site fingerprint has to hash both.
+    #[must_use]
+    pub fn digest_bytes(bytes: &[u8]) -> String {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in bytes {
+            h ^= u64::from(*b);
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        format!("{h:016x}")
+    }
+
+    /// What the rendered book depends on, as one string to digest.
+    ///
+    /// **Not just the lock.** `lock_text` records step ids, expectations, anchors,
+    /// and files — but not commit subjects, and not a word of prose. Digesting it
+    /// alone means an edited paragraph, or a changed `msg=`, leaves the site
+    /// reporting "in sync" while serving different text. That was found live on
+    /// 2 September 2026, by changing one `msg=` and watching the repo drift while
+    /// the site did not.
+    ///
+    /// So: the lock, plus every chapter's source, plus every part mark, plus the
+    /// bytes of every file under `src/` that is not a chapter — a redrawn figure
+    /// changes the render without changing a word (EPIC-18). Some
+    /// changes this catches would render identically — a trailing space, say — and
+    /// that is the right way to be wrong. A false "stale" costs one re-render; a false "in sync" serves the
+    /// wrong book.
+    #[must_use]
+    pub fn site_fingerprint(book: &BookSource, lock: &str, assets: &[AssetBytes]) -> String {
+        let mut all = String::from(lock);
+        for chapter in &book.chapters {
+            all.push_str(&chapter.path);
+            all.push('\n');
+            all.push_str(&chapter.text);
+        }
+        // Parts go after chapters, and only when there are any, so a book without
+        // parts keeps the fingerprint it had before parts existed.
+        for part in &book.parts {
+            all.push_str("\npart\n");
+            all.push_str(&part.title);
+            all.push('\n');
+            all.push_str(&part.first);
+            all.push('\n');
+        }
+        // Assets go last by the same rule: a book without figures keeps the
+        // fingerprint it had before figures existed.
+        let mut bytes = all.into_bytes();
+        for (rel, data) in assets {
+            bytes.extend_from_slice(b"\nasset\n");
+            bytes.extend_from_slice(rel.as_bytes());
+            bytes.push(b'\n');
+            bytes.extend_from_slice(data);
+        }
+        Self::digest_bytes(&bytes)
+    }
+
+    /// Read every asset [`Publish::book_assets`] found, keeping its order.
+    ///
+    /// # Errors
+    ///
+    /// [`PublishError::Read`] if a file cannot be read — removed between the walk
+    /// and the read, or unreadable. A fingerprint that skipped it would claim a
+    /// site is in sync with a book nobody could render.
+    pub fn read_assets(assets: &[RenderAsset]) -> Result<Vec<AssetBytes>, PublishError> {
+        assets
+            .iter()
+            .map(|a| a.from.read().map(|bytes| (a.rel.clone(), bytes)))
+            .collect()
+    }
+
+    /// Every asset of the book at `book_root`, read — what [`Publish::site_fingerprint`]
+    /// needs beside the book and the lock: the `src/` files paper also gets,
+    /// then `book.toml` and `theme/**`, which only the HTML book loads
+    /// ([`Publish::theme_assets`]). A book with neither keeps the fingerprint it had.
+    ///
+    /// # Errors
+    ///
+    /// As [`Publish::read_assets`].
+    pub fn site_assets(book_root: &Path) -> Result<Vec<AssetBytes>, PublishError> {
+        let mut all = Self::book_assets(book_root);
+        all.extend(Self::theme_assets(book_root));
+        Self::read_assets(&all)
+    }
+
+    /// The contents of `.bower-site`.
+    ///
+    /// One file, two jobs. `marker_line` makes it readable by
+    /// `trailers::Trailers::book_named_in`, so `bower push`'s gate works on a site branch
+    /// unchanged — a branch with content and no marker is refused. The digest lets
+    /// `bower status` answer "is this site current?" without fetching a page.
+    #[must_use]
+    pub fn site_marker(book_name: &str, fingerprint: &str) -> String {
+        format!(
+            "{}\n\nplan-digest: {}\n",
+            crate::trailers::Trailers::marker_line(book_name),
+            fingerprint
+        )
+    }
+
+    /// The plan digest a `.bower-site` records, if it carries one.
+    ///
+    /// The inverse of the `plan-digest:` line [`Publish::site_marker`] writes. Together they
+    /// answer "was this site rendered from the plan the book produces now?" without
+    /// fetching a single page.
+    #[must_use]
+    pub fn site_plan_digest(marker: &str) -> Option<&str> {
+        marker
+            .lines()
+            .find_map(|l| l.trim().strip_prefix("plan-digest:"))
+            .map(str::trim)
+            .filter(|d| !d.is_empty())
+    }
+
+    /// Write the two files a static host needs beside the rendered book.
+    ///
+    /// `.nojekyll` matters more than it looks: without it GitHub Pages runs Jekyll,
+    /// which silently drops files and directories beginning with `_`. mdBook emits
+    /// none today, so the failure mode is missing CSS with no error anywhere —
+    /// exactly the class of bug that survives unnoticed.
+    ///
+    /// # Errors
+    ///
+    /// Any filesystem failure while writing.
+    pub fn write_site_files(dir: &Path, marker: &str) -> std::io::Result<()> {
+        std::fs::write(dir.join(".nojekyll"), "")?;
+        std::fs::write(dir.join(".bower-site"), marker)
+    }
+
+    /// Refuse a template naming a font Typst cannot see.
+    ///
+    /// Typst substitutes silently for a missing font, which is precisely how the
+    /// `⋯` glyph bug reached a spike unnoticed (EPIC-06, corrigendum item 7). A
+    /// template that asks for a face nobody has should say so, not quietly render
+    /// in something else.
+    ///
+    /// # Errors
+    ///
+    /// [`PublishError::MissingTool`] naming the font and how to see the list.
+    pub fn check_fonts(template: &str) -> Result<(), PublishError> {
+        let available = std::process::Command::new("typst")
+            .arg("fonts")
+            .output()
+            .map_err(|e| PublishError::Failed {
+                what: "typst fonts".to_string(),
+                stderr: e.to_string(),
+            })?;
+        let have = String::from_utf8_lossy(&available.stdout);
+
+        for name in Self::fonts_named_in(template) {
+            if !have.lines().any(|f| f.trim() == name) {
+                return Err(PublishError::MissingTool {
+                    tool: format!("font `{name}`"),
+                    install: "install it, or run `typst fonts` to see what is available"
+                        .to_string(),
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// Every `font: "…"` a Typst template names.
+    ///
+    /// Deliberately a scan rather than a parser: this is a guard, and a guard that
+    /// needs a language front end to work is a guard that stops working.
+    #[must_use]
+    pub fn fonts_named_in(template: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut rest = template;
+        while let Some(i) = rest.find("font:") {
+            rest = &rest[i + 5..];
+            let Some(open) = rest.find('"') else { break };
+            let after = &rest[open + 1..];
+            let Some(close) = after.find('"') else { break };
+            let name = after[..close].to_string();
+            if !name.is_empty() && !out.contains(&name) {
+                out.push(name);
+            }
+            rest = &after[close + 1..];
+        }
+        out
+    }
+}
+
 #[cfg(test)]
 #[allow(non_snake_case, clippy::unwrap_used)]
 mod publish_tests {
     use super::*;
+
+    struct Fx;
+
+    impl Fx {
+        fn sample_root() -> PathBuf {
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("..")
+                .join("books")
+                .join("hello-playbook")
+        }
+
+        fn sample_plan() -> (BookSource, BookPlan) {
+            let book = BookLoader::new(&Self::sample_root()).load().unwrap();
+            let plan =
+                BookPlan::resolve(&book, &RepoCatalog::from_names(&["hello-playbook"])).unwrap();
+            (book, plan)
+        }
+
+        fn links() -> BTreeMap<String, LinkTemplates> {
+            let mut m = BTreeMap::new();
+            m.insert(
+                "hello-playbook".to_string(),
+                LinkTemplates {
+                    blob: Some("https://x.invalid/blob/{tag}/{path}#L{start}-L{end}".to_string()),
+                    tree: None,
+                    commit: None,
+                    checkout: None,
+                    ..LinkTemplates::default()
+                },
+            );
+            m
+        }
+
+        fn asset(rel: &str) -> RenderAsset {
+            RenderAsset {
+                rel: rel.to_string(),
+                from: PathBuf::from("/unused").into(),
+            }
+        }
+
+        /// The sample's render plan for `target`, with `parts` laid over the book.
+        fn parted_plan(parts: Vec<PartMark>, target: Target) -> RenderPlan {
+            let (book, plan) = Self::sample_plan();
+            let book = book.with_parts(parts).unwrap();
+            let meta = BookMeta::load(&Self::sample_root()).unwrap();
+            Publish::render_plan(&book, &plan, meta, target, &Self::links(), None, Vec::new())
+        }
+
+        fn two_parts() -> Vec<PartMark> {
+            vec![
+                PartMark::new("Part I: Start", "src/ch01-a-repo-that-builds.md"),
+                PartMark::new("Part II: *Checks*", "src/ch03-lints-and-format.md"),
+            ]
+        }
+
+        fn names(files: &[PathBuf]) -> Vec<String> {
+            files
+                .iter()
+                .map(|f| f.file_name().unwrap().to_string_lossy().into_owned())
+                .collect()
+        }
+
+        /// A throwaway book root with a `src/` chapter and a figure, for the
+        /// theme tests to add to.
+        fn theme_fixture(name: &str) -> std::path::PathBuf {
+            let dir = std::env::temp_dir().join(format!("bower-theme-{name}"));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(dir.join("src/figures")).unwrap();
+            std::fs::write(dir.join("src/ch01.md"), "# One\n").unwrap();
+            std::fs::write(dir.join("src/figures/x.svg"), "<svg/>").unwrap();
+            dir
+        }
+    }
 
     #[test]
     fn site_path__a_project_site_is_served_under_its_path() {
@@ -1639,37 +1724,9 @@ mod publish_tests {
     use crate::loader::BookLoader;
     use bower_core::prelude::{BookPlan, Chapter, PartMark, RepoCatalog};
 
-    fn sample_root() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("books")
-            .join("hello-playbook")
-    }
-
-    fn sample_plan() -> (BookSource, BookPlan) {
-        let book = BookLoader::new(&sample_root()).load().unwrap();
-        let plan = BookPlan::resolve(&book, &RepoCatalog::from_names(&["hello-playbook"])).unwrap();
-        (book, plan)
-    }
-
-    fn links() -> BTreeMap<String, LinkTemplates> {
-        let mut m = BTreeMap::new();
-        m.insert(
-            "hello-playbook".to_string(),
-            LinkTemplates {
-                blob: Some("https://x.invalid/blob/{tag}/{path}#L{start}-L{end}".to_string()),
-                tree: None,
-                commit: None,
-                checkout: None,
-                ..LinkTemplates::default()
-            },
-        );
-        m
-    }
-
     #[test]
     fn meta__comes_from_book_toml() {
-        let meta = BookMeta::load(&sample_root()).unwrap();
+        let meta = BookMeta::load(&Fx::sample_root()).unwrap();
         assert_eq!(meta.title, "Hello, Playbook");
         assert_eq!(meta.authors, vec!["ImperialBower".to_string()]);
         assert_eq!(meta.language, "en");
@@ -1691,7 +1748,7 @@ mod publish_tests {
         // `book.toml` carries `src`, `[output.html]`, `[preprocessor.bower]`.
         // Rejecting a key mdBook adds would break every book on its next
         // release, so this wire struct alone does not deny unknown fields.
-        let meta = BookMeta::load(&sample_root());
+        let meta = BookMeta::load(&Fx::sample_root());
         assert!(meta.is_ok(), "{meta:?}");
     }
 
@@ -1709,7 +1766,7 @@ mod publish_tests {
         std::fs::write(src.join("images").join("a.jpg"), b"jpg").unwrap();
         std::fs::write(src.join("notes.csv"), "1,2").unwrap();
 
-        let found = book_assets(&root);
+        let found = Publish::book_assets(&root);
         let rels: Vec<&str> = found.iter().map(|a| a.rel.as_str()).collect();
         assert_eq!(
             rels,
@@ -1722,9 +1779,9 @@ mod publish_tests {
     #[test]
     fn book_assets__a_book_without_a_src_directory_is_empty_not_a_panic() {
         assert!(
-            book_assets(Path::new("/no/such/book")).is_empty(),
+            Publish::book_assets(Path::new("/no/such/book")).is_empty(),
             "{:?}",
-            book_assets(Path::new("/no/such/book"))
+            Publish::book_assets(Path::new("/no/such/book"))
         );
     }
 
@@ -1741,7 +1798,7 @@ mod publish_tests {
 
         let dest = root.join("dest");
         std::fs::create_dir_all(&dest).unwrap();
-        copy_assets(
+        Publish::copy_assets(
             &dest,
             &[RenderAsset {
                 rel: "images/a.jpg".to_string(),
@@ -1763,7 +1820,7 @@ mod publish_tests {
         let dest = std::env::temp_dir().join("bower-copy-generated");
         let _ = std::fs::remove_dir_all(&dest);
         std::fs::create_dir_all(&dest).unwrap();
-        copy_assets(
+        Publish::copy_assets(
             &dest,
             &[RenderAsset {
                 rel: "bowery/ch01-1.svg".to_string(),
@@ -1777,62 +1834,58 @@ mod publish_tests {
         );
     }
 
-    fn asset(rel: &str) -> RenderAsset {
-        RenderAsset {
-            rel: rel.to_string(),
-            from: PathBuf::from("/unused").into(),
-        }
-    }
-
     #[test]
     fn rebase_asset_links__a_nested_chapter_links_from_src() {
         // mdBook resolves `../images/a.jpg` against `src/prelude/`. pandoc and
         // typst see one flattened document based at `src/`, where the same
         // link climbs out of the book.
-        let assets = [asset("images/a.jpg"), asset("images/b, c.png")];
+        let assets = [Fx::asset("images/a.jpg"), Fx::asset("images/b, c.png")];
         let md = "![a](../images/a.jpg)\n![b](../images/b%2C%20c.png \"B\")\n";
         assert_eq!(
-            rebase_asset_links(md, "src/prelude/intro.md", &assets),
+            Publish::rebase_asset_links(md, "src/prelude/intro.md", &assets),
             "![a](images/a.jpg)\n![b](images/b%2C%20c.png \"B\")\n"
         );
     }
 
     #[test]
     fn rebase_asset_links__leaves_everything_that_is_not_an_asset() {
-        let assets = [asset("images/a.jpg")];
+        let assets = [Fx::asset("images/a.jpg")];
         let md = concat!(
             "[next](../ch01.md)\n",
             "[web](https://x.invalid/a.jpg)\n",
             "[here](#top)\n",
             "![gone](../images/missing.jpg)\n",
         );
-        assert_eq!(rebase_asset_links(md, "src/prelude/intro.md", &assets), md);
+        assert_eq!(
+            Publish::rebase_asset_links(md, "src/prelude/intro.md", &assets),
+            md
+        );
     }
 
     #[test]
     fn rebase_asset_links__a_top_level_chapter_is_untouched() {
-        let assets = [asset("images/a.jpg")];
+        let assets = [Fx::asset("images/a.jpg")];
         let md = "![a](images/a.jpg)\n";
-        assert_eq!(rebase_asset_links(md, "src/ch01.md", &assets), md);
+        assert_eq!(Publish::rebase_asset_links(md, "src/ch01.md", &assets), md);
     }
 
     #[test]
     fn render_plan__rebases_asset_links_except_for_html() {
-        let (mut book, plan) = sample_plan();
+        let (mut book, plan) = Fx::sample_plan();
         book.chapters.push(Chapter::new(
             "src/prelude/pic.md",
             "# Pic\n\n![a](../images/a.jpg)\n",
         ));
-        let meta = BookMeta::load(&sample_root()).unwrap();
+        let meta = BookMeta::load(&Fx::sample_root()).unwrap();
         let md = |target| {
-            let rp = render_plan(
+            let rp = Publish::render_plan(
                 &book,
                 &plan,
                 meta.clone(),
                 target,
-                &links(),
+                &Fx::links(),
                 None,
-                vec![asset("images/a.jpg")],
+                vec![Fx::asset("images/a.jpg")],
             );
             rp.chapters.last().unwrap().markdown.clone()
         };
@@ -1844,18 +1897,18 @@ mod publish_tests {
 
     #[test]
     fn render_plan__carries_the_assets_it_was_given() {
-        let (book, plan) = sample_plan();
-        let meta = BookMeta::load(&sample_root()).unwrap();
+        let (book, plan) = Fx::sample_plan();
+        let meta = BookMeta::load(&Fx::sample_root()).unwrap();
         let assets = vec![RenderAsset {
             rel: "images/a.jpg".to_string(),
             from: PathBuf::from("/tmp/a.jpg").into(),
         }];
-        let rp = render_plan(
+        let rp = Publish::render_plan(
             &book,
             &plan,
             meta,
             Target::Pdf,
-            &links(),
+            &Fx::links(),
             None,
             assets.clone(),
         );
@@ -1866,9 +1919,17 @@ mod publish_tests {
     fn render_plan__covers_every_chapter_in_reading_order() {
         // A chapter silently dropped from an epub is one nobody notices is
         // missing.
-        let (book, plan) = sample_plan();
-        let meta = BookMeta::load(&sample_root()).unwrap();
-        let rp = render_plan(&book, &plan, meta, Target::Epub, &links(), None, Vec::new());
+        let (book, plan) = Fx::sample_plan();
+        let meta = BookMeta::load(&Fx::sample_root()).unwrap();
+        let rp = Publish::render_plan(
+            &book,
+            &plan,
+            meta,
+            Target::Epub,
+            &Fx::links(),
+            None,
+            Vec::new(),
+        );
 
         // Every chapter but the home page, which is HTML only (EPIC-28).
         assert_eq!(book.chapters[0].path, "src/home.md");
@@ -1883,20 +1944,20 @@ mod publish_tests {
     fn render__home_chapter_is_not_in_the_epub() {
         // Paper has its own cover and contents (EPIC-28 Decision 4): a chapter
         // holding a home block is HTML only.
-        let (mut book, _) = sample_plan();
+        let (mut book, _) = Fx::sample_plan();
         book.chapters.insert(
             0,
             Chapter::new("src/home.md", "# Home\n\n<!-- bower home=\"cover\" -->\n"),
         );
         let plan = BookPlan::resolve(&book, &RepoCatalog::from_names(&["hello-playbook"])).unwrap();
-        let meta = BookMeta::load(&sample_root()).unwrap();
+        let meta = BookMeta::load(&Fx::sample_root()).unwrap();
         let first = |target| {
-            render_plan(
+            Publish::render_plan(
                 &book,
                 &plan,
                 meta.clone(),
                 target,
-                &links(),
+                &Fx::links(),
                 None,
                 Vec::new(),
             )
@@ -1915,18 +1976,26 @@ mod publish_tests {
         // byte-identical. If this ever fails, two targets have quietly grown
         // two engines — which is the thing EPIC-06's architecture exists to
         // prevent.
-        let (book, plan) = sample_plan();
-        let meta = BookMeta::load(&sample_root()).unwrap();
-        let epub = render_plan(
+        let (book, plan) = Fx::sample_plan();
+        let meta = BookMeta::load(&Fx::sample_root()).unwrap();
+        let epub = Publish::render_plan(
             &book,
             &plan,
             meta.clone(),
             Target::Epub,
-            &links(),
+            &Fx::links(),
             None,
             Vec::new(),
         );
-        let pdf = render_plan(&book, &plan, meta, Target::Pdf, &links(), None, Vec::new());
+        let pdf = Publish::render_plan(
+            &book,
+            &plan,
+            meta,
+            Target::Pdf,
+            &Fx::links(),
+            None,
+            Vec::new(),
+        );
 
         for (e, p) in epub.chapters.iter().zip(pdf.chapters.iter()) {
             assert_eq!(e.markdown, p.markdown, "{} differs between targets", e.path);
@@ -1936,18 +2005,26 @@ mod publish_tests {
     #[test]
     fn render_plan__epub_and_html_differ_only_in_elision() {
         // The claim that there is one engine, made testable.
-        let (book, plan) = sample_plan();
-        let meta = BookMeta::load(&sample_root()).unwrap();
-        let html = render_plan(
+        let (book, plan) = Fx::sample_plan();
+        let meta = BookMeta::load(&Fx::sample_root()).unwrap();
+        let html = Publish::render_plan(
             &book,
             &plan,
             meta.clone(),
             Target::Html,
-            &links(),
+            &Fx::links(),
             None,
             Vec::new(),
         );
-        let epub = render_plan(&book, &plan, meta, Target::Epub, &links(), None, Vec::new());
+        let epub = Publish::render_plan(
+            &book,
+            &plan,
+            meta,
+            Target::Epub,
+            &Fx::links(),
+            None,
+            Vec::new(),
+        );
 
         // The home page is HTML only; past it, the two list the same chapters.
         assert_eq!(html.chapters[0].path, "src/home.md");
@@ -1973,21 +2050,21 @@ mod publish_tests {
     #[test]
     fn heading__falls_back_to_the_path() {
         assert_eq!(
-            heading_of("# Real Title\n\nprose"),
+            Publish::heading_of("# Real Title\n\nprose"),
             Some("Real Title".into())
         );
         // A `##` is a section within the chapter, not the chapter.
-        assert_eq!(heading_of("## Subsection\n"), None);
-        assert_eq!(heading_of("no heading at all"), None);
+        assert_eq!(Publish::heading_of("## Subsection\n"), None);
+        assert_eq!(Publish::heading_of("no heading at all"), None);
     }
 
     #[test]
     #[ignore = "needs pandoc on PATH"]
     fn tool_present__says_no_to_something_nobody_installs() {
-        assert!(!tool_present("bower-no-such-tool-exists"));
+        assert!(!Publish::tool_present("bower-no-such-tool-exists"));
         // pandoc is this repo's documented publishing dependency.
         assert!(
-            tool_present("pandoc"),
+            Publish::tool_present("pandoc"),
             "pandoc is needed to publish an epub"
         );
     }
@@ -2007,11 +2084,11 @@ mod publish_tests {
     #[test]
     fn artifact_name__carries_the_version() {
         assert_eq!(
-            artifact_name("Rust for Failures", Some("0.1.0"), "epub"),
+            Publish::artifact_name("Rust for Failures", Some("0.1.0"), "epub"),
             "rust-for-failures_0.1.0.epub"
         );
         assert_eq!(
-            artifact_name("Rust for Failures", Some("0.1.0"), "pdf"),
+            Publish::artifact_name("Rust for Failures", Some("0.1.0"), "pdf"),
             "rust-for-failures_0.1.0.pdf"
         );
     }
@@ -2021,7 +2098,7 @@ mod publish_tests {
         // Every book that shipped before versioned filenames existed must
         // publish under the name it always had.
         assert_eq!(
-            artifact_name("Hello, Playbook", None, "epub"),
+            Publish::artifact_name("Hello, Playbook", None, "epub"),
             "hello-playbook.epub"
         );
     }
@@ -2029,36 +2106,47 @@ mod publish_tests {
     #[test]
     fn artifact_name__a_version_of_pure_punctuation_is_no_version() {
         // Filtering can empty a string. `book_..epub` would be the alternative.
-        assert_eq!(artifact_name("A Book", Some("///"), "pdf"), "a-book.pdf");
+        assert_eq!(
+            Publish::artifact_name("A Book", Some("///"), "pdf"),
+            "a-book.pdf"
+        );
     }
 
     #[test]
     fn artifact_name__keeps_a_version_readable() {
         // Dots separate a version's parts and must survive; a space must not.
         assert_eq!(
-            artifact_name("A Book", Some("1.2.3-rc.1"), "epub"),
+            Publish::artifact_name("A Book", Some("1.2.3-rc.1"), "epub"),
             "a-book_1.2.3-rc.1.epub"
         );
         assert_eq!(
-            artifact_name("A Book", Some("1.0 beta"), "epub"),
+            Publish::artifact_name("A Book", Some("1.0 beta"), "epub"),
             "a-book_1.0beta.epub"
         );
     }
 
     #[test]
     fn slug__is_filename_safe() {
-        assert_eq!(slug("Hello, Playbook"), "hello-playbook");
-        assert_eq!(slug("Rust for Failures!"), "rust-for-failures");
-        assert_eq!(slug("  spaced  out  "), "spaced-out");
+        assert_eq!(Publish::slug("Hello, Playbook"), "hello-playbook");
+        assert_eq!(Publish::slug("Rust for Failures!"), "rust-for-failures");
+        assert_eq!(Publish::slug("  spaced  out  "), "spaced-out");
         // A title of pure punctuation would otherwise name a file `-`.
-        assert_eq!(slug("!!!"), "book");
+        assert_eq!(Publish::slug("!!!"), "book");
     }
 
     #[test]
     fn fake__records_the_plan_it_was_given() {
-        let (book, plan) = sample_plan();
-        let meta = BookMeta::load(&sample_root()).unwrap();
-        let rp = render_plan(&book, &plan, meta, Target::Epub, &links(), None, Vec::new());
+        let (book, plan) = Fx::sample_plan();
+        let meta = BookMeta::load(&Fx::sample_root()).unwrap();
+        let rp = Publish::render_plan(
+            &book,
+            &plan,
+            meta,
+            Target::Epub,
+            &Fx::links(),
+            None,
+            Vec::new(),
+        );
 
         let fake = FakeRenderer::new();
         fake.preflight().unwrap();
@@ -2076,7 +2164,7 @@ mod publish_tests {
         // mdBook re-runs the preprocessor, so it needs the source directory
         // rather than the plan.
         let r = MdBookRenderer {
-            book_root: sample_root(),
+            book_root: Fx::sample_root(),
             site_marker: None,
             site_path: None,
             extra: Vec::new(),
@@ -2097,23 +2185,29 @@ mod publish_tests {
             ("fooba", "Zm9vYmE="),
             ("foobar", "Zm9vYmFy"),
         ] {
-            assert_eq!(base64(input.as_bytes()), want, "{input:?}");
+            assert_eq!(Publish::base64(input.as_bytes()), want, "{input:?}");
         }
     }
 
     #[test]
     fn art_mime__knows_the_formats_a_reader_can_show() {
-        assert_eq!(art_mime(Path::new("cover.png")), Some("image/png"));
-        assert_eq!(art_mime(Path::new("cover.JPG")), Some("image/jpeg"));
-        assert_eq!(art_mime(Path::new("cover.jpeg")), Some("image/jpeg"));
-        assert_eq!(art_mime(Path::new("cover.tiff")), None);
+        assert_eq!(Publish::art_mime(Path::new("cover.png")), Some("image/png"));
+        assert_eq!(
+            Publish::art_mime(Path::new("cover.JPG")),
+            Some("image/jpeg")
+        );
+        assert_eq!(
+            Publish::art_mime(Path::new("cover.jpeg")),
+            Some("image/jpeg")
+        );
+        assert_eq!(Publish::art_mime(Path::new("cover.tiff")), None);
     }
 
     #[test]
     fn compose_cover__stacks_the_art_below_the_title() {
         let title =
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="800"><rect/></svg>"#;
-        let svg = compose_cover(title, Some((b"abc", "image/png")));
+        let svg = Publish::compose_cover(title, Some((b"abc", "image/png")));
 
         assert!(
             svg.starts_with("<svg "),
@@ -2141,7 +2235,7 @@ mod publish_tests {
         // publish, not fail — otherwise adding a cover is all-or-nothing.
         let title =
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="2400"><rect/></svg>"#;
-        let svg = compose_cover(title, None);
+        let svg = Publish::compose_cover(title, None);
 
         assert!(!svg.contains("<image"), "no art means no image element");
         assert!(svg.contains("<rect/>"), "the title still fills the page");
@@ -2161,7 +2255,7 @@ mod publish_tests {
             "<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"x.dtd\">\n",
             "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"><rect/></svg>",
         );
-        let svg = compose_cover(title, None);
+        let svg = Publish::compose_cover(title, None);
 
         assert!(!svg.contains("<?xml"), "prologue must not be nested: {svg}");
         assert!(
@@ -2178,22 +2272,22 @@ mod publish_tests {
         let title = r#"<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>"#;
         let art: &[u8] = b"\x89PNG\r\n\x1a\n0123456789";
         assert_eq!(
-            compose_cover(title, Some((art, "image/png"))),
-            compose_cover(title, Some((art, "image/png")))
+            Publish::compose_cover(title, Some((art, "image/png"))),
+            Publish::compose_cover(title, Some((art, "image/png")))
         );
     }
 
     #[test]
     fn load_cover__composes_the_sample_books_cover() {
         // The sample book ships `cover.svg`; `cover.png` is the author's to add.
-        let cover = load_cover(&sample_root()).unwrap().unwrap();
+        let cover = Publish::load_cover(&Fx::sample_root()).unwrap().unwrap();
         assert!(
             cover.text().contains("Hello, Playbook"),
             "the title is drawn"
         );
         assert_eq!(
             cover.text().contains("<image"),
-            sample_root().join("cover.png").exists(),
+            Fx::sample_root().join("cover.png").exists(),
             "art appears exactly when the file does"
         );
     }
@@ -2205,12 +2299,12 @@ mod publish_tests {
         let dir = std::env::temp_dir().join("bower-cover-none");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        assert!(load_cover(&dir).unwrap().is_none());
+        assert!(Publish::load_cover(&dir).unwrap().is_none());
     }
 
     #[test]
     fn book_meta__carries_the_sample_books_cover() {
-        let meta = BookMeta::load(&sample_root()).unwrap();
+        let meta = BookMeta::load(&Fx::sample_root()).unwrap();
         assert!(meta.cover.is_some(), "the sample book has a cover to carry");
     }
 
@@ -2236,16 +2330,16 @@ mod publish_tests {
         );
         // Deduplicated, in order.
         assert_eq!(
-            fonts_named_in(template),
+            Publish::fonts_named_in(template),
             vec![
                 "Libertinus Serif".to_string(),
                 "DejaVu Sans Mono".to_string()
             ]
         );
         assert!(
-            fonts_named_in("#set page(paper: \"a4\")").is_empty(),
+            Publish::fonts_named_in("#set page(paper: \"a4\")").is_empty(),
             "{:?}",
-            fonts_named_in("#set page(paper: \"a4\")")
+            Publish::fonts_named_in("#set page(paper: \"a4\")")
         );
     }
 
@@ -2254,7 +2348,8 @@ mod publish_tests {
     fn check_fonts__refuses_a_face_nobody_has() {
         // Typst substitutes silently, which is how a missing glyph reaches a
         // reader. A template asking for a font nobody has must fail loudly.
-        let err = check_fonts("#set text(font: \"No Such Font Exists 9000\")").unwrap_err();
+        let err =
+            Publish::check_fonts("#set text(font: \"No Such Font Exists 9000\")").unwrap_err();
         let text = err.to_string();
         assert!(text.contains("No Such Font Exists 9000"), "{text}");
         assert!(
@@ -2266,10 +2361,10 @@ mod publish_tests {
     #[test]
     #[ignore = "needs typst and the Libertinus/DejaVu fonts installed"]
     fn check_fonts__accepts_the_sample_books_template() {
-        let template = sample_root().join("template.typ");
+        let template = Fx::sample_root().join("template.typ");
         let text = std::fs::read_to_string(&template).unwrap();
         assert!(
-            check_fonts(&text).is_ok(),
+            Publish::check_fonts(&text).is_ok(),
             "the shipped template must compile"
         );
     }
@@ -2283,7 +2378,7 @@ mod publish_tests {
         // exercise failed `typst compile` with `unknown variable: blockquote`,
         // on the pandoc most readers have. Compile it rather than grep for it:
         // a definition that does not typecheck would pass a string assertion.
-        let template = std::fs::read_to_string(sample_root().join("template.typ")).unwrap();
+        let template = std::fs::read_to_string(Fx::sample_root().join("template.typ")).unwrap();
         let dir = std::env::temp_dir().join("bower-pandoc-helpers");
         std::fs::create_dir_all(&dir).unwrap();
         let source = dir.join("book.typ");
@@ -2311,16 +2406,24 @@ mod publish_tests {
     #[test]
     fn write_chapters__numbers_them_in_reading_order() {
         // Shared by pandoc and typst, so a bug here would misorder an epub too.
-        let (book, plan) = sample_plan();
-        let meta = BookMeta::load(&sample_root()).unwrap();
-        let rp = render_plan(&book, &plan, meta, Target::Pdf, &links(), None, Vec::new());
+        let (book, plan) = Fx::sample_plan();
+        let meta = BookMeta::load(&Fx::sample_root()).unwrap();
+        let rp = Publish::render_plan(
+            &book,
+            &plan,
+            meta,
+            Target::Pdf,
+            &Fx::links(),
+            None,
+            Vec::new(),
+        );
 
         let dir = std::env::temp_dir().join("bower-write-chapters");
-        let files = write_chapters(&dir, &rp).unwrap();
+        let files = Publish::write_chapters(&dir, &rp).unwrap();
 
         // Twelve chapters and the sample's three part dividers (EPIC-17).
         assert_eq!(
-            names(&files),
+            Fx::names(&files),
             [
                 "001-part.md",
                 "002-ch01-a-repo-that-builds.md",
@@ -2342,24 +2445,9 @@ mod publish_tests {
         );
     }
 
-    /// The sample's render plan for `target`, with `parts` laid over the book.
-    fn parted_plan(parts: Vec<PartMark>, target: Target) -> RenderPlan {
-        let (book, plan) = sample_plan();
-        let book = book.with_parts(parts).unwrap();
-        let meta = BookMeta::load(&sample_root()).unwrap();
-        render_plan(&book, &plan, meta, target, &links(), None, Vec::new())
-    }
-
-    fn two_parts() -> Vec<PartMark> {
-        vec![
-            PartMark::new("Part I: Start", "src/ch01-a-repo-that-builds.md"),
-            PartMark::new("Part II: *Checks*", "src/ch03-lints-and-format.md"),
-        ]
-    }
-
     #[test]
     fn render_plan__carries_parts_in_order() {
-        let rp = parted_plan(two_parts(), Target::Epub);
+        let rp = Fx::parted_plan(Fx::two_parts(), Target::Epub);
         assert_eq!(
             rp.parts,
             vec![
@@ -2379,7 +2467,7 @@ mod publish_tests {
     #[test]
     fn divider__is_a_heading_between_two_typst_page_breaks() {
         assert_eq!(
-            part_divider("Part I: The *repo*"),
+            Publish::part_divider("Part I: The *repo*"),
             concat!(
                 "```{=typst}\n#pagebreak(weak: true)\n```\n",
                 "\n# Part I: The *repo*\n\n",
@@ -2388,21 +2476,14 @@ mod publish_tests {
         );
     }
 
-    fn names(files: &[PathBuf]) -> Vec<String> {
-        files
-            .iter()
-            .map(|f| f.file_name().unwrap().to_string_lossy().into_owned())
-            .collect()
-    }
-
     #[test]
     fn write_chapters__puts_a_divider_before_its_chapter() {
-        let rp = parted_plan(two_parts(), Target::Pdf);
+        let rp = Fx::parted_plan(Fx::two_parts(), Target::Pdf);
         let dir = std::env::temp_dir().join("bower-write-chapters-parts");
-        let files = write_chapters(&dir, &rp).unwrap();
+        let files = Publish::write_chapters(&dir, &rp).unwrap();
 
         assert_eq!(
-            names(&files)[..5],
+            Fx::names(&files)[..5],
             [
                 "001-part.md",
                 "002-ch01-a-repo-that-builds.md",
@@ -2414,17 +2495,17 @@ mod publish_tests {
         assert_eq!(files.len(), 14);
         assert_eq!(
             std::fs::read_to_string(&files[3]).unwrap(),
-            part_divider("Part II: *Checks*")
+            Publish::part_divider("Part II: *Checks*")
         );
     }
 
     #[test]
     fn write_chapters__a_partless_book_writes_todays_names() {
-        let rp = parted_plan(Vec::new(), Target::Pdf);
+        let rp = Fx::parted_plan(Vec::new(), Target::Pdf);
         let dir = std::env::temp_dir().join("bower-write-chapters-partless");
-        let files = write_chapters(&dir, &rp).unwrap();
+        let files = Publish::write_chapters(&dir, &rp).unwrap();
         assert_eq!(
-            names(&files),
+            Fx::names(&files),
             [
                 "001-ch01-a-repo-that-builds.md",
                 "002-ch02-the-gate.md",
@@ -2446,7 +2527,7 @@ mod publish_tests {
     fn fingerprint__a_partless_book_is_unchanged() {
         // Today's formula, written out: the lock, then each chapter's path and
         // text. A published site must not turn stale the day parts ship.
-        let (mut book, _) = sample_plan();
+        let (mut book, _) = Fx::sample_plan();
         book.parts.clear();
         let mut before = String::from("lock");
         for c in &book.chapters {
@@ -2454,36 +2535,39 @@ mod publish_tests {
             before.push('\n');
             before.push_str(&c.text);
         }
-        assert_eq!(site_fingerprint(&book, "lock", &[]), digest(&before));
+        assert_eq!(
+            Publish::site_fingerprint(&book, "lock", &[]),
+            Publish::digest(&before)
+        );
     }
 
     #[test]
     fn fingerprint__a_renamed_part_changes_it() {
-        let (book, _) = sample_plan();
-        let a = book.clone().with_parts(two_parts()).unwrap();
-        let mut renamed = two_parts();
+        let (book, _) = Fx::sample_plan();
+        let a = book.clone().with_parts(Fx::two_parts()).unwrap();
+        let mut renamed = Fx::two_parts();
         renamed[1].title = "Part II: Lints".to_string();
         let b = book.clone().with_parts(renamed).unwrap();
         assert_ne!(
-            site_fingerprint(&a, "lock", &[]),
-            site_fingerprint(&b, "lock", &[])
+            Publish::site_fingerprint(&a, "lock", &[]),
+            Publish::site_fingerprint(&b, "lock", &[])
         );
         assert_ne!(
-            site_fingerprint(&a, "lock", &[]),
-            site_fingerprint(&book.with_parts(Vec::new()).unwrap(), "lock", &[])
+            Publish::site_fingerprint(&a, "lock", &[]),
+            Publish::site_fingerprint(&book.with_parts(Vec::new()).unwrap(), "lock", &[])
         );
     }
 
     #[test]
     fn fingerprint__a_moved_part_changes_it() {
-        let (book, _) = sample_plan();
-        let a = book.clone().with_parts(two_parts()).unwrap();
-        let mut moved = two_parts();
+        let (book, _) = Fx::sample_plan();
+        let a = book.clone().with_parts(Fx::two_parts()).unwrap();
+        let mut moved = Fx::two_parts();
         moved[1].first = "src/ch04-tests-and-failing-on-purpose.md".to_string();
         let b = book.with_parts(moved).unwrap();
         assert_ne!(
-            site_fingerprint(&a, "lock", &[]),
-            site_fingerprint(&b, "lock", &[])
+            Publish::site_fingerprint(&a, "lock", &[]),
+            Publish::site_fingerprint(&b, "lock", &[])
         );
     }
 
@@ -2491,16 +2575,16 @@ mod publish_tests {
     fn fingerprint__a_changed_figure_changes_it() {
         // The bug EPIC-18 found: a redrawn figure left `bower status` saying
         // the site was in sync, because only prose was hashed.
-        let (book, _) = sample_plan();
+        let (book, _) = Fx::sample_plan();
         let a = vec![("figures/a.svg".to_string(), b"<svg>one</svg>".to_vec())];
         let b = vec![("figures/a.svg".to_string(), b"<svg>two</svg>".to_vec())];
         assert_ne!(
-            site_fingerprint(&book, "lock", &a),
-            site_fingerprint(&book, "lock", &b)
+            Publish::site_fingerprint(&book, "lock", &a),
+            Publish::site_fingerprint(&book, "lock", &b)
         );
         assert_ne!(
-            site_fingerprint(&book, "lock", &a),
-            site_fingerprint(&book, "lock", &[]),
+            Publish::site_fingerprint(&book, "lock", &a),
+            Publish::site_fingerprint(&book, "lock", &[]),
             "adding a figure is a change too"
         );
     }
@@ -2509,7 +2593,7 @@ mod publish_tests {
     fn fingerprint__a_book_without_assets_is_unchanged() {
         // A site published before figures existed must not turn stale the day
         // they ship: no assets, no bytes appended.
-        let (book, _) = sample_plan();
+        let (book, _) = Fx::sample_plan();
         let mut before = String::from("lock");
         for c in &book.chapters {
             before.push_str(&c.path);
@@ -2523,18 +2607,21 @@ mod publish_tests {
             before.push_str(&part.first);
             before.push('\n');
         }
-        assert_eq!(site_fingerprint(&book, "lock", &[]), digest(&before));
+        assert_eq!(
+            Publish::site_fingerprint(&book, "lock", &[]),
+            Publish::digest(&before)
+        );
     }
 
     #[test]
     fn fingerprint__reads_non_utf8_bytes() {
         // A `.wasm` is not text. The fingerprint hashes bytes, not a String.
-        let (book, _) = sample_plan();
+        let (book, _) = Fx::sample_plan();
         let wasm = vec![(
             "figures/m7/x.wasm".to_string(),
             vec![0x00, 0x61, 0x73, 0x6d, 0xff],
         )];
-        assert_eq!(site_fingerprint(&book, "lock", &wasm).len(), 16);
+        assert_eq!(Publish::site_fingerprint(&book, "lock", &wasm).len(), 16);
     }
 
     #[test]
@@ -2545,27 +2632,19 @@ mod publish_tests {
         std::fs::write(dir.join("src/ch01.md"), "# One\n").unwrap();
         std::fs::write(dir.join("src/figures/m3/gate-ch03.svg"), "<svg/>").unwrap();
         std::fs::write(dir.join("src/figures/m3/gate-ch02.svg"), "<svg/>").unwrap();
-        let rels: Vec<String> = book_assets(&dir).into_iter().map(|a| a.rel).collect();
+        let rels: Vec<String> = Publish::book_assets(&dir)
+            .into_iter()
+            .map(|a| a.rel)
+            .collect();
         assert_eq!(
             rels,
             ["figures/m3/gate-ch02.svg", "figures/m3/gate-ch03.svg"]
         );
-        let read = read_assets(&book_assets(&dir)).unwrap();
+        let read = Publish::read_assets(&Publish::book_assets(&dir)).unwrap();
         assert_eq!(
             read[0],
             ("figures/m3/gate-ch02.svg".to_string(), b"<svg/>".to_vec())
         );
-    }
-
-    /// A throwaway book root with a `src/` chapter and a figure, for the
-    /// theme tests to add to.
-    fn theme_fixture(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("bower-theme-{name}"));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("src/figures")).unwrap();
-        std::fs::write(dir.join("src/ch01.md"), "# One\n").unwrap();
-        std::fs::write(dir.join("src/figures/x.svg"), "<svg/>").unwrap();
-        dir
     }
 
     #[test]
@@ -2574,48 +2653,54 @@ mod publish_tests {
         // in theme/, and book.toml is what loads it. Neither is under src/, so
         // neither reached the fingerprint — editing them left `bower status`
         // saying the site was in sync (EPIC-18 § Where each piece belongs).
-        let dir = theme_fixture("lists");
+        let dir = Fx::theme_fixture("lists");
         std::fs::create_dir_all(dir.join("theme/sub")).unwrap();
         std::fs::write(dir.join("theme/b.js"), "b").unwrap();
         std::fs::write(dir.join("theme/a.css"), "a").unwrap();
         std::fs::write(dir.join("theme/sub/c.js"), "c").unwrap();
         std::fs::write(dir.join("theme/.DS_Store"), "junk").unwrap();
         std::fs::write(dir.join("book.toml"), "[book]\n").unwrap();
-        let rels: Vec<String> = theme_assets(&dir).into_iter().map(|a| a.rel).collect();
+        let rels: Vec<String> = Publish::theme_assets(&dir)
+            .into_iter()
+            .map(|a| a.rel)
+            .collect();
         assert_eq!(
             rels,
             ["book.toml", "theme/a.css", "theme/b.js", "theme/sub/c.js"]
         );
         // The paper copy is untouched: a theme file is HTML-only and never
         // something a chapter links.
-        let paper: Vec<String> = book_assets(&dir).into_iter().map(|a| a.rel).collect();
+        let paper: Vec<String> = Publish::book_assets(&dir)
+            .into_iter()
+            .map(|a| a.rel)
+            .collect();
         assert_eq!(paper, ["figures/x.svg"]);
     }
 
     #[test]
     fn site_assets__a_theme_edit_changes_the_fingerprint() {
-        let (book, _) = sample_plan();
-        let dir = theme_fixture("edit");
+        let (book, _) = Fx::sample_plan();
+        let dir = Fx::theme_fixture("edit");
         std::fs::create_dir_all(dir.join("theme")).unwrap();
         std::fs::write(dir.join("theme/table.js"), "// one").unwrap();
-        let before = site_fingerprint(&book, "lock", &site_assets(&dir).unwrap());
+        let before = Publish::site_fingerprint(&book, "lock", &Publish::site_assets(&dir).unwrap());
         std::fs::write(dir.join("theme/table.js"), "// two").unwrap();
-        let after = site_fingerprint(&book, "lock", &site_assets(&dir).unwrap());
+        let after = Publish::site_fingerprint(&book, "lock", &Publish::site_assets(&dir).unwrap());
         assert_ne!(before, after, "a theme script changes the rendered site");
     }
 
     #[test]
     fn site_assets__a_book_toml_edit_changes_the_fingerprint() {
-        let (book, _) = sample_plan();
-        let dir = theme_fixture("toml");
+        let (book, _) = Fx::sample_plan();
+        let dir = Fx::theme_fixture("toml");
         std::fs::write(dir.join("book.toml"), "[output.html]\n").unwrap();
-        let before = site_fingerprint(&book, "lock", &site_assets(&dir).unwrap());
+        let before = Publish::site_fingerprint(&book, "lock", &Publish::site_assets(&dir).unwrap());
         std::fs::write(
             dir.join("book.toml"),
             "[output.html]\nadditional-js = [\"theme/table.js\"]\n",
         )
         .unwrap();
-        let after = site_fingerprint(&book, "lock", &site_assets(&dir).unwrap());
+        let after = Publish::site_fingerprint(&book, "lock", &Publish::site_assets(&dir).unwrap());
         assert_ne!(before, after, "book.toml decides what the HTML loads");
     }
 
@@ -2623,27 +2708,31 @@ mod publish_tests {
     fn site_assets__a_book_without_theme_or_book_toml_is_unchanged() {
         // A site published before this landed, by a book with no theme/ and
         // no book.toml, must not turn stale: only src/ assets, as before.
-        let (book, _) = sample_plan();
-        let dir = theme_fixture("plain");
-        let src_only = read_assets(&book_assets(&dir)).unwrap();
-        assert_eq!(site_assets(&dir).unwrap(), src_only);
+        let (book, _) = Fx::sample_plan();
+        let dir = Fx::theme_fixture("plain");
+        let src_only = Publish::read_assets(&Publish::book_assets(&dir)).unwrap();
+        assert_eq!(Publish::site_assets(&dir).unwrap(), src_only);
         assert_eq!(
-            site_fingerprint(&book, "lock", &site_assets(&dir).unwrap()),
-            site_fingerprint(&book, "lock", &src_only)
+            Publish::site_fingerprint(&book, "lock", &Publish::site_assets(&dir).unwrap()),
+            Publish::site_fingerprint(&book, "lock", &src_only)
         );
     }
 
     #[test]
     fn digest__is_stable_and_changes_with_content() {
-        assert_eq!(digest("abc"), digest("abc"), "must be stable across calls");
-        assert_ne!(digest("abc"), digest("abd"));
         assert_eq!(
-            digest("abc").len(),
+            Publish::digest("abc"),
+            Publish::digest("abc"),
+            "must be stable across calls"
+        );
+        assert_ne!(Publish::digest("abc"), Publish::digest("abd"));
+        assert_eq!(
+            Publish::digest("abc").len(),
             16,
             "fixed-width hex is easier to eyeball"
         );
         // The empty case has a defined value rather than a panic.
-        assert_eq!(digest("").len(), 16);
+        assert_eq!(Publish::digest("").len(), 16);
     }
 
     #[test]
@@ -2651,17 +2740,23 @@ mod publish_tests {
         // The guard reads what the renderer wrote. This is the fourth time
         // this project has needed that assertion, and the reason `marker_line`
         // and `book_named_in` are one definition.
-        use crate::trailers::book_named_in;
-        let m = site_marker("hello-playbook", "0123456789abcdef");
-        assert_eq!(book_named_in(&m), Some("hello-playbook"));
+        use crate::trailers::Trailers;
+        let m = Publish::site_marker("hello-playbook", "0123456789abcdef");
+        assert_eq!(Trailers::book_named_in(&m), Some("hello-playbook"));
         assert!(m.contains("plan-digest: "), "{m}");
     }
 
     #[test]
     fn site_marker__changes_when_the_plan_does() {
         // Staleness is answerable without fetching a page.
-        let a = site_marker("b", &site_fingerprint(&sample_plan().0, "lock-a", &[]));
-        let b = site_marker("b", &site_fingerprint(&sample_plan().0, "lock-b", &[]));
+        let a = Publish::site_marker(
+            "b",
+            &Publish::site_fingerprint(&Fx::sample_plan().0, "lock-a", &[]),
+        );
+        let b = Publish::site_marker(
+            "b",
+            &Publish::site_fingerprint(&Fx::sample_plan().0, "lock-b", &[]),
+        );
         assert_ne!(a, b, "a changed plan must change the marker");
     }
 
@@ -2673,8 +2768,8 @@ mod publish_tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
 
-        let marker = site_marker("hello-playbook", "0123456789abcdef");
-        write_site_files(&dir, &marker).unwrap();
+        let marker = Publish::site_marker("hello-playbook", "0123456789abcdef");
+        Publish::write_site_files(&dir, &marker).unwrap();
 
         assert!(
             dir.join(".nojekyll").exists(),

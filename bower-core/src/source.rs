@@ -281,6 +281,18 @@ impl RepoCatalog {
 mod source_tests {
     use super::*;
 
+    struct Fx;
+
+    impl Fx {
+        fn three() -> BookSource {
+            BookSource::from_chapters(vec![
+                Chapter::new("src/a.md", ""),
+                Chapter::new("src/b.md", ""),
+                Chapter::new("src/c.md", ""),
+            ])
+        }
+    }
+
     #[test]
     fn chapter__stem_strips_dirs_and_extension() {
         assert_eq!(Chapter::new("src/ch01-ranks.md", "").stem(), "ch01-ranks");
@@ -324,15 +336,7 @@ fn b() {}
 
     #[test]
     fn copy_sources__a_book_without_copies_names_none() {
-        assert!(three().copy_sources().is_empty());
-    }
-
-    fn three() -> BookSource {
-        BookSource::from_chapters(vec![
-            Chapter::new("src/a.md", ""),
-            Chapter::new("src/b.md", ""),
-            Chapter::new("src/c.md", ""),
-        ])
+        assert!(Fx::three().copy_sources().is_empty());
     }
 
     #[test]
@@ -342,7 +346,7 @@ fn b() {}
             "{:?}",
             BookSource::default().parts
         );
-        assert!(three().parts.is_empty(), "{:?}", three().parts);
+        assert!(Fx::three().parts.is_empty(), "{:?}", Fx::three().parts);
     }
 
     #[test]
@@ -351,14 +355,14 @@ fn b() {}
             PartMark::new("One", "src/a.md"),
             PartMark::new("Two", "src/c.md"),
         ];
-        let book = three().with_parts(marks.clone()).unwrap();
+        let book = Fx::three().with_parts(marks.clone()).unwrap();
         assert_eq!(book.parts, marks);
-        assert_eq!(book.chapters, three().chapters);
+        assert_eq!(book.chapters, Fx::three().chapters);
     }
 
     #[test]
     fn with_parts__refuses_an_unknown_chapter() {
-        let err = three()
+        let err = Fx::three()
             .with_parts(vec![PartMark::new("One", "src/z.md")])
             .unwrap_err();
         assert_eq!(
@@ -372,7 +376,7 @@ fn b() {}
 
     #[test]
     fn with_parts__refuses_marks_out_of_order() {
-        let err = three()
+        let err = Fx::three()
             .with_parts(vec![
                 PartMark::new("One", "src/c.md"),
                 PartMark::new("Two", "src/a.md"),
@@ -388,7 +392,7 @@ fn b() {}
 
     #[test]
     fn with_parts__refuses_two_marks_at_one_chapter() {
-        let err = three()
+        let err = Fx::three()
             .with_parts(vec![
                 PartMark::new("One", "src/b.md"),
                 PartMark::new("Two", "src/b.md"),
@@ -402,7 +406,7 @@ fn b() {}
 
     #[test]
     fn with_parts__refuses_a_blank_title() {
-        let err = three()
+        let err = Fx::three()
             .with_parts(vec![PartMark::new(" \t", "src/a.md")])
             .unwrap_err();
         assert_eq!(
@@ -415,7 +419,7 @@ fn b() {}
 
     #[test]
     fn part_at__finds_only_the_opening_chapter() {
-        let book = three()
+        let book = Fx::three()
             .with_parts(vec![PartMark::new("One", "src/b.md")])
             .unwrap();
         assert_eq!(book.part_at("src/b.md").unwrap().title, "One");

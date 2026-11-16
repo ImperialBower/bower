@@ -132,9 +132,11 @@ impl BookLoader {
         for link in links {
             // A `SUMMARY.md` is book content, so its links are as untrusted as
             // any `file="…"` directive.
-            crate::materialize::check_path(&link).map_err(|e| LoadError::UnsafeLink {
-                link: link.clone(),
-                reason: e.to_string(),
+            crate::materialize::Materialize::check_path(&link).map_err(|e| {
+                LoadError::UnsafeLink {
+                    link: link.clone(),
+                    reason: e.to_string(),
+                }
             })?;
             let on_disk = self.root.join("src").join(&link);
             if !on_disk.exists() {
@@ -173,9 +175,11 @@ impl BookLoader {
     /// [`LoadError::Read`] for a file that is there but cannot be read.
     pub fn with_assets(&self, mut book: BookSource) -> Result<BookSource, LoadError> {
         for src in book.copy_sources() {
-            crate::materialize::check_path(&src).map_err(|e| LoadError::UnsafeAsset {
-                src: src.clone(),
-                reason: e.to_string(),
+            crate::materialize::Materialize::check_path(&src).map_err(|e| {
+                LoadError::UnsafeAsset {
+                    src: src.clone(),
+                    reason: e.to_string(),
+                }
             })?;
             let path = self.root.join(&src);
             match crate::materialize::BookFile::read(&self.root, &src) {
@@ -557,7 +561,10 @@ mod loader_tests {
         let loaded = BookLoader::new(&Fixture::sample_book_root())
             .load()
             .unwrap();
-        assert_eq!(loaded, bower_testkit::fixtures::hello_playbook().book);
+        assert_eq!(
+            loaded,
+            bower_testkit::fixtures::Fixture::hello_playbook().book
+        );
     }
 
     #[test]

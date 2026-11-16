@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 
 use bower_core::prelude::{BookPlan, RepoPlan};
 
-use crate::materialize::{Blobs, read_dir_recursive};
-use crate::replay::{BRANCH, expected_branches, expected_tags};
+use crate::materialize::{Blobs, Materialize};
+use crate::replay::{BRANCH, Replayer};
 
 #[derive(Debug)]
 pub enum StatusError {
@@ -49,51 +49,6 @@ pub enum LockDrift {
     },
 }
 
-/// Compare `<book_root>/bower.lock` against what `plan` would write now.
-///
-/// The comparison is over rendered text rather than a parsed structure on
-/// purpose: [`BookPlan::lock_text`] is the only definition of that format, and a parser
-/// would be a second one, free to disagree with it. The cost is that changing
-/// `lock_text`'s formatting reads as drift in every book until each is
-/// re-planned — which is correct, because the file on disk really is not what
-/// the tool would write now.
-///
-/// # Errors
-///
-/// Returns [`StatusError`] if the lock exists but cannot be read.
-pub fn lock_drift(book_root: &Path, plan: &BookPlan) -> Result<LockDrift, StatusError> {
-    let path = book_root.join("bower.lock");
-    let found = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(LockDrift::NeverPlanned),
-        Err(source) => return Err(StatusError::Io { path, source }),
-    };
-
-    let expected = plan.lock_text();
-    if found == expected {
-        return Ok(LockDrift::InSync);
-    }
-
-    Ok(LockDrift::Stale {
-        only_in_lock: lines_missing_from(&found, &expected),
-        only_in_book: lines_missing_from(&expected, &found),
-    })
-}
-
-/// Non-blank lines of `a` that do not appear anywhere in `b`.
-///
-/// A line-set difference rather than a positional diff: the lock is one line
-/// per step, so "this step's line changed" is the question, and a step moving
-/// position is already visible in its own `NNN` prefix.
-fn lines_missing_from(a: &str, b: &str) -> Vec<String> {
-    let theirs: Vec<&str> = b.lines().collect();
-    a.lines()
-        .filter(|l| !l.trim().is_empty())
-        .filter(|l| !theirs.contains(l))
-        .map(str::to_string)
-        .collect()
-}
-
 /// A built repository, against the plan that should have produced it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RepoDrift {
@@ -118,151 +73,6 @@ pub enum RepoDrift {
     },
 }
 
-/// Compare a built repository at `dir` against `plan` and the files its final
-/// step should leave behind.
-///
-/// `expected` is passed in rather than computed here: the caller already builds
-/// the final blobs in order to account for `STEPS.md`, and doing it twice would
-/// be two chances to do it differently.
-///
-/// Tags are read as loose refs from `.git/refs/tags` rather than through `gix`,
-/// the same choice `bower/tests/determinism.rs` makes and for the same reason —
-/// a drift report that shares a library with the thing it inspects can share a
-/// bug with it.
-///
-/// Branches are compared by name, as tags are. A branch that moved is not
-/// reported: saying so needs the SHA a replay would produce, and `status`
-/// never replays (EPIC-09 Decision 17).
-///
-/// # Errors
-///
-/// Returns [`StatusError`] if the directory exists but cannot be walked.
-pub fn repo_drift(dir: &Path, plan: &RepoPlan, expected: &Blobs) -> Result<RepoDrift, StatusError> {
-    let git = dir.join(".git");
-    if !dir.is_dir() || !git.is_dir() {
-        return Ok(RepoDrift::NeverBuilt);
-    }
-
-    let tags_dir = git.join("refs").join("tags");
-    let found_tags = match loose_refs(&tags_dir) {
-        Ok(t) => t,
-        Err(source) => {
-            return Err(StatusError::Io {
-                path: tags_dir,
-                source,
-            });
-        }
-    };
-    if found_tags.is_empty() && git.join("packed-refs").exists() {
-        return Ok(RepoDrift::TagsPacked);
-    }
-
-    let want_tags = expected_tags(plan);
-    let missing_tags: Vec<String> = want_tags
-        .iter()
-        .filter(|t| !found_tags.contains(t))
-        .cloned()
-        .collect();
-    let unexpected_tags: Vec<String> = found_tags
-        .iter()
-        .filter(|t| !want_tags.contains(t))
-        .cloned()
-        .collect();
-
-    let heads_dir = git.join("refs").join("heads");
-    let main = BRANCH.trim_start_matches("refs/heads/");
-    let found_branches: Vec<String> = loose_refs(&heads_dir)
-        .map_err(|source| StatusError::Io {
-            path: heads_dir.clone(),
-            source,
-        })?
-        .into_iter()
-        .filter(|b| b != main)
-        .collect();
-    let want_branches = expected_branches(plan);
-    let missing_branches: Vec<String> = want_branches
-        .iter()
-        .filter(|b| !found_branches.contains(b))
-        .cloned()
-        .collect();
-    let unexpected_branches: Vec<String> = found_branches
-        .iter()
-        .filter(|b| !want_branches.contains(b))
-        .cloned()
-        .collect();
-
-    let found_files = read_dir_recursive(dir).map_err(|source| StatusError::Io {
-        path: dir.to_path_buf(),
-        source,
-    })?;
-
-    let mut missing_files = Vec::new();
-    let mut differing_files = Vec::new();
-    for (path, (bytes, _)) in expected {
-        match found_files.get(path) {
-            None => missing_files.push(path.clone()),
-            Some((found, _)) if found != bytes => differing_files.push(path.clone()),
-            Some(_) => {}
-        }
-    }
-    let unexpected_files: Vec<String> = found_files
-        .keys()
-        // `.git` is the repository, not its content.
-        .filter(|p| !p.starts_with(".git/"))
-        .filter(|p| !expected.contains_key(*p))
-        .cloned()
-        .collect();
-
-    if missing_tags.is_empty()
-        && unexpected_tags.is_empty()
-        && missing_branches.is_empty()
-        && unexpected_branches.is_empty()
-        && differing_files.is_empty()
-        && missing_files.is_empty()
-        && unexpected_files.is_empty()
-    {
-        return Ok(RepoDrift::InSync);
-    }
-
-    Ok(RepoDrift::Stale {
-        missing_tags,
-        unexpected_tags,
-        missing_branches,
-        unexpected_branches,
-        differing_files,
-        missing_files,
-        unexpected_files,
-    })
-}
-
-/// Loose ref names under `dir`, recursively — a tag may be `release/1.0` and a
-/// branch `try/lookup-table`, which git stores as nested paths.
-fn loose_refs(dir: &Path) -> std::io::Result<Vec<String>> {
-    if !dir.is_dir() {
-        return Ok(Vec::new());
-    }
-    let mut out = Vec::new();
-    let mut stack = vec![(dir.to_path_buf(), String::new())];
-    while let Some((path, prefix)) = stack.pop() {
-        for entry in std::fs::read_dir(&path)? {
-            let entry = entry?;
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let full = if prefix.is_empty() {
-                name.clone()
-            } else {
-                format!("{prefix}/{name}")
-            };
-            if entry.path().is_dir() {
-                stack.push((entry.path(), full));
-            } else {
-                out.push(full);
-            }
-        }
-    }
-    out.sort();
-    Ok(out)
-}
-
 /// The rendered book on disk, against the plan the book produces now.
 ///
 /// Deliberately about the **local** render, not the remote. Reading the
@@ -285,50 +95,6 @@ pub enum SiteDrift {
         rendered_from: String,
         current: String,
     },
-}
-
-/// Compare the rendered book at `site_dir` against `lock`.
-#[must_use]
-pub fn site_drift(site_dir: &Path, book: &str, fingerprint: &str, configured: bool) -> SiteDrift {
-    if !configured {
-        return SiteDrift::NotConfigured;
-    }
-    let Ok(text) = std::fs::read_to_string(site_dir.join(".bower-site")) else {
-        return SiteDrift::NeverPublished;
-    };
-    if crate::trailers::book_named_in(&text) != Some(book) {
-        return SiteDrift::NeverPublished;
-    }
-    let current = fingerprint.to_string();
-    match crate::publish::site_plan_digest(&text) {
-        Some(d) if d == current => SiteDrift::InSync {
-            files: count_files(site_dir),
-        },
-        Some(d) => SiteDrift::Stale {
-            rendered_from: d.to_string(),
-            current,
-        },
-        None => SiteDrift::NeverPublished,
-    }
-}
-
-fn count_files(dir: &Path) -> usize {
-    let mut n = 0;
-    let mut stack = vec![dir.to_path_buf()];
-    while let Some(d) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&d) else {
-            continue;
-        };
-        for e in entries.flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                stack.push(p);
-            } else {
-                n += 1;
-            }
-        }
-    }
-    n
 }
 
 /// One repository's verdict.
@@ -381,8 +147,8 @@ impl fmt::Display for StatusReport {
                     f,
                     "  lock      STALE — {n} line(s) differ; run `bower plan`"
                 )?;
-                diff(f, '-', only_in_lock)?;
-                diff(f, '+', only_in_book)?;
+                StatusReport::diff(f, '-', only_in_lock)?;
+                StatusReport::diff(f, '+', only_in_book)?;
             }
         }
 
@@ -404,13 +170,13 @@ impl fmt::Display for StatusReport {
                 unexpected_files,
             } => {
                 writeln!(f, "  repo      STALE — run `bower build`")?;
-                list(f, "missing tag", missing_tags)?;
-                list(f, "extra tag", unexpected_tags)?;
-                list(f, "missing branch", missing_branches)?;
-                list(f, "extra branch", unexpected_branches)?;
-                list(f, "differs", differing_files)?;
-                list(f, "missing", missing_files)?;
-                list(f, "extra", unexpected_files)?;
+                StatusReport::list(f, "missing tag", missing_tags)?;
+                StatusReport::list(f, "extra tag", unexpected_tags)?;
+                StatusReport::list(f, "missing branch", missing_branches)?;
+                StatusReport::list(f, "extra branch", unexpected_branches)?;
+                StatusReport::list(f, "differs", differing_files)?;
+                StatusReport::list(f, "missing", missing_files)?;
+                StatusReport::list(f, "extra", unexpected_files)?;
             }
         }
 
@@ -440,32 +206,280 @@ impl fmt::Display for StatusReport {
     }
 }
 
-/// Diff-shaped lines, where the marker is one character and the content is the
-/// point. Padding it into a column would push every line off the screen.
-fn diff(f: &mut fmt::Formatter<'_>, mark: char, items: &[String]) -> fmt::Result {
-    for item in items.iter().take(SHOWN) {
-        writeln!(f, "              {mark} {item}")?;
-    }
-    if items.len() > SHOWN {
-        writeln!(f, "              {mark} … and {} more", items.len() - SHOWN)?;
-    }
-    Ok(())
-}
+impl StatusReport {
+    /// Compare `<book_root>/bower.lock` against what `plan` would write now.
+    ///
+    /// The comparison is over rendered text rather than a parsed structure on
+    /// purpose: [`BookPlan::lock_text`] is the only definition of that format, and a parser
+    /// would be a second one, free to disagree with it. The cost is that changing
+    /// `lock_text`'s formatting reads as drift in every book until each is
+    /// re-planned — which is correct, because the file on disk really is not what
+    /// the tool would write now.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StatusError`] if the lock exists but cannot be read.
+    pub fn lock_drift(book_root: &Path, plan: &BookPlan) -> Result<LockDrift, StatusError> {
+        let path = book_root.join("bower.lock");
+        let found = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(LockDrift::NeverPlanned);
+            }
+            Err(source) => return Err(StatusError::Io { path, source }),
+        };
 
-/// Labelled lines, where the label names the kind of drift.
-fn list(f: &mut fmt::Formatter<'_>, label: &str, items: &[String]) -> fmt::Result {
-    for item in items.iter().take(SHOWN) {
-        writeln!(f, "              {label:<12} {item}")?;
+        let expected = plan.lock_text();
+        if found == expected {
+            return Ok(LockDrift::InSync);
+        }
+
+        Ok(LockDrift::Stale {
+            only_in_lock: Self::lines_missing_from(&found, &expected),
+            only_in_book: Self::lines_missing_from(&expected, &found),
+        })
     }
-    if items.len() > SHOWN {
-        writeln!(
-            f,
-            "              {:<12} … and {} more",
-            "",
-            items.len() - SHOWN
-        )?;
+
+    /// Non-blank lines of `a` that do not appear anywhere in `b`.
+    ///
+    /// A line-set difference rather than a positional diff: the lock is one line
+    /// per step, so "this step's line changed" is the question, and a step moving
+    /// position is already visible in its own `NNN` prefix.
+    fn lines_missing_from(a: &str, b: &str) -> Vec<String> {
+        let theirs: Vec<&str> = b.lines().collect();
+        a.lines()
+            .filter(|l| !l.trim().is_empty())
+            .filter(|l| !theirs.contains(l))
+            .map(str::to_string)
+            .collect()
     }
-    Ok(())
+
+    /// Compare a built repository at `dir` against `plan` and the files its final
+    /// step should leave behind.
+    ///
+    /// `expected` is passed in rather than computed here: the caller already builds
+    /// the final blobs in order to account for `STEPS.md`, and doing it twice would
+    /// be two chances to do it differently.
+    ///
+    /// Tags are read as loose refs from `.git/refs/tags` rather than through `gix`,
+    /// the same choice `bower/tests/determinism.rs` makes and for the same reason —
+    /// a drift report that shares a library with the thing it inspects can share a
+    /// bug with it.
+    ///
+    /// Branches are compared by name, as tags are. A branch that moved is not
+    /// reported: saying so needs the SHA a replay would produce, and `status`
+    /// never replays (EPIC-09 Decision 17).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StatusError`] if the directory exists but cannot be walked.
+    pub fn repo_drift(
+        dir: &Path,
+        plan: &RepoPlan,
+        expected: &Blobs,
+    ) -> Result<RepoDrift, StatusError> {
+        let git = dir.join(".git");
+        if !dir.is_dir() || !git.is_dir() {
+            return Ok(RepoDrift::NeverBuilt);
+        }
+
+        let tags_dir = git.join("refs").join("tags");
+        let found_tags = match Self::loose_refs(&tags_dir) {
+            Ok(t) => t,
+            Err(source) => {
+                return Err(StatusError::Io {
+                    path: tags_dir,
+                    source,
+                });
+            }
+        };
+        if found_tags.is_empty() && git.join("packed-refs").exists() {
+            return Ok(RepoDrift::TagsPacked);
+        }
+
+        let want_tags = Replayer::expected_tags(plan);
+        let missing_tags: Vec<String> = want_tags
+            .iter()
+            .filter(|t| !found_tags.contains(t))
+            .cloned()
+            .collect();
+        let unexpected_tags: Vec<String> = found_tags
+            .iter()
+            .filter(|t| !want_tags.contains(t))
+            .cloned()
+            .collect();
+
+        let heads_dir = git.join("refs").join("heads");
+        let main = BRANCH.trim_start_matches("refs/heads/");
+        let found_branches: Vec<String> = Self::loose_refs(&heads_dir)
+            .map_err(|source| StatusError::Io {
+                path: heads_dir.clone(),
+                source,
+            })?
+            .into_iter()
+            .filter(|b| b != main)
+            .collect();
+        let want_branches = Replayer::expected_branches(plan);
+        let missing_branches: Vec<String> = want_branches
+            .iter()
+            .filter(|b| !found_branches.contains(b))
+            .cloned()
+            .collect();
+        let unexpected_branches: Vec<String> = found_branches
+            .iter()
+            .filter(|b| !want_branches.contains(b))
+            .cloned()
+            .collect();
+
+        let found_files =
+            Materialize::read_dir_recursive(dir).map_err(|source| StatusError::Io {
+                path: dir.to_path_buf(),
+                source,
+            })?;
+
+        let mut missing_files = Vec::new();
+        let mut differing_files = Vec::new();
+        for (path, (bytes, _)) in expected {
+            match found_files.get(path) {
+                None => missing_files.push(path.clone()),
+                Some((found, _)) if found != bytes => differing_files.push(path.clone()),
+                Some(_) => {}
+            }
+        }
+        let unexpected_files: Vec<String> = found_files
+            .keys()
+            // `.git` is the repository, not its content.
+            .filter(|p| !p.starts_with(".git/"))
+            .filter(|p| !expected.contains_key(*p))
+            .cloned()
+            .collect();
+
+        if missing_tags.is_empty()
+            && unexpected_tags.is_empty()
+            && missing_branches.is_empty()
+            && unexpected_branches.is_empty()
+            && differing_files.is_empty()
+            && missing_files.is_empty()
+            && unexpected_files.is_empty()
+        {
+            return Ok(RepoDrift::InSync);
+        }
+
+        Ok(RepoDrift::Stale {
+            missing_tags,
+            unexpected_tags,
+            missing_branches,
+            unexpected_branches,
+            differing_files,
+            missing_files,
+            unexpected_files,
+        })
+    }
+
+    /// Loose ref names under `dir`, recursively — a tag may be `release/1.0` and a
+    /// branch `try/lookup-table`, which git stores as nested paths.
+    fn loose_refs(dir: &Path) -> std::io::Result<Vec<String>> {
+        if !dir.is_dir() {
+            return Ok(Vec::new());
+        }
+        let mut out = Vec::new();
+        let mut stack = vec![(dir.to_path_buf(), String::new())];
+        while let Some((path, prefix)) = stack.pop() {
+            for entry in std::fs::read_dir(&path)? {
+                let entry = entry?;
+                let name = entry.file_name().to_string_lossy().into_owned();
+                let full = if prefix.is_empty() {
+                    name.clone()
+                } else {
+                    format!("{prefix}/{name}")
+                };
+                if entry.path().is_dir() {
+                    stack.push((entry.path(), full));
+                } else {
+                    out.push(full);
+                }
+            }
+        }
+        out.sort();
+        Ok(out)
+    }
+
+    /// Compare the rendered book at `site_dir` against `lock`.
+    #[must_use]
+    pub fn site_drift(
+        site_dir: &Path,
+        book: &str,
+        fingerprint: &str,
+        configured: bool,
+    ) -> SiteDrift {
+        if !configured {
+            return SiteDrift::NotConfigured;
+        }
+        let Ok(text) = std::fs::read_to_string(site_dir.join(".bower-site")) else {
+            return SiteDrift::NeverPublished;
+        };
+        if crate::trailers::Trailers::book_named_in(&text) != Some(book) {
+            return SiteDrift::NeverPublished;
+        }
+        let current = fingerprint.to_string();
+        match crate::publish::Publish::site_plan_digest(&text) {
+            Some(d) if d == current => SiteDrift::InSync {
+                files: Self::count_files(site_dir),
+            },
+            Some(d) => SiteDrift::Stale {
+                rendered_from: d.to_string(),
+                current,
+            },
+            None => SiteDrift::NeverPublished,
+        }
+    }
+
+    fn count_files(dir: &Path) -> usize {
+        let mut n = 0;
+        let mut stack = vec![dir.to_path_buf()];
+        while let Some(d) = stack.pop() {
+            let Ok(entries) = std::fs::read_dir(&d) else {
+                continue;
+            };
+            for e in entries.flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else {
+                    n += 1;
+                }
+            }
+        }
+        n
+    }
+
+    /// Diff-shaped lines, where the marker is one character and the content is the
+    /// point. Padding it into a column would push every line off the screen.
+    fn diff(f: &mut fmt::Formatter<'_>, mark: char, items: &[String]) -> fmt::Result {
+        for item in items.iter().take(SHOWN) {
+            writeln!(f, "              {mark} {item}")?;
+        }
+        if items.len() > SHOWN {
+            writeln!(f, "              {mark} … and {} more", items.len() - SHOWN)?;
+        }
+        Ok(())
+    }
+
+    /// Labelled lines, where the label names the kind of drift.
+    fn list(f: &mut fmt::Formatter<'_>, label: &str, items: &[String]) -> fmt::Result {
+        for item in items.iter().take(SHOWN) {
+            writeln!(f, "              {label:<12} {item}")?;
+        }
+        if items.len() > SHOWN {
+            writeln!(
+                f,
+                "              {:<12} … and {} more",
+                "",
+                items.len() - SHOWN
+            )?;
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -474,51 +488,58 @@ mod status_tests {
     use super::*;
     use bower_core::prelude::{BookPlan, BookSource, Chapter, RepoCatalog};
 
-    fn scratch(case: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("bower-status-{case}"));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
+    struct Fx;
 
-    fn book_plan(expect: &str) -> BookPlan {
-        let text = format!(
-            concat!(
-                "# One\n\n",
-                "<!-- bower repo=\"r\" step=\"first\" file=\"src/lib.rs\" expect=\"{}\" -->\n",
-                "```rust\npub fn f() {{}}\n```\n",
-            ),
-            expect
-        );
-        let book = BookSource::from_chapters(vec![Chapter::new("src/ch01.md", &text)]);
-        BookPlan::resolve(&book, &RepoCatalog::from_names(&["r"])).unwrap()
+    impl Fx {
+        fn scratch(case: &str) -> PathBuf {
+            let dir = std::env::temp_dir().join(format!("bower-status-{case}"));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            dir
+        }
+
+        fn book_plan(expect: &str) -> BookPlan {
+            let text = format!(
+                concat!(
+                    "# One\n\n",
+                    "<!-- bower repo=\"r\" step=\"first\" file=\"src/lib.rs\" expect=\"{}\" -->\n",
+                    "```rust\npub fn f() {{}}\n```\n",
+                ),
+                expect
+            );
+            let book = BookSource::from_chapters(vec![Chapter::new("src/ch01.md", &text)]);
+            BookPlan::resolve(&book, &RepoCatalog::from_names(&["r"])).unwrap()
+        }
     }
 
     #[test]
     fn lock__absent_is_never_planned() {
-        let dir = scratch("absent");
+        let dir = Fx::scratch("absent");
         assert_eq!(
-            lock_drift(&dir, &book_plan("pass")).unwrap(),
+            StatusReport::lock_drift(&dir, &Fx::book_plan("pass")).unwrap(),
             LockDrift::NeverPlanned
         );
     }
 
     #[test]
     fn lock__identical_text_is_in_sync() {
-        let dir = scratch("insync");
-        let p = book_plan("pass");
+        let dir = Fx::scratch("insync");
+        let p = Fx::book_plan("pass");
         std::fs::write(dir.join("bower.lock"), p.lock_text()).unwrap();
-        assert_eq!(lock_drift(&dir, &p).unwrap(), LockDrift::InSync);
+        assert_eq!(
+            StatusReport::lock_drift(&dir, &p).unwrap(),
+            LockDrift::InSync
+        );
     }
 
     #[test]
     fn lock__a_changed_step_shows_both_lines() {
         // A report that says "something changed" without saying what is not a
         // report. Both the stale line and the fresh one must appear.
-        let dir = scratch("stale");
-        std::fs::write(dir.join("bower.lock"), book_plan("pass").lock_text()).unwrap();
+        let dir = Fx::scratch("stale");
+        std::fs::write(dir.join("bower.lock"), Fx::book_plan("pass").lock_text()).unwrap();
 
-        let drift = lock_drift(&dir, &book_plan("test_fail")).unwrap();
+        let drift = StatusReport::lock_drift(&dir, &Fx::book_plan("test_fail")).unwrap();
         let LockDrift::Stale {
             only_in_lock,
             only_in_book,
@@ -541,9 +562,9 @@ mod status_tests {
     fn lock__an_unreadable_lock_is_an_error_not_a_verdict() {
         // A directory where a file should be: reporting "in sync" here would
         // be a lie, and reporting "never planned" would hide a real problem.
-        let dir = scratch("unreadable");
+        let dir = Fx::scratch("unreadable");
         std::fs::create_dir_all(dir.join("bower.lock")).unwrap();
-        assert!(lock_drift(&dir, &book_plan("pass")).is_err());
+        assert!(StatusReport::lock_drift(&dir, &Fx::book_plan("pass")).is_err());
     }
 }
 
@@ -551,88 +572,95 @@ mod status_tests {
 #[allow(non_snake_case, clippy::unwrap_used, clippy::expect_used)]
 mod repo_tests {
     use super::*;
-    use crate::materialize::blobs_of;
-    use crate::replay::expected_branches;
+    use crate::materialize::Materialize;
+    use crate::replay::Replayer;
     use bower_core::prelude::{BookPlan, BookSource, Chapter, Line, RepoCatalog};
 
-    fn scratch(case: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("bower-repodrift-{case}"));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
+    struct Fx;
 
-    fn one_step_plan() -> RepoPlan {
-        let text = concat!(
-            "# One\n\n",
-            "<!-- bower repo=\"r\" step=\"first\" file=\"src/lib.rs\" -->\n",
-            "```rust\npub fn f() {}\n```\n",
-        );
-        let book = BookSource::from_chapters(vec![Chapter::new("src/ch01.md", text)]);
-        BookPlan::resolve(&book, &RepoCatalog::from_names(&["r"]))
-            .unwrap()
-            .repos
-            .remove(0)
-    }
-
-    fn expected_blobs(plan: &RepoPlan) -> Blobs {
-        let last = plan
-            .steps
-            .iter()
-            .rev()
-            .find(|s| s.line == Line::Main)
-            .unwrap();
-        blobs_of(&last.tree)
-    }
-
-    /// A repository shaped like one `bower build` would leave, without running
-    /// git: loose tag files and a working tree.
-    fn fake_repo(case: &str, plan: &RepoPlan, blobs: &Blobs) -> PathBuf {
-        let dir = scratch(case);
-        let tags = dir.join(".git").join("refs").join("tags");
-        std::fs::create_dir_all(&tags).unwrap();
-        for tag in expected_tags(plan) {
-            std::fs::write(tags.join(tag), "0000000\n").unwrap();
+    impl Fx {
+        fn scratch(case: &str) -> PathBuf {
+            let dir = std::env::temp_dir().join(format!("bower-repodrift-{case}"));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            dir
         }
-        for branch in expected_branches(plan) {
-            let head = dir.join(".git").join("refs").join("heads").join(&branch);
-            std::fs::create_dir_all(head.parent().unwrap()).unwrap();
-            std::fs::write(head, "0000000\n").unwrap();
-        }
-        crate::materialize::write_files(&dir, blobs).unwrap();
-        dir
-    }
 
-    fn branch_plan() -> RepoPlan {
-        let text = concat!(
-            "<!-- bower repo=\"r\" step=\"base\" file=\"src/lib.rs\" -->\n```rust\npub fn f() {}\n```\n",
-            "<!-- bower repo=\"r\" step=\"side\" branch=\"try/side\" file=\"src/side.rs\" -->\n```rust\npub fn g() {}\n```\n",
-        );
-        let book = BookSource::from_chapters(vec![Chapter::new("src/ch01.md", text)]);
-        BookPlan::resolve(&book, &RepoCatalog::from_names(&["r"]))
-            .unwrap()
-            .repos
-            .remove(0)
+        fn one_step_plan() -> RepoPlan {
+            let text = concat!(
+                "# One\n\n",
+                "<!-- bower repo=\"r\" step=\"first\" file=\"src/lib.rs\" -->\n",
+                "```rust\npub fn f() {}\n```\n",
+            );
+            let book = BookSource::from_chapters(vec![Chapter::new("src/ch01.md", text)]);
+            BookPlan::resolve(&book, &RepoCatalog::from_names(&["r"]))
+                .unwrap()
+                .repos
+                .remove(0)
+        }
+
+        fn expected_blobs(plan: &RepoPlan) -> Blobs {
+            let last = plan
+                .steps
+                .iter()
+                .rev()
+                .find(|s| s.line == Line::Main)
+                .unwrap();
+            Materialize::blobs_of(&last.tree)
+        }
+
+        /// A repository shaped like one `bower build` would leave, without running
+        /// git: loose tag files and a working tree.
+        fn fake_repo(case: &str, plan: &RepoPlan, blobs: &Blobs) -> PathBuf {
+            let dir = Self::scratch(case);
+            let tags = dir.join(".git").join("refs").join("tags");
+            std::fs::create_dir_all(&tags).unwrap();
+            for tag in Replayer::expected_tags(plan) {
+                std::fs::write(tags.join(tag), "0000000\n").unwrap();
+            }
+            for branch in Replayer::expected_branches(plan) {
+                let head = dir.join(".git").join("refs").join("heads").join(&branch);
+                std::fs::create_dir_all(head.parent().unwrap()).unwrap();
+                std::fs::write(head, "0000000\n").unwrap();
+            }
+            crate::materialize::Materialize::write_files(&dir, blobs).unwrap();
+            dir
+        }
+
+        fn branch_plan() -> RepoPlan {
+            let text = concat!(
+                "<!-- bower repo=\"r\" step=\"base\" file=\"src/lib.rs\" -->\n```rust\npub fn f() {}\n```\n",
+                "<!-- bower repo=\"r\" step=\"side\" branch=\"try/side\" file=\"src/side.rs\" -->\n```rust\npub fn g() {}\n```\n",
+            );
+            let book = BookSource::from_chapters(vec![Chapter::new("src/ch01.md", text)]);
+            BookPlan::resolve(&book, &RepoCatalog::from_names(&["r"]))
+                .unwrap()
+                .repos
+                .remove(0)
+        }
     }
 
     #[test]
     fn repo__a_matching_repo_with_branches_is_in_sync() {
-        let p = branch_plan();
-        let blobs = expected_blobs(&p);
-        let dir = fake_repo("branches-insync", &p, &blobs);
-        assert_eq!(repo_drift(&dir, &p, &blobs).unwrap(), RepoDrift::InSync);
+        let p = Fx::branch_plan();
+        let blobs = Fx::expected_blobs(&p);
+        let dir = Fx::fake_repo("branches-insync", &p, &blobs);
+        assert_eq!(
+            StatusReport::repo_drift(&dir, &p, &blobs).unwrap(),
+            RepoDrift::InSync
+        );
     }
 
     #[test]
     fn status__reports_a_missing_branch_ref() {
-        let p = branch_plan();
-        let blobs = expected_blobs(&p);
-        let dir = fake_repo("missbranch", &p, &blobs);
+        let p = Fx::branch_plan();
+        let blobs = Fx::expected_blobs(&p);
+        let dir = Fx::fake_repo("missbranch", &p, &blobs);
         std::fs::remove_file(dir.join(".git/refs/heads/try/side")).unwrap();
 
         let RepoDrift::Stale {
             missing_branches, ..
-        } = repo_drift(&dir, &p, &blobs).unwrap()
+        } = StatusReport::repo_drift(&dir, &p, &blobs).unwrap()
         else {
             panic!("expected Stale");
         };
@@ -641,16 +669,16 @@ mod repo_tests {
 
     #[test]
     fn status__names_a_branch_the_plan_does_not_have() {
-        let p = one_step_plan();
-        let blobs = expected_blobs(&p);
-        let dir = fake_repo("strayhead", &p, &blobs);
+        let p = Fx::one_step_plan();
+        let blobs = Fx::expected_blobs(&p);
+        let dir = Fx::fake_repo("strayhead", &p, &blobs);
         std::fs::create_dir_all(dir.join(".git/refs/heads")).unwrap();
         std::fs::write(dir.join(".git/refs/heads/stray"), "0\n").unwrap();
 
         let RepoDrift::Stale {
             unexpected_branches,
             ..
-        } = repo_drift(&dir, &p, &blobs).unwrap()
+        } = StatusReport::repo_drift(&dir, &p, &blobs).unwrap()
         else {
             panic!("expected Stale");
         };
@@ -659,47 +687,57 @@ mod repo_tests {
 
     #[test]
     fn status__main_is_not_an_unexpected_branch() {
-        let p = one_step_plan();
-        let blobs = expected_blobs(&p);
-        let dir = fake_repo("mainhead", &p, &blobs);
+        let p = Fx::one_step_plan();
+        let blobs = Fx::expected_blobs(&p);
+        let dir = Fx::fake_repo("mainhead", &p, &blobs);
         std::fs::create_dir_all(dir.join(".git/refs/heads")).unwrap();
         std::fs::write(dir.join(".git/refs/heads/main"), "0\n").unwrap();
-        assert_eq!(repo_drift(&dir, &p, &blobs).unwrap(), RepoDrift::InSync);
+        assert_eq!(
+            StatusReport::repo_drift(&dir, &p, &blobs).unwrap(),
+            RepoDrift::InSync
+        );
     }
 
     #[test]
     fn repo__missing_directory_is_never_built() {
-        let p = one_step_plan();
-        let drift = repo_drift(Path::new("/nonexistent-repo"), &p, &expected_blobs(&p)).unwrap();
+        let p = Fx::one_step_plan();
+        let drift =
+            StatusReport::repo_drift(Path::new("/nonexistent-repo"), &p, &Fx::expected_blobs(&p))
+                .unwrap();
         assert_eq!(drift, RepoDrift::NeverBuilt);
     }
 
     #[test]
     fn repo__directory_without_git_is_never_built() {
-        let dir = scratch("nogit");
-        let p = one_step_plan();
+        let dir = Fx::scratch("nogit");
+        let p = Fx::one_step_plan();
         assert_eq!(
-            repo_drift(&dir, &p, &expected_blobs(&p)).unwrap(),
+            StatusReport::repo_drift(&dir, &p, &Fx::expected_blobs(&p)).unwrap(),
             RepoDrift::NeverBuilt
         );
     }
 
     #[test]
     fn repo__a_matching_repo_is_in_sync() {
-        let p = one_step_plan();
-        let blobs = expected_blobs(&p);
-        let dir = fake_repo("insync", &p, &blobs);
-        assert_eq!(repo_drift(&dir, &p, &blobs).unwrap(), RepoDrift::InSync);
+        let p = Fx::one_step_plan();
+        let blobs = Fx::expected_blobs(&p);
+        let dir = Fx::fake_repo("insync", &p, &blobs);
+        assert_eq!(
+            StatusReport::repo_drift(&dir, &p, &blobs).unwrap(),
+            RepoDrift::InSync
+        );
     }
 
     #[test]
     fn repo__missing_tag_is_named() {
-        let p = one_step_plan();
-        let blobs = expected_blobs(&p);
-        let dir = fake_repo("misstag", &p, &blobs);
+        let p = Fx::one_step_plan();
+        let blobs = Fx::expected_blobs(&p);
+        let dir = Fx::fake_repo("misstag", &p, &blobs);
         std::fs::remove_file(dir.join(".git/refs/tags/step-001-first")).unwrap();
 
-        let RepoDrift::Stale { missing_tags, .. } = repo_drift(&dir, &p, &blobs).unwrap() else {
+        let RepoDrift::Stale { missing_tags, .. } =
+            StatusReport::repo_drift(&dir, &p, &blobs).unwrap()
+        else {
             panic!("expected Stale");
         };
         assert_eq!(missing_tags, vec!["step-001-first"]);
@@ -707,14 +745,14 @@ mod repo_tests {
 
     #[test]
     fn repo__changed_file_is_named() {
-        let p = one_step_plan();
-        let blobs = expected_blobs(&p);
-        let dir = fake_repo("changed", &p, &blobs);
+        let p = Fx::one_step_plan();
+        let blobs = Fx::expected_blobs(&p);
+        let dir = Fx::fake_repo("changed", &p, &blobs);
         std::fs::write(dir.join("src/lib.rs"), "pub fn tampered() {}\n").unwrap();
 
         let RepoDrift::Stale {
             differing_files, ..
-        } = repo_drift(&dir, &p, &blobs).unwrap()
+        } = StatusReport::repo_drift(&dir, &p, &blobs).unwrap()
         else {
             panic!("expected Stale");
         };
@@ -723,14 +761,14 @@ mod repo_tests {
 
     #[test]
     fn repo__unexpected_file_is_named() {
-        let p = one_step_plan();
-        let blobs = expected_blobs(&p);
-        let dir = fake_repo("extra", &p, &blobs);
+        let p = Fx::one_step_plan();
+        let blobs = Fx::expected_blobs(&p);
+        let dir = Fx::fake_repo("extra", &p, &blobs);
         std::fs::write(dir.join("STOWAWAY.md"), "not from the book\n").unwrap();
 
         let RepoDrift::Stale {
             unexpected_files, ..
-        } = repo_drift(&dir, &p, &blobs).unwrap()
+        } = StatusReport::repo_drift(&dir, &p, &blobs).unwrap()
         else {
             panic!("expected Stale");
         };
@@ -739,12 +777,14 @@ mod repo_tests {
 
     #[test]
     fn repo__missing_file_is_named() {
-        let p = one_step_plan();
-        let blobs = expected_blobs(&p);
-        let dir = fake_repo("deleted", &p, &blobs);
+        let p = Fx::one_step_plan();
+        let blobs = Fx::expected_blobs(&p);
+        let dir = Fx::fake_repo("deleted", &p, &blobs);
         std::fs::remove_file(dir.join("src/lib.rs")).unwrap();
 
-        let RepoDrift::Stale { missing_files, .. } = repo_drift(&dir, &p, &blobs).unwrap() else {
+        let RepoDrift::Stale { missing_files, .. } =
+            StatusReport::repo_drift(&dir, &p, &blobs).unwrap()
+        else {
             panic!("expected Stale");
         };
         assert_eq!(missing_files, vec!["src/lib.rs"]);
@@ -754,31 +794,40 @@ mod repo_tests {
     fn repo__packed_tags_are_admitted_not_guessed() {
         // Every tag would look missing. Saying so is better than a confident
         // wrong answer.
-        let p = one_step_plan();
-        let blobs = expected_blobs(&p);
-        let dir = fake_repo("packed", &p, &blobs);
+        let p = Fx::one_step_plan();
+        let blobs = Fx::expected_blobs(&p);
+        let dir = Fx::fake_repo("packed", &p, &blobs);
         std::fs::remove_dir_all(dir.join(".git/refs/tags")).unwrap();
         std::fs::write(dir.join(".git/packed-refs"), "# pack-refs with: peeled\n").unwrap();
 
-        assert_eq!(repo_drift(&dir, &p, &blobs).unwrap(), RepoDrift::TagsPacked);
+        assert_eq!(
+            StatusReport::repo_drift(&dir, &p, &blobs).unwrap(),
+            RepoDrift::TagsPacked
+        );
     }
 
     #[test]
     fn repo__git_internals_are_not_unexpected_files() {
         // `.git` is the repository, not its content. Counting it as drift
         // would make every built repo report as stale.
-        let p = one_step_plan();
-        let blobs = expected_blobs(&p);
-        let dir = fake_repo("gitdir", &p, &blobs);
+        let p = Fx::one_step_plan();
+        let blobs = Fx::expected_blobs(&p);
+        let dir = Fx::fake_repo("gitdir", &p, &blobs);
         std::fs::write(dir.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
 
-        assert_eq!(repo_drift(&dir, &p, &blobs).unwrap(), RepoDrift::InSync);
+        assert_eq!(
+            StatusReport::repo_drift(&dir, &p, &blobs).unwrap(),
+            RepoDrift::InSync
+        );
     }
 
     #[test]
     fn expected_tags__covers_every_step_and_one_end_tag_per_chapter() {
-        let p = one_step_plan();
-        assert_eq!(expected_tags(&p), vec!["step-001-first", "ch01-end"]);
+        let p = Fx::one_step_plan();
+        assert_eq!(
+            Replayer::expected_tags(&p),
+            vec!["step-001-first", "ch01-end"]
+        );
     }
 }
 
@@ -787,13 +836,17 @@ mod repo_tests {
 mod report_tests {
     use super::*;
 
-    fn report(lock: LockDrift, repo_state: RepoDrift) -> StatusReport {
-        StatusReport {
-            repo: "r".to_string(),
-            steps: 1,
-            lock,
-            repo_state,
-            site: SiteDrift::NotConfigured,
+    struct Fx;
+
+    impl Fx {
+        fn report(lock: LockDrift, repo_state: RepoDrift) -> StatusReport {
+            StatusReport {
+                repo: "r".to_string(),
+                steps: 1,
+                lock,
+                repo_state,
+                site: SiteDrift::NotConfigured,
+            }
         }
     }
 
@@ -802,7 +855,7 @@ mod report_tests {
         // The distinction that makes this usable in CI. Without it every
         // fresh checkout is a red build, and a red build nobody believes is
         // one they mute.
-        let r = report(LockDrift::NeverPlanned, RepoDrift::NeverBuilt);
+        let r = Fx::report(LockDrift::NeverPlanned, RepoDrift::NeverBuilt);
         assert!(!r.has_drift());
         let text = r.to_string();
         assert!(text.contains("never planned"), "{text}");
@@ -812,14 +865,14 @@ mod report_tests {
     #[test]
     fn report__packed_tags_are_not_drift_either() {
         // An admission that a check could not run, not a claim it failed.
-        let r = report(LockDrift::InSync, RepoDrift::TagsPacked);
+        let r = Fx::report(LockDrift::InSync, RepoDrift::TagsPacked);
         assert!(!r.has_drift());
         assert!(r.to_string().contains("cannot check"), "{r}");
     }
 
     #[test]
     fn report__a_stale_lock_is_drift() {
-        let r = report(
+        let r = Fx::report(
             LockDrift::Stale {
                 only_in_lock: vec!["001 a expect=pass".to_string()],
                 only_in_book: vec!["001 a expect=test_fail".to_string()],
@@ -835,7 +888,7 @@ mod report_tests {
 
     #[test]
     fn report__a_stale_repo_is_drift() {
-        let r = report(
+        let r = Fx::report(
             LockDrift::InSync,
             RepoDrift::Stale {
                 missing_tags: vec!["step-001-a".to_string()],
@@ -855,7 +908,7 @@ mod report_tests {
 
     #[test]
     fn report__a_missing_branch_is_named() {
-        let r = report(
+        let r = Fx::report(
             LockDrift::InSync,
             RepoDrift::Stale {
                 missing_tags: vec![],
@@ -875,7 +928,7 @@ mod report_tests {
     fn report__long_lists_are_capped() {
         // A report longer than a screen is a report nobody reads.
         let many: Vec<String> = (0..12).map(|i| format!("file{i}.rs")).collect();
-        let r = report(
+        let r = Fx::report(
             LockDrift::InSync,
             RepoDrift::Stale {
                 missing_tags: vec![],
@@ -897,7 +950,7 @@ mod report_tests {
     fn site__not_configured_is_not_drift() {
         // A book that ships no site must not turn CI red, and must not print a
         // row about something it does not have.
-        let r = report(LockDrift::InSync, RepoDrift::InSync);
+        let r = Fx::report(LockDrift::InSync, RepoDrift::InSync);
         assert!(!r.has_drift());
         assert!(!r.to_string().contains("site"), "{r}");
     }
@@ -905,7 +958,7 @@ mod report_tests {
     #[test]
     fn site__never_published_is_not_drift_either() {
         // Absence is an honest state, the rule EPIC-04 settled.
-        let mut r = report(LockDrift::InSync, RepoDrift::InSync);
+        let mut r = Fx::report(LockDrift::InSync, RepoDrift::InSync);
         r.site = SiteDrift::NeverPublished;
         assert!(!r.has_drift());
         assert!(r.to_string().contains("never published"), "{r}");
@@ -915,7 +968,7 @@ mod report_tests {
     fn site__a_stale_render_is_drift_and_names_the_fix() {
         // The failure this EPIC exists to catch: every link still answers 200
         // while serving last week's chapters.
-        let mut r = report(LockDrift::InSync, RepoDrift::InSync);
+        let mut r = Fx::report(LockDrift::InSync, RepoDrift::InSync);
         r.site = SiteDrift::Stale {
             rendered_from: "aaaa1111".to_string(),
             current: "bbbb2222".to_string(),
@@ -939,21 +992,28 @@ mod report_tests {
         // The marker records a fingerprint; `site_drift` is handed the one the
         // book would produce now, and compares.
         let fp = "0123456789abcdef";
-        crate::publish::write_site_files(&dir, &crate::publish::site_marker("b", fp)).unwrap();
+        crate::publish::Publish::write_site_files(
+            &dir,
+            &crate::publish::Publish::site_marker("b", fp),
+        )
+        .unwrap();
 
         assert!(matches!(
-            site_drift(&dir, "b", fp, true),
+            StatusReport::site_drift(&dir, "b", fp, true),
             SiteDrift::InSync { .. }
         ));
         // A different fingerprint is stale; a different book is not ours at all.
         assert!(matches!(
-            site_drift(&dir, "b", "fedcba9876543210", true),
+            StatusReport::site_drift(&dir, "b", "fedcba9876543210", true),
             SiteDrift::Stale { .. }
         ));
         assert_eq!(
-            site_drift(&dir, "other-book", fp, true),
+            StatusReport::site_drift(&dir, "other-book", fp, true),
             SiteDrift::NeverPublished
         );
-        assert_eq!(site_drift(&dir, "b", fp, false), SiteDrift::NotConfigured);
+        assert_eq!(
+            StatusReport::site_drift(&dir, "b", fp, false),
+            SiteDrift::NotConfigured
+        );
     }
 }
