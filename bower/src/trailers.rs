@@ -197,12 +197,12 @@ fn html_name(chapter: &str) -> String {
 #[allow(non_snake_case, clippy::unwrap_used)]
 mod trailer_tests {
     use super::*;
-    use bower_core::prelude::{RepoCatalog, plan};
+    use bower_core::prelude::{BookPlan, RepoCatalog};
 
     fn sample_plan() -> RepoPlan {
         let f = bower_testkit::fixtures::hello_playbook();
         let catalog = RepoCatalog::from_names(&["hello-playbook"]);
-        plan(&f.book, &catalog)
+        BookPlan::resolve(&f.book, &catalog)
             .unwrap()
             .repos
             .into_iter()
@@ -224,7 +224,7 @@ mod trailer_tests {
                 "<!-- bower repo=\"r\" step=\"fixed\" file=\"a.rs\" op=\"replace\" msg=\"fix: fixed\" -->\n```rust\ny\n```\n",
             ),
         )]);
-        let p = plan(&book, &RepoCatalog::from_names(&["r"])).unwrap();
+        let p = BookPlan::resolve(&book, &RepoCatalog::from_names(&["r"])).unwrap();
         let md = steps_md(p.repo("r").unwrap(), "book", None);
         assert!(
             md.contains(
@@ -241,7 +241,7 @@ mod trailer_tests {
     #[test]
     fn steps_md__marks_branch_and_merge_rows() {
         let f = bower_testkit::fixtures::branch_saga();
-        let p = plan(&f.book, &f.catalog).unwrap();
+        let p = BookPlan::resolve(&f.book, &f.catalog).unwrap();
         let md = steps_md(p.repo("failers").unwrap(), "book", None);
         assert!(
             md.contains("| 002 | `step-002-lookup-table` | test_fail | ch01: try a lookup table instead · on try/lookup-table |"),

@@ -12,7 +12,7 @@ const REPO: &str = "hello-playbook";
 use bower_testkit::fixtures::{HELLO_PLAYBOOK_FINAL_PATHS, HELLO_PLAYBOOK_TAGS};
 fn book_plan() -> BookPlan {
     let f = fixtures::hello_playbook();
-    match plan(&f.book, &f.catalog) {
+    match BookPlan::resolve(&f.book, &f.catalog) {
         Ok(p) => p,
         Err(errs) => panic!("the sample book must plan cleanly:\n{errs}"),
     }

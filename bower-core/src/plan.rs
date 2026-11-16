@@ -1,4 +1,4 @@
-//! The kernel's front door: [`plan`] takes a book and a catalog and
+//! The kernel's front door: [`BookPlan::resolve`] takes a book and a catalog and
 //! returns everything the replay layer, the preprocessor, and the
 //! verifier need — or every error it could find, located.
 
@@ -297,180 +297,6 @@ impl PlannedStep {
     }
 }
 
-/// Resolve a book against a repo catalog: extract, group, order, fold,
-/// and line-map — one pass, all errors collected.
-///
-/// Determinism contract: equal inputs produce an equal [`BookPlan`],
-/// down to every tree byte and line range.
-///
-/// # Errors
-///
-/// Returns every [`crate::BowerError`] found anywhere in the pass; a plan
-/// is only produced when there are none.
-pub fn plan(book: &BookSource, catalog: &RepoCatalog) -> Result<BookPlan, Errors> {
-    let mut errors = Errors::default();
-
-    let (blocks, extract_errors) = Block::extract(book, catalog);
-    errors.extend(extract_errors);
-    let homes = HomeBlock::locate(book, &mut errors);
-
-    let (pr_blocks, rest): (Vec<_>, Vec<_>) = blocks.into_iter().partition(|b| b.pr_block);
-    let (play_blocks, rest): (Vec<_>, Vec<_>) = rest.into_iter().partition(|b| b.play);
-    let (repl_blocks, rest): (Vec<_>, Vec<_>) = rest.into_iter().partition(|b| b.repl.is_some());
-    let (output_blocks, rest): (Vec<_>, Vec<_>) =
-        rest.into_iter().partition(|b| b.output.is_some());
-    let (exercise_blocks, code_blocks): (Vec<_>, Vec<_>) =
-        rest.into_iter().partition(|b| b.exercise_block);
-
-    let steps = step::group(code_blocks, &mut errors);
-
-    let mut repos = Vec::new();
-    for (name, spec) in &catalog.0 {
-        let mine: Vec<Step> = steps.iter().filter(|s| &s.repo == name).cloned().collect();
-        if mine.is_empty() {
-            continue;
-        }
-        let ordered = step::order(name, mine, &mut errors);
-
-        let mut fold = Fold::new(&book.assets);
-        let mut planned = Vec::new();
-        for (i, s) in ordered.iter().enumerate() {
-            let seq = i + 1;
-            let folded = fold.step(seq, s, &mut errors);
-            let materialized = folded.tree.materialized(spec.keep_region_markers);
-
-            let mut displays = Vec::new();
-            for b in &s.blocks {
-                if matches!(b.op, Op::Prose | Op::Delete | Op::Copy) {
-                    continue;
-                }
-                // One display per fence (EPIC-24): a block written in parts
-                // gets a header and a line range for each, anchored in order
-                // so a short part cannot bind to an earlier match.
-                let fences = b.fences();
-                let count = fences.len();
-                let mut floor = 0;
-                for (k, fence) in fences.iter().enumerate() {
-                    let mut d = display::analyze(fence, &mut errors);
-                    d.resolve_ranges_from(
-                        &materialized,
-                        spec.keep_region_markers,
-                        &s.id.0,
-                        floor,
-                        &mut errors,
-                    );
-                    floor = d
-                        .ranges
-                        .iter()
-                        .flatten()
-                        .map(|r| r.end)
-                        .max()
-                        .unwrap_or(floor);
-                    if !b.parts.is_empty() {
-                        d.part = Some((k + 1, count));
-                    }
-                    displays.push(d);
-                }
-            }
-
-            planned.push(PlannedStep {
-                seq,
-                id: s.id.clone(),
-                msg: s.msg.clone(),
-                expect: s.expect,
-                anchor: s.anchor.clone(),
-                files: s.files(),
-                tree: materialized,
-                displays,
-                play_cells: Vec::new(),
-                exercise: None,
-                outputs: Vec::new(),
-                repls: Vec::new(),
-                line: folded.line,
-                parents: folded.parents,
-                merges: folded.merges,
-            });
-        }
-        let mut branches = fold.finish();
-        branch::bind_prs(&mut branches, &ordered, &pr_blocks, name, &mut errors);
-        check_branch_refs(&branches, &planned, &mut errors);
-
-        let index = StepIndex::new(&ordered, &planned);
-        bind_play_cells(&play_blocks, name, &index, &mut planned, &mut errors);
-        ReplCell::bind_all(&repl_blocks, name, &index, &mut planned, &mut errors);
-        bind_exercises(
-            &exercise_blocks,
-            name,
-            &ordered,
-            &index,
-            &mut planned,
-            &mut errors,
-        );
-        bind_outputs(&output_blocks, name, &index, &mut planned, &mut errors);
-
-        repos.push(RepoPlan {
-            repo: name.clone(),
-            steps: planned,
-            branches,
-            show_region_markers: spec.show_region_markers,
-        });
-    }
-
-    if errors.is_empty() {
-        Ok(BookPlan { repos, homes })
-    } else {
-        Err(errors)
-    }
-}
-
-/// Refuse a repo's branches that would collide once they are git refs
-/// (EPIC-09): one a `/`-prefix of another (`refs/heads/a` is a file where
-/// `refs/heads/a/b` needs a directory), or two that are equal ignoring ASCII
-/// case but not identical (a case-insensitive filesystem resolves both to one
-/// ref). `branch_name_problem` already refuses anything under `main/` or
-/// spelled like `main`, so this only ever compares branch to branch.
-///
-/// Reported once per colliding pair, at the branch whose first step comes
-/// later in plan order — the earlier branch is the one already there.
-fn check_branch_refs(branches: &[BranchSummary], planned: &[PlannedStep], errors: &mut Errors) {
-    let first_step = |name: &str| -> Option<&PlannedStep> {
-        planned
-            .iter()
-            .filter(|s| s.line == Line::Branch(name.to_string()))
-            .min_by_key(|s| s.seq)
-    };
-    for (i, a) in branches.iter().enumerate() {
-        for b in &branches[..i] {
-            // Lowercased: a case-insensitive filesystem resolves `Try/` and
-            // `try/` to the same directory, so the prefix test must compare
-            // names the way the filesystem would, not byte-for-byte.
-            let la = a.name.to_ascii_lowercase();
-            let lb = b.name.to_ascii_lowercase();
-            let collides = la.starts_with(&format!("{lb}/"))
-                || lb.starts_with(&format!("{la}/"))
-                || (la == lb && a.name != b.name);
-            if !collides {
-                continue;
-            }
-            // The later branch in plan order is the one that collides with
-            // what was already there.
-            let (later, other) = match (first_step(&a.name), first_step(&b.name)) {
-                (Some(sa), Some(sb)) if sb.seq < sa.seq => (a, b),
-                (Some(_), Some(_)) => (b, a),
-                _ => (a, b),
-            };
-            let Some(step) = first_step(&later.name) else {
-                continue;
-            };
-            errors.push(BowerError::InvalidBranchName {
-                loc: step.anchor.clone(),
-                name: later.name.clone(),
-                reason: format!("it collides with branch `{}` as a git ref", other.name),
-            });
-        }
-    }
-}
-
 /// Where a non-tree block (a play cell, a block-form exercise) attaches: step
 /// ids, and the document position of every code block, for the two binding
 /// rules of spec § 15.1 — an explicit `step=`, else the nearest preceding
@@ -525,285 +351,491 @@ impl StepIndex {
     }
 }
 
-/// Attach each play block of `repo` to its step: the explicit `step=` when
-/// given, else the step containing the nearest preceding code block of the
-/// same repo in document order — you play with what you just built.
-fn bind_play_cells(
-    play_blocks: &[Block],
-    repo: &RepoName,
-    index: &StepIndex,
-    planned: &mut [PlannedStep],
-    errors: &mut Errors,
-) {
-    for p in play_blocks.iter().filter(|p| &p.repo == repo) {
-        match index.locate(p.step.as_deref(), p.seq_in_book) {
-            Ok(idx) => planned[idx].play_cells.push(PlayCell {
-                loc: p.loc.clone(),
-                info: p.content.info.clone(),
-                lines: p.content.lines.clone(),
-            }),
-            Err(Unbindable::UnknownStep(step)) => errors.push(BowerError::PlayCellUnknownStep {
-                loc: p.loc.clone(),
-                step,
-            }),
-            Err(Unbindable::NoPrecedingStep) => {
-                errors.push(BowerError::PlayCellUnbound { loc: p.loc.clone() });
+impl BookPlan {
+    /// Resolve a book against a repo catalog: extract, group, order, fold,
+    /// and line-map — one pass, all errors collected.
+    ///
+    /// Determinism contract: equal inputs produce an equal [`BookPlan`],
+    /// down to every tree byte and line range.
+    ///
+    /// # Errors
+    ///
+    /// Returns every [`crate::BowerError`] found anywhere in the pass; a plan
+    /// is only produced when there are none.
+    pub fn resolve(book: &BookSource, catalog: &RepoCatalog) -> Result<BookPlan, Errors> {
+        let mut errors = Errors::default();
+
+        let (blocks, extract_errors) = Block::extract(book, catalog);
+        errors.extend(extract_errors);
+        let homes = HomeBlock::locate(book, &mut errors);
+
+        let (pr_blocks, rest): (Vec<_>, Vec<_>) = blocks.into_iter().partition(|b| b.pr_block);
+        let (play_blocks, rest): (Vec<_>, Vec<_>) = rest.into_iter().partition(|b| b.play);
+        let (repl_blocks, rest): (Vec<_>, Vec<_>) =
+            rest.into_iter().partition(|b| b.repl.is_some());
+        let (output_blocks, rest): (Vec<_>, Vec<_>) =
+            rest.into_iter().partition(|b| b.output.is_some());
+        let (exercise_blocks, code_blocks): (Vec<_>, Vec<_>) =
+            rest.into_iter().partition(|b| b.exercise_block);
+
+        let steps = step::group(code_blocks, &mut errors);
+
+        let mut repos = Vec::new();
+        for (name, spec) in &catalog.0 {
+            let mine: Vec<Step> = steps.iter().filter(|s| &s.repo == name).cloned().collect();
+            if mine.is_empty() {
+                continue;
             }
-        }
-    }
-}
+            let ordered = step::order(name, mine, &mut errors);
 
-/// Attach every exercise of `repo` to its step, in document order so a
-/// duplicate is reported at the second one. Key forms ride on their own
-/// step's blocks; block forms bind exactly as play cells do. The answer is
-/// the next step on the exercise's line (EPIC-09 Decision 11), so the last
-/// step of a line cannot carry one.
-fn bind_exercises(
-    exercise_blocks: &[Block],
-    repo: &RepoName,
-    ordered: &[Step],
-    index: &StepIndex,
-    planned: &mut [PlannedStep],
-    errors: &mut Errors,
-) {
-    // (document position, declaring block, form, bound step index)
-    let mut found: Vec<(usize, &Block, ExerciseForm, Option<usize>)> = Vec::new();
+            let mut fold = Fold::new(&book.assets);
+            let mut planned = Vec::new();
+            for (i, s) in ordered.iter().enumerate() {
+                let seq = i + 1;
+                let folded = fold.step(seq, s, &mut errors);
+                let materialized = folded.tree.materialized(spec.keep_region_markers);
 
-    for (idx, s) in ordered.iter().enumerate() {
-        for b in s.blocks.iter().filter(|b| b.exercise.is_some()) {
-            found.push((b.seq_in_book, b, ExerciseForm::Key, Some(idx)));
-        }
-    }
-    for b in exercise_blocks.iter().filter(|b| &b.repo == repo) {
-        let target = match index.locate(b.step.as_deref(), b.seq_in_book) {
-            Ok(idx) => Some(idx),
-            Err(Unbindable::UnknownStep(step)) => {
-                errors.push(BowerError::ExerciseUnknownStep {
-                    loc: b.loc.clone(),
-                    step,
+                let displays =
+                    Self::displays(s, &materialized, spec.keep_region_markers, &mut errors);
+
+                planned.push(PlannedStep {
+                    seq,
+                    id: s.id.clone(),
+                    msg: s.msg.clone(),
+                    expect: s.expect,
+                    anchor: s.anchor.clone(),
+                    files: s.files(),
+                    tree: materialized,
+                    displays,
+                    play_cells: Vec::new(),
+                    exercise: None,
+                    outputs: Vec::new(),
+                    repls: Vec::new(),
+                    line: folded.line,
+                    parents: folded.parents,
+                    merges: folded.merges,
                 });
-                None
             }
-            Err(Unbindable::NoPrecedingStep) => {
-                errors.push(BowerError::ExerciseUnbound { loc: b.loc.clone() });
-                None
-            }
-        };
-        found.push((b.seq_in_book, b, ExerciseForm::Block, target));
-    }
-    found.sort_by_key(|(pos, ..)| *pos);
+            let mut branches = fold.finish();
+            branch::bind_prs(&mut branches, &ordered, &pr_blocks, name, &mut errors);
+            Self::check_branch_refs(&branches, &planned, &mut errors);
 
-    for (_, b, form, target) in found {
-        let Some(idx) = target else { continue };
-        let step_id = planned[idx].id.0.clone();
-        if planned[idx].exercise.is_some() {
-            errors.push(BowerError::ExerciseDuplicate {
-                loc: b.loc.clone(),
-                step: step_id,
+            let index = StepIndex::new(&ordered, &planned);
+            Self::bind_play_cells(&play_blocks, name, &index, &mut planned, &mut errors);
+            ReplCell::bind_all(&repl_blocks, name, &index, &mut planned, &mut errors);
+            Self::bind_exercises(
+                &exercise_blocks,
+                name,
+                &ordered,
+                &index,
+                &mut planned,
+                &mut errors,
+            );
+            Self::bind_outputs(&output_blocks, name, &index, &mut planned, &mut errors);
+
+            repos.push(RepoPlan {
+                repo: name.clone(),
+                steps: planned,
+                branches,
+                show_region_markers: spec.show_region_markers,
             });
-            continue;
         }
-        let Some(answer) = next_on_line(planned, idx).map(|s| s.id.clone()) else {
-            errors.push(BowerError::ExerciseWithoutAnswer {
-                loc: b.loc.clone(),
-                step: step_id,
-            });
-            continue;
-        };
-        let at = match form {
-            ExerciseForm::Block => b.loc.clone(),
-            ExerciseForm::Key => ordered[idx]
-                .blocks
+
+        if errors.is_empty() {
+            Ok(BookPlan { repos, homes })
+        } else {
+            Err(errors)
+        }
+    }
+
+    /// One display per fence of every block of `s` that prints one, its
+    /// line ranges resolved against `tree`, the step's materialized tree.
+    fn displays(
+        s: &Step,
+        tree: &TreeState,
+        keep_region_markers: bool,
+        errors: &mut Errors,
+    ) -> Vec<BlockDisplay> {
+        let mut displays = Vec::new();
+        for b in &s.blocks {
+            if matches!(b.op, Op::Prose | Op::Delete | Op::Copy) {
+                continue;
+            }
+            // One display per fence (EPIC-24): a block written in parts
+            // gets a header and a line range for each, anchored in order
+            // so a short part cannot bind to an earlier match.
+            let fences = b.fences();
+            let count = fences.len();
+            let mut floor = 0;
+            for (k, fence) in fences.iter().enumerate() {
+                let mut d = display::analyze(fence, errors);
+                d.resolve_ranges_from(tree, keep_region_markers, &s.id.0, floor, errors);
+                floor = d
+                    .ranges
+                    .iter()
+                    .flatten()
+                    .map(|r| r.end)
+                    .max()
+                    .unwrap_or(floor);
+                if !b.parts.is_empty() {
+                    d.part = Some((k + 1, count));
+                }
+                displays.push(d);
+            }
+        }
+        displays
+    }
+
+    /// Refuse a repo's branches that would collide once they are git refs
+    /// (EPIC-09): one a `/`-prefix of another (`refs/heads/a` is a file where
+    /// `refs/heads/a/b` needs a directory), or two that are equal ignoring ASCII
+    /// case but not identical (a case-insensitive filesystem resolves both to one
+    /// ref). `branch_name_problem` already refuses anything under `main/` or
+    /// spelled like `main`, so this only ever compares branch to branch.
+    ///
+    /// Reported once per colliding pair, at the branch whose first step comes
+    /// later in plan order — the earlier branch is the one already there.
+    fn check_branch_refs(branches: &[BranchSummary], planned: &[PlannedStep], errors: &mut Errors) {
+        let first_step = |name: &str| -> Option<&PlannedStep> {
+            planned
                 .iter()
-                .max_by_key(|x| x.seq_in_book)
-                .map_or_else(|| b.loc.clone(), |x| x.end_loc().clone()),
+                .filter(|s| s.line == Line::Branch(name.to_string()))
+                .min_by_key(|s| s.seq)
         };
-        planned[idx].exercise = Some(Exercise {
-            loc: b.loc.clone(),
-            form,
-            at,
-            task: b.exercise.clone().unwrap_or_default(),
-            detail: match form {
-                ExerciseForm::Block => b.content.lines.clone(),
-                ExerciseForm::Key => Vec::new(),
-            },
-            answer,
-        });
+        for (i, a) in branches.iter().enumerate() {
+            for b in &branches[..i] {
+                // Lowercased: a case-insensitive filesystem resolves `Try/` and
+                // `try/` to the same directory, so the prefix test must compare
+                // names the way the filesystem would, not byte-for-byte.
+                let la = a.name.to_ascii_lowercase();
+                let lb = b.name.to_ascii_lowercase();
+                let collides = la.starts_with(&format!("{lb}/"))
+                    || lb.starts_with(&format!("{la}/"))
+                    || (la == lb && a.name != b.name);
+                if !collides {
+                    continue;
+                }
+                // The later branch in plan order is the one that collides with
+                // what was already there.
+                let (later, other) = match (first_step(&a.name), first_step(&b.name)) {
+                    (Some(sa), Some(sb)) if sb.seq < sa.seq => (a, b),
+                    (Some(_), Some(_)) => (b, a),
+                    _ => (a, b),
+                };
+                let Some(step) = first_step(&later.name) else {
+                    continue;
+                };
+                errors.push(BowerError::InvalidBranchName {
+                    loc: step.anchor.clone(),
+                    name: later.name.clone(),
+                    reason: format!("it collides with branch `{}` as a git ref", other.name),
+                });
+            }
+        }
     }
-}
 
-/// The step that answers an exercise on `planned[idx]` (EPIC-09 Decision 11):
-/// the next step on the same line — or, for a branch's head, the step that
-/// merges it. An unmerged head has none.
-fn next_on_line(planned: &[PlannedStep], idx: usize) -> Option<&PlannedStep> {
-    let here = planned.get(idx)?;
-    planned.get(idx + 1..)?.iter().find(|s| {
-        s.line == here.line
-            || matches!(&here.line, Line::Branch(b) if s.merges.as_deref() == Some(b.as_str()))
-    })
-}
+    /// Attach each play block of `repo` to its step: the explicit `step=` when
+    /// given, else the step containing the nearest preceding code block of the
+    /// same repo in document order — you play with what you just built.
+    fn bind_play_cells(
+        play_blocks: &[Block],
+        repo: &RepoName,
+        index: &StepIndex,
+        planned: &mut [PlannedStep],
+        errors: &mut Errors,
+    ) {
+        for p in play_blocks.iter().filter(|p| &p.repo == repo) {
+            match index.locate(p.step.as_deref(), p.seq_in_book) {
+                Ok(idx) => planned[idx].play_cells.push(PlayCell {
+                    loc: p.loc.clone(),
+                    info: p.content.info.clone(),
+                    lines: p.content.lines.clone(),
+                }),
+                Err(Unbindable::UnknownStep(step)) => {
+                    errors.push(BowerError::PlayCellUnknownStep {
+                        loc: p.loc.clone(),
+                        step,
+                    });
+                }
+                Err(Unbindable::NoPrecedingStep) => {
+                    errors.push(BowerError::PlayCellUnbound { loc: p.loc.clone() });
+                }
+            }
+        }
+    }
 
-/// Attach every output block of `repo` to its step, with the play-cell rule:
-/// an explicit `step=`, else the nearest preceding code block. Blocks arrive in
-/// document order, so a duplicate — the same capture, and for `run` the same
-/// command — is reported at the second one. A capture the verifier would never
-/// run at that step is refused here, at plan time: a fence nothing could fill
-/// is a typo.
-fn bind_outputs(
-    output_blocks: &[Block],
-    repo: &RepoName,
-    index: &StepIndex,
-    planned: &mut [PlannedStep],
-    errors: &mut Errors,
-) {
-    for b in output_blocks.iter().filter(|b| &b.repo == repo) {
-        let Some(capture) = b.output else { continue };
-        let idx = match index.locate(b.step.as_deref(), b.seq_in_book) {
-            Ok(idx) => idx,
-            Err(Unbindable::UnknownStep(step)) => {
-                errors.push(BowerError::OutputUnknownStep {
+    /// Attach every exercise of `repo` to its step, in document order so a
+    /// duplicate is reported at the second one. Key forms ride on their own
+    /// step's blocks; block forms bind exactly as play cells do. The answer is
+    /// the next step on the exercise's line (EPIC-09 Decision 11), so the last
+    /// step of a line cannot carry one.
+    fn bind_exercises(
+        exercise_blocks: &[Block],
+        repo: &RepoName,
+        ordered: &[Step],
+        index: &StepIndex,
+        planned: &mut [PlannedStep],
+        errors: &mut Errors,
+    ) {
+        // (document position, declaring block, form, bound step index)
+        let mut found: Vec<(usize, &Block, ExerciseForm, Option<usize>)> = Vec::new();
+
+        for (idx, s) in ordered.iter().enumerate() {
+            for b in s.blocks.iter().filter(|b| b.exercise.is_some()) {
+                found.push((b.seq_in_book, b, ExerciseForm::Key, Some(idx)));
+            }
+        }
+        for b in exercise_blocks.iter().filter(|b| &b.repo == repo) {
+            let target = match index.locate(b.step.as_deref(), b.seq_in_book) {
+                Ok(idx) => Some(idx),
+                Err(Unbindable::UnknownStep(step)) => {
+                    errors.push(BowerError::ExerciseUnknownStep {
+                        loc: b.loc.clone(),
+                        step,
+                    });
+                    None
+                }
+                Err(Unbindable::NoPrecedingStep) => {
+                    errors.push(BowerError::ExerciseUnbound { loc: b.loc.clone() });
+                    None
+                }
+            };
+            found.push((b.seq_in_book, b, ExerciseForm::Block, target));
+        }
+        found.sort_by_key(|(pos, ..)| *pos);
+
+        for (_, b, form, target) in found {
+            let Some(idx) = target else { continue };
+            let step_id = planned[idx].id.0.clone();
+            if planned[idx].exercise.is_some() {
+                errors.push(BowerError::ExerciseDuplicate {
                     loc: b.loc.clone(),
-                    step,
+                    step: step_id,
                 });
                 continue;
             }
-            Err(Unbindable::NoPrecedingStep) => {
-                errors.push(BowerError::OutputUnbound { loc: b.loc.clone() });
+            let Some(answer) = Self::next_on_line(planned, idx).map(|s| s.id.clone()) else {
+                errors.push(BowerError::ExerciseWithoutAnswer {
+                    loc: b.loc.clone(),
+                    step: step_id,
+                });
+                continue;
+            };
+            let at = match form {
+                ExerciseForm::Block => b.loc.clone(),
+                ExerciseForm::Key => ordered[idx]
+                    .blocks
+                    .iter()
+                    .max_by_key(|x| x.seq_in_book)
+                    .map_or_else(|| b.loc.clone(), |x| x.end_loc().clone()),
+            };
+            planned[idx].exercise = Some(Exercise {
+                loc: b.loc.clone(),
+                form,
+                at,
+                task: b.exercise.clone().unwrap_or_default(),
+                detail: match form {
+                    ExerciseForm::Block => b.content.lines.clone(),
+                    ExerciseForm::Key => Vec::new(),
+                },
+                answer,
+            });
+        }
+    }
+
+    /// The step that answers an exercise on `planned[idx]` (EPIC-09 Decision 11):
+    /// the next step on the same line — or, for a branch's head, the step that
+    /// merges it. An unmerged head has none.
+    fn next_on_line(planned: &[PlannedStep], idx: usize) -> Option<&PlannedStep> {
+        let here = planned.get(idx)?;
+        planned.get(idx + 1..)?.iter().find(|s| {
+            s.line == here.line
+                || matches!(&here.line, Line::Branch(b) if s.merges.as_deref() == Some(b.as_str()))
+        })
+    }
+
+    /// Attach every output block of `repo` to its step, with the play-cell rule:
+    /// an explicit `step=`, else the nearest preceding code block. Blocks arrive in
+    /// document order, so a duplicate — the same capture, and for `run` the same
+    /// command — is reported at the second one. A capture the verifier would never
+    /// run at that step is refused here, at plan time: a fence nothing could fill
+    /// is a typo.
+    fn bind_outputs(
+        output_blocks: &[Block],
+        repo: &RepoName,
+        index: &StepIndex,
+        planned: &mut [PlannedStep],
+        errors: &mut Errors,
+    ) {
+        for b in output_blocks.iter().filter(|b| &b.repo == repo) {
+            let Some(capture) = b.output else { continue };
+            let idx = match index.locate(b.step.as_deref(), b.seq_in_book) {
+                Ok(idx) => idx,
+                Err(Unbindable::UnknownStep(step)) => {
+                    errors.push(BowerError::OutputUnknownStep {
+                        loc: b.loc.clone(),
+                        step,
+                    });
+                    continue;
+                }
+                Err(Unbindable::NoPrecedingStep) => {
+                    errors.push(BowerError::OutputUnbound { loc: b.loc.clone() });
+                    continue;
+                }
+            };
+            let step = &mut planned[idx];
+            if !capture.runs_under(step.expect) {
+                errors.push(BowerError::OutputNeverRuns {
+                    loc: b.loc.clone(),
+                    step: step.id.0.clone(),
+                    capture,
+                    expect: step.expect,
+                });
                 continue;
             }
-        };
-        let step = &mut planned[idx];
-        if !capture.runs_under(step.expect) {
-            errors.push(BowerError::OutputNeverRuns {
+            if step
+                .outputs
+                .iter()
+                .any(|o| o.capture == capture && o.run == b.run)
+            {
+                errors.push(BowerError::OutputDuplicate {
+                    loc: b.loc.clone(),
+                    step: step.id.0.clone(),
+                    capture,
+                    run: b.run.clone(),
+                });
+                continue;
+            }
+            step.outputs.push(CapturedOutput {
                 loc: b.loc.clone(),
-                step: step.id.0.clone(),
-                capture,
-                expect: step.expect,
-            });
-            continue;
-        }
-        if step
-            .outputs
-            .iter()
-            .any(|o| o.capture == capture && o.run == b.run)
-        {
-            errors.push(BowerError::OutputDuplicate {
-                loc: b.loc.clone(),
-                step: step.id.0.clone(),
                 capture,
                 run: b.run.clone(),
+                info: b.content.info.clone(),
+                lines: capture::tidy(&b.content.lines),
             });
-            continue;
         }
-        step.outputs.push(CapturedOutput {
-            loc: b.loc.clone(),
-            capture,
-            run: b.run.clone(),
-            info: b.content.info.clone(),
-            lines: capture::tidy(&b.content.lines),
-        });
+    }
+
+    /// Render the plan as `bower.lock` text: the human-readable manifest that
+    /// makes reordering visible in diffs and code review. Pure string out —
+    /// the caller writes the file.
+    #[must_use]
+    pub fn lock_text(&self) -> String {
+        use std::fmt::Write;
+
+        let mut out = String::from("# bower.lock — generated; review, don't edit\n");
+        for repo in &self.repos {
+            let _ = writeln!(out, "\n[{}]", repo.repo);
+            for s in &repo.steps {
+                let _ = writeln!(
+                    out,
+                    "{:03} {} expect={} anchor={} files={}{}{}",
+                    s.seq,
+                    s.id,
+                    s.expect,
+                    s.anchor,
+                    s.files.join(","),
+                    if s.play_cells.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" play={}", s.play_cells.len())
+                    },
+                    PlannedStep::line_suffix(s)
+                );
+                if let Some(x) = &s.exercise {
+                    let _ = writeln!(
+                        out,
+                        "    exercise form={} answer={} task={:?}",
+                        x.form, x.answer, x.task
+                    );
+                    for line in &x.detail {
+                        let _ = writeln!(out, "    | {line}");
+                    }
+                }
+                // Every recorded line, so a rewording shows up in review as a
+                // diff of the lock as well as of the chapter.
+                for o in &s.outputs {
+                    match &o.run {
+                        Some(command) => {
+                            let _ =
+                                writeln!(out, "    output {} {command:?} at={}", o.capture, o.loc);
+                        }
+                        None => {
+                            let _ = writeln!(out, "    output {} at={}", o.capture, o.loc);
+                        }
+                    }
+                    for line in &o.lines {
+                        let _ = writeln!(out, "    > {line}");
+                    }
+                }
+                for r in &s.repls {
+                    let _ = writeln!(out, "    repl {:?} at={}", r.command, r.loc);
+                    for line in &r.lines {
+                        let _ = writeln!(out, "    | {line}");
+                    }
+                }
+            }
+            // Only for a repo that has one: a straight line's lock gains nothing.
+            if !repo.branches.is_empty() {
+                let _ = writeln!(out, "\n[{}.branches]", repo.repo);
+                for b in &repo.branches {
+                    let merged = b
+                        .merged_at
+                        .map_or_else(|| "no".to_string(), |m| format!("{m:03}"));
+                    let pr = b.pr.as_ref().map_or_else(String::new, |p| {
+                        format!(" pr={:?} state={}", p.title, p.state)
+                    });
+                    let _ = writeln!(
+                        out,
+                        "{} from={:03} head={:03} merged={merged}{pr}",
+                        b.name, b.forked_from, b.head
+                    );
+                    // The description, line by line, so a rewording shows up in
+                    // review as a diff of the lock, as an exercise's detail does.
+                    for line in b.pr.iter().flat_map(|p| &p.body) {
+                        let _ = writeln!(out, "    | {line}");
+                    }
+                }
+            }
+        }
+        out
     }
 }
 
-/// Render the plan as `bower.lock` text: the human-readable manifest that
-/// makes reordering visible in diffs and code review. Pure string out —
-/// the caller writes the file.
+impl PlannedStep {
+    /// A step's line in the lock, where it has one to state (EPIC-09 Decision 13):
+    /// a branch step's line and parent, a merge's parents and branch, and nothing
+    /// for a main step — so a straight line's lock is what it always was.
+    fn line_suffix(s: &PlannedStep) -> String {
+        let parents = s
+            .parents
+            .iter()
+            .map(|p| format!("{p:03}"))
+            .collect::<Vec<_>>()
+            .join(",");
+        match (&s.line, &s.merges) {
+            (Line::Branch(b), _) => format!(" line={b} parents={parents}"),
+            (Line::Main, Some(m)) => format!(" parents={parents} merges={m}"),
+            (Line::Main, None) => String::new(),
+        }
+    }
+}
+
+/// Deprecated: kept for one release after the move into [`BookPlan`].
+///
+/// # Errors
+///
+/// As [`BookPlan::resolve`].
+#[deprecated(since = "0.2.2", note = "use `BookPlan::resolve`")]
+pub fn plan(book: &BookSource, catalog: &RepoCatalog) -> Result<BookPlan, Errors> {
+    BookPlan::resolve(book, catalog)
+}
+
+/// Deprecated: kept for one release after the move into [`BookPlan`].
+#[deprecated(since = "0.2.2", note = "use `BookPlan::lock_text`")]
 #[must_use]
 pub fn lock_text(plan: &BookPlan) -> String {
-    use std::fmt::Write;
-
-    let mut out = String::from("# bower.lock — generated; review, don't edit\n");
-    for repo in &plan.repos {
-        let _ = writeln!(out, "\n[{}]", repo.repo);
-        for s in &repo.steps {
-            let _ = writeln!(
-                out,
-                "{:03} {} expect={} anchor={} files={}{}{}",
-                s.seq,
-                s.id,
-                s.expect,
-                s.anchor,
-                s.files.join(","),
-                if s.play_cells.is_empty() {
-                    String::new()
-                } else {
-                    format!(" play={}", s.play_cells.len())
-                },
-                line_suffix(s)
-            );
-            if let Some(x) = &s.exercise {
-                let _ = writeln!(
-                    out,
-                    "    exercise form={} answer={} task={:?}",
-                    x.form, x.answer, x.task
-                );
-                for line in &x.detail {
-                    let _ = writeln!(out, "    | {line}");
-                }
-            }
-            // Every recorded line, so a rewording shows up in review as a
-            // diff of the lock as well as of the chapter.
-            for o in &s.outputs {
-                match &o.run {
-                    Some(command) => {
-                        let _ = writeln!(out, "    output {} {command:?} at={}", o.capture, o.loc);
-                    }
-                    None => {
-                        let _ = writeln!(out, "    output {} at={}", o.capture, o.loc);
-                    }
-                }
-                for line in &o.lines {
-                    let _ = writeln!(out, "    > {line}");
-                }
-            }
-            for r in &s.repls {
-                let _ = writeln!(out, "    repl {:?} at={}", r.command, r.loc);
-                for line in &r.lines {
-                    let _ = writeln!(out, "    | {line}");
-                }
-            }
-        }
-        // Only for a repo that has one: a straight line's lock gains nothing.
-        if !repo.branches.is_empty() {
-            let _ = writeln!(out, "\n[{}.branches]", repo.repo);
-            for b in &repo.branches {
-                let merged = b
-                    .merged_at
-                    .map_or_else(|| "no".to_string(), |m| format!("{m:03}"));
-                let pr = b.pr.as_ref().map_or_else(String::new, |p| {
-                    format!(" pr={:?} state={}", p.title, p.state)
-                });
-                let _ = writeln!(
-                    out,
-                    "{} from={:03} head={:03} merged={merged}{pr}",
-                    b.name, b.forked_from, b.head
-                );
-                // The description, line by line, so a rewording shows up in
-                // review as a diff of the lock, as an exercise's detail does.
-                for line in b.pr.iter().flat_map(|p| &p.body) {
-                    let _ = writeln!(out, "    | {line}");
-                }
-            }
-        }
-    }
-    out
-}
-
-/// A step's line in the lock, where it has one to state (EPIC-09 Decision 13):
-/// a branch step's line and parent, a merge's parents and branch, and nothing
-/// for a main step — so a straight line's lock is what it always was.
-fn line_suffix(s: &PlannedStep) -> String {
-    let parents = s
-        .parents
-        .iter()
-        .map(|p| format!("{p:03}"))
-        .collect::<Vec<_>>()
-        .join(",");
-    match (&s.line, &s.merges) {
-        (Line::Branch(b), _) => format!(" line={b} parents={parents}"),
-        (Line::Main, Some(m)) => format!(" parents={parents} merges={m}"),
-        (Line::Main, None) => String::new(),
-    }
+    plan.lock_text()
 }
 
 #[cfg(test)]
@@ -812,28 +844,78 @@ mod plan_tests {
     use super::*;
     use crate::source::Chapter;
 
-    fn catalog() -> RepoCatalog {
-        RepoCatalog::from_names(&["failers"])
-    }
+    struct Fx;
 
-    fn ranks_chapter() -> Chapter {
-        Chapter::new(
-            "ch01-ranks.md",
-            concat!(
-                "# The Rank enum\n\n",
-                "<!-- bower repo=\"failers\" file=\"src/rank.rs\" step=\"rank-enum\" -->\n",
-                "```rust\n",
-                "pub enum Rank { Ace }\n",
-                "// bower:begin from_char\n",
-                "// bower:end from_char\n",
-                "```\n\n",
-                "## From char\n\n",
-                "<!-- bower repo=\"failers\" file=\"src/rank.rs\" op=\"region\" region=\"from_char\" expect=\"compile_fail\" -->\n",
-                "```rust\n",
-                "impl From<char> for Rank { }\n",
-                "```\n",
-            ),
-        )
+    impl Fx {
+        fn catalog() -> RepoCatalog {
+            RepoCatalog::from_names(&["failers"])
+        }
+
+        fn ranks_chapter() -> Chapter {
+            Chapter::new(
+                "ch01-ranks.md",
+                concat!(
+                    "# The Rank enum\n\n",
+                    "<!-- bower repo=\"failers\" file=\"src/rank.rs\" step=\"rank-enum\" -->\n",
+                    "```rust\n",
+                    "pub enum Rank { Ace }\n",
+                    "// bower:begin from_char\n",
+                    "// bower:end from_char\n",
+                    "```\n\n",
+                    "## From char\n\n",
+                    "<!-- bower repo=\"failers\" file=\"src/rank.rs\" op=\"region\" region=\"from_char\" expect=\"compile_fail\" -->\n",
+                    "```rust\n",
+                    "impl From<char> for Rank { }\n",
+                    "```\n",
+                ),
+            )
+        }
+
+        fn exercise_chapter() -> Chapter {
+            Chapter::new(
+                "ch02-exercise.md",
+                concat!(
+                    "# Broken\n\n",
+                    "<!-- bower repo=\"failers\" file=\"src/lib.rs\" step=\"broken\" expect=\"compile_fail\" exercise=\"Make this compile\" -->\n",
+                    "```rust\nfn x() -> u32 { \"42\" }\n```\n\n",
+                    "<!-- bower repo=\"failers\" file=\"src/lib.rs\" op=\"replace\" step=\"fixed\" -->\n",
+                    "```rust\nfn x() -> u32 { 42 }\n```\n\n",
+                    "<!-- bower repo=\"failers\" exercise=\"Do it without a literal\" -->\n",
+                    "```markdown\nParse it instead.\n\n- `str::parse` is one way.\n```\n\n",
+                    "<!-- bower repo=\"failers\" file=\"src/lib.rs\" op=\"append\" step=\"last\" -->\n",
+                    "```rust\n// the end\n```\n",
+                ),
+            )
+        }
+
+        fn one(text: &str) -> BookSource {
+            BookSource::from_chapters(vec![Chapter::new("ch.md", text)])
+        }
+
+        fn output_chapter() -> Chapter {
+            Chapter::new(
+                "ch03-outputs.md",
+                concat!(
+                    "# Outputs\n\n", // 1-2
+                    "<!-- bower repo=\"failers\" file=\"src/lib.rs\" step=\"broken\" expect=\"compile_fail\" -->\n", // 3
+                    "```rust\nfn x() -> u32 { \"42\" }\n```\n\n", // 4-7
+                    "<!-- bower repo=\"failers\" output=\"check\" -->\n", // 8
+                    "```text\nerror[E0308]: mismatched types   \n[...]\n\n```\n\n", // 9-14
+                    "<!-- bower repo=\"failers\" file=\"src/lib.rs\" op=\"replace\" step=\"fixed\" -->\n", // 15
+                    "```rust\nfn x() -> u32 { 42 }\n```\n\n", // 16-19
+                    "<!-- bower repo=\"failers\" output=\"check\" step=\"fixed\" -->\n", // 20
+                    "```text\n```\n",                         // 21-22
+                ),
+            )
+        }
+
+        fn output_plan() -> BookPlan {
+            BookPlan::resolve(
+                &BookSource::from_chapters(vec![Self::output_chapter()]),
+                &Self::catalog(),
+            )
+            .unwrap()
+        }
     }
 
     // ---- EPIC-24: one file written as several fences --------------------
@@ -855,9 +937,9 @@ mod plan_tests {
 
     impl Parts {
         fn plan_of(text: &str) -> Result<BookPlan, Errors> {
-            plan(
+            BookPlan::resolve(
                 &BookSource::from_chapters(vec![Chapter::new("ch01.md", text)]),
-                &catalog(),
+                &Fx::catalog(),
             )
         }
     }
@@ -943,8 +1025,8 @@ mod plan_tests {
 
     #[test]
     fn plan__two_steps_fold_and_anchor() {
-        let book = BookSource::from_chapters(vec![ranks_chapter()]);
-        let p = plan(&book, &catalog()).unwrap();
+        let book = BookSource::from_chapters(vec![Fx::ranks_chapter()]);
+        let p = BookPlan::resolve(&book, &Fx::catalog()).unwrap();
         let repo = p.repo("failers").unwrap();
         assert_eq!(repo.steps.len(), 2);
 
@@ -966,16 +1048,16 @@ mod plan_tests {
 
     #[test]
     fn plan__is_deterministic() {
-        let book = BookSource::from_chapters(vec![ranks_chapter()]);
-        let a = plan(&book, &catalog()).unwrap();
-        let b = plan(&book, &catalog()).unwrap();
+        let book = BookSource::from_chapters(vec![Fx::ranks_chapter()]);
+        let a = BookPlan::resolve(&book, &Fx::catalog()).unwrap();
+        let b = BookPlan::resolve(&book, &Fx::catalog()).unwrap();
         assert_eq!(a, b);
     }
 
     #[test]
     fn plan__line_ranges_land_on_the_region_content() {
-        let book = BookSource::from_chapters(vec![ranks_chapter()]);
-        let p = plan(&book, &catalog()).unwrap();
+        let book = BookSource::from_chapters(vec![Fx::ranks_chapter()]);
+        let p = BookPlan::resolve(&book, &Fx::catalog()).unwrap();
         let second = &p.repo("failers").unwrap().steps[1];
         let range = second.displays[0].ranges[0].clone().unwrap();
         assert_eq!(range.file, "src/rank.rs");
@@ -991,15 +1073,15 @@ mod plan_tests {
                 "<!-- bower repo=\"failers\" op=\"append\" file=\"never.rs\" -->\n```rust\ny\n```\n",
             ),
         )]);
-        let errs = plan(&book, &catalog()).unwrap_err();
+        let errs = BookPlan::resolve(&book, &Fx::catalog()).unwrap_err();
         assert!(errs.len() >= 2, "{errs}");
     }
 
     #[test]
     fn lock_text__is_stable_and_readable() {
-        let book = BookSource::from_chapters(vec![ranks_chapter()]);
-        let p = plan(&book, &catalog()).unwrap();
-        let lock = lock_text(&p);
+        let book = BookSource::from_chapters(vec![Fx::ranks_chapter()]);
+        let p = BookPlan::resolve(&book, &Fx::catalog()).unwrap();
+        let lock = p.lock_text();
         assert!(lock.contains("[failers]"));
         assert!(
             lock.contains("001 rank-enum expect=pass anchor=ch01-ranks.md:3 files=src/rank.rs")
@@ -1011,9 +1093,11 @@ mod plan_tests {
     fn plan__lock_text_of_a_linear_book_is_unchanged() {
         // Byte for byte what the lock said before branches existed (EPIC-09
         // Decision 13): no `line=`, no `parents=`, no branch table.
-        let book = BookSource::from_chapters(vec![ranks_chapter()]);
+        let book = BookSource::from_chapters(vec![Fx::ranks_chapter()]);
         assert_eq!(
-            lock_text(&plan(&book, &catalog()).unwrap()),
+            BookPlan::resolve(&book, &Fx::catalog())
+                .unwrap()
+                .lock_text(),
             concat!(
                 "# bower.lock — generated; review, don't edit\n",
                 "\n[failers]\n",
@@ -1023,27 +1107,10 @@ mod plan_tests {
         );
     }
 
-    fn exercise_chapter() -> Chapter {
-        Chapter::new(
-            "ch02-exercise.md",
-            concat!(
-                "# Broken\n\n",
-                "<!-- bower repo=\"failers\" file=\"src/lib.rs\" step=\"broken\" expect=\"compile_fail\" exercise=\"Make this compile\" -->\n",
-                "```rust\nfn x() -> u32 { \"42\" }\n```\n\n",
-                "<!-- bower repo=\"failers\" file=\"src/lib.rs\" op=\"replace\" step=\"fixed\" -->\n",
-                "```rust\nfn x() -> u32 { 42 }\n```\n\n",
-                "<!-- bower repo=\"failers\" exercise=\"Do it without a literal\" -->\n",
-                "```markdown\nParse it instead.\n\n- `str::parse` is one way.\n```\n\n",
-                "<!-- bower repo=\"failers\" file=\"src/lib.rs\" op=\"append\" step=\"last\" -->\n",
-                "```rust\n// the end\n```\n",
-            ),
-        )
-    }
-
     #[test]
     fn exercise__key_form_binds_to_its_own_step_and_the_next_is_the_answer() {
-        let book = BookSource::from_chapters(vec![exercise_chapter()]);
-        let p = plan(&book, &catalog()).unwrap();
+        let book = BookSource::from_chapters(vec![Fx::exercise_chapter()]);
+        let p = BookPlan::resolve(&book, &Fx::catalog()).unwrap();
         let steps = &p.repo("failers").unwrap().steps;
         let x = steps[0].exercise.as_ref().unwrap();
         assert_eq!(x.form, ExerciseForm::Key);
@@ -1056,8 +1123,8 @@ mod plan_tests {
 
     #[test]
     fn exercise__block_form_binds_to_the_nearest_preceding_step_with_its_detail() {
-        let book = BookSource::from_chapters(vec![exercise_chapter()]);
-        let p = plan(&book, &catalog()).unwrap();
+        let book = BookSource::from_chapters(vec![Fx::exercise_chapter()]);
+        let p = BookPlan::resolve(&book, &Fx::catalog()).unwrap();
         let steps = &p.repo("failers").unwrap().steps;
         let x = steps[1].exercise.as_ref().unwrap();
         assert_eq!(x.form, ExerciseForm::Block);
@@ -1090,7 +1157,7 @@ mod plan_tests {
                 "<!-- bower repo=\"failers\" file=\"c.rs\" step=\"next\" -->\n```rust\nz\n```\n",
             ),
         )]);
-        let p = plan(&book, &catalog()).unwrap();
+        let p = BookPlan::resolve(&book, &Fx::catalog()).unwrap();
         let x = p.repo("failers").unwrap().steps[0]
             .exercise
             .as_ref()
@@ -1109,7 +1176,7 @@ mod plan_tests {
                 "<!-- bower repo=\"failers\" file=\"b.rs\" step=\"two\" -->\n```rust\ny\n```\n",
             ),
         )]);
-        let errs = plan(&book, &catalog()).unwrap_err();
+        let errs = BookPlan::resolve(&book, &Fx::catalog()).unwrap_err();
         assert_eq!(errs.len(), 1, "{errs}");
         assert!(
             matches!(&errs.0[0], BowerError::ExerciseDuplicate { loc, step } if loc.line == 5 && step == "one"),
@@ -1123,7 +1190,7 @@ mod plan_tests {
             "ch.md",
             "<!-- bower repo=\"failers\" file=\"a.rs\" step=\"only\" exercise=\"Try\" -->\n```rust\nx\n```\n",
         )]);
-        let errs = plan(&book, &catalog()).unwrap_err();
+        let errs = BookPlan::resolve(&book, &Fx::catalog()).unwrap_err();
         assert!(
             matches!(&errs.0[0], BowerError::ExerciseWithoutAnswer { step, .. } if step == "only"),
             "{errs}"
@@ -1136,7 +1203,7 @@ mod plan_tests {
             "ch.md",
             "<!-- bower repo=\"failers\" exercise=\"Try\" -->\n```markdown\nx\n```\n<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n",
         )]);
-        let errs = plan(&unbound, &catalog()).unwrap_err();
+        let errs = BookPlan::resolve(&unbound, &Fx::catalog()).unwrap_err();
         assert!(
             matches!(errs.0[0], BowerError::ExerciseUnbound { .. }),
             "{errs}"
@@ -1146,7 +1213,7 @@ mod plan_tests {
             "ch.md",
             "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"failers\" exercise=\"Try\" step=\"ghost\" -->\n```markdown\nx\n```\n",
         )]);
-        let errs = plan(&ghost, &catalog()).unwrap_err();
+        let errs = BookPlan::resolve(&ghost, &Fx::catalog()).unwrap_err();
         assert!(
             matches!(&errs.0[0], BowerError::ExerciseUnknownStep { step, .. } if step == "ghost"),
             "{errs}"
@@ -1155,8 +1222,10 @@ mod plan_tests {
 
     #[test]
     fn lock_text__records_the_exercise_and_its_detail() {
-        let book = BookSource::from_chapters(vec![exercise_chapter()]);
-        let lock = lock_text(&plan(&book, &catalog()).unwrap());
+        let book = BookSource::from_chapters(vec![Fx::exercise_chapter()]);
+        let lock = BookPlan::resolve(&book, &Fx::catalog())
+            .unwrap()
+            .lock_text();
         assert!(
             lock.contains("    exercise form=key answer=fixed task=\"Make this compile\"\n"),
             "{lock}"
@@ -1171,38 +1240,9 @@ mod plan_tests {
         );
     }
 
-    fn one(text: &str) -> BookSource {
-        BookSource::from_chapters(vec![Chapter::new("ch.md", text)])
-    }
-
-    fn output_chapter() -> Chapter {
-        Chapter::new(
-            "ch03-outputs.md",
-            concat!(
-                "# Outputs\n\n", // 1-2
-                "<!-- bower repo=\"failers\" file=\"src/lib.rs\" step=\"broken\" expect=\"compile_fail\" -->\n", // 3
-                "```rust\nfn x() -> u32 { \"42\" }\n```\n\n", // 4-7
-                "<!-- bower repo=\"failers\" output=\"check\" -->\n", // 8
-                "```text\nerror[E0308]: mismatched types   \n[...]\n\n```\n\n", // 9-14
-                "<!-- bower repo=\"failers\" file=\"src/lib.rs\" op=\"replace\" step=\"fixed\" -->\n", // 15
-                "```rust\nfn x() -> u32 { 42 }\n```\n\n", // 16-19
-                "<!-- bower repo=\"failers\" output=\"check\" step=\"fixed\" -->\n", // 20
-                "```text\n```\n",                         // 21-22
-            ),
-        )
-    }
-
-    fn output_plan() -> BookPlan {
-        plan(
-            &BookSource::from_chapters(vec![output_chapter()]),
-            &catalog(),
-        )
-        .unwrap()
-    }
-
     #[test]
     fn plan__output_binds_to_the_nearest_preceding_step() {
-        let p = output_plan();
+        let p = Fx::output_plan();
         let o = &p.repo("failers").unwrap().steps[0].outputs[0];
         assert_eq!(o.capture, Capture::Check);
         assert_eq!(o.loc, Location::new("ch03-outputs.md", 8));
@@ -1219,7 +1259,7 @@ mod plan_tests {
 
     #[test]
     fn plan__output_binds_explicitly_by_step() {
-        let p = output_plan();
+        let p = Fx::output_plan();
         let fixed = &p.repo("failers").unwrap().steps[1];
         assert_eq!(fixed.outputs.len(), 1);
         assert_eq!(fixed.outputs[0].loc.line, 20);
@@ -1231,7 +1271,7 @@ mod plan_tests {
 
     #[test]
     fn plan__output_never_touches_a_tree() {
-        let p = output_plan();
+        let p = Fx::output_plan();
         let steps = &p.repo("failers").unwrap().steps;
         assert_eq!(steps.len(), 2);
         assert_eq!(steps[0].files, vec!["src/lib.rs".to_string()]);
@@ -1243,11 +1283,11 @@ mod plan_tests {
 
     #[test]
     fn plan__verify_output_on_compile_fail_never_runs() {
-        let book = one(concat!(
+        let book = Fx::one(concat!(
             "<!-- bower repo=\"failers\" file=\"a.rs\" expect=\"compile_fail\" -->\n```rust\nx\n```\n",
             "<!-- bower repo=\"failers\" output=\"verify\" -->\n```text\n```\n",
         ));
-        let errs = plan(&book, &catalog()).unwrap_err();
+        let errs = BookPlan::resolve(&book, &Fx::catalog()).unwrap_err();
         assert!(
             matches!(
                 &errs.0[0],
@@ -1260,12 +1300,12 @@ mod plan_tests {
 
     #[test]
     fn plan__output_on_a_none_step_never_runs() {
-        let book = one(concat!(
+        let book = Fx::one(concat!(
             "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n",
             "<!-- bower repo=\"failers\" op=\"none\" step=\"talk\" expect=\"none\" msg=\"m\" -->\n",
             "<!-- bower repo=\"failers\" output=\"check\" -->\n```text\n```\n",
         ));
-        let errs = plan(&book, &catalog()).unwrap_err();
+        let errs = BookPlan::resolve(&book, &Fx::catalog()).unwrap_err();
         assert!(
             matches!(
                 &errs.0[0],
@@ -1278,12 +1318,12 @@ mod plan_tests {
 
     #[test]
     fn plan__duplicate_capture_is_reported_at_the_second() {
-        let book = one(concat!(
+        let book = Fx::one(concat!(
             "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n",
             "<!-- bower repo=\"failers\" output=\"check\" -->\n```text\n```\n",
             "<!-- bower repo=\"failers\" output=\"check\" -->\n```text\n```\n",
         ));
-        let errs = plan(&book, &catalog()).unwrap_err();
+        let errs = BookPlan::resolve(&book, &Fx::catalog()).unwrap_err();
         assert_eq!(errs.len(), 1, "{errs}");
         assert!(
             matches!(&errs.0[0], BowerError::OutputDuplicate { loc, capture: Capture::Check, .. } if loc.line == 8),
@@ -1293,12 +1333,12 @@ mod plan_tests {
 
     #[test]
     fn plan__run_outputs_bind_one_per_command() {
-        let book = one(concat!(
+        let book = Fx::one(concat!(
             "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n",
             "<!-- bower repo=\"failers\" output=\"run\" run=\"cargo run -q --example deal\" -->\n```text\nhand\n```\n",
             "<!-- bower repo=\"failers\" output=\"run\" run=\"cargo run -q --example shuffle\" -->\n```text\n```\n",
         ));
-        let p = plan(&book, &catalog()).unwrap();
+        let p = BookPlan::resolve(&book, &Fx::catalog()).unwrap();
         let outs = &p.repo("failers").unwrap().steps[0].outputs;
         assert_eq!(outs.len(), 2);
         assert!(outs.iter().all(|o| o.capture == Capture::Run));
@@ -1312,7 +1352,7 @@ mod plan_tests {
 
     #[test]
     fn plan__check_and_verify_outputs_carry_no_command() {
-        let p = output_plan();
+        let p = Fx::output_plan();
         for s in &p.repo("failers").unwrap().steps {
             assert!(s.outputs.iter().all(|o| o.run.is_none()));
         }
@@ -1320,12 +1360,12 @@ mod plan_tests {
 
     #[test]
     fn plan__the_same_run_command_twice_is_a_duplicate() {
-        let book = one(concat!(
+        let book = Fx::one(concat!(
             "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n", // 1-4
             "<!-- bower repo=\"failers\" output=\"run\" run=\"cargo run -q\" -->\n```text\n```\n", // 5-7
             "<!-- bower repo=\"failers\" output=\"run\" run=\"cargo  run -q\" -->\n```text\n```\n", // 8-10
         ));
-        let errs = plan(&book, &catalog()).unwrap_err();
+        let errs = BookPlan::resolve(&book, &Fx::catalog()).unwrap_err();
         assert_eq!(errs.len(), 1, "{errs}");
         assert!(
             matches!(
@@ -1340,11 +1380,11 @@ mod plan_tests {
 
     #[test]
     fn plan__run_output_on_compile_fail_never_runs() {
-        let book = one(concat!(
+        let book = Fx::one(concat!(
             "<!-- bower repo=\"failers\" file=\"a.rs\" expect=\"compile_fail\" -->\n```rust\nx\n```\n",
             "<!-- bower repo=\"failers\" output=\"run\" run=\"cargo run -q\" -->\n```text\n```\n",
         ));
-        let errs = plan(&book, &catalog()).unwrap_err();
+        let errs = BookPlan::resolve(&book, &Fx::catalog()).unwrap_err();
         assert!(
             matches!(
                 &errs.0[0],
@@ -1360,11 +1400,13 @@ mod plan_tests {
 
     #[test]
     fn lock_text__names_a_run_outputs_command() {
-        let book = one(concat!(
+        let book = Fx::one(concat!(
             "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n",
             "<!-- bower repo=\"failers\" output=\"run\" run=\"cargo run -q\" -->\n```text\nhi\n```\n",
         ));
-        let lock = lock_text(&plan(&book, &catalog()).unwrap());
+        let lock = BookPlan::resolve(&book, &Fx::catalog())
+            .unwrap()
+            .lock_text();
         assert!(
             lock.contains("    output run \"cargo run -q\" at=ch.md:5\n    > hi\n"),
             "{lock}"
@@ -1373,21 +1415,21 @@ mod plan_tests {
 
     #[test]
     fn plan__output_binding_errors_mirror_play_cells() {
-        let unbound = one(concat!(
+        let unbound = Fx::one(concat!(
             "<!-- bower repo=\"failers\" output=\"check\" -->\n```text\n```\n",
             "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n",
         ));
-        let errs = plan(&unbound, &catalog()).unwrap_err();
+        let errs = BookPlan::resolve(&unbound, &Fx::catalog()).unwrap_err();
         assert!(
             matches!(errs.0[0], BowerError::OutputUnbound { .. }),
             "{errs}"
         );
 
-        let ghost = one(concat!(
+        let ghost = Fx::one(concat!(
             "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n",
             "<!-- bower repo=\"failers\" output=\"check\" step=\"ghost\" -->\n```text\n```\n",
         ));
-        let errs = plan(&ghost, &catalog()).unwrap_err();
+        let errs = BookPlan::resolve(&ghost, &Fx::catalog()).unwrap_err();
         assert!(
             matches!(&errs.0[0], BowerError::OutputUnknownStep { step, .. } if step == "ghost"),
             "{errs}"
@@ -1396,7 +1438,7 @@ mod plan_tests {
 
     #[test]
     fn lock_text__records_outputs_line_by_line() {
-        let lock = lock_text(&output_plan());
+        let lock = Fx::output_plan().lock_text();
         assert!(
             lock.contains(concat!(
                 "    output check at=ch03-outputs.md:8\n",
@@ -1422,7 +1464,7 @@ mod plan_tests {
 
     #[test]
     fn plan__repl_binds_to_nearest_preceding_step() {
-        let p = plan(&one(REPL), &catalog()).unwrap();
+        let p = BookPlan::resolve(&Fx::one(REPL), &Fx::catalog()).unwrap();
         let s = &p.repos[0].steps[0];
         assert_eq!(s.repls.len(), 1);
         assert_eq!(s.repls[0].command, "cargo run -q");
@@ -1433,12 +1475,12 @@ mod plan_tests {
 
     #[test]
     fn plan__repl_with_explicit_step_binds_there() {
-        let book = one(concat!(
+        let book = Fx::one(concat!(
             "<!-- bower repo=\"failers\" step=\"one\" file=\"a.rs\" -->\n```rust\nx\n```\n",
             "<!-- bower repo=\"failers\" step=\"two\" file=\"b.rs\" -->\n```rust\ny\n```\n",
             "<!-- bower repo=\"failers\" repl=\"cargo run -q\" step=\"one\" -->\n```text\n> a\n```\n",
         ));
-        let p = plan(&book, &catalog()).unwrap();
+        let p = BookPlan::resolve(&book, &Fx::catalog()).unwrap();
         assert_eq!(p.repos[0].steps[0].repls.len(), 1);
         assert_eq!(p.repos[0].steps[1].repls.len(), 0);
     }
@@ -1481,7 +1523,7 @@ mod plan_tests {
             ),
         ];
         for (text, is) in cases {
-            let errs = plan(&one(text), &catalog()).unwrap_err();
+            let errs = BookPlan::resolve(&Fx::one(text), &Fx::catalog()).unwrap_err();
             assert!(is(&errs.0[0]), "{errs}");
             assert_eq!(errs.0.len(), 1, "{errs}");
         }
@@ -1489,17 +1531,17 @@ mod plan_tests {
 
     #[test]
     fn plan__empty_repl_is_legal() {
-        let book = one(concat!(
+        let book = Fx::one(concat!(
             "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n",
             "<!-- bower repo=\"failers\" repl=\"r\" -->\n```text\n```\n",
         ));
-        let p = plan(&book, &catalog()).unwrap();
+        let p = BookPlan::resolve(&book, &Fx::catalog()).unwrap();
         assert_eq!(p.repos[0].steps[0].repls[0].exchanges().len(), 0);
     }
 
     #[test]
     fn repl__exchanges_pair_inputs_with_replies() {
-        let p = plan(&one(REPL), &catalog()).unwrap();
+        let p = BookPlan::resolve(&Fx::one(REPL), &Fx::catalog()).unwrap();
         let r = &p.repos[0].steps[0].repls[0];
         assert_eq!(
             r.exchanges(),
@@ -1520,7 +1562,7 @@ mod plan_tests {
 
     #[test]
     fn repl__input_needs_the_prompt_and_a_space() {
-        let p = plan(&one(REPL), &catalog()).unwrap();
+        let p = BookPlan::resolve(&Fx::one(REPL), &Fx::catalog()).unwrap();
         let r = &p.repos[0].steps[0].repls[0];
         assert_eq!(r.prompt, ReplCell::PROMPT);
         assert_eq!(r.input_of("> Ada"), Some("Ada"));
@@ -1538,7 +1580,7 @@ mod plan_tests {
 
     #[test]
     fn repl__prompt_key_marks_the_inputs() {
-        let p = plan(&one(HAND), &catalog()).unwrap();
+        let p = BookPlan::resolve(&Fx::one(HAND), &Fx::catalog()).unwrap();
         let r = &p.repos[0].steps[0].repls[0];
         assert_eq!(r.prompt, "hand>");
         assert_eq!(r.stdin(), "AS KD\n\n");
@@ -1564,7 +1606,7 @@ mod plan_tests {
             ),
         ];
         for (text, is) in cases {
-            let errs = plan(&one(text), &catalog()).unwrap_err();
+            let errs = BookPlan::resolve(&Fx::one(text), &Fx::catalog()).unwrap_err();
             assert!(is(&errs.0[0]), "{errs}");
             assert_eq!(errs.0.len(), 1, "{errs}");
         }
@@ -1573,15 +1615,17 @@ mod plan_tests {
     #[test]
     fn plan__repl_does_not_move_the_tree() {
         let without =
-            one("<!-- bower repo=\"failers\" step=\"s\" file=\"a.rs\" -->\n```rust\nx\n```\n");
-        let a = plan(&without, &catalog()).unwrap();
-        let b = plan(&one(REPL), &catalog()).unwrap();
+            Fx::one("<!-- bower repo=\"failers\" step=\"s\" file=\"a.rs\" -->\n```rust\nx\n```\n");
+        let a = BookPlan::resolve(&without, &Fx::catalog()).unwrap();
+        let b = BookPlan::resolve(&Fx::one(REPL), &Fx::catalog()).unwrap();
         assert_eq!(a.repos[0].steps[0].tree, b.repos[0].steps[0].tree);
     }
 
     #[test]
     fn lock_text__records_a_repl_line_by_line() {
-        let lock = lock_text(&plan(&one(REPL), &catalog()).unwrap());
+        let lock = BookPlan::resolve(&Fx::one(REPL), &Fx::catalog())
+            .unwrap()
+            .lock_text();
         assert!(
             lock.contains(concat!(
                 "    repl \"cargo run -q\" at=ch.md:5\n",

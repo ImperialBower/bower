@@ -14,7 +14,7 @@ fn catalog() -> RepoCatalog {
 
 fn plan_of(text: &str) -> Result<RepoPlan, Errors> {
     let book = BookSource::from_chapters(vec![Chapter::new("ch01-saga.md", text)]);
-    plan(&book, &catalog()).map(|mut p| p.repos.remove(0))
+    BookPlan::resolve(&book, &catalog()).map(|mut p| p.repos.remove(0))
 }
 
 fn saga() -> RepoPlan {
@@ -476,7 +476,9 @@ fn plan__pr_block_for_an_unknown_branch_is_refused() {
 
 #[test]
 fn plan__lock_text_shows_lines_parents_and_branches() {
-    let t = lock_text(&plan(&fixtures::branch_saga().book, &catalog()).unwrap());
+    let t = BookPlan::resolve(&fixtures::branch_saga().book, &catalog())
+        .unwrap()
+        .lock_text();
     assert!(
         t.contains(" files=src/rank.rs line=try/lookup-table parents=001\n"),
         "{t}"
@@ -597,7 +599,7 @@ fn plan__branch_names_that_collide_as_refs_are_refused() {
 #[test]
 fn plan__a_straight_line_has_one_parent_each_and_no_branches() {
     let f = fixtures::rank_saga();
-    let p = plan(&f.book, &f.catalog).unwrap();
+    let p = BookPlan::resolve(&f.book, &f.catalog).unwrap();
     let repo = &p.repos[0];
     assert!(repo.branches.is_empty());
     for s in &repo.steps {

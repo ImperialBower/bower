@@ -1423,7 +1423,7 @@ mod verify_tests {
 
     /// One pinned `compile_fail` step with a `check` output, planned for real.
     fn pinned_step() -> PlannedStep {
-        use bower_core::prelude::{BookSource, Chapter, RepoCatalog, plan};
+        use bower_core::prelude::{BookPlan, BookSource, Chapter, RepoCatalog};
         let text = concat!(
             "<!-- bower repo=\"r\" file=\"rust-toolchain.toml\" expect=\"compile_fail\" -->\n",
             "```toml\n[toolchain]\nchannel = \"9.9.9\"\n```\n",
@@ -1431,7 +1431,7 @@ mod verify_tests {
             "```text\nerror: check\n```\n",
         );
         let book = BookSource::from_chapters(vec![Chapter::new("ch.md", text)]);
-        let p = plan(&book, &RepoCatalog::from_names(&["r"])).unwrap();
+        let p = BookPlan::resolve(&book, &RepoCatalog::from_names(&["r"])).unwrap();
         p.repos[0].steps[0].clone()
     }
 
@@ -1592,7 +1592,7 @@ mod verify_tests {
 
     /// `n` passing steps, one file each, planned for real.
     fn steps(n: usize) -> Vec<PlannedStep> {
-        use bower_core::prelude::{BookSource, Chapter, RepoCatalog, plan};
+        use bower_core::prelude::{BookPlan, BookSource, Chapter, RepoCatalog};
         let mut text = String::new();
         for i in 0..n {
             let _ = write!(
@@ -1601,7 +1601,9 @@ mod verify_tests {
             );
         }
         let book = BookSource::from_chapters(vec![Chapter::new("ch.md", &text)]);
-        plan(&book, &RepoCatalog::from_names(&["r"])).unwrap().repos[0]
+        BookPlan::resolve(&book, &RepoCatalog::from_names(&["r"]))
+            .unwrap()
+            .repos[0]
             .steps
             .clone()
     }

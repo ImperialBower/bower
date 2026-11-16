@@ -19,7 +19,7 @@ use std::process::Command;
 use bower::config::BookConfig;
 use bower::loader::BookLoader;
 use bower::publish::{BookMeta, RenderPlan, Target, artifact_name, book_assets, render_plan};
-use bower_core::prelude::plan;
+use bower_core::prelude::BookPlan;
 
 fn book_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -48,7 +48,7 @@ fn artifact(target: Target, ext: &str) -> String {
 fn plan_for(target: Target) -> RenderPlan {
     let cfg = BookConfig::load(&book_root()).unwrap();
     let book = BookLoader::new(&book_root()).load().unwrap();
-    let resolved = plan(&book, &cfg.catalog()).unwrap();
+    let resolved = BookPlan::resolve(&book, &cfg.catalog()).unwrap();
     let meta = BookMeta::load(&book_root()).unwrap();
     let links: BTreeMap<_, _> = cfg
         .repos

@@ -22,7 +22,7 @@ use bower::publish::Target;
 use bower::render;
 use bower::repl::Repl;
 use bower::verify::{OutputResult, Verifier};
-use bower_core::prelude::{BookPlan, ReplCell, RepoCatalog, lock_text, plan};
+use bower_core::prelude::{BookPlan, ReplCell, RepoCatalog};
 use bower_core::source::{BookSource, Chapter};
 use serde_json::{Value, json};
 
@@ -75,7 +75,7 @@ fn book(chapters: &[(&str, &str)]) -> BookSource {
 
 /// Plan a book; the refusals as their messages, in order, on failure.
 fn planned(chapters: &[(&str, &str)], repos: &[&str]) -> Result<BookPlan, Vec<String>> {
-    plan(&book(chapters), &RepoCatalog::from_names(repos))
+    BookPlan::resolve(&book(chapters), &RepoCatalog::from_names(repos))
         .map_err(|errs| errs.0.iter().map(ToString::to_string).collect())
 }
 
@@ -111,7 +111,7 @@ fn session_seam(root: &Path, dir: &Path, _: &Path) -> Out {
         let source = BookLoader::new(&book_root)
             .load()
             .map_err(|e| e.to_string())?;
-        let p = plan(&source, &cfg.catalog()).map_err(|e| e.to_string())?;
+        let p = BookPlan::resolve(&source, &cfg.catalog()).map_err(|e| e.to_string())?;
         let mut cells = Vec::new();
         for repo in &p.repos {
             for step in &repo.steps {
@@ -282,7 +282,7 @@ fn transcript_block(_: &Path, dir: &Path, _: &Path) -> Out {
     let empty = format!("{STEP}<!-- bower repo=\"r\" repl=\"cargo run -q\" -->\n```text\n```\n");
     let lock = |t: &str| -> Result<String, String> {
         planned(&[("ch.md", t)], &["r"])
-            .map(|p| lock_text(&p))
+            .map(|p| p.lock_text())
             .map_err(|e| e.join("; "))
     };
     write(
@@ -632,7 +632,10 @@ fn page_control(_: &Path, dir: &Path, _: &Path) -> Out {
             (Target::Epub, "epub"),
             (Target::Pdf, "pdf"),
         ] {
-            targets.insert(label, render::chapter(text, path, &p, &forge, t));
+            targets.insert(
+                label,
+                render::Renders::default().chapter(text, path, &p, &forge, t),
+            );
         }
         out.push(
             json!({ "name": name, "chapter_path": path, "chapter": text, "rendered": targets }),

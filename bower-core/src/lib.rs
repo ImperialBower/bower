@@ -13,7 +13,7 @@
 //! * **No serialization in the public API.** Lock-file *text* is produced as
 //!   a `String`; no format crate appears in any signature.
 //! * **Deterministic.** Given the same [`prelude::BookSource`] and [`prelude::RepoCatalog`],
-//!   [`prelude::plan`] returns an identical [`prelude::BookPlan`], down to every tree byte.
+//!   [`prelude::BookPlan::resolve`] returns an identical [`prelude::BookPlan`], down to every tree byte.
 //! * **Exhaustive, located errors.** Every failure is a [`BowerError`]
 //!   carrying the chapter and line that caused it. Errors are collected,
 //!   not short-circuited — one pass reports everything it can.
@@ -50,6 +50,7 @@ pub mod prelude {
     pub use crate::directive::{Capture, Directive, Expect, HomeKind, Op};
     pub use crate::display::{BlockDisplay, DisplaySpan, LineRange};
     pub use crate::home::HomeBlock;
+    #[allow(deprecated)]
     pub use crate::plan::{
         BookPlan, CapturedOutput, Exchange, Exercise, ExerciseForm, PlannedStep, PlayCell,
         ReplCell, RepoPlan, lock_text, plan,

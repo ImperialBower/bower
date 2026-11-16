@@ -15,7 +15,7 @@ use bower_core::prelude::{BookPlan, BookSource, HomeKind};
 use crate::config::BookConfig;
 use crate::publish::{BookMeta, artifact_name, base64, heading_of};
 use crate::push::release_tag;
-use crate::render::{Renders, escape_link_text};
+use crate::render::{Renders, StepText};
 
 /// One file a reader can download from the edition's release.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -157,14 +157,14 @@ impl Home {
         for d in &edition.downloads {
             out.push(format!(
                 "- Download [{}]({})",
-                escape_link_text(&d.name),
+                StepText::escape_link_text(&d.name),
                 d.url
             ));
         }
         for repo in &self.repos {
             out.push(format!(
                 "- The code: [{}](https://github.com/{repo})",
-                escape_link_text(repo)
+                StepText::escape_link_text(repo)
             ));
         }
         out.push(String::new());
@@ -205,7 +205,7 @@ impl Home {
             };
             out.push(format!(
                 "- [{}]({}){count}",
-                escape_link_text(&title),
+                StepText::escape_link_text(&title),
                 Self::link(home, &chapter.path)
             ));
             listing = true;
@@ -264,7 +264,7 @@ impl Home {
 #[allow(non_snake_case, clippy::unwrap_used)]
 mod home_tests {
     use super::*;
-    use bower_core::prelude::{Chapter, PartMark, RepoCatalog, plan};
+    use bower_core::prelude::{BookPlan, Chapter, PartMark, RepoCatalog};
 
     struct Fixture;
 
@@ -398,7 +398,7 @@ mod home_tests {
             ),
             ("src/ch03.md", "# Prose only\n"),
         ]);
-        let p = plan(&book, &RepoCatalog::from_names(&["hello"])).unwrap();
+        let p = BookPlan::resolve(&book, &RepoCatalog::from_names(&["hello"])).unwrap();
         let contents = Home::contents(&book, &p, "src/home.md");
         assert_eq!(
             contents,
@@ -421,7 +421,7 @@ mod home_tests {
             PartMark::new("Part Two", "src/b/ch02.md"),
         ])
         .unwrap();
-        let p = plan(&book, &RepoCatalog::from_names(&["hello"])).unwrap();
+        let p = BookPlan::resolve(&book, &RepoCatalog::from_names(&["hello"])).unwrap();
         let contents = Home::contents(&book, &p, "src/home.md");
         assert_eq!(
             contents,
@@ -442,7 +442,7 @@ mod home_tests {
     fn home__renders_each_block_at_its_directive_and_media_as_nothing() {
         let text = "# Home\n\n<!-- bower home=\"cover\" -->\n<!-- bower home=\"media\" -->\n";
         let book = Fixture::book(&[("src/home.md", text)]);
-        let p = plan(&book, &RepoCatalog::from_names(&["hello"])).unwrap();
+        let p = BookPlan::resolve(&book, &RepoCatalog::from_names(&["hello"])).unwrap();
         let renders = Home::new(Fixture::meta(), &Fixture::published()).renders(&book, &p);
         assert!(
             renders

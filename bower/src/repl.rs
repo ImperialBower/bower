@@ -18,7 +18,7 @@ use bower_core::prelude::{BookPlan, Capture, CapturedOutput, PlannedStep, ReplCe
 use crate::config::{BookConfig, LinkTemplates};
 use crate::materialize::{Blobs, blobs_of, check_path, read_dir_recursive, write_tree_to_disk};
 use crate::publish::{AssetSource, RenderAsset, Target};
-use crate::render::output_caption;
+use crate::render::StepText;
 use crate::verify::{DEFAULT_TIMEOUT, TOOLCHAIN_PROBE, run_tree};
 
 /// The REPL control's render and build.
@@ -55,7 +55,7 @@ impl Repl {
         target: Target,
         with_script: bool,
     ) -> Vec<String> {
-        let caption = output_caption(
+        let caption = StepText::output_caption(
             step,
             &CapturedOutput {
                 loc: cell.loc.clone(),
@@ -302,7 +302,7 @@ impl Repl {
 #[allow(non_snake_case, clippy::unwrap_used)]
 mod repl_tests {
     use super::*;
-    use bower_core::prelude::{Location, RepoCatalog, plan};
+    use bower_core::prelude::{BookPlan, Location, RepoCatalog};
     use bower_core::source::{BookSource, Chapter};
 
     const CH: &str = concat!(
@@ -313,7 +313,7 @@ mod repl_tests {
 
     fn planned() -> BookPlan {
         let book = BookSource::from_chapters(vec![Chapter::new("src/sub/ch.md", CH)]);
-        plan(&book, &RepoCatalog::from_names(&["r"])).unwrap()
+        BookPlan::resolve(&book, &RepoCatalog::from_names(&["r"])).unwrap()
     }
 
     fn rendered(target: Target, with_script: bool) -> String {
@@ -440,7 +440,7 @@ mod repl_tests {
                 "<!-- bower repo=\"r\" repl=\"sh x\" -->\n```text\n> a\n```\n",
             ),
         )]);
-        let p = plan(&book, &RepoCatalog::from_names(&["r"])).unwrap();
+        let p = BookPlan::resolve(&book, &RepoCatalog::from_names(&["r"])).unwrap();
         let cfg = BookConfig::parse(concat!(
             "[book]\nepoch = 2026-09-01T00:00:00Z\n\n",
             "[identity]\nname = \"N\"\nemail = \"e@example.invalid\"\n\n",
@@ -467,7 +467,7 @@ mod repl_tests {
                 "<!-- bower repo=\"r\" repl=\"sh x\" -->\n```text\n> a\n```\n",
             ),
         )]);
-        let p = plan(&book, &RepoCatalog::from_names(&["r"])).unwrap();
+        let p = BookPlan::resolve(&book, &RepoCatalog::from_names(&["r"])).unwrap();
         let cfg = BookConfig::parse(concat!(
             "[book]\nepoch = 2026-09-01T00:00:00Z\n\n",
             "[identity]\nname = \"N\"\nemail = \"e@example.invalid\"\n\n",

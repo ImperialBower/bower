@@ -361,19 +361,22 @@ pub fn schedule(
 #[allow(non_snake_case, clippy::unwrap_used)]
 mod schedule_tests {
     use super::*;
-    use bower_core::prelude::{BookSource, Chapter, RepoCatalog, plan};
+    use bower_core::prelude::{BookPlan, BookSource, Chapter, RepoCatalog};
     use bower_testkit::fixtures;
 
     /// The branch saga: `try/lookup-table` (open PR, never merged) and
     /// `from-char` (PR, merged at step 6, whose main parent is step 3).
     fn saga() -> RepoPlan {
         let f = fixtures::branch_saga();
-        plan(&f.book, &f.catalog).unwrap().repos.remove(0)
+        BookPlan::resolve(&f.book, &f.catalog)
+            .unwrap()
+            .repos
+            .remove(0)
     }
 
     fn plan_of(text: &str) -> RepoPlan {
         let book = BookSource::from_chapters(vec![Chapter::new("ch01.md", text)]);
-        plan(&book, &RepoCatalog::from_names(&["failers"]))
+        BookPlan::resolve(&book, &RepoCatalog::from_names(&["failers"]))
             .unwrap()
             .repos
             .remove(0)
@@ -412,7 +415,10 @@ mod schedule_tests {
     #[test]
     fn schedule__a_straight_line_is_main_then_tags() {
         let f = fixtures::rank_saga();
-        let p = plan(&f.book, &f.catalog).unwrap().repos.remove(0);
+        let p = BookPlan::resolve(&f.book, &f.catalog)
+            .unwrap()
+            .repos
+            .remove(0);
         let s = schedule(&p, &existing(), &none(), &[], "book");
         assert_eq!(shapes(&s.moves), ["main → step-003-from-char", "tags"]);
         assert!(s.prs.is_empty(), "{:?}", s.prs);
@@ -453,7 +459,10 @@ mod schedule_tests {
             ]
         );
         let f = fixtures::rank_saga();
-        let straight = plan(&f.book, &f.catalog).unwrap().repos.remove(0);
+        let straight = BookPlan::resolve(&f.book, &f.catalog)
+            .unwrap()
+            .repos
+            .remove(0);
         let s = schedule(&straight, &none(), &none(), &[], "book");
         assert_eq!(
             shapes(&s.moves),

@@ -181,7 +181,7 @@ impl CoverageReport {
         }
         // Which `expect` an exercise sits on is a plan-time fact: the block
         // form learns its step only when bound.
-        if let Ok(p) = plan(&fixture.book, &fixture.catalog) {
+        if let Ok(p) = BookPlan::resolve(&fixture.book, &fixture.catalog) {
             for s in p.repos.iter().flat_map(|r| r.steps.iter()) {
                 if s.exercise.is_some() {
                     self.exercise_expects.insert(s.expect.to_string());

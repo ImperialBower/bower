@@ -17,7 +17,7 @@ use bower::publish::{site_assets, site_fingerprint, site_marker, write_site_file
 use bower::push::{PushPlan, plan_push};
 use bower::replay::{book_name, expected_branches, expected_tags, final_blobs, scaffolding};
 use bower::status::{SiteDrift, site_drift};
-use bower_core::prelude::{BookPlan, RepoPlan, lock_text, plan};
+use bower_core::prelude::{BookPlan, RepoPlan};
 
 fn book_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -42,10 +42,10 @@ fn sample() -> (BookConfig, BookPlan, RepoPlan, String) {
         repo.assets = None;
     }
     let book = BookLoader::new(&book_root()).load().unwrap();
-    let resolved = plan(&book, &cfg.catalog()).unwrap();
+    let resolved = BookPlan::resolve(&book, &cfg.catalog()).unwrap();
     let fingerprint = site_fingerprint(
         &book,
-        &lock_text(&resolved),
+        &resolved.lock_text(),
         &site_assets(&book_root()).unwrap(),
     );
     let repo = resolved.repos[0].clone();
@@ -173,7 +173,7 @@ fn a_prose_edit_alone_makes_the_site_stale() {
     // lock and the repo both report in sync — and the site must not.
     let (_, resolved, _, _) = sample();
     let book = BookLoader::new(&book_root()).load().unwrap();
-    let lock = lock_text(&resolved);
+    let lock = resolved.lock_text();
 
     let assets = site_assets(&book_root()).unwrap();
     let before = site_fingerprint(&book, &lock, &assets);

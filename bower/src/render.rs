@@ -19,18 +19,6 @@ use crate::config::{DEFAULT_CHECK, DEFAULT_VERIFY, LinkTemplates};
 use crate::publish::Target;
 use crate::repl::Repl;
 
-/// Rewrite one chapter's markdown.
-#[must_use]
-pub fn chapter(
-    text: &str,
-    chapter_path: &str,
-    plan: &BookPlan,
-    forge: &BTreeMap<String, LinkTemplates>,
-    target: Target,
-) -> String {
-    Renders::default().chapter(text, chapter_path, plan, forge, target)
-}
-
 impl Renders {
     /// Rewrite one chapter's markdown, putting each render this holds in place
     /// of its bare fence. Infallible: whatever a render says was checked before.
@@ -43,12 +31,12 @@ impl Renders {
         forge: &BTreeMap<String, LinkTemplates>,
         target: Target,
     ) -> String {
-        let anchors = anchors_by_line(plan, chapter_path);
-        let merges = merges_by_line(plan, chapter_path);
-        let blocks = blocks_by_line(plan, chapter_path);
-        let exercises = exercises_by_line(plan, chapter_path);
-        let folds = folds_by_line(plan, chapter_path);
-        let outputs = outputs_by_line(plan, chapter_path);
+        let anchors = Self::anchors_by_line(plan, chapter_path);
+        let merges = Self::merges_by_line(plan, chapter_path);
+        let blocks = Self::blocks_by_line(plan, chapter_path);
+        let exercises = Self::exercises_by_line(plan, chapter_path);
+        let folds = Self::folds_by_line(plan, chapter_path);
+        let outputs = Self::outputs_by_line(plan, chapter_path);
         let mut repls = ReplAt::new(plan, chapter_path, forge, target);
         let lines: Vec<&str> = text.lines().collect();
         let mut out: Vec<String> = Vec::with_capacity(lines.len());
@@ -60,7 +48,7 @@ impl Renders {
             // A fence not opened by a directive is ordinary content — including a
             // fence whose body *shows* a directive, which a book about Bower is
             // full of. Copy it through untouched, unless it is a table.
-            if fence_width(line).is_some() {
+            if Fence::fence_width(line).is_some() {
                 i = self.push_bare_fence(&mut out, &lines, i, chapter_path);
                 continue;
             }
@@ -84,14 +72,14 @@ impl Renders {
             }
 
             Self::push_anchor(&mut out, anchors.get(&directive_line), lines.get(i + 1));
-            push_merge_line(&mut out, merges.get(&directive_line), forge);
+            Self::push_merge_line(&mut out, merges.get(&directive_line), forge);
             i += 1; // the directive itself never reaches the page
 
             // A REPL block (EPIC-25) or a block-form exercise replaces its fence.
             let entry = exercises.get(&directive_line);
             let repl = repls.push(&mut out, &lines, i, directive_line);
             if let Some(next) =
-                repl.or_else(|| push_block_box(&mut out, entry, forge, target, &lines, i))
+                repl.or_else(|| Self::push_block_box(&mut out, entry, forge, target, &lines, i))
             {
                 i = next;
                 continue;
@@ -103,19 +91,19 @@ impl Renders {
             while j < lines.len() && lines[j].trim().is_empty() {
                 j += 1;
             }
-            let Some(width) = fence_width(lines.get(j).copied().unwrap_or_default()) else {
-                push_key_box(&mut out, entry, forge, target);
+            let Some(width) = Fence::fence_width(lines.get(j).copied().unwrap_or_default()) else {
+                Self::push_key_box(&mut out, entry, forge, target);
                 continue;
             };
 
-            let fold = fold_label(&folds, directive_line, target);
-            open_fold(&mut out, fold);
-            let info = fence_info(lines[j]);
+            let fold = Self::fold_label(&folds, directive_line, target);
+            Self::open_fold(&mut out, fold);
+            let info = Fence::fence_info(lines[j]);
 
             // The header belongs right above the fence: a reader deciding whether
             // a block is worth reading wants the file and step before the code,
             // not after it.
-            push_header(
+            Self::push_header(
                 &mut out,
                 blocks.get(&directive_line),
                 outputs.get(&directive_line),
@@ -131,12 +119,12 @@ impl Renders {
 
             let mut k = j + 1;
             let mut body: Vec<String> = Vec::new();
-            while k < lines.len() && fence_width(lines[k]).is_none_or(|w| w < width) {
+            while k < lines.len() && Fence::fence_width(lines[k]).is_none_or(|w| w < width) {
                 body.push(lines[k].to_string());
                 k += 1;
             }
             // A recorded output opens with the commands that printed it.
-            let mut body = output_session(outputs.get(&directive_line), forge, body);
+            let mut body = StepText::output_session(outputs.get(&directive_line), forge, body);
             let block = blocks.get(&directive_line);
             // Region markers show only where the repo says so: by default the
             // page follows the repo's files, which drop them.
@@ -149,9 +137,9 @@ impl Renders {
             let full_file = block.and_then(|(repo, step, display)| {
                 let template = forge.get(repo)?.blob.as_deref()?;
                 let file = display.file.as_deref()?;
-                Some(full_file_url(template, &step.tag(), file))
+                Some(StepText::full_file_url(template, &step.tag(), file))
             });
-            out.extend(body_lines(
+            out.extend(Fence::body_lines(
                 &info,
                 &body,
                 block.map(|(_, _, d)| *d),
@@ -166,13 +154,13 @@ impl Renders {
             // A block written in parts gets one, after its last fence.
             if let Some((repo, step, display)) = block
                 && display.part.is_none_or(|(k, n)| k == n)
-                && let Some(line) = checkout_line(step, forge.get(repo))
+                && let Some(line) = StepText::checkout_line(step, forge.get(repo))
             {
                 out.push(String::new());
                 out.push(line);
             }
-            close_fold(&mut out, fold);
-            push_key_box(&mut out, entry, forge, target);
+            Self::close_fold(&mut out, fold);
+            Self::push_key_box(&mut out, entry, forge, target);
             i = k + 1;
         }
 
@@ -224,7 +212,7 @@ impl Renders {
         chapter_path: &str,
     ) -> usize {
         let line = lines[i];
-        let width = fence_width(line).unwrap_or(3);
+        let width = Fence::fence_width(line).unwrap_or(3);
         let render = self.get(chapter_path, i + 1);
         out.push(render.unwrap_or(line).to_string());
         i += 1;
@@ -234,157 +222,11 @@ impl Renders {
                 out.push(inner.to_string());
             }
             i += 1;
-            if fence_width(inner).is_some_and(|w| w >= width) {
+            if Fence::fence_width(inner).is_some_and(|w| w >= width) {
                 break;
             }
         }
         i
-    }
-}
-
-/// The line above a directive's fence: a code block's header, or a recorded
-/// output's caption. `separated` says whether the book already left a blank
-/// line between the directive and its fence.
-fn push_header(
-    out: &mut Vec<String>,
-    block: Option<&(String, &PlannedStep, &BlockDisplay)>,
-    output: Option<&(String, &PlannedStep, &CapturedOutput)>,
-    forge: &BTreeMap<String, LinkTemplates>,
-    separated: bool,
-    popup: Option<String>,
-) {
-    if let Some((repo, step, display)) = block {
-        // A chapter may feed several repos, and each declares its own forge
-        // templates. A repo with none gets a header with plain text where
-        // the links would be, never someone else's URLs.
-        let empty = LinkTemplates::default();
-        let repo_links = forge.get(repo).unwrap_or(&empty);
-        if let Some(mut line) = footer(step, display, repo, repo_links) {
-            // Same line, so the popup's data sits in the header's paragraph,
-            // right after the header it belongs to.
-            if let Some(popup) = popup {
-                line.push_str(&popup);
-            }
-            out.push(line);
-            out.push(String::new());
-        }
-    } else if let Some((repo, _, output)) = output {
-        // A recorded output's commands go inside its fence; only the links
-        // for its error codes need a caption, because markdown does not
-        // render inside a fence.
-        if let Some(caption) = error_caption(output, forge.get(repo)) {
-            out.push(caption);
-            // The blank lines between directive and fence are copied next; add
-            // a separator only when the book left none.
-            if !separated {
-                out.push(String::new());
-            }
-        }
-    }
-}
-
-/// The lines a block contributes to the page.
-///
-/// With no display markers the block is returned untouched — the no-tax path
-/// of spec § 3.4, and the case most blocks are in.
-///
-/// With markers, marked spans print verbatim and the rest is elided. *How* it
-/// is elided depends on the language, because mdBook's hidden-line toggle only
-/// exists for Rust: a `rust` fence gets `# `-prefixed lines the reader can
-/// expand in place, and every other language gets a single comment line saying
-/// how much was left out. Emitting `# ` into a Makefile would not hide
-/// anything; it would corrupt it.
-#[must_use]
-pub fn body_lines(
-    info: &str,
-    raw: &[String],
-    display: Option<&BlockDisplay>,
-    target: Target,
-    full_file: Option<&str>,
-) -> Vec<String> {
-    if !raw.iter().any(|l| show_marker(l).is_some()) {
-        return raw.to_vec();
-    }
-
-    // Which spans actually render is the kernel's answer, not ours: a `show=`
-    // key on the directive narrows a block to named spans
-    // (`bower-core`'s `display::filter_by_show`). Re-deriving that from the
-    // markers alone renders every marked span, so the page would show what the
-    // footer does not link.
-    let kept: Option<Vec<Option<String>>> =
-        display.map(|d| d.spans.iter().map(|s| s.name.clone()).collect());
-
-    // mdBook's hidden-line toggle is a Rust feature of one renderer. In an
-    // epub there is no toggle at all, so a `# `-prefixed line would simply
-    // vanish with nothing telling the reader it had been there.
-    let rustish = target.has_hidden_lines() && info.split([',', ' ']).next() == Some("rust");
-    let comment = comment_token(info);
-
-    let mut out = Vec::with_capacity(raw.len());
-    let mut showing = false;
-    let mut elided = 0_usize;
-
-    let flush = |out: &mut Vec<String>, elided: &mut usize| {
-        if *elided > 0 && !rustish {
-            let plural = if *elided == 1 { "line" } else { "lines" };
-            let link = full_file.map_or_else(String::new, |u| format!(" — full file: {u}"));
-            out.push(format!("{comment} ... {elided} {plural} elided{link}"));
-        }
-        *elided = 0;
-    };
-
-    for line in raw {
-        match show_marker(line) {
-            Some(ShowMark::Begin(name)) => {
-                flush(&mut out, &mut elided);
-                // A span the kernel dropped is elided like any unmarked code.
-                showing = kept.as_ref().is_none_or(|k| k.contains(&name));
-            }
-            Some(ShowMark::End) => {
-                showing = false;
-            }
-            None => {
-                if showing {
-                    flush(&mut out, &mut elided);
-                    out.push(line.clone());
-                } else if rustish {
-                    out.push(hide(line));
-                } else {
-                    elided += 1;
-                }
-            }
-        }
-    }
-    flush(&mut out, &mut elided);
-    out
-}
-
-/// The whole file at a step, for the comment that replaces an elided span.
-///
-/// The `blob` template addresses a *line range*; a reader following an elision
-/// wants the file. Dropping the template's fragment is what turns one into the
-/// other, and is why this is a function rather than another `subst` call.
-fn full_file_url(template: &str, tag: &str, file: &str) -> String {
-    let url = template.replace("{tag}", tag).replace("{path}", file);
-    url.split('#').next().unwrap_or(&url).to_string()
-}
-
-/// mdBook's hidden-line form: `# ` before the content, indentation preserved.
-fn hide(line: &str) -> String {
-    if line.trim().is_empty() {
-        return "#".to_string();
-    }
-    let indent = line.len() - line.trim_start().len();
-    format!("{}# {}", &line[..indent], &line[indent..])
-}
-
-/// The line-comment token for a fence's language. `#` is the default because
-/// it covers the shell, Make, YAML, and TOML blocks these books are full of.
-fn comment_token(info: &str) -> &'static str {
-    match info.split([',', ' ']).next().unwrap_or_default() {
-        "rust" | "c" | "cpp" | "go" | "java" | "js" | "ts" | "json5" => "//",
-        "sql" | "lua" | "haskell" => "--",
-        _ => "#",
     }
 }
 
@@ -430,11 +272,11 @@ impl<'a> ReplAt<'a> {
         while j < lines.len() && lines[j].trim().is_empty() {
             j += 1;
         }
-        let Some(width) = fence_width(lines.get(j).copied().unwrap_or_default()) else {
+        let Some(width) = Fence::fence_width(lines.get(j).copied().unwrap_or_default()) else {
             return Some(i);
         };
         let mut k = j + 1;
-        while k < lines.len() && fence_width(lines[k]).is_none_or(|w| w < width) {
+        while k < lines.len() && Fence::fence_width(lines[k]).is_none_or(|w| w < width) {
             k += 1;
         }
         out.push(String::new());
@@ -454,7 +296,7 @@ impl<'a> ReplAt<'a> {
 }
 
 /// A fence no directive opens: ordinary content to the kernel, and what
-/// [`chapter`] copies through untouched unless a [`Renders`] replaces it.
+/// [`Renders::chapter`] copies through untouched unless a [`Renders`] replaces it.
 ///
 /// The one answer to "which fences are the book's own": `chapter` walks the
 /// same way, so a table (EPIC-21) is found exactly where it is rendered.
@@ -476,23 +318,23 @@ impl BareFence {
         let mut out = Vec::new();
         let mut i = 0;
         while i < lines.len() {
-            if let Some(width) = fence_width(lines[i]) {
+            if let Some(width) = Fence::fence_width(lines[i]) {
                 let opener = i;
                 i += 1;
                 let mut body = Vec::new();
-                while i < lines.len() && fence_width(lines[i]).is_none_or(|w| w < width) {
+                while i < lines.len() && Fence::fence_width(lines[i]).is_none_or(|w| w < width) {
                     body.push(lines[i].to_string());
                     i += 1;
                 }
                 out.push(Self {
                     line: opener + 1,
-                    info: fence_info(lines[opener]),
+                    info: Fence::fence_info(lines[opener]),
                     body,
                 });
                 i += 1;
             } else if Directive::is_directive_line(lines[i]) {
                 // The directive's fence, if one follows, is the directive's.
-                i = skip_directive_fence(&lines, i + 1);
+                i = Renders::skip_directive_fence(&lines, i + 1);
             } else {
                 i += 1;
             }
@@ -501,7 +343,7 @@ impl BareFence {
     }
 }
 
-/// What [`chapter`] puts in place of a bare fence or a generated directive,
+/// What [`Renders::chapter`] puts in place of a bare fence or a generated directive,
 /// keyed by chapter and the line it opens on: a table (EPIC-21), a home block
 /// (EPIC-28). Empty for a book with neither, so such a book renders
 /// byte-identically.
@@ -533,17 +375,6 @@ impl Renders {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
-}
-
-/// A fence opener's backtick count, if this line opens or closes one.
-fn fence_width(line: &str) -> Option<usize> {
-    let ticks = line.trim_start().chars().take_while(|c| *c == '`').count();
-    (ticks >= 3).then_some(ticks)
-}
-
-/// A fence opener's info string (`rust`, `makefile`, `yaml`, …).
-fn fence_info(line: &str) -> String {
-    line.trim_start().trim_start_matches('`').trim().to_string()
 }
 
 /// The whole file behind a block written in parts (EPIC-24), carried on the
@@ -625,665 +456,926 @@ impl WholeFile {
     }
 }
 
-/// The source-link header for one block, printed above its fence.
-///
-/// Returns `None` when nothing in the block resolved to a line range — a
-/// `delete`, a prose step, or a block that is entirely elided. A header that
-/// names no code is furniture.
-#[must_use]
-pub fn footer(
-    step: &PlannedStep,
-    display: &BlockDisplay,
-    repo: &str,
-    links: &LinkTemplates,
-) -> Option<String> {
-    let ranges: Vec<&LineRange> = display.ranges.iter().flatten().collect();
-    let first = ranges.first()?;
-    let tag = step.tag();
-
-    let file_label = format!("💾 `{}`", first.file);
-    let mut parts = vec![match links.blob.as_deref() {
-        Some(template) => {
-            let url = full_file_url(template, &tag, &first.file);
-            format!("[{file_label}]({url} \"View full file\")")
+impl Renders {
+    /// The line above a directive's fence: a code block's header, or a recorded
+    /// output's caption. `separated` says whether the book already left a blank
+    /// line between the directive and its fence.
+    fn push_header(
+        out: &mut Vec<String>,
+        block: Option<&(String, &PlannedStep, &BlockDisplay)>,
+        output: Option<&(String, &PlannedStep, &CapturedOutput)>,
+        forge: &BTreeMap<String, LinkTemplates>,
+        separated: bool,
+        popup: Option<String>,
+    ) {
+        if let Some((repo, step, display)) = block {
+            // A chapter may feed several repos, and each declares its own forge
+            // templates. A repo with none gets a header with plain text where
+            // the links would be, never someone else's URLs.
+            let empty = LinkTemplates::default();
+            let repo_links = forge.get(repo).unwrap_or(&empty);
+            if let Some(mut line) = StepText::footer(step, display, repo, repo_links) {
+                // Same line, so the popup's data sits in the header's paragraph,
+                // right after the header it belongs to.
+                if let Some(popup) = popup {
+                    line.push_str(&popup);
+                }
+                out.push(line);
+                out.push(String::new());
+            }
+        } else if let Some((repo, _, output)) = output {
+            // A recorded output's commands go inside its fence; only the links
+            // for its error codes need a caption, because markdown does not
+            // render inside a fence.
+            if let Some(caption) = StepText::error_caption(output, forge.get(repo)) {
+                out.push(caption);
+                // The blank lines between directive and fence are copied next; add
+                // a separator only when the book left none.
+                if !separated {
+                    out.push(String::new());
+                }
+            }
         }
-        None => file_label,
-    }];
-
-    // One link per shown span, because a block may show two slices of a file
-    // and a reader following the link deserves the one they just read.
-    for range in &ranges {
-        let label = format!("L{}–L{}", range.start, range.end);
-        parts.push(match subst(links.blob.as_deref(), &tag, Some(range)) {
-            Some(url) => format!("[{label}]({url} \"View source\")"),
-            None => label,
-        });
     }
 
-    // A continuation of a block written in parts (EPIC-24) names only its
-    // file, its own range, and its place: the head above it already gave the
-    // step, the diff, and the browse link.
-    // Short only once an earlier fence of the group printed the full header:
-    // a head that maps no line (region scaffolding alone) prints none.
-    let lead_printed = |k: usize| {
-        step.displays
-            .iter()
-            .position(|d| d.loc == display.loc)
-            .is_some_and(|i| {
-                step.displays[i.saturating_sub(k - 1)..i]
-                    .iter()
-                    .any(|d| d.ranges.iter().flatten().next().is_some())
-            })
-    };
-    if let Some((k, n)) = display.part
-        && k > 1
-        && lead_printed(k)
-    {
-        parts.push(format!("part {k} of {n}"));
-        return Some(format!(
+    /// Print a key-form box below whatever the step's last block left on the
+    /// page — a fence and its checkout line, or nothing at all for a prose step.
+    fn push_key_box(
+        out: &mut Vec<String>,
+        entry: Option<&(String, &PlannedStep, &Exercise)>,
+        forge: &BTreeMap<String, LinkTemplates>,
+        target: Target,
+    ) {
+        if let Some((repo, step, x)) = entry
+            && x.form == ExerciseForm::Key
+        {
+            out.push(String::new());
+            out.extend(StepText::exercise_box(step, x, forge.get(repo), target));
+            out.push(String::new());
+        }
+    }
+
+    /// A merge says so where it stands, code or none. A pure merge has no fence,
+    /// and so no checkout line of its own either; this gives it one.
+    fn push_merge_line(
+        out: &mut Vec<String>,
+        merge: Option<&(&RepoPlan, &PlannedStep)>,
+        forge: &BTreeMap<String, LinkTemplates>,
+    ) {
+        let Some((repo, step)) = merge else { return };
+        let Some(line) = StepText::merge_line(step, repo, forge.get(&repo.repo.0)) else {
+            return;
+        };
+        out.push(line);
+        if step.displays.is_empty()
+            && let Some(cmd) = StepText::checkout_line(step, forge.get(&repo.repo.0))
+        {
+            out.push(String::new());
+            out.push(cmd);
+        }
+        out.push(String::new());
+    }
+
+    /// A block-form exercise: its fence is the box's detail, not code. Print the
+    /// box where the author put the directive and return where scanning resumes,
+    /// past the fence that never renders. `None` for every other directive.
+    fn push_block_box(
+        out: &mut Vec<String>,
+        entry: Option<&(String, &PlannedStep, &Exercise)>,
+        forge: &BTreeMap<String, LinkTemplates>,
+        target: Target,
+        lines: &[&str],
+        from: usize,
+    ) -> Option<usize> {
+        let (repo, step, x) = entry?;
+        if x.form != ExerciseForm::Block {
+            return None;
+        }
+        out.extend(StepText::exercise_box(step, x, forge.get(repo), target));
+        out.push(String::new());
+        Some(Self::skip_directive_fence(lines, from))
+    }
+
+    /// An answer step's code folds shut in HTML; the reader opens it after
+    /// trying. Print has no toggle anywhere, so it prints.
+    fn fold_label(
+        folds: &BTreeMap<usize, &'static str>,
+        directive_line: usize,
+        target: Target,
+    ) -> Option<&'static str> {
+        target
+            .has_hidden_lines()
+            .then(|| folds.get(&directive_line).copied())
+            .flatten()
+    }
+
+    /// Open the fold above a block, when this block is an answer's.
+    fn open_fold(out: &mut Vec<String>, label: Option<&str>) {
+        if let Some(label) = label {
+            out.push("<details class=\"step-answer\">".to_string());
+            out.push(format!("<summary>{label}</summary>"));
+            out.push(String::new());
+        }
+    }
+
+    /// Close the fold below a block and its checkout line.
+    fn close_fold(out: &mut Vec<String>, label: Option<&str>) {
+        if label.is_some() {
+            out.push(String::new());
+            out.push("</details>".to_string());
+        }
+    }
+
+    /// From just past a directive, the index just past the fence that follows it
+    /// (blank lines between allowed). A directive with no fence yields `from`.
+    fn skip_directive_fence(lines: &[&str], from: usize) -> usize {
+        let mut j = from;
+        while j < lines.len() && lines[j].trim().is_empty() {
+            j += 1;
+        }
+        let Some(width) = lines.get(j).and_then(|l| Fence::fence_width(l)) else {
+            return from;
+        };
+        let mut k = j + 1;
+        while k < lines.len() && Fence::fence_width(lines[k]).is_none_or(|w| w < width) {
+            k += 1;
+        }
+        (k + 1).min(lines.len())
+    }
+
+    /// Line number → the block that directive introduces, with its step and repo.
+    ///
+    /// Keyed by the *block's* location rather than the step's: a step may hold
+    /// several blocks, and each gets its own footer naming its own file.
+    fn blocks_by_line<'a>(
+        plan: &'a BookPlan,
+        chapter_path: &str,
+    ) -> BTreeMap<usize, (String, &'a PlannedStep, &'a BlockDisplay)> {
+        let mut out = BTreeMap::new();
+        for repo in &plan.repos {
+            for step in &repo.steps {
+                for display in &step.displays {
+                    if display.loc.chapter == chapter_path {
+                        out.insert(display.loc.line, (repo.repo.0.clone(), step, display));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Line number → the output block that directive introduces, with its step
+    /// and repo.
+    fn outputs_by_line<'a>(
+        plan: &'a BookPlan,
+        chapter_path: &str,
+    ) -> BTreeMap<usize, (String, &'a PlannedStep, &'a CapturedOutput)> {
+        let mut out = BTreeMap::new();
+        for repo in &plan.repos {
+            for step in &repo.steps {
+                for o in &step.outputs {
+                    if o.loc.chapter == chapter_path {
+                        out.insert(o.loc.line, (repo.repo.0.clone(), step, o));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Every merge step anchored in this chapter, by the line of its anchor.
+    fn merges_by_line<'a>(
+        plan: &'a BookPlan,
+        chapter_path: &str,
+    ) -> BTreeMap<usize, (&'a RepoPlan, &'a PlannedStep)> {
+        let mut out = BTreeMap::new();
+        for repo in &plan.repos {
+            for step in &repo.steps {
+                if step.merges.is_some() && step.anchor.chapter == chapter_path {
+                    out.insert(step.anchor.line, (repo, step));
+                }
+            }
+        }
+        out
+    }
+
+    /// Line number → step id, for every step anchored in this chapter.
+    fn anchors_by_line(plan: &BookPlan, chapter_path: &str) -> BTreeMap<usize, String> {
+        let mut out = BTreeMap::new();
+        for repo in &plan.repos {
+            for step in &repo.steps {
+                if step.anchor.chapter == chapter_path {
+                    out.insert(step.anchor.line, step.id.0.clone());
+                }
+            }
+        }
+        out
+    }
+
+    /// Line number → the exercise that renders there, with its step and repo.
+    /// Keyed by [`Exercise::at`]: the block form's own directive, or the key
+    /// form's last block.
+    fn exercises_by_line<'a>(
+        plan: &'a BookPlan,
+        chapter_path: &str,
+    ) -> BTreeMap<usize, (String, &'a PlannedStep, &'a Exercise)> {
+        let mut out = BTreeMap::new();
+        for repo in &plan.repos {
+            for step in &repo.steps {
+                if let Some(x) = &step.exercise
+                    && x.at.chapter == chapter_path
+                {
+                    out.insert(x.at.line, (repo.repo.0.clone(), step, x));
+                }
+            }
+        }
+        out
+    }
+
+    /// Line number → the fold's label, for every block of a step that is some
+    /// exercise's answer.
+    fn folds_by_line(plan: &BookPlan, chapter_path: &str) -> BTreeMap<usize, &'static str> {
+        let mut out = BTreeMap::new();
+        for repo in &plan.repos {
+            for step in &repo.steps {
+                let Some(x) = &step.exercise else { continue };
+                let Some(answer) = repo.steps.iter().find(|s| s.id == x.answer) else {
+                    continue;
+                };
+                for display in &answer.displays {
+                    if display.loc.chapter == chapter_path {
+                        out.insert(display.loc.line, StepText::answer_summary(step.expect));
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
+/// A fenced code block's text: its opening line, and the body lines a
+/// target prints.
+pub struct Fence;
+
+impl Fence {
+    /// The lines a block contributes to the page.
+    ///
+    /// With no display markers the block is returned untouched — the no-tax path
+    /// of spec § 3.4, and the case most blocks are in.
+    ///
+    /// With markers, marked spans print verbatim and the rest is elided. *How* it
+    /// is elided depends on the language, because mdBook's hidden-line toggle only
+    /// exists for Rust: a `rust` fence gets `# `-prefixed lines the reader can
+    /// expand in place, and every other language gets a single comment line saying
+    /// how much was left out. Emitting `# ` into a Makefile would not hide
+    /// anything; it would corrupt it.
+    #[must_use]
+    pub fn body_lines(
+        info: &str,
+        raw: &[String],
+        display: Option<&BlockDisplay>,
+        target: Target,
+        full_file: Option<&str>,
+    ) -> Vec<String> {
+        if !raw.iter().any(|l| show_marker(l).is_some()) {
+            return raw.to_vec();
+        }
+
+        // Which spans actually render is the kernel's answer, not ours: a `show=`
+        // key on the directive narrows a block to named spans
+        // (`bower-core`'s `display::filter_by_show`). Re-deriving that from the
+        // markers alone renders every marked span, so the page would show what the
+        // footer does not link.
+        let kept: Option<Vec<Option<String>>> =
+            display.map(|d| d.spans.iter().map(|s| s.name.clone()).collect());
+
+        // mdBook's hidden-line toggle is a Rust feature of one renderer. In an
+        // epub there is no toggle at all, so a `# `-prefixed line would simply
+        // vanish with nothing telling the reader it had been there.
+        let rustish = target.has_hidden_lines() && info.split([',', ' ']).next() == Some("rust");
+        let comment = Self::comment_token(info);
+
+        let mut out = Vec::with_capacity(raw.len());
+        let mut showing = false;
+        let mut elided = 0_usize;
+
+        let flush = |out: &mut Vec<String>, elided: &mut usize| {
+            if *elided > 0 && !rustish {
+                let plural = if *elided == 1 { "line" } else { "lines" };
+                let link = full_file.map_or_else(String::new, |u| format!(" — full file: {u}"));
+                out.push(format!("{comment} ... {elided} {plural} elided{link}"));
+            }
+            *elided = 0;
+        };
+
+        for line in raw {
+            match show_marker(line) {
+                Some(ShowMark::Begin(name)) => {
+                    flush(&mut out, &mut elided);
+                    // A span the kernel dropped is elided like any unmarked code.
+                    showing = kept.as_ref().is_none_or(|k| k.contains(&name));
+                }
+                Some(ShowMark::End) => {
+                    showing = false;
+                }
+                None => {
+                    if showing {
+                        flush(&mut out, &mut elided);
+                        out.push(line.clone());
+                    } else if rustish {
+                        out.push(Self::hide(line));
+                    } else {
+                        elided += 1;
+                    }
+                }
+            }
+        }
+        flush(&mut out, &mut elided);
+        out
+    }
+
+    /// mdBook's hidden-line form: `# ` before the content, indentation preserved.
+    fn hide(line: &str) -> String {
+        if line.trim().is_empty() {
+            return "#".to_string();
+        }
+        let indent = line.len() - line.trim_start().len();
+        format!("{}# {}", &line[..indent], &line[indent..])
+    }
+
+    /// The line-comment token for a fence's language. `#` is the default because
+    /// it covers the shell, Make, YAML, and TOML blocks these books are full of.
+    fn comment_token(info: &str) -> &'static str {
+        match info.split([',', ' ']).next().unwrap_or_default() {
+            "rust" | "c" | "cpp" | "go" | "java" | "js" | "ts" | "json5" => "//",
+            "sql" | "lua" | "haskell" => "--",
+            _ => "#",
+        }
+    }
+
+    /// A fence opener's backtick count, if this line opens or closes one.
+    fn fence_width(line: &str) -> Option<usize> {
+        let ticks = line.trim_start().chars().take_while(|c| *c == '`').count();
+        (ticks >= 3).then_some(ticks)
+    }
+
+    /// A fence opener's info string (`rust`, `makefile`, `yaml`, …).
+    fn fence_info(line: &str) -> String {
+        line.trim_start().trim_start_matches('`').trim().to_string()
+    }
+}
+
+/// The words Bower writes around a step: footers, captions, the merge line,
+/// the exercise box, and the links in them.
+pub struct StepText;
+
+impl StepText {
+    /// The whole file at a step, for the comment that replaces an elided span.
+    ///
+    /// The `blob` template addresses a *line range*; a reader following an elision
+    /// wants the file. Dropping the template's fragment is what turns one into the
+    /// other, and is why this is a function rather than another `subst` call.
+    fn full_file_url(template: &str, tag: &str, file: &str) -> String {
+        let url = template.replace("{tag}", tag).replace("{path}", file);
+        url.split('#').next().unwrap_or(&url).to_string()
+    }
+
+    /// The source-link header for one block, printed above its fence.
+    ///
+    /// Returns `None` when nothing in the block resolved to a line range — a
+    /// `delete`, a prose step, or a block that is entirely elided. A header that
+    /// names no code is furniture.
+    #[must_use]
+    pub fn footer(
+        step: &PlannedStep,
+        display: &BlockDisplay,
+        repo: &str,
+        links: &LinkTemplates,
+    ) -> Option<String> {
+        let ranges: Vec<&LineRange> = display.ranges.iter().flatten().collect();
+        let first = ranges.first()?;
+        let tag = step.tag();
+
+        let file_label = format!("💾 `{}`", first.file);
+        let mut parts = vec![match links.blob.as_deref() {
+            Some(template) => {
+                let url = Self::full_file_url(template, &tag, &first.file);
+                format!("[{file_label}]({url} \"View full file\")")
+            }
+            None => file_label,
+        }];
+
+        // One link per shown span, because a block may show two slices of a file
+        // and a reader following the link deserves the one they just read.
+        for range in &ranges {
+            let label = format!("L{}–L{}", range.start, range.end);
+            parts.push(
+                match Self::subst(links.blob.as_deref(), &tag, Some(range)) {
+                    Some(url) => format!("[{label}]({url} \"View source\")"),
+                    None => label,
+                },
+            );
+        }
+
+        // A continuation of a block written in parts (EPIC-24) names only its
+        // file, its own range, and its place: the head above it already gave the
+        // step, the diff, and the browse link.
+        // Short only once an earlier fence of the group printed the full header:
+        // a head that maps no line (region scaffolding alone) prints none.
+        let lead_printed = |k: usize| {
+            step.displays
+                .iter()
+                .position(|d| d.loc == display.loc)
+                .is_some_and(|i| {
+                    step.displays[i.saturating_sub(k - 1)..i]
+                        .iter()
+                        .any(|d| d.ranges.iter().flatten().next().is_some())
+                })
+        };
+        if let Some((k, n)) = display.part
+            && k > 1
+            && lead_printed(k)
+        {
+            parts.push(format!("part {k} of {n}"));
+            return Some(format!(
+                "<span class=\"step-meta\"><sub>{}</sub></span>",
+                parts.join(" · ")
+            ));
+        }
+
+        parts.push(format!("step {:03} of {repo}", step.seq));
+
+        // Only a branch step says where it is: a main step's footer is what it was
+        // before branches existed (EPIC-09 Decision 13).
+        if let Line::Branch(name) = &step.line {
+            parts.push(format!("on {}", Self::branch_link(name, links)));
+        }
+
+        if let Some(url) = Self::subst(links.commit.as_deref(), &tag, None) {
+            parts.push(format!("[diff]({url} \"View diff\")"));
+        }
+        if let Some(url) = Self::subst(links.tree.as_deref(), &tag, None) {
+            parts.push(format!("[browse]({url} \"Browse repo\")"));
+        }
+
+        Some(format!(
             "<span class=\"step-meta\"><sub>{}</sub></span>",
             parts.join(" · ")
-        ));
+        ))
     }
 
-    parts.push(format!("step {:03} of {repo}", step.seq));
-
-    // Only a branch step says where it is: a main step's footer is what it was
-    // before branches existed (EPIC-09 Decision 13).
-    if let Line::Branch(name) = &step.line {
-        parts.push(format!("on {}", branch_link(name, links)));
+    /// The command that puts a local clone at this step, printed below the block.
+    ///
+    /// Returns `None` when the repo declares no `checkout` template, which is what
+    /// a repo with no `github` remote gets: a reader cannot check out a repository
+    /// that was never pushed, and a command that fails is worse than no command.
+    ///
+    /// The `$>` prompt sits *outside* the code span so that copying the span yields
+    /// a command that runs, not one that starts with a prompt.
+    ///
+    /// The `step-checkout` class is the whole of the tool's opinion about looks: a
+    /// book's own theme decides the rest, exactly as `step-meta` already works.
+    #[must_use]
+    pub fn checkout_line(step: &PlannedStep, links: Option<&LinkTemplates>) -> Option<String> {
+        let cmd = Self::subst(links?.checkout.as_deref(), &step.tag(), None)?;
+        Some(format!("<span class=\"step-checkout\">$> `{cmd}`</span>"))
     }
 
-    if let Some(url) = subst(links.commit.as_deref(), &tag, None) {
-        parts.push(format!("[diff]({url} \"View diff\")"));
-    }
-    if let Some(url) = subst(links.tree.as_deref(), &tag, None) {
-        parts.push(format!("[browse]({url} \"Browse repo\")"));
-    }
-
-    Some(format!(
-        "<span class=\"step-meta\"><sub>{}</sub></span>",
-        parts.join(" · ")
-    ))
-}
-
-/// The command that puts a local clone at this step, printed below the block.
-///
-/// Returns `None` when the repo declares no `checkout` template, which is what
-/// a repo with no `github` remote gets: a reader cannot check out a repository
-/// that was never pushed, and a command that fails is worse than no command.
-///
-/// The `$>` prompt sits *outside* the code span so that copying the span yields
-/// a command that runs, not one that starts with a prompt.
-///
-/// The `step-checkout` class is the whole of the tool's opinion about looks: a
-/// book's own theme decides the rest, exactly as `step-meta` already works.
-#[must_use]
-pub fn checkout_line(step: &PlannedStep, links: Option<&LinkTemplates>) -> Option<String> {
-    let cmd = subst(links?.checkout.as_deref(), &step.tag(), None)?;
-    Some(format!("<span class=\"step-checkout\">$> `{cmd}`</span>"))
-}
-
-pub(crate) fn escape_link_text(name: &str) -> String {
-    let mut out = String::with_capacity(name.len());
-    for c in name.chars() {
-        if matches!(c, '\\' | '[' | ']') {
-            out.push('\\');
+    pub(crate) fn escape_link_text(name: &str) -> String {
+        let mut out = String::with_capacity(name.len());
+        for c in name.chars() {
+            if matches!(c, '\\' | '[' | ']') {
+                out.push('\\');
+            }
+            out.push(c);
         }
-        out.push(c);
+        out
     }
-    out
-}
 
-fn encode_url_unsafe(name: &str) -> String {
-    let mut out = String::with_capacity(name.len());
-    for c in name.chars() {
-        match c {
-            '(' => out.push_str("%28"),
-            ')' => out.push_str("%29"),
-            '"' => out.push_str("%22"),
-            '<' => out.push_str("%3C"),
-            '>' => out.push_str("%3E"),
-            '`' => out.push_str("%60"),
-            '#' => out.push_str("%23"),
-            '?' => out.push_str("%3F"),
-            '%' => out.push_str("%25"),
-            _ => out.push(c),
+    fn encode_url_unsafe(name: &str) -> String {
+        let mut out = String::with_capacity(name.len());
+        for c in name.chars() {
+            match c {
+                '(' => out.push_str("%28"),
+                ')' => out.push_str("%29"),
+                '"' => out.push_str("%22"),
+                '<' => out.push_str("%3C"),
+                '>' => out.push_str("%3E"),
+                '`' => out.push_str("%60"),
+                '#' => out.push_str("%23"),
+                '?' => out.push_str("%3F"),
+                '%' => out.push_str("%25"),
+                _ => out.push(c),
+            }
+        }
+        out
+    }
+
+    /// A branch's name, linked to the branch when the repo has a `branch`
+    /// template, and plain code text when it has none.
+    fn branch_link(name: &str, links: &LinkTemplates) -> String {
+        match links.branch.as_deref() {
+            Some(t) => format!(
+                "[{}]({} \"Browse branch\")",
+                Self::escape_link_text(name),
+                t.replace("{branch}", &Self::encode_url_unsafe(name))
+            ),
+            None => format!("`{name}`"),
         }
     }
-    out
-}
 
-/// A branch's name, linked to the branch when the repo has a `branch`
-/// template, and plain code text when it has none.
-fn branch_link(name: &str, links: &LinkTemplates) -> String {
-    match links.branch.as_deref() {
-        Some(t) => format!(
-            "[{}]({} \"Browse branch\")",
-            escape_link_text(name),
-            t.replace("{branch}", &encode_url_unsafe(name))
-        ),
-        None => format!("`{name}`"),
-    }
-}
+    /// The line every merge step renders at its anchor (EPIC-09 Decision 18): the
+    /// step, the branch it merges, and what that branch did since its fork. A pure
+    /// `op="none"` merge has no code block, so no footer; without this line it
+    /// would not appear on the page at all.
+    ///
+    /// The compare runs from main's head before the merge to the branch's head,
+    /// with three dots, so it shows the branch's own work. It is left out without a
+    /// template, and when main had no step of its own to compare from.
+    #[must_use]
+    pub fn merge_line(
+        step: &PlannedStep,
+        repo: &RepoPlan,
+        links: Option<&LinkTemplates>,
+    ) -> Option<String> {
+        let merged = step.merges.as_deref()?;
+        let empty = LinkTemplates::default();
+        let links = links.unwrap_or(&empty);
+        let tag_of = |seq: usize| {
+            repo.steps
+                .iter()
+                .find(|s| s.seq == seq)
+                .map(PlannedStep::tag)
+        };
 
-/// The line every merge step renders at its anchor (EPIC-09 Decision 18): the
-/// step, the branch it merges, and what that branch did since its fork. A pure
-/// `op="none"` merge has no code block, so no footer; without this line it
-/// would not appear on the page at all.
-///
-/// The compare runs from main's head before the merge to the branch's head,
-/// with three dots, so it shows the branch's own work. It is left out without a
-/// template, and when main had no step of its own to compare from.
-#[must_use]
-pub fn merge_line(
-    step: &PlannedStep,
-    repo: &RepoPlan,
-    links: Option<&LinkTemplates>,
-) -> Option<String> {
-    let merged = step.merges.as_deref()?;
-    let empty = LinkTemplates::default();
-    let links = links.unwrap_or(&empty);
-    let tag_of = |seq: usize| {
-        repo.steps
-            .iter()
-            .find(|s| s.seq == seq)
-            .map(PlannedStep::tag)
-    };
-
-    let mut parts = vec![
-        format!("step {:03} of {}", step.seq, repo.repo),
-        format!("merges {}", branch_link(merged, links)),
-    ];
-    if let (Some(template), [from, to]) = (links.compare.as_deref(), step.parents.as_slice())
-        && let (Some(from), Some(to)) = (tag_of(*from), tag_of(*to))
-    {
-        let url = template.replace("{from}", &from).replace("{to}", &to);
-        parts.push(format!("[compare]({url} \"Compare\")"));
-    }
-    Some(format!(
-        "<span class=\"step-meta\"><sub>{}</sub></span>",
-        parts.join(" · ")
-    ))
-}
-
-/// The commands a reader types to see a recorded output for themselves: the
-/// checkout that puts a clone at this step, then the command that printed it.
-///
-/// The checkout is left out when the repo declares no `checkout` template, as
-/// [`checkout_line`] leaves it out: a repo nobody can clone gets no command
-/// that would fail.
-#[must_use]
-pub fn output_commands(
-    step: &PlannedStep,
-    output: &CapturedOutput,
-    links: Option<&LinkTemplates>,
-) -> Vec<String> {
-    let command = match output.capture {
-        Capture::Check => links
-            .and_then(|l| l.check.as_deref())
-            .unwrap_or(DEFAULT_CHECK),
-        Capture::Verify => links
-            .and_then(|l| l.verify.as_deref())
-            .unwrap_or(DEFAULT_VERIFY),
-        // `plan` refuses an `output="run"` block without its command.
-        Capture::Run => output.run.as_deref().unwrap_or_default(),
-    };
-    links
-        .and_then(|l| subst(l.checkout.as_deref(), &step.tag(), None))
-        .into_iter()
-        .chain(std::iter::once(command.to_string()))
-        .collect()
-}
-
-/// The fence body of a recorded output as the page shows it: the commands,
-/// each after a `$>` prompt, then what they printed — a terminal session the
-/// reader can repeat. Only the page gains the commands; the chapter's fence
-/// and the recorded output stay exactly as `bower` compares them. A fence
-/// that is not a recorded output (`output` is `None`) comes back as it was.
-#[must_use]
-pub fn output_session(
-    output: Option<&(String, &PlannedStep, &CapturedOutput)>,
-    forge: &BTreeMap<String, LinkTemplates>,
-    body: Vec<String>,
-) -> Vec<String> {
-    let Some((repo, step, output)) = output else {
-        return body;
-    };
-    output_commands(step, output, forge.get(repo))
-        .into_iter()
-        .map(|cmd| format!("$> {cmd}"))
-        .chain(body)
-        .collect()
-}
-
-/// The line above a recorded output that names rustc error codes: one link
-/// per code when the repo has an `error_code` template, plain text when it
-/// has none. `None` when the output names no code — its commands already sit
-/// inside the fence, where a link could not be followed.
-///
-/// One string for every target, as `step-meta` is: the class is the tool's
-/// whole opinion about looks.
-#[must_use]
-pub fn error_caption(output: &CapturedOutput, links: Option<&LinkTemplates>) -> Option<String> {
-    let codes: Vec<String> = error_codes(&output.lines)
-        .into_iter()
-        .map(|code| match links.and_then(|l| l.error_code.as_deref()) {
-            Some(template) => format!("[{code}]({})", template.replace("{code}", &code)),
-            None => code,
-        })
-        .collect();
-    (!codes.is_empty()).then(|| {
-        format!(
-            "<span class=\"step-output\">Explain: {}</span>",
-            codes.join(" · ")
-        )
-    })
-}
-
-/// The caption above a REPL transcript (EPIC-25), which has no fence to carry
-/// its commands: the same commands as [`output_commands`], split by a markdown
-/// hard break (`\` at line end) so they stay one paragraph in every target.
-#[must_use]
-pub fn output_caption(
-    step: &PlannedStep,
-    output: &CapturedOutput,
-    links: Option<&LinkTemplates>,
-) -> String {
-    let prompts: Vec<String> = output_commands(step, output, links)
-        .into_iter()
-        .map(|cmd| format!("$> `{cmd}`"))
-        .collect();
-    format!(
-        "<span class=\"step-output\">{}</span>",
-        prompts.join("\\\n")
-    )
-}
-
-/// The "your turn" box for a step's exercise (spec § 6.1), as markdown lines.
-///
-/// One text for every target; only the wrapping differs. HTML gets a `<div>`
-/// with a class the book's theme styles — the tool's whole opinion about
-/// looks, as with `step-meta`. Epub and PDF have no stylesheet of ours, so
-/// they get a blockquote, which every renderer draws as an aside.
-///
-/// The commands need a remote: a repo nobody can clone gets the task, the
-/// detail, and the closing line, and no command that would fail.
-#[must_use]
-pub fn exercise_box(
-    step: &PlannedStep,
-    exercise: &Exercise,
-    links: Option<&LinkTemplates>,
-    target: Target,
-) -> Vec<String> {
-    let mut body: Vec<String> = vec![format!("**Your turn: {}**", exercise.task)];
-    if !exercise.detail.is_empty() {
-        body.push(String::new());
-        body.extend(exercise.detail.iter().cloned());
-    }
-
-    if let Some(l) = links
-        && let Some(clone) = l.clone.as_deref()
-        && let Some(checkout) = subst(l.checkout.as_deref(), &step.tag(), None)
-    {
-        body.push(String::new());
-        body.push(match l.fork.as_deref() {
-            Some(url) => format!("Fork [the repository]({url}), then:"),
-            None => "Clone the repository, then:".to_string(),
-        });
-        body.push(String::new());
-        body.push("```console".to_string());
-        body.push(format!("{clone}   # or your fork"));
-        body.push(checkout);
-        if let Some(cmd) = reader_command(step.expect, l) {
-            body.push(cmd.to_string());
+        let mut parts = vec![
+            format!("step {:03} of {}", step.seq, repo.repo),
+            format!("merges {}", Self::branch_link(merged, links)),
+        ];
+        if let (Some(template), [from, to]) = (links.compare.as_deref(), step.parents.as_slice())
+            && let (Some(from), Some(to)) = (tag_of(*from), tag_of(*to))
+        {
+            let url = template.replace("{from}", &from).replace("{to}", &to);
+            parts.push(format!("[compare]({url} \"Compare\")"));
         }
-        body.push("```".to_string());
+        Some(format!(
+            "<span class=\"step-meta\"><sub>{}</sub></span>",
+            parts.join(" · ")
+        ))
     }
 
-    body.push(String::new());
-    body.push(closing_line(step.expect, &exercise.answer, target));
-    wrap_box(body, target)
-}
-
-/// Which of the repo's two commands a reader runs after this step: `check`
-/// after a `compile_fail`, `verify` after anything with tests to run, nothing
-/// after a step the verifier skips.
-fn reader_command(expect: Expect, links: &LinkTemplates) -> Option<&str> {
-    match expect {
-        Expect::CompileFail => links.check.as_deref(),
-        Expect::TestFail | Expect::Pass => links.verify.as_deref(),
-        Expect::Skip => None,
-    }
-}
-
-/// The last line: what green means, and where the next step is. A broken
-/// step has an answer; a green one has one way among many. Only HTML has an
-/// anchor to link.
-fn closing_line(expect: Expect, answer: &StepId, target: Target) -> String {
-    let (lower, upper) = match target {
-        Target::Html => (
-            format!("[the next step](#step-{answer})"),
-            format!("[The next step](#step-{answer})"),
-        ),
-        Target::Epub | Target::Pdf => ("the next step".to_string(), "The next step".to_string()),
-    };
-    match expect {
-        Expect::CompileFail | Expect::TestFail => {
-            format!("Green means you did it. The answer is {lower}.")
-        }
-        Expect::Pass => format!("Keep it green. {upper} shows one way."),
-        Expect::Skip => format!("{upper} shows one way."),
-    }
-}
-
-/// HTML: a `<div>` the theme styles, blank-line separated so the markdown
-/// inside still renders (`CommonMark` ends an HTML block at a blank line).
-/// Everything else: a blockquote.
-fn wrap_box(body: Vec<String>, target: Target) -> Vec<String> {
-    match target {
-        Target::Html => {
-            let mut out = vec!["<div class=\"step-exercise\">".to_string(), String::new()];
-            out.extend(body);
-            out.push(String::new());
-            out.push("</div>".to_string());
-            out
-        }
-        Target::Epub | Target::Pdf => body
+    /// The commands a reader types to see a recorded output for themselves: the
+    /// checkout that puts a clone at this step, then the command that printed it.
+    ///
+    /// The checkout is left out when the repo declares no `checkout` template, as
+    /// [`StepText::checkout_line`] leaves it out: a repo nobody can clone gets no command
+    /// that would fail.
+    #[must_use]
+    pub fn output_commands(
+        step: &PlannedStep,
+        output: &CapturedOutput,
+        links: Option<&LinkTemplates>,
+    ) -> Vec<String> {
+        let command = match output.capture {
+            Capture::Check => links
+                .and_then(|l| l.check.as_deref())
+                .unwrap_or(DEFAULT_CHECK),
+            Capture::Verify => links
+                .and_then(|l| l.verify.as_deref())
+                .unwrap_or(DEFAULT_VERIFY),
+            // `plan` refuses an `output="run"` block without its command.
+            Capture::Run => output.run.as_deref().unwrap_or_default(),
+        };
+        links
+            .and_then(|l| Self::subst(l.checkout.as_deref(), &step.tag(), None))
             .into_iter()
-            .map(|l| {
-                if l.is_empty() {
-                    ">".to_string()
-                } else {
-                    format!("> {l}")
-                }
+            .chain(std::iter::once(command.to_string()))
+            .collect()
+    }
+
+    /// The fence body of a recorded output as the page shows it: the commands,
+    /// each after a `$>` prompt, then what they printed — a terminal session the
+    /// reader can repeat. Only the page gains the commands; the chapter's fence
+    /// and the recorded output stay exactly as `bower` compares them. A fence
+    /// that is not a recorded output (`output` is `None`) comes back as it was.
+    #[must_use]
+    pub fn output_session(
+        output: Option<&(String, &PlannedStep, &CapturedOutput)>,
+        forge: &BTreeMap<String, LinkTemplates>,
+        body: Vec<String>,
+    ) -> Vec<String> {
+        let Some((repo, step, output)) = output else {
+            return body;
+        };
+        Self::output_commands(step, output, forge.get(repo))
+            .into_iter()
+            .map(|cmd| format!("$> {cmd}"))
+            .chain(body)
+            .collect()
+    }
+
+    /// The line above a recorded output that names rustc error codes: one link
+    /// per code when the repo has an `error_code` template, plain text when it
+    /// has none. `None` when the output names no code — its commands already sit
+    /// inside the fence, where a link could not be followed.
+    ///
+    /// One string for every target, as `step-meta` is: the class is the tool's
+    /// whole opinion about looks.
+    #[must_use]
+    pub fn error_caption(output: &CapturedOutput, links: Option<&LinkTemplates>) -> Option<String> {
+        let codes: Vec<String> = error_codes(&output.lines)
+            .into_iter()
+            .map(|code| match links.and_then(|l| l.error_code.as_deref()) {
+                Some(template) => format!("[{code}]({})", template.replace("{code}", &code)),
+                None => code,
             })
-            .collect(),
+            .collect();
+        (!codes.is_empty()).then(|| {
+            format!(
+                "<span class=\"step-output\">Explain: {}</span>",
+                codes.join(" · ")
+            )
+        })
     }
-}
 
-/// The toggle's label over an answer step's blocks: a broken step has an
-/// answer, a green one has one way.
-fn answer_summary(expect: Expect) -> &'static str {
-    match expect {
-        Expect::CompileFail | Expect::TestFail => "Show the answer",
-        Expect::Pass | Expect::Skip => "Show one way",
+    /// The caption above a REPL transcript (EPIC-25), which has no fence to carry
+    /// its commands: the same commands as [`StepText::output_commands`], split by a markdown
+    /// hard break (`\` at line end) so they stay one paragraph in every target.
+    #[must_use]
+    pub fn output_caption(
+        step: &PlannedStep,
+        output: &CapturedOutput,
+        links: Option<&LinkTemplates>,
+    ) -> String {
+        let prompts: Vec<String> = Self::output_commands(step, output, links)
+            .into_iter()
+            .map(|cmd| format!("$> `{cmd}`"))
+            .collect();
+        format!(
+            "<span class=\"step-output\">{}</span>",
+            prompts.join("\\\n")
+        )
     }
-}
 
-/// Print a key-form box below whatever the step's last block left on the
-/// page — a fence and its checkout line, or nothing at all for a prose step.
-fn push_key_box(
-    out: &mut Vec<String>,
-    entry: Option<&(String, &PlannedStep, &Exercise)>,
-    forge: &BTreeMap<String, LinkTemplates>,
-    target: Target,
-) {
-    if let Some((repo, step, x)) = entry
-        && x.form == ExerciseForm::Key
-    {
-        out.push(String::new());
-        out.extend(exercise_box(step, x, forge.get(repo), target));
-        out.push(String::new());
-    }
-}
+    /// The "your turn" box for a step's exercise (spec § 6.1), as markdown lines.
+    ///
+    /// One text for every target; only the wrapping differs. HTML gets a `<div>`
+    /// with a class the book's theme styles — the tool's whole opinion about
+    /// looks, as with `step-meta`. Epub and PDF have no stylesheet of ours, so
+    /// they get a blockquote, which every renderer draws as an aside.
+    ///
+    /// The commands need a remote: a repo nobody can clone gets the task, the
+    /// detail, and the closing line, and no command that would fail.
+    #[must_use]
+    pub fn exercise_box(
+        step: &PlannedStep,
+        exercise: &Exercise,
+        links: Option<&LinkTemplates>,
+        target: Target,
+    ) -> Vec<String> {
+        let mut body: Vec<String> = vec![format!("**Your turn: {}**", exercise.task)];
+        if !exercise.detail.is_empty() {
+            body.push(String::new());
+            body.extend(exercise.detail.iter().cloned());
+        }
 
-/// A merge says so where it stands, code or none. A pure merge has no fence,
-/// and so no checkout line of its own either; this gives it one.
-fn push_merge_line(
-    out: &mut Vec<String>,
-    merge: Option<&(&RepoPlan, &PlannedStep)>,
-    forge: &BTreeMap<String, LinkTemplates>,
-) {
-    let Some((repo, step)) = merge else { return };
-    let Some(line) = merge_line(step, repo, forge.get(&repo.repo.0)) else {
-        return;
-    };
-    out.push(line);
-    if step.displays.is_empty()
-        && let Some(cmd) = checkout_line(step, forge.get(&repo.repo.0))
-    {
-        out.push(String::new());
-        out.push(cmd);
-    }
-    out.push(String::new());
-}
-
-/// A block-form exercise: its fence is the box's detail, not code. Print the
-/// box where the author put the directive and return where scanning resumes,
-/// past the fence that never renders. `None` for every other directive.
-fn push_block_box(
-    out: &mut Vec<String>,
-    entry: Option<&(String, &PlannedStep, &Exercise)>,
-    forge: &BTreeMap<String, LinkTemplates>,
-    target: Target,
-    lines: &[&str],
-    from: usize,
-) -> Option<usize> {
-    let (repo, step, x) = entry?;
-    if x.form != ExerciseForm::Block {
-        return None;
-    }
-    out.extend(exercise_box(step, x, forge.get(repo), target));
-    out.push(String::new());
-    Some(skip_directive_fence(lines, from))
-}
-
-/// An answer step's code folds shut in HTML; the reader opens it after
-/// trying. Print has no toggle anywhere, so it prints.
-fn fold_label(
-    folds: &BTreeMap<usize, &'static str>,
-    directive_line: usize,
-    target: Target,
-) -> Option<&'static str> {
-    target
-        .has_hidden_lines()
-        .then(|| folds.get(&directive_line).copied())
-        .flatten()
-}
-
-/// Open the fold above a block, when this block is an answer's.
-fn open_fold(out: &mut Vec<String>, label: Option<&str>) {
-    if let Some(label) = label {
-        out.push("<details class=\"step-answer\">".to_string());
-        out.push(format!("<summary>{label}</summary>"));
-        out.push(String::new());
-    }
-}
-
-/// Close the fold below a block and its checkout line.
-fn close_fold(out: &mut Vec<String>, label: Option<&str>) {
-    if label.is_some() {
-        out.push(String::new());
-        out.push("</details>".to_string());
-    }
-}
-
-/// From just past a directive, the index just past the fence that follows it
-/// (blank lines between allowed). A directive with no fence yields `from`.
-fn skip_directive_fence(lines: &[&str], from: usize) -> usize {
-    let mut j = from;
-    while j < lines.len() && lines[j].trim().is_empty() {
-        j += 1;
-    }
-    let Some(width) = lines.get(j).and_then(|l| fence_width(l)) else {
-        return from;
-    };
-    let mut k = j + 1;
-    while k < lines.len() && fence_width(lines[k]).is_none_or(|w| w < width) {
-        k += 1;
-    }
-    (k + 1).min(lines.len())
-}
-
-/// Fill `{tag}`, `{path}`, `{start}`, `{end}` in a template.
-///
-/// Literal replacement, not a template engine: four placeholders do not justify
-/// a dependency, and a template that can compute is one that can fail at render
-/// time. An absent template yields no link at all rather than a plausible
-/// broken one — the rule `Book-Url` already follows.
-fn subst(template: Option<&str>, tag: &str, range: Option<&LineRange>) -> Option<String> {
-    let mut url = template?.replace("{tag}", tag);
-    if let Some(r) = range {
-        url = url
-            .replace("{path}", &r.file)
-            .replace("{start}", &r.start.to_string())
-            .replace("{end}", &r.end.to_string());
-    }
-    Some(url)
-}
-
-/// Line number → the block that directive introduces, with its step and repo.
-///
-/// Keyed by the *block's* location rather than the step's: a step may hold
-/// several blocks, and each gets its own footer naming its own file.
-fn blocks_by_line<'a>(
-    plan: &'a BookPlan,
-    chapter_path: &str,
-) -> BTreeMap<usize, (String, &'a PlannedStep, &'a BlockDisplay)> {
-    let mut out = BTreeMap::new();
-    for repo in &plan.repos {
-        for step in &repo.steps {
-            for display in &step.displays {
-                if display.loc.chapter == chapter_path {
-                    out.insert(display.loc.line, (repo.repo.0.clone(), step, display));
-                }
+        if let Some(l) = links
+            && let Some(clone) = l.clone.as_deref()
+            && let Some(checkout) = Self::subst(l.checkout.as_deref(), &step.tag(), None)
+        {
+            body.push(String::new());
+            body.push(match l.fork.as_deref() {
+                Some(url) => format!("Fork [the repository]({url}), then:"),
+                None => "Clone the repository, then:".to_string(),
+            });
+            body.push(String::new());
+            body.push("```console".to_string());
+            body.push(format!("{clone}   # or your fork"));
+            body.push(checkout);
+            if let Some(cmd) = Self::reader_command(step.expect, l) {
+                body.push(cmd.to_string());
             }
+            body.push("```".to_string());
+        }
+
+        body.push(String::new());
+        body.push(Self::closing_line(step.expect, &exercise.answer, target));
+        Self::wrap_box(body, target)
+    }
+
+    /// Which of the repo's two commands a reader runs after this step: `check`
+    /// after a `compile_fail`, `verify` after anything with tests to run, nothing
+    /// after a step the verifier skips.
+    fn reader_command(expect: Expect, links: &LinkTemplates) -> Option<&str> {
+        match expect {
+            Expect::CompileFail => links.check.as_deref(),
+            Expect::TestFail | Expect::Pass => links.verify.as_deref(),
+            Expect::Skip => None,
         }
     }
-    out
-}
 
-/// Line number → the output block that directive introduces, with its step
-/// and repo.
-fn outputs_by_line<'a>(
-    plan: &'a BookPlan,
-    chapter_path: &str,
-) -> BTreeMap<usize, (String, &'a PlannedStep, &'a CapturedOutput)> {
-    let mut out = BTreeMap::new();
-    for repo in &plan.repos {
-        for step in &repo.steps {
-            for o in &step.outputs {
-                if o.loc.chapter == chapter_path {
-                    out.insert(o.loc.line, (repo.repo.0.clone(), step, o));
-                }
+    /// The last line: what green means, and where the next step is. A broken
+    /// step has an answer; a green one has one way among many. Only HTML has an
+    /// anchor to link.
+    fn closing_line(expect: Expect, answer: &StepId, target: Target) -> String {
+        let (lower, upper) = match target {
+            Target::Html => (
+                format!("[the next step](#step-{answer})"),
+                format!("[The next step](#step-{answer})"),
+            ),
+            Target::Epub | Target::Pdf => {
+                ("the next step".to_string(), "The next step".to_string())
             }
+        };
+        match expect {
+            Expect::CompileFail | Expect::TestFail => {
+                format!("Green means you did it. The answer is {lower}.")
+            }
+            Expect::Pass => format!("Keep it green. {upper} shows one way."),
+            Expect::Skip => format!("{upper} shows one way."),
         }
     }
-    out
-}
 
-/// Every merge step anchored in this chapter, by the line of its anchor.
-fn merges_by_line<'a>(
-    plan: &'a BookPlan,
-    chapter_path: &str,
-) -> BTreeMap<usize, (&'a RepoPlan, &'a PlannedStep)> {
-    let mut out = BTreeMap::new();
-    for repo in &plan.repos {
-        for step in &repo.steps {
-            if step.merges.is_some() && step.anchor.chapter == chapter_path {
-                out.insert(step.anchor.line, (repo, step));
+    /// HTML: a `<div>` the theme styles, blank-line separated so the markdown
+    /// inside still renders (`CommonMark` ends an HTML block at a blank line).
+    /// Everything else: a blockquote.
+    fn wrap_box(body: Vec<String>, target: Target) -> Vec<String> {
+        match target {
+            Target::Html => {
+                let mut out = vec!["<div class=\"step-exercise\">".to_string(), String::new()];
+                out.extend(body);
+                out.push(String::new());
+                out.push("</div>".to_string());
+                out
             }
+            Target::Epub | Target::Pdf => body
+                .into_iter()
+                .map(|l| {
+                    if l.is_empty() {
+                        ">".to_string()
+                    } else {
+                        format!("> {l}")
+                    }
+                })
+                .collect(),
         }
     }
-    out
-}
 
-/// Line number → step id, for every step anchored in this chapter.
-fn anchors_by_line(plan: &BookPlan, chapter_path: &str) -> BTreeMap<usize, String> {
-    let mut out = BTreeMap::new();
-    for repo in &plan.repos {
-        for step in &repo.steps {
-            if step.anchor.chapter == chapter_path {
-                out.insert(step.anchor.line, step.id.0.clone());
-            }
+    /// The toggle's label over an answer step's blocks: a broken step has an
+    /// answer, a green one has one way.
+    fn answer_summary(expect: Expect) -> &'static str {
+        match expect {
+            Expect::CompileFail | Expect::TestFail => "Show the answer",
+            Expect::Pass | Expect::Skip => "Show one way",
         }
     }
-    out
-}
 
-/// Line number → the exercise that renders there, with its step and repo.
-/// Keyed by [`Exercise::at`]: the block form's own directive, or the key
-/// form's last block.
-fn exercises_by_line<'a>(
-    plan: &'a BookPlan,
-    chapter_path: &str,
-) -> BTreeMap<usize, (String, &'a PlannedStep, &'a Exercise)> {
-    let mut out = BTreeMap::new();
-    for repo in &plan.repos {
-        for step in &repo.steps {
-            if let Some(x) = &step.exercise
-                && x.at.chapter == chapter_path
-            {
-                out.insert(x.at.line, (repo.repo.0.clone(), step, x));
-            }
+    /// Fill `{tag}`, `{path}`, `{start}`, `{end}` in a template.
+    ///
+    /// Literal replacement, not a template engine: four placeholders do not justify
+    /// a dependency, and a template that can compute is one that can fail at render
+    /// time. An absent template yields no link at all rather than a plausible
+    /// broken one — the rule `Book-Url` already follows.
+    fn subst(template: Option<&str>, tag: &str, range: Option<&LineRange>) -> Option<String> {
+        let mut url = template?.replace("{tag}", tag);
+        if let Some(r) = range {
+            url = url
+                .replace("{path}", &r.file)
+                .replace("{start}", &r.start.to_string())
+                .replace("{end}", &r.end.to_string());
         }
+        Some(url)
     }
-    out
-}
-
-/// Line number → the fold's label, for every block of a step that is some
-/// exercise's answer.
-fn folds_by_line(plan: &BookPlan, chapter_path: &str) -> BTreeMap<usize, &'static str> {
-    let mut out = BTreeMap::new();
-    for repo in &plan.repos {
-        for step in &repo.steps {
-            let Some(x) = &step.exercise else { continue };
-            let Some(answer) = repo.steps.iter().find(|s| s.id == x.answer) else {
-                continue;
-            };
-            for display in &answer.displays {
-                if display.loc.chapter == chapter_path {
-                    out.insert(display.loc.line, answer_summary(step.expect));
-                }
-            }
-        }
-    }
-    out
 }
 
 #[cfg(test)]
 #[allow(non_snake_case, clippy::unwrap_used, clippy::expect_used)]
 mod render_tests {
     use super::*;
-    use bower_core::prelude::{BookSource, Chapter, RepoCatalog, plan};
+    use bower_core::prelude::{BookPlan, BookSource, Chapter, RepoCatalog};
 
-    fn no_links() -> BTreeMap<String, LinkTemplates> {
-        BTreeMap::new()
-    }
+    struct Fx;
 
-    fn github_links() -> BTreeMap<String, LinkTemplates> {
-        let mut m = BTreeMap::new();
-        m.insert(
-            "r".to_string(),
-            LinkTemplates {
-                blob: Some("https://x.invalid/blob/{tag}/{path}#L{start}-L{end}".to_string()),
-                tree: Some("https://x.invalid/tree/{tag}".to_string()),
-                commit: Some("https://x.invalid/commit/{tag}".to_string()),
-                checkout: Some("git checkout {tag}".to_string()),
-                ..LinkTemplates::default()
-            },
-        );
-        m
-    }
+    impl Fx {
+        fn no_links() -> BTreeMap<String, LinkTemplates> {
+            BTreeMap::new()
+        }
 
-    fn lines(text: &str) -> Vec<String> {
-        text.lines().map(str::to_string).collect()
+        fn github_links() -> BTreeMap<String, LinkTemplates> {
+            let mut m = BTreeMap::new();
+            m.insert(
+                "r".to_string(),
+                LinkTemplates {
+                    blob: Some("https://x.invalid/blob/{tag}/{path}#L{start}-L{end}".to_string()),
+                    tree: Some("https://x.invalid/tree/{tag}".to_string()),
+                    commit: Some("https://x.invalid/commit/{tag}".to_string()),
+                    checkout: Some("git checkout {tag}".to_string()),
+                    ..LinkTemplates::default()
+                },
+            );
+            m
+        }
+
+        fn lines(text: &str) -> Vec<String> {
+            text.lines().map(str::to_string).collect()
+        }
+
+        fn tiny_plan(text: &str) -> BookPlan {
+            let book = BookSource::from_chapters(vec![Chapter::new("src/ch01.md", text)]);
+            BookPlan::resolve(&book, &RepoCatalog::from_names(&["r"])).unwrap()
+        }
+
+        fn regions_plan(keep: bool) -> BookPlan {
+            let mut p = Self::tiny_plan(REGIONS_CH);
+            p.repos[0].show_region_markers = keep;
+            p
+        }
+
+        fn exercise_links() -> BTreeMap<String, LinkTemplates> {
+            let mut m = Self::github_links();
+            let l = m.get_mut("r").unwrap();
+            l.fork = Some("https://x.invalid/fork".to_string());
+            l.clone = Some("git clone https://x.invalid/r.git".to_string());
+            l.check = Some("cargo check".to_string());
+            l.verify = Some("cargo test".to_string());
+            m
+        }
+
+        fn render_exercise(target: Target, links: &BTreeMap<String, LinkTemplates>) -> String {
+            Renders::default().chapter(
+                EXERCISE_CH,
+                "src/ch01.md",
+                &Self::tiny_plan(EXERCISE_CH),
+                links,
+                target,
+            )
+        }
+
+        fn output_links() -> BTreeMap<String, LinkTemplates> {
+            let mut m = Self::github_links();
+            let l = m.get_mut("r").unwrap();
+            l.check = Some("cargo check".to_string());
+            l.error_code = Some("https://doc.rust-lang.org/error_codes/{code}.html".to_string());
+            m
+        }
+
+        fn render_output(target: Target, links: &BTreeMap<String, LinkTemplates>) -> String {
+            Renders::default().chapter(
+                OUTPUT_CH,
+                "src/ch01.md",
+                &Self::tiny_plan(OUTPUT_CH),
+                links,
+                target,
+            )
+        }
+
+        fn render_repl(target: Target) -> String {
+            Renders::default().chapter(
+                REPL_CH,
+                "src/ch01.md",
+                &Self::tiny_plan(REPL_CH),
+                &Self::github_links(),
+                target,
+            )
+        }
+
+        fn branch_links() -> BTreeMap<String, LinkTemplates> {
+            let mut m = Self::github_links();
+            let r = m.get_mut("r").unwrap();
+            r.compare = Some("https://x.invalid/compare/{from}...{to}".to_string());
+            r.branch = Some("https://x.invalid/tree/{branch}".to_string());
+            m
+        }
+
+        fn branch_ch(branch: &str) -> String {
+            format!(
+                "# Branches\n\n\
+                 <!-- bower repo=\"r\" step=\"base\" file=\"src/lib.rs\" -->\n\
+                 ```rust\npub fn base() {{}}\n```\n\n\
+                 <!-- bower repo=\"r\" step=\"side\" branch=\"{branch}\" file=\"src/side.rs\" -->\n\
+                 ```rust\npub fn side() {{}}\n```\n\n\
+                 <!-- bower repo=\"r\" step=\"join\" merge=\"{branch}\" op=\"none\" msg=\"merge\" -->\n\n\
+                 After the merge.\n"
+            )
+        }
     }
 
     #[test]
     fn render__unmarked_block_is_untouched() {
-        let body = lines("fn main() {}\nlet x = 1;");
-        assert_eq!(body_lines("rust", &body, None, Target::Html, None), body);
+        let body = Fx::lines("fn main() {}\nlet x = 1;");
+        assert_eq!(
+            Fence::body_lines("rust", &body, None, Target::Html, None),
+            body
+        );
     }
 
     #[test]
     fn render__marked_rust_block_hides_the_rest() {
-        let body = lines(
+        let body = Fx::lines(
             "mod tests {\n    // bower:show\n    fn new() {}\n    // bower:show end\n    fn old() {}\n}",
         );
         assert_eq!(
-            body_lines("rust", &body, None, Target::Html, None),
+            Fence::body_lines("rust", &body, None, Target::Html, None),
             vec![
                 "# mod tests {",
                 "    fn new() {}",
@@ -1298,9 +1390,9 @@ mod render_tests {
         // `# ` is not a hidden-line marker outside Rust, so eliding by
         // prefixing would corrupt the file rather than hide it.
         let body =
-            lines("jobs:\n  # bower:show\n  - run: make ayce\n  # bower:show end\n  extra: 1");
+            Fx::lines("jobs:\n  # bower:show\n  - run: make ayce\n  # bower:show end\n  extra: 1");
         assert_eq!(
-            body_lines("yaml", &body, None, Target::Html, None),
+            Fence::body_lines("yaml", &body, None, Target::Html, None),
             vec![
                 "# ... 1 line elided",
                 "  - run: make ayce",
@@ -1311,13 +1403,8 @@ mod render_tests {
 
     #[test]
     fn hide__preserves_indentation_and_blanks() {
-        assert_eq!(hide("    x"), "    # x");
-        assert_eq!(hide(""), "#");
-    }
-
-    fn tiny_plan(text: &str) -> BookPlan {
-        let book = BookSource::from_chapters(vec![Chapter::new("src/ch01.md", text)]);
-        plan(&book, &RepoCatalog::from_names(&["r"])).unwrap()
+        assert_eq!(Fence::hide("    x"), "    # x");
+        assert_eq!(Fence::hide(""), "#");
     }
 
     #[test]
@@ -1326,9 +1413,9 @@ mod render_tests {
             "<!-- bower repo=\"r\" step=\"first\" file=\"src/lib.rs\" -->\n```rust\nx\n```\n",
             "<!-- bower repo=\"r\" output=\"run\" run=\"cargo run -q --example card_gemini\" -->\n```text\nhi\n```\n",
         );
-        let p = tiny_plan(text);
+        let p = Fx::tiny_plan(text);
         let step = &p.repo("r").unwrap().steps[0];
-        let caption = output_caption(step, &step.outputs[0], None);
+        let caption = StepText::output_caption(step, &step.outputs[0], None);
         assert_eq!(
             caption,
             "<span class=\"step-output\">$> `cargo run -q --example card_gemini`</span>"
@@ -1341,11 +1428,11 @@ mod render_tests {
             "<!-- bower repo=\"r\" step=\"first\" file=\"src/lib.rs\" -->\n```rust\nx\n```\n",
             "<!-- bower repo=\"r\" output=\"run\" run=\"cargo run -q --example pkenv -- AS\" -->\n```text\nYour cards: AS\n```\n",
         );
-        let out = chapter(
+        let out = Renders::default().chapter(
             text,
             "src/ch01.md",
-            &tiny_plan(text),
-            &github_links(),
+            &Fx::tiny_plan(text),
+            &Fx::github_links(),
             Target::Html,
         );
         assert!(
@@ -1370,10 +1457,10 @@ mod render_tests {
             "<!-- bower repo=\"r\" step=\"first\" file=\"src/lib.rs\" -->\n```rust\nx\n```\n",
             "<!-- bower repo=\"r\" output=\"run\" run=\"cargo run -q --example pkenv -- AS\" -->\n```text\nhi\n```\n",
         );
-        let p = tiny_plan(text);
+        let p = Fx::tiny_plan(text);
         let step = &p.repo("r").unwrap().steps[0];
-        let links = github_links();
-        let caption = output_caption(step, &step.outputs[0], links.get("r"));
+        let links = Fx::github_links();
+        let caption = StepText::output_caption(step, &step.outputs[0], links.get("r"));
         assert_eq!(
             caption,
             concat!(
@@ -1401,8 +1488,14 @@ mod render_tests {
     fn render__a_bare_fence_with_a_render_is_replaced() {
         let mut renders = Renders::default();
         renders.insert("src/ch01.md", 4, "<table/>".to_string());
-        let plan = tiny_plan(TABLE_CH);
-        let out = renders.chapter(TABLE_CH, "src/ch01.md", &plan, &no_links(), Target::Html);
+        let plan = Fx::tiny_plan(TABLE_CH);
+        let out = renders.chapter(
+            TABLE_CH,
+            "src/ch01.md",
+            &plan,
+            &Fx::no_links(),
+            Target::Html,
+        );
         assert_eq!(out, "# A\n\nProse.\n<table/>\nafter\n");
     }
 
@@ -1415,8 +1508,8 @@ mod render_tests {
         // after it.
         let mut renders = Renders::default();
         renders.insert("src/ch01.md", 3, "<div>cover</div>".to_string());
-        let plan = tiny_plan(HOME_CH);
-        let out = renders.chapter(HOME_CH, "src/ch01.md", &plan, &no_links(), Target::Html);
+        let plan = Fx::tiny_plan(HOME_CH);
+        let out = renders.chapter(HOME_CH, "src/ch01.md", &plan, &Fx::no_links(), Target::Html);
         assert_eq!(
             out,
             "# Home\n\n<div>cover</div>\n\nProse.\n\n\n```rust\nfn shown() {}\n```\n"
@@ -1427,8 +1520,14 @@ mod render_tests {
     fn render__a_home_directive_without_a_render_leaves_the_fence_after_it_alone() {
         // No render is an empty block: the directive goes, and the fence after
         // it is ordinary content, not a block the directive owns.
-        let plan = tiny_plan(HOME_CH);
-        let out = chapter(HOME_CH, "src/ch01.md", &plan, &no_links(), Target::Html);
+        let plan = Fx::tiny_plan(HOME_CH);
+        let out = Renders::default().chapter(
+            HOME_CH,
+            "src/ch01.md",
+            &plan,
+            &Fx::no_links(),
+            Target::Html,
+        );
         assert_eq!(out, "# Home\n\n\nProse.\n\n\n```rust\nfn shown() {}\n```\n");
     }
 
@@ -1436,8 +1535,14 @@ mod render_tests {
     fn render__a_render_for_another_chapter_changes_nothing() {
         let mut renders = Renders::default();
         renders.insert("src/ch02.md", 4, "<table/>".to_string());
-        let plan = tiny_plan(TABLE_CH);
-        let out = renders.chapter(TABLE_CH, "src/ch01.md", &plan, &no_links(), Target::Html);
+        let plan = Fx::tiny_plan(TABLE_CH);
+        let out = renders.chapter(
+            TABLE_CH,
+            "src/ch01.md",
+            &plan,
+            &Fx::no_links(),
+            Target::Html,
+        );
         assert_eq!(out, TABLE_CH);
     }
 
@@ -1445,22 +1550,35 @@ mod render_tests {
     fn render__bowery_without_feature_is_byte_identical() {
         // EPIC-21 2c: without `tables` there are no renders, and a ```bowery
         // fence is the code block it always was.
-        let plan = tiny_plan(TABLE_CH);
+        let plan = Fx::tiny_plan(TABLE_CH);
         for target in [Target::Html, Target::Epub, Target::Pdf] {
-            let out = chapter(TABLE_CH, "src/ch01.md", &plan, &no_links(), target);
+            let out =
+                Renders::default().chapter(TABLE_CH, "src/ch01.md", &plan, &Fx::no_links(), target);
             assert_eq!(out, TABLE_CH, "{target}");
         }
     }
 
     #[test]
     fn render__directive_comments_do_not_survive() {
-        let out = chapter(CH, "src/ch01.md", &tiny_plan(CH), &no_links(), Target::Html);
+        let out = Renders::default().chapter(
+            CH,
+            "src/ch01.md",
+            &Fx::tiny_plan(CH),
+            &Fx::no_links(),
+            Target::Html,
+        );
         assert!(!out.contains("<!-- bower"), "{out}");
     }
 
     #[test]
     fn render__anchor_precedes_the_block() {
-        let out = chapter(CH, "src/ch01.md", &tiny_plan(CH), &no_links(), Target::Html);
+        let out = Renders::default().chapter(
+            CH,
+            "src/ch01.md",
+            &Fx::tiny_plan(CH),
+            &Fx::no_links(),
+            Target::Html,
+        );
         let anchor = out
             .find("<a id=\"step-first\"></a>")
             .expect("anchor missing");
@@ -1470,7 +1588,13 @@ mod render_tests {
 
     #[test]
     fn render__applies_display_markers_and_keeps_prose() {
-        let out = chapter(CH, "src/ch01.md", &tiny_plan(CH), &no_links(), Target::Html);
+        let out = Renders::default().chapter(
+            CH,
+            "src/ch01.md",
+            &Fx::tiny_plan(CH),
+            &Fx::no_links(),
+            Target::Html,
+        );
         assert!(out.contains("pub fn shown() {}"), "{out}");
         assert!(out.contains("# fn hidden() {}"), "{out}");
         assert!(!out.contains("bower:show"), "{out}");
@@ -1493,8 +1617,8 @@ mod render_tests {
     #[test]
     fn target__html_keeps_the_rust_toggle() {
         let body =
-            lines("mod tests {\n    // bower:show\n    fn new() {}\n    // bower:show end\n}");
-        let out = body_lines("rust", &body, None, Target::Html, None);
+            Fx::lines("mod tests {\n    // bower:show\n    fn new() {}\n    // bower:show end\n}");
+        let out = Fence::body_lines("rust", &body, None, Target::Html, None);
         assert!(
             out.iter()
                 .any(|l| l.trim_start().starts_with("# mod tests")),
@@ -1508,8 +1632,8 @@ mod render_tests {
         // An epub has no toggle anywhere, so hidden lines would simply vanish
         // with nothing telling the reader they existed.
         let body =
-            lines("mod tests {\n    // bower:show\n    fn new() {}\n    // bower:show end\n}");
-        let out = body_lines("rust", &body, None, Target::Epub, None);
+            Fx::lines("mod tests {\n    // bower:show\n    fn new() {}\n    // bower:show end\n}");
+        let out = Fence::body_lines("rust", &body, None, Target::Epub, None);
         assert!(
             out.iter().any(|l| l.contains("1 line elided")),
             "epub must say what it left out: {out:?}"
@@ -1524,8 +1648,8 @@ mod render_tests {
     #[test]
     fn elision__names_the_full_file_when_a_template_exists() {
         // Spec § 3.4 asks for the link; there was no target that needed one.
-        let body = lines("a\n// bower:show\nb\n// bower:show end");
-        let out = body_lines(
+        let body = Fx::lines("a\n// bower:show\nb\n// bower:show end");
+        let out = Fence::body_lines(
             "rust",
             &body,
             None,
@@ -1546,8 +1670,8 @@ mod render_tests {
         // Mono, so xelatex dropped it silently and the PDF read
         // `# 9 lines elided` with no ellipsis at all. ASCII is what a code
         // comment should be anyway.
-        let body = lines("a\n// bower:show\nb\n// bower:show end");
-        let out = body_lines("rust", &body, None, Target::Epub, None);
+        let body = Fx::lines("a\n// bower:show\nb\n// bower:show end");
+        let out = Fence::body_lines("rust", &body, None, Target::Epub, None);
         let elision = out.iter().find(|l| l.contains("elided")).unwrap();
         assert!(
             elision.is_ascii(),
@@ -1559,8 +1683,8 @@ mod render_tests {
     fn elision__omits_the_link_without_one() {
         // The rule `Book-Url` and `footer` already follow: no link beats a
         // plausible broken one.
-        let body = lines("a\n// bower:show\nb\n// bower:show end");
-        let out = body_lines("rust", &body, None, Target::Epub, None);
+        let body = Fx::lines("a\n// bower:show\nb\n// bower:show end");
+        let out = Fence::body_lines("rust", &body, None, Target::Epub, None);
         assert!(out.iter().any(|l| l.contains("elided")), "{out:?}");
         assert!(!out.iter().any(|l| l.contains("full file")), "{out:?}");
     }
@@ -1570,8 +1694,14 @@ mod render_tests {
         // The kernel filters spans by `show=` (`display::filter_by_show`).
         // Walking the raw markers instead renders every marked span, so the
         // page shows two and the footer links one.
-        let plan = tiny_plan(SHOW_KEY_CH);
-        let out = chapter(SHOW_KEY_CH, "src/ch01.md", &plan, &no_links(), Target::Html);
+        let plan = Fx::tiny_plan(SHOW_KEY_CH);
+        let out = Renders::default().chapter(
+            SHOW_KEY_CH,
+            "src/ch01.md",
+            &plan,
+            &Fx::no_links(),
+            Target::Html,
+        );
         assert!(
             out.contains("pub fn two() {}"),
             "the named span must show: {out}"
@@ -1592,11 +1722,11 @@ mod render_tests {
             "<!-- bower repo=\"r\" file=\"src/lib.rs\" -->\n",
             "````\n",
         );
-        let out = chapter(
+        let out = Renders::default().chapter(
             text,
             "src/ch01.md",
-            &tiny_plan(CH),
-            &no_links(),
+            &Fx::tiny_plan(CH),
+            &Fx::no_links(),
             Target::Html,
         );
         assert!(out.contains("<!-- bower repo="), "{out}");
@@ -1606,11 +1736,11 @@ mod render_tests {
     fn render__a_chapter_with_no_directives_is_unchanged() {
         let text = "# Plain\n\nJust prose.\n";
         assert_eq!(
-            chapter(
+            Renders::default().chapter(
                 text,
                 "src/ch01.md",
-                &tiny_plan(CH),
-                &no_links(),
+                &Fx::tiny_plan(CH),
+                &Fx::no_links(),
                 Target::Html
             ),
             text
@@ -1619,11 +1749,11 @@ mod render_tests {
 
     #[test]
     fn footer__names_the_file_and_line_range() {
-        let out = chapter(
+        let out = Renders::default().chapter(
             CH,
             "src/ch01.md",
-            &tiny_plan(CH),
-            &github_links(),
+            &Fx::tiny_plan(CH),
+            &Fx::github_links(),
             Target::Html,
         );
         assert!(
@@ -1664,11 +1794,11 @@ mod render_tests {
 
     #[test]
     fn render__each_part_fence_gets_its_own_range() {
-        let out = chapter(
+        let out = Renders::default().chapter(
             PARTS_CH,
             "src/ch01.md",
-            &tiny_plan(PARTS_CH),
-            &no_links(),
+            &Fx::tiny_plan(PARTS_CH),
+            &Fx::no_links(),
             Target::Html,
         );
         let headers: Vec<&str> = out.lines().filter(|l| l.contains("step-meta")).collect();
@@ -1682,11 +1812,11 @@ mod render_tests {
 
     #[test]
     fn whole_file__each_part_header_carries_the_file_and_its_own_lines() {
-        let out = chapter(
+        let out = Renders::default().chapter(
             PARTS_CH,
             "src/ch01.md",
-            &tiny_plan(PARTS_CH),
-            &no_links(),
+            &Fx::tiny_plan(PARTS_CH),
+            &Fx::no_links(),
             Target::Html,
         );
         let headers: Vec<&str> = out.lines().filter(|l| l.contains("step-meta")).collect();
@@ -1709,19 +1839,13 @@ mod render_tests {
         "```toml\n[dependencies]\n# bower:begin deps\n# bower:end deps\n\n[lints]\n```\n",
     );
 
-    fn regions_plan(keep: bool) -> BookPlan {
-        let mut p = tiny_plan(REGIONS_CH);
-        p.repos[0].show_region_markers = keep;
-        p
-    }
-
     #[test]
     fn render__region_markers_are_dropped_unless_the_repo_shows_them() {
-        let out = chapter(
+        let out = Renders::default().chapter(
             REGIONS_CH,
             "src/ch01.md",
-            &regions_plan(false),
-            &no_links(),
+            &Fx::regions_plan(false),
+            &Fx::no_links(),
             Target::Html,
         );
         assert!(!out.contains("bower:begin"), "{out}");
@@ -1731,11 +1855,11 @@ mod render_tests {
 
     #[test]
     fn render__region_markers_stay_when_the_repo_shows_them() {
-        let out = chapter(
+        let out = Renders::default().chapter(
             REGIONS_CH,
             "src/ch01.md",
-            &regions_plan(true),
-            &no_links(),
+            &Fx::regions_plan(true),
+            &Fx::no_links(),
             Target::Html,
         );
         assert!(
@@ -1748,11 +1872,11 @@ mod render_tests {
     fn render__a_bare_fence_keeps_its_region_markers() {
         // A fence with no directive is prose about bower, not a block.
         let ch = "```toml\n# bower:begin deps\n# bower:end deps\n```\n";
-        let out = chapter(
+        let out = Renders::default().chapter(
             ch,
             "src/ch01.md",
-            &regions_plan(false),
-            &no_links(),
+            &Fx::regions_plan(false),
+            &Fx::no_links(),
             Target::Html,
         );
         assert!(out.contains("# bower:begin deps"), "{out}");
@@ -1762,18 +1886,24 @@ mod render_tests {
     fn whole_file__absent_from_an_ordinary_block() {
         let ch =
             "<!-- bower repo=\"r\" step=\"first\" file=\"a.rs\" -->\n```rust\nfn a() {}\n```\n";
-        let out = chapter(ch, "src/ch01.md", &tiny_plan(ch), &no_links(), Target::Html);
+        let out = Renders::default().chapter(
+            ch,
+            "src/ch01.md",
+            &Fx::tiny_plan(ch),
+            &Fx::no_links(),
+            Target::Html,
+        );
         assert!(out.contains("step-meta"), "{out}");
         assert!(!out.contains("bower-whole-file"), "{out}");
     }
 
     #[test]
     fn whole_file__absent_outside_html() {
-        let out = chapter(
+        let out = Renders::default().chapter(
             PARTS_CH,
             "src/ch01.md",
-            &tiny_plan(PARTS_CH),
-            &no_links(),
+            &Fx::tiny_plan(PARTS_CH),
+            &Fx::no_links(),
             Target::Epub,
         );
         assert!(!out.contains("bower-whole-file"), "{out}");
@@ -1789,11 +1919,11 @@ mod render_tests {
 
     #[test]
     fn footer__continuation_names_file_range_and_place() {
-        let out = chapter(
+        let out = Renders::default().chapter(
             PARTS_CH,
             "src/ch01.md",
-            &tiny_plan(PARTS_CH),
-            &github_links(),
+            &Fx::tiny_plan(PARTS_CH),
+            &Fx::github_links(),
             Target::Html,
         );
         // The header alone, without the whole-file popup data after it.
@@ -1811,11 +1941,11 @@ mod render_tests {
 
     #[test]
     fn footer__head_of_a_part_group_is_unchanged() {
-        let out = chapter(
+        let out = Renders::default().chapter(
             PARTS_CH,
             "src/ch01.md",
-            &tiny_plan(PARTS_CH),
-            &github_links(),
+            &Fx::tiny_plan(PARTS_CH),
+            &Fx::github_links(),
             Target::Html,
         );
         let head = out.lines().find(|l| l.contains("step-meta")).unwrap();
@@ -1836,11 +1966,11 @@ mod render_tests {
             "<!-- bower part=\"two\" -->\n",
             "```rust\nfn a() {}\n```\n",
         );
-        let out = chapter(
+        let out = Renders::default().chapter(
             text,
             "src/ch01.md",
-            &tiny_plan(text),
-            &github_links(),
+            &Fx::tiny_plan(text),
+            &Fx::github_links(),
             Target::Html,
         );
         let headers: Vec<&str> = out.lines().filter(|l| l.contains("step-meta")).collect();
@@ -1852,11 +1982,11 @@ mod render_tests {
     #[test]
     fn checkout__follows_only_the_last_part() {
         // One block, one checkout line: after the reader has seen all of it.
-        let out = chapter(
+        let out = Renders::default().chapter(
             PARTS_CH,
             "src/ch01.md",
-            &tiny_plan(PARTS_CH),
-            &github_links(),
+            &Fx::tiny_plan(PARTS_CH),
+            &Fx::github_links(),
             Target::Html,
         );
         assert_eq!(out.matches("git checkout").count(), 1, "{out}");
@@ -1868,7 +1998,13 @@ mod render_tests {
     #[test]
     fn footer__omits_links_without_templates() {
         // A plausible-looking broken link is worse than plain text.
-        let out = chapter(CH, "src/ch01.md", &tiny_plan(CH), &no_links(), Target::Html);
+        let out = Renders::default().chapter(
+            CH,
+            "src/ch01.md",
+            &Fx::tiny_plan(CH),
+            &Fx::no_links(),
+            Target::Html,
+        );
         assert!(
             out.contains("<span class=\"step-meta\"><sub>💾 `src/lib.rs`"),
             "{out}"
@@ -1880,11 +2016,11 @@ mod render_tests {
 
     #[test]
     fn footer__comes_before_the_opening_fence() {
-        let out = chapter(
+        let out = Renders::default().chapter(
             CH,
             "src/ch01.md",
-            &tiny_plan(CH),
-            &github_links(),
+            &Fx::tiny_plan(CH),
+            &Fx::github_links(),
             Target::Html,
         );
         let fence_start = out.find("```").expect("opening fence");
@@ -1898,11 +2034,11 @@ mod render_tests {
     #[test]
     fn checkout__comes_after_the_closing_fence() {
         // A reader who has just read the code is the one who wants it locally.
-        let out = chapter(
+        let out = Renders::default().chapter(
             CH,
             "src/ch01.md",
-            &tiny_plan(CH),
-            &github_links(),
+            &Fx::tiny_plan(CH),
+            &Fx::github_links(),
             Target::Html,
         );
         let cmd = out
@@ -1918,11 +2054,11 @@ mod render_tests {
     #[test]
     fn checkout__carries_a_class_a_book_can_style() {
         // The tool names the line; the book's theme decides how it looks.
-        let out = chapter(
+        let out = Renders::default().chapter(
             CH,
             "src/ch01.md",
-            &tiny_plan(CH),
-            &github_links(),
+            &Fx::tiny_plan(CH),
+            &Fx::github_links(),
             Target::Html,
         );
         assert!(
@@ -1934,11 +2070,11 @@ mod render_tests {
     #[test]
     fn checkout__prompt_sits_outside_the_command() {
         // `$>` inside the span would be copied along with the command.
-        let out = chapter(
+        let out = Renders::default().chapter(
             CH,
             "src/ch01.md",
-            &tiny_plan(CH),
-            &github_links(),
+            &Fx::tiny_plan(CH),
+            &Fx::github_links(),
             Target::Html,
         );
         assert!(
@@ -1950,7 +2086,13 @@ mod render_tests {
     #[test]
     fn checkout__omitted_without_a_template() {
         // A book with no remote has no repository a reader can check out.
-        let out = chapter(CH, "src/ch01.md", &tiny_plan(CH), &no_links(), Target::Html);
+        let out = Renders::default().chapter(
+            CH,
+            "src/ch01.md",
+            &Fx::tiny_plan(CH),
+            &Fx::no_links(),
+            Target::Html,
+        );
         assert!(!out.contains("git checkout"), "{out}");
     }
 
@@ -1968,13 +2110,13 @@ mod render_tests {
                 "src/ch01.md",
                 PROSE_CH,
             )]);
-            bower_core::prelude::plan(&book, &RepoCatalog::from_names(&["r"])).unwrap()
+            BookPlan::resolve(&book, &RepoCatalog::from_names(&["r"])).unwrap()
         };
-        let out = chapter(
+        let out = Renders::default().chapter(
             PROSE_CH,
             "src/ch01.md",
             &plan,
-            &github_links(),
+            &Fx::github_links(),
             Target::Html,
         );
         assert!(!out.contains("<sub>"), "{out}");
@@ -2005,29 +2147,9 @@ mod render_tests {
         "```\n",
     );
 
-    fn exercise_links() -> BTreeMap<String, LinkTemplates> {
-        let mut m = github_links();
-        let l = m.get_mut("r").unwrap();
-        l.fork = Some("https://x.invalid/fork".to_string());
-        l.clone = Some("git clone https://x.invalid/r.git".to_string());
-        l.check = Some("cargo check".to_string());
-        l.verify = Some("cargo test".to_string());
-        m
-    }
-
-    fn render_exercise(target: Target, links: &BTreeMap<String, LinkTemplates>) -> String {
-        chapter(
-            EXERCISE_CH,
-            "src/ch01.md",
-            &tiny_plan(EXERCISE_CH),
-            links,
-            target,
-        )
-    }
-
     #[test]
     fn exercise__key_form_box_follows_the_checkout_line() {
-        let out = render_exercise(Target::Html, &exercise_links());
+        let out = Fx::render_exercise(Target::Html, &Fx::exercise_links());
         let checkout = out
             .find("$> `git checkout step-001-broken`")
             .expect("checkout");
@@ -2038,7 +2160,7 @@ mod render_tests {
 
     #[test]
     fn exercise__box_names_fork_clone_checkout_and_the_check_command() {
-        let out = render_exercise(Target::Html, &exercise_links());
+        let out = Fx::render_exercise(Target::Html, &Fx::exercise_links());
         assert!(
             out.contains("Fork [the repository](https://x.invalid/fork), then:"),
             "{out}"
@@ -2057,7 +2179,7 @@ mod render_tests {
 
     #[test]
     fn exercise__block_form_replaces_its_fence_and_says_one_way() {
-        let out = render_exercise(Target::Html, &exercise_links());
+        let out = Fx::render_exercise(Target::Html, &Fx::exercise_links());
         assert!(
             !out.contains("```markdown"),
             "the detail fence must not render as code: {out}"
@@ -2079,7 +2201,7 @@ mod render_tests {
 
     #[test]
     fn exercise__html_folds_the_answer_step_and_not_the_question() {
-        let out = render_exercise(Target::Html, &exercise_links());
+        let out = Fx::render_exercise(Target::Html, &Fx::exercise_links());
         assert_eq!(
             out.matches("<details class=\"step-answer\">").count(),
             2,
@@ -2101,7 +2223,7 @@ mod render_tests {
 
     #[test]
     fn exercise__epub_is_a_blockquote_with_no_toggle_or_anchor_link() {
-        let out = render_exercise(Target::Epub, &exercise_links());
+        let out = Fx::render_exercise(Target::Epub, &Fx::exercise_links());
         assert!(!out.contains("<details"), "{out}");
         assert!(!out.contains("<div class=\"step-exercise\">"), "{out}");
         assert!(out.contains("> **Your turn: Make this compile**"), "{out}");
@@ -2114,7 +2236,7 @@ mod render_tests {
 
     #[test]
     fn exercise__without_a_remote_keeps_the_task_and_drops_the_commands() {
-        let out = render_exercise(Target::Html, &no_links());
+        let out = Fx::render_exercise(Target::Html, &Fx::no_links());
         assert!(out.contains("**Your turn: Make this compile**"), "{out}");
         assert!(!out.contains("Fork"), "{out}");
         assert!(!out.contains("git clone"), "{out}");
@@ -2124,7 +2246,7 @@ mod render_tests {
 
     #[test]
     fn exercise__html_box_is_a_div_the_theme_styles() {
-        let out = render_exercise(Target::Html, &exercise_links());
+        let out = Fx::render_exercise(Target::Html, &Fx::exercise_links());
         assert!(
             out.contains("<div class=\"step-exercise\">\n\n**Your turn"),
             "{out}"
@@ -2142,11 +2264,11 @@ mod render_tests {
 
     #[test]
     fn exercise__on_a_prose_step_renders_with_no_command_line() {
-        let out = chapter(
+        let out = Renders::default().chapter(
             PROSE_EXERCISE_CH,
             "src/ch01.md",
-            &tiny_plan(PROSE_EXERCISE_CH),
-            &exercise_links(),
+            &Fx::tiny_plan(PROSE_EXERCISE_CH),
+            &Fx::exercise_links(),
             Target::Html,
         );
         let bx = out.find("**Your turn: Try the refactor**").expect("box");
@@ -2176,24 +2298,6 @@ mod render_tests {
         "After.\n",
     );
 
-    fn output_links() -> BTreeMap<String, LinkTemplates> {
-        let mut m = github_links();
-        let l = m.get_mut("r").unwrap();
-        l.check = Some("cargo check".to_string());
-        l.error_code = Some("https://doc.rust-lang.org/error_codes/{code}.html".to_string());
-        m
-    }
-
-    fn render_output(target: Target, links: &BTreeMap<String, LinkTemplates>) -> String {
-        chapter(
-            OUTPUT_CH,
-            "src/ch01.md",
-            &tiny_plan(OUTPUT_CH),
-            links,
-            target,
-        )
-    }
-
     /// A step, two REPL transcripts, and prose after (EPIC-25).
     const REPL_CH: &str = concat!(
         "<!-- bower repo=\"r\" step=\"s\" file=\"a.rs\" -->\n",
@@ -2205,19 +2309,9 @@ mod render_tests {
         "After.\n",
     );
 
-    fn render_repl(target: Target) -> String {
-        chapter(
-            REPL_CH,
-            "src/ch01.md",
-            &tiny_plan(REPL_CH),
-            &github_links(),
-            target,
-        )
-    }
-
     #[test]
     fn render__repl_fence_becomes_a_control_in_html() {
-        let out = render_repl(Target::Html);
+        let out = Fx::render_repl(Target::Html);
         assert!(
             out.contains(concat!(
                 "<div class=\"bower-repl\" data-module=\"repl/r/001/session.js\" data-prompt=\"&gt;\">\n",
@@ -2236,7 +2330,7 @@ mod render_tests {
 
     #[test]
     fn render__repl_fence_is_text_on_paper() {
-        let out = render_repl(Target::Epub);
+        let out = Fx::render_repl(Target::Epub);
         assert!(out.contains("```text\n> Ada\nHello, Ada!\n```\n"), "{out}");
         assert!(!out.contains("bower-repl"), "{out}");
         assert!(out.contains("After."), "{out}");
@@ -2244,7 +2338,7 @@ mod render_tests {
 
     #[test]
     fn render__output_block_keeps_its_fence_and_gains_a_caption() {
-        let out = render_output(Target::Html, &output_links());
+        let out = Fx::render_output(Target::Html, &Fx::output_links());
         assert!(
             out.contains(concat!(
                 "<span class=\"step-output\">Explain: ",
@@ -2262,9 +2356,9 @@ mod render_tests {
 
     #[test]
     fn render__error_code_links_through_the_template() {
-        let mut links = output_links();
+        let mut links = Fx::output_links();
         links.get_mut("r").unwrap().error_code = Some("https://codes.invalid/{code}".to_string());
-        let out = render_output(Target::Html, &links);
+        let out = Fx::render_output(Target::Html, &links);
         assert!(
             out.contains("[E0308](https://codes.invalid/E0308)"),
             "{out}"
@@ -2275,7 +2369,7 @@ mod render_tests {
     fn render__no_template_no_link() {
         // No repo links at all: the verifier's default command, and the code
         // as plain text.
-        let out = render_output(Target::Html, &no_links());
+        let out = Fx::render_output(Target::Html, &Fx::no_links());
         assert!(
             out.contains(
                 "<span class=\"step-output\">Explain: E0308</span>\n\n```text\n$> cargo check\nerror"
@@ -2295,21 +2389,13 @@ mod render_tests {
         "After the merge.\n",
     );
 
-    fn branch_links() -> BTreeMap<String, LinkTemplates> {
-        let mut m = github_links();
-        let r = m.get_mut("r").unwrap();
-        r.compare = Some("https://x.invalid/compare/{from}...{to}".to_string());
-        r.branch = Some("https://x.invalid/tree/{branch}".to_string());
-        m
-    }
-
     #[test]
     fn footer__names_the_branch_of_a_branch_step() {
-        let out = chapter(
+        let out = Renders::default().chapter(
             BRANCH_CH,
             "src/ch01.md",
-            &tiny_plan(BRANCH_CH),
-            &branch_links(),
+            &Fx::tiny_plan(BRANCH_CH),
+            &Fx::branch_links(),
             Target::Html,
         );
         assert!(
@@ -2326,11 +2412,11 @@ mod render_tests {
 
     #[test]
     fn render__a_pure_merge_renders_its_line() {
-        let out = chapter(
+        let out = Renders::default().chapter(
             BRANCH_CH,
             "src/ch01.md",
-            &tiny_plan(BRANCH_CH),
-            &branch_links(),
+            &Fx::tiny_plan(BRANCH_CH),
+            &Fx::branch_links(),
             Target::Html,
         );
         assert!(
@@ -2349,26 +2435,14 @@ mod render_tests {
         assert!(out.contains("After the merge."), "{out}");
     }
 
-    fn branch_ch(branch: &str) -> String {
-        format!(
-            "# Branches\n\n\
-             <!-- bower repo=\"r\" step=\"base\" file=\"src/lib.rs\" -->\n\
-             ```rust\npub fn base() {{}}\n```\n\n\
-             <!-- bower repo=\"r\" step=\"side\" branch=\"{branch}\" file=\"src/side.rs\" -->\n\
-             ```rust\npub fn side() {{}}\n```\n\n\
-             <!-- bower repo=\"r\" step=\"join\" merge=\"{branch}\" op=\"none\" msg=\"merge\" -->\n\n\
-             After the merge.\n"
-        )
-    }
-
     #[test]
     fn branch_link__escapes_a_closing_paren_in_the_url() {
-        let ch = branch_ch("try/fix)");
-        let out = chapter(
+        let ch = Fx::branch_ch("try/fix)");
+        let out = Renders::default().chapter(
             &ch,
             "src/ch01.md",
-            &tiny_plan(&ch),
-            &branch_links(),
+            &Fx::tiny_plan(&ch),
+            &Fx::branch_links(),
             Target::Html,
         );
         assert!(
@@ -2383,12 +2457,12 @@ mod render_tests {
 
     #[test]
     fn branch_link__escapes_a_hash_in_the_url() {
-        let ch = branch_ch("try/read#1");
-        let out = chapter(
+        let ch = Fx::branch_ch("try/read#1");
+        let out = Renders::default().chapter(
             &ch,
             "src/ch01.md",
-            &tiny_plan(&ch),
-            &branch_links(),
+            &Fx::tiny_plan(&ch),
+            &Fx::branch_links(),
             Target::Html,
         );
         assert!(
@@ -2399,12 +2473,12 @@ mod render_tests {
 
     #[test]
     fn branch_link__escapes_a_closing_bracket_in_the_link_text() {
-        let ch = branch_ch("try/br]ck");
-        let out = chapter(
+        let ch = Fx::branch_ch("try/br]ck");
+        let out = Renders::default().chapter(
             &ch,
             "src/ch01.md",
-            &tiny_plan(&ch),
-            &branch_links(),
+            &Fx::tiny_plan(&ch),
+            &Fx::branch_links(),
             Target::Html,
         );
         assert!(
@@ -2415,11 +2489,11 @@ mod render_tests {
 
     #[test]
     fn merge_line__is_plain_text_without_templates() {
-        let out = chapter(
+        let out = Renders::default().chapter(
             BRANCH_CH,
             "src/ch01.md",
-            &tiny_plan(BRANCH_CH),
-            &no_links(),
+            &Fx::tiny_plan(BRANCH_CH),
+            &Fx::no_links(),
             Target::Html,
         );
         assert!(
@@ -2436,9 +2510,15 @@ mod render_tests {
                 .find(|l| l.contains("step-output"))
                 .map(str::to_string)
         };
-        let html = caption(&render_output(Target::Html, &output_links()));
+        let html = caption(&Fx::render_output(Target::Html, &Fx::output_links()));
         assert!(html.is_some());
-        assert_eq!(html, caption(&render_output(Target::Epub, &output_links())));
-        assert_eq!(html, caption(&render_output(Target::Pdf, &output_links())));
+        assert_eq!(
+            html,
+            caption(&Fx::render_output(Target::Epub, &Fx::output_links()))
+        );
+        assert_eq!(
+            html,
+            caption(&Fx::render_output(Target::Pdf, &Fx::output_links()))
+        );
     }
 }

@@ -14,7 +14,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use bower_core::prelude::{BookPlan, PlannedStep, lock_text, plan};
+use bower_core::prelude::{BookPlan, PlannedStep};
 use clap::{Parser, Subcommand};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -294,7 +294,7 @@ fn resolve(book_root: &Path, cfg: &BookConfig) -> Option<BookPlan> {
             return None;
         }
     };
-    match plan(&book, &cfg.catalog()) {
+    match BookPlan::resolve(&book, &cfg.catalog()) {
         Ok(p) => Some(p),
         Err(errs) => {
             eprintln!("bower: the book does not resolve:\n{errs}");
@@ -349,7 +349,7 @@ fn run_plan(book_root: &Path, cfg: &BookConfig, only: Option<&str>) -> ExitCode 
 /// `verify --record` cannot write two different formats.
 fn write_lock(book_root: &Path, resolved: &BookPlan) -> Result<PathBuf, String> {
     let lock_path = book_root.join("bower.lock");
-    std::fs::write(&lock_path, lock_text(resolved))
+    std::fs::write(&lock_path, resolved.lock_text())
         .map_err(|e| format!("cannot write {}: {e}", lock_path.display()))?;
     Ok(lock_path)
 }
@@ -896,7 +896,7 @@ fn run_status(
                 &name,
                 &bower::publish::site_fingerprint(
                     &book_for_site,
-                    &lock_text(&resolved),
+                    &resolved.lock_text(),
                     &site_assets,
                 ),
                 cfg.repos
@@ -971,7 +971,7 @@ fn run_push(
     let Some((book, site_assets)) = site_inputs(book_root) else {
         return ExitCode::FAILURE;
     };
-    let fingerprint = bower::publish::site_fingerprint(&book, &lock_text(&resolved), &site_assets);
+    let fingerprint = bower::publish::site_fingerprint(&book, &resolved.lock_text(), &site_assets);
 
     let selected: Vec<_> = resolved
         .repos
@@ -1095,7 +1095,7 @@ fn run_publish(book_root: &Path, cfg: &BookConfig, target: Target, out: &Path) -
                     // without changing the plan.
                     let fp = bower::publish::site_fingerprint(
                         &book,
-                        &lock_text(&resolved),
+                        &resolved.lock_text(),
                         &site_assets,
                     );
                     bower::publish::site_marker(&name, &fp)

@@ -17,7 +17,7 @@ use bower::materialize::write_files;
 use bower::push::{PushPlan, plan_push};
 use bower::replay::{book_name, expected_branches, expected_tags, final_blobs, scaffolding};
 use bower::trailers::marker_line;
-use bower_core::prelude::{RepoPlan, plan};
+use bower_core::prelude::{BookPlan, RepoPlan};
 
 fn book_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -48,7 +48,7 @@ const FP: &str = "0123456789abcdef";
 fn sample_plan() -> (BookConfig, RepoPlan) {
     let cfg = BookConfig::load(&book_root()).unwrap();
     let book = BookLoader::new(&book_root()).load().unwrap();
-    let mut resolved = plan(&book, &cfg.catalog()).unwrap();
+    let mut resolved = BookPlan::resolve(&book, &cfg.catalog()).unwrap();
     (cfg, resolved.repos.remove(0))
 }
 

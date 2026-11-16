@@ -11,7 +11,7 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use bower_core::prelude::{BookPlan, RepoPlan, lock_text};
+use bower_core::prelude::{BookPlan, RepoPlan};
 
 use crate::materialize::{Blobs, read_dir_recursive};
 use crate::replay::{BRANCH, expected_branches, expected_tags};
@@ -52,7 +52,7 @@ pub enum LockDrift {
 /// Compare `<book_root>/bower.lock` against what `plan` would write now.
 ///
 /// The comparison is over rendered text rather than a parsed structure on
-/// purpose: [`lock_text`] is the only definition of that format, and a parser
+/// purpose: [`BookPlan::lock_text`] is the only definition of that format, and a parser
 /// would be a second one, free to disagree with it. The cost is that changing
 /// `lock_text`'s formatting reads as drift in every book until each is
 /// re-planned — which is correct, because the file on disk really is not what
@@ -69,7 +69,7 @@ pub fn lock_drift(book_root: &Path, plan: &BookPlan) -> Result<LockDrift, Status
         Err(source) => return Err(StatusError::Io { path, source }),
     };
 
-    let expected = lock_text(plan);
+    let expected = plan.lock_text();
     if found == expected {
         return Ok(LockDrift::InSync);
     }
@@ -472,7 +472,7 @@ fn list(f: &mut fmt::Formatter<'_>, label: &str, items: &[String]) -> fmt::Resul
 #[allow(non_snake_case, clippy::unwrap_used, clippy::expect_used)]
 mod status_tests {
     use super::*;
-    use bower_core::prelude::{BookSource, Chapter, RepoCatalog, plan};
+    use bower_core::prelude::{BookPlan, BookSource, Chapter, RepoCatalog};
 
     fn scratch(case: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("bower-status-{case}"));
@@ -491,7 +491,7 @@ mod status_tests {
             expect
         );
         let book = BookSource::from_chapters(vec![Chapter::new("src/ch01.md", &text)]);
-        plan(&book, &RepoCatalog::from_names(&["r"])).unwrap()
+        BookPlan::resolve(&book, &RepoCatalog::from_names(&["r"])).unwrap()
     }
 
     #[test]
@@ -507,7 +507,7 @@ mod status_tests {
     fn lock__identical_text_is_in_sync() {
         let dir = scratch("insync");
         let p = book_plan("pass");
-        std::fs::write(dir.join("bower.lock"), lock_text(&p)).unwrap();
+        std::fs::write(dir.join("bower.lock"), p.lock_text()).unwrap();
         assert_eq!(lock_drift(&dir, &p).unwrap(), LockDrift::InSync);
     }
 
@@ -516,7 +516,7 @@ mod status_tests {
         // A report that says "something changed" without saying what is not a
         // report. Both the stale line and the fresh one must appear.
         let dir = scratch("stale");
-        std::fs::write(dir.join("bower.lock"), lock_text(&book_plan("pass"))).unwrap();
+        std::fs::write(dir.join("bower.lock"), book_plan("pass").lock_text()).unwrap();
 
         let drift = lock_drift(&dir, &book_plan("test_fail")).unwrap();
         let LockDrift::Stale {
@@ -553,7 +553,7 @@ mod repo_tests {
     use super::*;
     use crate::materialize::blobs_of;
     use crate::replay::expected_branches;
-    use bower_core::prelude::{BookSource, Chapter, Line, RepoCatalog, plan};
+    use bower_core::prelude::{BookPlan, BookSource, Chapter, Line, RepoCatalog};
 
     fn scratch(case: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("bower-repodrift-{case}"));
@@ -569,7 +569,7 @@ mod repo_tests {
             "```rust\npub fn f() {}\n```\n",
         );
         let book = BookSource::from_chapters(vec![Chapter::new("src/ch01.md", text)]);
-        plan(&book, &RepoCatalog::from_names(&["r"]))
+        BookPlan::resolve(&book, &RepoCatalog::from_names(&["r"]))
             .unwrap()
             .repos
             .remove(0)
@@ -609,7 +609,7 @@ mod repo_tests {
             "<!-- bower repo=\"r\" step=\"side\" branch=\"try/side\" file=\"src/side.rs\" -->\n```rust\npub fn g() {}\n```\n",
         );
         let book = BookSource::from_chapters(vec![Chapter::new("src/ch01.md", text)]);
-        plan(&book, &RepoCatalog::from_names(&["r"]))
+        BookPlan::resolve(&book, &RepoCatalog::from_names(&["r"]))
             .unwrap()
             .repos
             .remove(0)

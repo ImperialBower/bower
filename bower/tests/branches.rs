@@ -14,7 +14,7 @@ use std::process::Command;
 
 use bower::config::BookConfig;
 use bower::replay::Replayer;
-use bower_core::prelude::{BookSource, Chapter, RepoCatalog, RepoPlan, plan};
+use bower_core::prelude::{BookPlan, BookSource, Chapter, RepoCatalog, RepoPlan};
 use bower_testkit::fixtures;
 
 fn config() -> BookConfig {
@@ -37,7 +37,7 @@ fn book_root() -> PathBuf {
 
 fn plan_of(text: &str) -> RepoPlan {
     let book = BookSource::from_chapters(vec![Chapter::new("ch01-saga.md", text)]);
-    plan(&book, &RepoCatalog::from_names(&["failers"]))
+    BookPlan::resolve(&book, &RepoCatalog::from_names(&["failers"]))
         .unwrap()
         .repos
         .remove(0)
@@ -266,7 +266,10 @@ fn replay__a_linear_book_has_one_parent_and_no_line_trailers() {
     // Decision 13: a straight line's commits are what they were before
     // branches existed.
     let f = fixtures::rank_saga();
-    let p = plan(&f.book, &f.catalog).unwrap().repos.remove(0);
+    let p = BookPlan::resolve(&f.book, &f.catalog)
+        .unwrap()
+        .repos
+        .remove(0);
     let (dir, _) = replay(&p, "linear");
     for step in &p.steps {
         let tag = step.tag();

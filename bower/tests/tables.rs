@@ -205,7 +205,7 @@ fn render__bowery_paper_still_is_an_asset_and_its_link_is_rebased() {
     let root = Book::fixture();
     let cfg = BookConfig::load(&root).unwrap();
     let book = BookLoader::new(&root).load().unwrap();
-    let resolved = bower_core::prelude::plan(&book, &cfg.catalog()).unwrap();
+    let resolved = bower_core::prelude::BookPlan::resolve(&book, &cfg.catalog()).unwrap();
     let tables = Tables::check(&book, &root).unwrap();
     let mut assets = book_assets(&root);
     assets.extend(tables.stills());

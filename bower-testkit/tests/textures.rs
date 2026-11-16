@@ -135,7 +135,7 @@ fn part_split__cuts_a_create_fence_into_a_part_group() {
         "{text}"
     );
     let catalog = RepoCatalog::from_names(&["gen"]);
-    let p = plan(&cut, &catalog).unwrap();
+    let p = BookPlan::resolve(&cut, &catalog).unwrap();
     assert_eq!(p.repos[0].steps[0].displays.len(), 3);
     assert_eq!(p.repos[0].steps[0].tree.text("f0.rs"), Some("a\nb\nc\n"));
 }

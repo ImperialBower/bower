@@ -24,7 +24,7 @@ use bower::mdbook;
 use bower::publish::BookMeta;
 use bower::publish::Target;
 use bower::tables::Tables;
-use bower_core::prelude::plan;
+use bower_core::prelude::BookPlan;
 
 /// The renderers this preprocessor knows how to rewrite for. HTML only: the
 /// elision rendering spec § 3.4 describes for epub is a different shape, and
@@ -96,7 +96,7 @@ impl Preprocessor {
         let source = BookLoader::new(&context.root)
             .with_assets(mdbook::book_source(&book))
             .map_err(|e| e.to_string())?;
-        let resolved = plan(&source, &config.catalog())
+        let resolved = BookPlan::resolve(&source, &config.catalog())
             .map_err(|errs| format!("the book does not resolve:\n{errs}"))?;
 
         // Every ```bowery block is checked before any chapter is rewritten

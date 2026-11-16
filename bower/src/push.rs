@@ -995,7 +995,7 @@ mod plan_tests {
     use crate::replay::expected_branches;
     use crate::schedule::{ForgePr, ForgePrState, Move, Schedule, schedule};
     use crate::trailers::marker_line;
-    use bower_core::prelude::{BookSource, Chapter, RepoCatalog, plan as resolve};
+    use bower_core::prelude::{BookPlan, BookSource, Chapter, RepoCatalog};
     use std::collections::BTreeMap;
     use std::path::PathBuf;
 
@@ -1028,7 +1028,7 @@ mod plan_tests {
             "```rust\npub fn f() {}\n```\n",
         );
         let book = BookSource::from_chapters(vec![Chapter::new("src/ch01.md", text)]);
-        resolve(&book, &RepoCatalog::from_names(&["r"]))
+        BookPlan::resolve(&book, &RepoCatalog::from_names(&["r"]))
             .unwrap()
             .repos
             .remove(0)
@@ -1081,7 +1081,7 @@ mod plan_tests {
             "<!-- bower repo=\"r\" step=\"side\" branch=\"try/side\" file=\"src/side.rs\" -->\n```rust\npub fn g() {}\n```\n",
         );
         let book = BookSource::from_chapters(vec![Chapter::new("src/ch01.md", text)]);
-        resolve(&book, &RepoCatalog::from_names(&["r"]))
+        BookPlan::resolve(&book, &RepoCatalog::from_names(&["r"]))
             .unwrap()
             .repos
             .remove(0)
@@ -1094,7 +1094,7 @@ mod plan_tests {
             "<!-- bower repo=\"r\" step=\"side\" branch=\"try/side\" file=\"src/side.rs\" pr=\"A side\" -->\n```rust\npub fn g() {}\n```\n",
         );
         let book = BookSource::from_chapters(vec![Chapter::new("src/ch01.md", text)]);
-        resolve(&book, &RepoCatalog::from_names(&["r"]))
+        BookPlan::resolve(&book, &RepoCatalog::from_names(&["r"]))
             .unwrap()
             .repos
             .remove(0)
@@ -1103,7 +1103,10 @@ mod plan_tests {
     /// A schedule with a stepping stone: two branches, one merged.
     fn stone_schedule() -> Schedule {
         let f = bower_testkit::fixtures::branch_saga();
-        let p = resolve(&f.book, &f.catalog).unwrap().repos.remove(0);
+        let p = BookPlan::resolve(&f.book, &f.catalog)
+            .unwrap()
+            .repos
+            .remove(0);
         let heads = BTreeMap::from([(BRANCH.to_string(), "old".to_string())]);
         schedule(&p, &heads, &BTreeMap::new(), &[], "book")
     }
@@ -1184,7 +1187,10 @@ mod plan_tests {
     #[test]
     fn execute__a_fresh_remote_pushes_main_first_then_makes_it_the_default() {
         let f = bower_testkit::fixtures::branch_saga();
-        let p = resolve(&f.book, &f.catalog).unwrap().repos.remove(0);
+        let p = BookPlan::resolve(&f.book, &f.catalog)
+            .unwrap()
+            .repos
+            .remove(0);
         let none = BTreeMap::new();
         let s = schedule(&p, &none, &BTreeMap::new(), &[], "book");
         let forge = FakeForge::new(RemoteState::Absent, None);
@@ -1318,7 +1324,10 @@ mod plan_tests {
         );
         // A fresh remote's first move is main alone: no batch to announce.
         let f = bower_testkit::fixtures::branch_saga();
-        let p = resolve(&f.book, &f.catalog).unwrap().repos.remove(0);
+        let p = BookPlan::resolve(&f.book, &f.catalog)
+            .unwrap()
+            .repos
+            .remove(0);
         let fresh = schedule(&p, &BTreeMap::new(), &BTreeMap::new(), &[], "book");
         assert!(
             !schedule_lines(&fresh).iter().any(|l| l.contains("atomic")),

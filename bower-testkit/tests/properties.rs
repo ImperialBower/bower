@@ -29,20 +29,20 @@ use proptest::prelude::*;
 proptest! {
     #[test]
     fn generated_books_plan_cleanly((book, catalog) in arb_book()) {
-        let result = plan(&book, &catalog);
+        let result = BookPlan::resolve(&book, &catalog);
         prop_assert!(result.is_ok(), "generated book failed:\n{}", result.unwrap_err());
     }
 
     #[test]
     fn plan_is_deterministic((book, catalog) in arb_book()) {
-        let a = plan(&book, &catalog).unwrap();
-        let b = plan(&book, &catalog).unwrap();
+        let a = BookPlan::resolve(&book, &catalog).unwrap();
+        let b = BookPlan::resolve(&book, &catalog).unwrap();
         prop_assert_eq!(a, b);
     }
 
     #[test]
     fn line_map_is_exact((book, catalog) in arb_book()) {
-        let p = plan(&book, &catalog).unwrap();
+        let p = BookPlan::resolve(&book, &catalog).unwrap();
         for repo in &p.repos {
             for step in &repo.steps {
                 for display in &step.displays {
@@ -63,20 +63,20 @@ proptest! {
 
     #[test]
     fn lock_text_is_deterministic((book, catalog) in arb_book()) {
-        let a = lock_text(&plan(&book, &catalog).unwrap());
-        let b = lock_text(&plan(&book, &catalog).unwrap());
+        let a = BookPlan::resolve(&book, &catalog).unwrap().lock_text();
+        let b = BookPlan::resolve(&book, &catalog).unwrap().lock_text();
         prop_assert_eq!(a, b);
     }
 
     #[test]
     fn a_fence_cut_into_parts_is_the_same_write((uncut, cut, catalog) in PartSplit::arb()) {
-        let a = plan(&uncut, &catalog).unwrap();
-        let b = plan(&cut, &catalog);
+        let a = BookPlan::resolve(&uncut, &catalog).unwrap();
+        let b = BookPlan::resolve(&cut, &catalog);
         prop_assert!(b.is_ok(), "cut book failed:\n{}", b.unwrap_err());
         let b = b.unwrap();
         prop_assert_eq!(
-            PartSplit::unlined(&lock_text(&a)),
-            PartSplit::unlined(&lock_text(&b))
+            PartSplit::unlined(&a.lock_text()),
+            PartSplit::unlined(&b.lock_text())
         );
         for (ra, rb) in a.repos.iter().zip(&b.repos) {
             prop_assert_eq!(ra.steps.len(), rb.steps.len());
@@ -108,9 +108,9 @@ proptest! {
         })
     ) {
         let with = book.clone().with_parts(parts).unwrap();
-        let a = plan(&book, &catalog).unwrap();
-        let b = plan(&with, &catalog).unwrap();
-        prop_assert_eq!(lock_text(&a), lock_text(&b));
+        let a = BookPlan::resolve(&book, &catalog).unwrap();
+        let b = BookPlan::resolve(&with, &catalog).unwrap();
+        prop_assert_eq!(a.lock_text(), b.lock_text());
         prop_assert_eq!(a, b);
     }
 
@@ -147,7 +147,7 @@ proptest! {
         );
         let text = rewrite(chapter, 8, &live);
         let book = BookSource::from_chapters(vec![Chapter::new("out.md", &text)]);
-        let p = plan(&book, &RepoCatalog::from_names(&["gen"])).unwrap();
+        let p = BookPlan::resolve(&book, &RepoCatalog::from_names(&["gen"])).unwrap();
         prop_assert_eq!(&p.repos[0].steps[0].outputs[0].lines, &live);
     }
 
@@ -169,13 +169,13 @@ proptest! {
 
     #[test]
     fn generated_branch_books_plan_cleanly((book, catalog) in arb_branch_book()) {
-        let result = plan(&book, &catalog);
+        let result = BookPlan::resolve(&book, &catalog);
         prop_assert!(result.is_ok(), "generated book failed:\n{}", result.unwrap_err());
     }
 
     #[test]
     fn a_merge_with_nothing_new_on_main_is_the_branch_head((book, catalog) in arb_branch_book()) {
-        let p = plan(&book, &catalog).unwrap();
+        let p = BookPlan::resolve(&book, &catalog).unwrap();
         let repo = &p.repos[0];
         let side = &repo.branches[0];
         if let Some(at) = side.merged_at {
@@ -190,7 +190,7 @@ proptest! {
 
     #[test]
     fn every_parent_comes_before_its_child((book, catalog) in arb_branch_book()) {
-        let p = plan(&book, &catalog).unwrap();
+        let p = BookPlan::resolve(&book, &catalog).unwrap();
         for s in &p.repos[0].steps {
             prop_assert!(!s.parents.is_empty());
             for parent in &s.parents {
@@ -201,7 +201,7 @@ proptest! {
 
     #[test]
     fn a_branch_head_is_the_last_step_on_its_line((book, catalog) in arb_branch_book()) {
-        let p = plan(&book, &catalog).unwrap();
+        let p = BookPlan::resolve(&book, &catalog).unwrap();
         let repo = &p.repos[0];
         for b in &repo.branches {
             let last = repo
@@ -218,7 +218,7 @@ proptest! {
 #[test]
 fn line_map_is_exact_on_the_fixture_corpus() {
     for f in fixtures::valid() {
-        let p = plan(&f.book, &f.catalog).unwrap();
+        let p = BookPlan::resolve(&f.book, &f.catalog).unwrap();
         for repo in &p.repos {
             for step in &repo.steps {
                 for display in &step.displays {

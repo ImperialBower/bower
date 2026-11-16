@@ -9,7 +9,7 @@ use bower_testkit::prelude::*;
 #[test]
 fn every_valid_fixture_plans_cleanly() {
     for f in fixtures::valid() {
-        let result = plan(&f.book, &f.catalog);
+        let result = BookPlan::resolve(&f.book, &f.catalog);
         assert!(
             result.is_ok(),
             "fixture `{}` failed to plan:\n{}",
@@ -22,7 +22,7 @@ fn every_valid_fixture_plans_cleanly() {
 #[test]
 fn every_broken_fixture_produces_its_named_error() {
     for (variant, f) in fixtures::broken() {
-        let errs = plan(&f.book, &f.catalog)
+        let errs = BookPlan::resolve(&f.book, &f.catalog)
             .err()
             .unwrap_or_else(|| panic!("broken fixture `{variant}` planned cleanly"));
         let hit = errs.0.iter().any(|e| {
@@ -57,7 +57,7 @@ fn corpus_state_coverage_is_complete() {
 #[test]
 fn captured_outputs_bind_every_legal_pair() {
     let f = fixtures::captured_outputs();
-    let p = plan(&f.book, &f.catalog).unwrap();
+    let p = BookPlan::resolve(&f.book, &f.catalog).unwrap();
     let steps = &p.repo("failers").unwrap().steps;
     let captures = |id: &str| {
         steps
@@ -108,7 +108,7 @@ fn captured_outputs_bind_every_legal_pair() {
 #[test]
 fn rank_saga_replays_the_diary_story() {
     let f = fixtures::rank_saga();
-    let p = plan(&f.book, &f.catalog).unwrap();
+    let p = BookPlan::resolve(&f.book, &f.catalog).unwrap();
     let repo = p.repo("failers").unwrap();
 
     assert_eq!(repo.steps.len(), 3);
@@ -132,7 +132,7 @@ fn rank_saga_replays_the_diary_story() {
 #[test]
 fn display_textures_render_and_map() {
     let f = fixtures::display_textures();
-    let p = plan(&f.book, &f.catalog).unwrap();
+    let p = BookPlan::resolve(&f.book, &f.catalog).unwrap();
     let repo = p.repo("failers").unwrap();
 
     // Anonymous span: one span shown, boilerplate elided, range anchored.
@@ -160,7 +160,7 @@ fn display_textures_render_and_map() {
 #[test]
 fn op_sampler_folds_every_op() {
     let f = fixtures::op_sampler();
-    let p = plan(&f.book, &f.catalog).unwrap();
+    let p = BookPlan::resolve(&f.book, &f.catalog).unwrap();
     let repo = p.repo("failers").unwrap();
     let last = repo.steps.last().unwrap();
     // After the delete step, only b.rs survives.
@@ -184,7 +184,7 @@ fn op_sampler_folds_every_op() {
 #[test]
 fn multi_repo_after_bends_order() {
     let f = fixtures::multi_repo();
-    let p = plan(&f.book, &f.catalog).unwrap();
+    let p = BookPlan::resolve(&f.book, &f.catalog).unwrap();
     let failers = p.repo("failers").unwrap();
     assert_eq!(failers.steps[0].id.0, "late");
     assert_eq!(failers.steps[1].id.0, "early");
@@ -194,7 +194,7 @@ fn multi_repo_after_bends_order() {
 #[test]
 fn include_library_merges_defaults_and_overrides() {
     let f = fixtures::include_library();
-    let p = plan(&f.book, &f.catalog).unwrap();
+    let p = BookPlan::resolve(&f.book, &f.catalog).unwrap();
     let step = &p.repo("failers").unwrap().steps[0];
     assert_eq!(step.msg, "Rank enum — the café edition ♠");
     assert_eq!(
@@ -206,7 +206,7 @@ fn include_library_merges_defaults_and_overrides() {
 #[test]
 fn notebook_play_binds_cells_to_steps() {
     let f = fixtures::notebook_play();
-    let p = plan(&f.book, &f.catalog).unwrap();
+    let p = BookPlan::resolve(&f.book, &f.catalog).unwrap();
     let repo = p.repo("failers").unwrap();
 
     let rank = repo.steps.iter().find(|s| s.id.0 == "rank").unwrap();
@@ -227,13 +227,13 @@ fn notebook_play_binds_cells_to_steps() {
 
     // Play cells never touch trees, and the lock records them.
     assert!(rank.tree.text("src/rank.rs").unwrap().contains("enum Rank"));
-    assert!(lock_text(&p).contains("play=2"));
+    assert!(p.lock_text().contains("play=2"));
 }
 
 #[test]
 fn exercise_forms_bind_both_forms_on_every_expect() {
     let f = fixtures::exercise_forms();
-    let p = plan(&f.book, &f.catalog).unwrap();
+    let p = BookPlan::resolve(&f.book, &f.catalog).unwrap();
     let steps = &p.repo("failers").unwrap().steps;
     let by_id = |id: &str| steps.iter().find(|s| s.id.0 == id).unwrap();
 
@@ -257,7 +257,7 @@ fn exercise_forms_bind_both_forms_on_every_expect() {
     assert_eq!(by_id("narrated").exercise.as_ref().unwrap().answer.0, "end");
     assert!(by_id("end").exercise.is_none());
 
-    let lock = lock_text(&p);
+    let lock = p.lock_text();
     assert!(lock.contains("exercise form=key answer=fixed"), "{lock}");
     assert!(lock.contains("exercise form=block answer=tested"), "{lock}");
 }
@@ -265,7 +265,7 @@ fn exercise_forms_bind_both_forms_on_every_expect() {
 #[test]
 fn self_hosting_chapter_ignores_fenced_directives() {
     let f = fixtures::self_hosting_chapter();
-    let p = plan(&f.book, &f.catalog).unwrap();
+    let p = BookPlan::resolve(&f.book, &f.catalog).unwrap();
     let repo = p.repo("failers").unwrap();
     assert_eq!(repo.steps.len(), 1);
     assert!(repo.steps[0].tree.text("real.rs").is_some());

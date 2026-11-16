@@ -1637,7 +1637,7 @@ mod publish_tests {
     }
 
     use crate::loader::BookLoader;
-    use bower_core::prelude::{Chapter, PartMark, RepoCatalog, plan};
+    use bower_core::prelude::{BookPlan, Chapter, PartMark, RepoCatalog};
 
     fn sample_root() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1648,7 +1648,7 @@ mod publish_tests {
 
     fn sample_plan() -> (BookSource, BookPlan) {
         let book = BookLoader::new(&sample_root()).load().unwrap();
-        let plan = plan(&book, &RepoCatalog::from_names(&["hello-playbook"])).unwrap();
+        let plan = BookPlan::resolve(&book, &RepoCatalog::from_names(&["hello-playbook"])).unwrap();
         (book, plan)
     }
 
@@ -1888,7 +1888,7 @@ mod publish_tests {
             0,
             Chapter::new("src/home.md", "# Home\n\n<!-- bower home=\"cover\" -->\n"),
         );
-        let plan = plan(&book, &RepoCatalog::from_names(&["hello-playbook"])).unwrap();
+        let plan = BookPlan::resolve(&book, &RepoCatalog::from_names(&["hello-playbook"])).unwrap();
         let meta = BookMeta::load(&sample_root()).unwrap();
         let first = |target| {
             render_plan(

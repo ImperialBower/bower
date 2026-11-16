@@ -59,7 +59,7 @@ impl HomeBlock {
 #[allow(non_snake_case, clippy::unwrap_used)]
 mod home_tests {
     use super::*;
-    use crate::plan::{lock_text, plan};
+    use crate::plan::BookPlan;
     use crate::source::{Chapter, RepoCatalog};
 
     struct Fixture;
@@ -125,7 +125,7 @@ mod home_tests {
             "home.md",
             "<!-- bower home=\"cover\" file=\"src/x.rs\" -->\n",
         )]);
-        let errors = plan(&book, &Fixture::catalog()).unwrap_err();
+        let errors = BookPlan::resolve(&book, &Fixture::catalog()).unwrap_err();
         assert_eq!(errors.len(), 1, "{errors:?}");
         assert!(matches!(
             errors.0.first(),
@@ -136,7 +136,7 @@ mod home_tests {
     #[test]
     fn plan__a_bad_home_value_is_reported_once() {
         let book = Fixture::book(&[("home.md", "<!-- bower home=\"blurb\" -->\n")]);
-        let errors = plan(&book, &Fixture::catalog()).unwrap_err();
+        let errors = BookPlan::resolve(&book, &Fixture::catalog()).unwrap_err();
         assert_eq!(errors.len(), 1, "{errors:?}");
     }
 
@@ -148,7 +148,7 @@ mod home_tests {
             "home.md",
             "<!-- bower home=\"contents\" -->\n\n```rust\nfn shown() {}\n```\n",
         )]);
-        let planned = plan(&book, &Fixture::catalog()).unwrap();
+        let planned = BookPlan::resolve(&book, &Fixture::catalog()).unwrap();
         assert_eq!(planned.repos, Vec::new());
         assert_eq!(planned.homes.len(), 1);
     }
@@ -163,9 +163,9 @@ mod home_tests {
             ),
             ("ch01.md", Fixture::STEP),
         ]);
-        let a = plan(&bare, &Fixture::catalog()).unwrap();
-        let b = plan(&with_home, &Fixture::catalog()).unwrap();
-        assert_eq!(lock_text(&a), lock_text(&b));
+        let a = BookPlan::resolve(&bare, &Fixture::catalog()).unwrap();
+        let b = BookPlan::resolve(&with_home, &Fixture::catalog()).unwrap();
+        assert_eq!(a.lock_text(), b.lock_text());
         assert_eq!(a.repos, b.repos);
         assert_eq!(b.homes.len(), 2);
     }
@@ -175,7 +175,8 @@ mod home_tests {
         // A home directive is still a directive: a part continuation after
         // it has no head to join.
         let text = "<!-- bower repo=\"failers\" file=\"src/a.rs\" part=\"one\" -->\n```rust\nfn a() {}\n```\n<!-- bower home=\"cover\" -->\n<!-- bower part=\"two\" -->\n```rust\nfn b() {}\n```\n";
-        let errors = plan(&Fixture::book(&[("ch01.md", text)]), &Fixture::catalog()).unwrap_err();
+        let errors = BookPlan::resolve(&Fixture::book(&[("ch01.md", text)]), &Fixture::catalog())
+            .unwrap_err();
         assert!(
             errors
                 .0
