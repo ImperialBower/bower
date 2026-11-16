@@ -93,6 +93,18 @@
 > failures-record`, and a `ship-failures` that records before verifying.
 > 875 tests pass. Still no `TODO`/`FIXME` in code, no open issues or PRs.
 
+> 16 November 2026, at `253710d`: **the free-function sweep is done.**
+> `b6f2118` and `253710d` moved every remaining module-level fn into an
+> `impl` block across all three crates and their tests; the breaking moves
+> are listed under `CHANGELOG.md` § Unreleased, the first CHANGELOG entry
+> this repo has. Eight kernel functions stay one release as `#[deprecated]`
+> wrappers — a new 🤖 debt item tracks dropping them. Also landed:
+> `404.html` served from the site's path (`d9a1317`, which closes one of
+> EPIC-28 Part A's three gaps) and `make slow` putting `target/debug` on
+> `PATH` (`0f450e8`), after CI's newer mdBook refused a missing
+> preprocessor. 878 tests pass. Still no `TODO`/`FIXME` in code, no open
+> issues or PRs.
+
 ## In flight
 
 - **Migration — *Rust for Failures*** (spec § 11 Phase 5). The book lives in
@@ -248,7 +260,7 @@ Carried from the EPIC corrigenda. Detail and file references in
 - [ ] `GitHubForge` is untested, releases included — every `gh` and `git push` call is the acknowledged last inch. It has now cost two real defects (the lease, and the garbled release refusal); `push_ref_args` and `push_refs_args` (which replaced `push_branch_args` in EPIC-09 slice 2) are the first pieces pulled out into something testable
 - [ ] Play cells (spec § 15) are neither rendered nor verified
 - [ ] The REPL control's browser side has no scripted check — EPIC-25 corrigendum 10 drove it with Playwright by hand once; `hello-playbook` has no node harness to make it a `make slow` lane
-- [ ] 🤖 ~380 module-level free functions (outside `#[test]`) break the house rule that every Rust fn lives in an `impl`. `89dcc04` cleared `block`, `loader` and `mdbook_bower`, `e6dc4f9` cleared `record`; the heaviest left are `publish.rs` (35), `render.rs` (34), `testkit/fixtures.rs` (25), `forge.rs` and `main.rs` (23 each). Moving a public one is a breaking change, and the repo has no CHANGELOG yet
+- [ ] 🤖 Eight `#[deprecated]` kernel wrappers (`plan`, `lock_text`, `drift`, `error_codes`, `normalize`, `rewrite`, `tidy`, `show_marker`) left by the free-function sweep must go at the next release. ~~~380 module-level free functions~~ — cleared 16 November 2026 (`b6f2118`, `253710d`)
 - [ ] Exercises have no place for a *reader's* answer — a per-exercise link to a Discussion or similar (exercises spec § 2) — EPIC-14's `follow check` judges a reader's answer but gives it no place; this narrows the gap and does not close it
 - [ ] Exercises cannot carry a hidden solution the book does not print; the answer is always the next step (exercises spec § 2) — EPIC-13's `reveal="never"` closes this
 - [ ] Nothing reports whether a *published artifact* is current — `status` covers the lock, the repo, and the site, but not the PDF or epub
@@ -492,13 +504,13 @@ repository. See `bower-spec.md` § 12.
 
 | Signal | State |
 |---|---|
-| Tests | 875 passing, 0 failing (`cargo test --workspace`, 15 November 2026, at `f9727f5`) |
-| Slow lanes | 13 `#[ignore]`d today, not re-run this refresh; 11 were all green 18 September 2026 (`make slow`, the 25-step sweep in about 17 s) |
+| Tests | 878 passing, 0 failing, 14 ignored (`cargo test --workspace`, 16 November 2026, at `253710d`) |
+| Slow lanes | 14 `#[ignore]`d today, not re-run this refresh; 11 were all green 18 September 2026 (`make slow`, the 25-step sweep in about 17 s) |
 | Clippy | 0 warnings, pedantic, `--all-features` |
 | Kernel purity | `cargo tree -p bower-core -e normal` prints one line |
 | Code markers | none in code. One prose `TODO` in *Rust for Failures* (`prelude/ch00e-the_plan.md:46`) |
 | Stale EPIC headers | none — EPIC-11, 19, 22 and 25 corrected 11 November 2026 |
-| Free functions | ~380 module-level, outside `#[test]` (🤖 count, 10 November 2026) |
+| Free functions | none outside `fn main`, tests and eight `#[deprecated]` wrappers (16 November 2026) |
 | Open GitHub issues | none |
 | `make ayce` | green: clean, fmt, build, test, lint, security-scan, docs |
 | CI | GitHub Actions: `ci.yml` (the `ayce` lanes, in parallel) on every push and PR; `slow.yml` (the `#[ignore]`d lanes and the sample book rendered) on `main`, weekly, and on demand |

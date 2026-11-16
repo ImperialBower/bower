@@ -621,16 +621,18 @@ A `/backlog` sweep, not a code review.
   bowery-e2e` is the shape to copy. Suggested: a `make repl-e2e` lane in
   `slow.yml` that types into ch08's and ch09's prompts and asserts the
   replies, the panic message, and the closed prompt.
-- [ ] 🤖 **About 380 module-level free functions break the house rule.**
-  Every Rust fn belongs in an `impl` (a unit struct named for the module's
-  job when no type fits). Counted outside `#[test]`/`proptest!`, so helpers
-  inside `mod tests` blocks are extra. `89dcc04` cleared `block`, `loader`
-  and `mdbook_bower`; `e6dc4f9` cleared `record` (11 November). The most are in `bower/src/publish.rs` (35),
-  `bower/src/render.rs` (34), `bower-testkit/src/fixtures.rs` (25),
-  `bower/src/forge.rs` and `bower/src/main.rs` (23 each), and
-  `branch_report.rs` and `push.rs` (18 each). Suggested: one module per
-  commit, as `89dcc04` did. Moving a `pub fn` is a breaking change, and the
-  repo has no CHANGELOG to record it in yet.
+- [x] 🤖 ~~**About 380 module-level free functions break the house rule.**~~
+  Closed 16 November 2026 by `b6f2118` (`plan.rs`, `render.rs`) and
+  `253710d` (every other module, testkit and integration tests included).
+  The breaking moves are in `CHANGELOG.md` § Unreleased § Breaking; the
+  kernel's `plan`, `lock_text`, `drift`, `error_codes`, `normalize`,
+  `rewrite`, `tidy` and `show_marker` stay one release as `#[deprecated]`
+  wrappers. A `/backlog` re-scan found no free fn outside `fn main`,
+  `#[test]`/`#[rstest]` and those wrappers.
+- [ ] 🤖 **Drop the `#[deprecated]` kernel wrappers at the next release.**
+  The house rule allows them for one release only. Suggested: when the
+  workspace leaves 0.2.x, delete them and their prelude re-exports, and say
+  so under that release's § Breaking.
 
 ### Branch report, 26 October 2026
 
