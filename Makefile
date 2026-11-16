@@ -70,7 +70,7 @@ slow: ## the #[ignore]d lanes: the 25-step verify sweep and a real mdbook build
 	cargo test -p bower --test verification -- --ignored
 	cargo build -p bower --all-features
 	PATH="$(CURDIR)/target/debug:$$PATH" cargo test -p bower --test preprocessor -- --ignored
-	cargo test -p bower --test publish -- --ignored
+	PATH="$(CURDIR)/target/debug:$$PATH" cargo test -p bower --test publish -- --ignored
 	cargo test -p bower --lib -- --ignored
 
 # The book's GitHub repo, read from the `github =` key of its bower.toml, so
