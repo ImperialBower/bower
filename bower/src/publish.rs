@@ -1230,9 +1230,34 @@ pub struct MdBookRenderer {
     /// The `.bower-site` contents, when this render is destined for a site
     /// branch. `None` renders HTML for local reading only.
     pub site_marker: Option<String>,
+    /// The path the site is served under (`/hello-playbook/`), passed to
+    /// mdBook as `output.html.site-url`. mdBook uses it only for
+    /// `404.html`'s `<base href>`: that page is served at any depth, so it
+    /// is the one page relative links cannot serve. `None` keeps mdBook's
+    /// default, `/`. Set from `[book] site` (see [`Self::site_path`]) rather
+    /// than in `book.toml`, so the same book renders for any host.
+    pub site_path: Option<String>,
     /// Files bower built that mdBook cannot know about, written into the
     /// site after it builds: the REPL controls' modules (EPIC-25).
     pub extra: Vec<RenderAsset>,
+}
+
+impl MdBookRenderer {
+    /// The path part of a site URL, with a leading and a trailing `/` — the
+    /// shape mdBook's `site-url` wants. `https://x.github.io/book` is
+    /// `/book/`; a domain of its own is `/`.
+    #[must_use]
+    pub fn site_path(site: &str) -> String {
+        let after_scheme = site.split_once("://").map_or(site, |(_, rest)| rest);
+        let path = after_scheme.find('/').map_or("", |at| &after_scheme[at..]);
+        let path = path.split(['?', '#']).next().unwrap_or("");
+        let trimmed = path.trim_matches('/');
+        if trimmed.is_empty() {
+            "/".to_string()
+        } else {
+            format!("/{trimmed}/")
+        }
+    }
 }
 
 impl Renderer for MdBookRenderer {
@@ -1253,16 +1278,17 @@ impl Renderer for MdBookRenderer {
             path: out.to_path_buf(),
             source,
         })?;
-        let output = std::process::Command::new("mdbook")
-            .arg("build")
-            .arg(&self.book_root)
-            .arg("-d")
-            .arg(&dest)
-            .output()
-            .map_err(|e| PublishError::Failed {
-                what: "mdbook build".to_string(),
-                stderr: e.to_string(),
-            })?;
+        let mut cmd = std::process::Command::new("mdbook");
+        cmd.arg("build").arg(&self.book_root).arg("-d").arg(&dest);
+        if let Some(path) = &self.site_path {
+            // mdBook's own config override: `MDBOOK_` + the key, `__` for
+            // each table, `_` for `-`.
+            cmd.env("MDBOOK_OUTPUT__HTML__SITE_URL", path);
+        }
+        let output = cmd.output().map_err(|e| PublishError::Failed {
+            what: "mdbook build".to_string(),
+            stderr: e.to_string(),
+        })?;
         if !output.status.success() {
             return Err(PublishError::Failed {
                 what: "mdbook build".to_string(),
@@ -1556,6 +1582,33 @@ impl Renderer for FakeRenderer {
 #[allow(non_snake_case, clippy::unwrap_used)]
 mod publish_tests {
     use super::*;
+
+    #[test]
+    fn site_path__a_project_site_is_served_under_its_path() {
+        assert_eq!(
+            MdBookRenderer::site_path("https://abstecker.github.io/hello-playbook"),
+            "/hello-playbook/"
+        );
+        assert_eq!(
+            MdBookRenderer::site_path("https://abstecker.github.io/hello-playbook/"),
+            "/hello-playbook/"
+        );
+        assert_eq!(MdBookRenderer::site_path("https://x.io/a/b"), "/a/b/");
+    }
+
+    #[test]
+    fn site_path__a_domain_of_its_own_is_served_at_the_root() {
+        assert_eq!(MdBookRenderer::site_path("https://books.example"), "/");
+        assert_eq!(MdBookRenderer::site_path("https://books.example/"), "/");
+    }
+
+    #[test]
+    fn site_path__a_query_or_fragment_is_not_part_of_the_path() {
+        assert_eq!(
+            MdBookRenderer::site_path("https://x.io/book/?v=1#top"),
+            "/book/"
+        );
+    }
 
     #[test]
     fn target__only_html_hides_lines() {
@@ -2025,6 +2078,7 @@ mod publish_tests {
         let r = MdBookRenderer {
             book_root: sample_root(),
             site_marker: None,
+            site_path: None,
             extra: Vec::new(),
         };
         assert!(r.book_root.join("book.toml").exists());

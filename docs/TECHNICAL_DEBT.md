@@ -385,12 +385,18 @@
 Added by the 15 November 2026 `/backlog` refresh from the EPIC's own
 corrigenda ([`EPIC-28_Book_Home.md`](EPIC-28_Book_Home.md) § Corrigenda 4, 5, 7).
 
-- [ ] **`404.html` loads its CSS from the domain root on a project site.**
-  mdBook writes `<base href="/">` from `[output.html] site-url` (default `/`),
-  so under `/hello-playbook/` on GitHub Pages the 404 page is unstyled. It
-  predates EPIC-28; `site_has_no_absolute_self_links`
-  (`bower/tests/preprocessor.rs`) allows exactly that line. Part B's imprint
-  must rewrite it per book, or each book sets `site-url`.
+- [x] ~~**`404.html` loads its CSS from the domain root on a project site.**~~
+  Closed 15 November 2026, test first
+  (`a_site_render_serves_its_404_page_from_the_site_path` in
+  `bower/tests/publish.rs`, `#[ignore]`d with the other mdBook lanes, and
+  three `site_path__*` unit tests). mdBook writes `<base href>` from
+  `[output.html] site-url` (default `/`), so under `/hello-playbook/` the 404
+  page was unstyled. `bower publish --target html` now passes the path of
+  `[book] site` to mdBook as `MDBOOK_OUTPUT__HTML__SITE_URL`
+  (`MdBookRenderer::site_path`), so `book.toml` stays relocatable. A plain
+  `mdbook build` still writes `/`, which is what
+  `site_has_no_absolute_self_links` expects. Part B's imprint sets
+  `site_path` per book to the book's path under the imprint.
 - [ ] **The home page's `editions` block can link a PDF that was never
   built.** Downloads are named by `artifact_name(title, version, …)`, not
   found in `assets` (gitignored, and rendered after the HTML). A book that

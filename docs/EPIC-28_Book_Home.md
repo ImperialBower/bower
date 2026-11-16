@@ -429,6 +429,10 @@ Part A, 11 November 2026. What building it found that the plan did not say.
    run by `make slow`) allows exactly that line. Under `/hello-playbook/` on GitHub Pages it already loads its
    CSS from the domain root — a defect that predates this EPIC. Part B's
    imprint must rewrite it per book, or each book sets `site-url`.
+   *Fixed 15 November 2026:* `bower publish --target html` passes the path
+   of `[book] site` to mdBook as `MDBOOK_OUTPUT__HTML__SITE_URL`
+   (`MdBookRenderer::site_path`). `book.toml` stays relocatable; Part B sets
+   `site_path` per book.
 6. **The preprocessor never saw parts.** `mdbook::book_source` skipped
    `PartTitle` items, so inside `mdbook build` a book had no parts and the
    `contents` block listed none. It reads them now.

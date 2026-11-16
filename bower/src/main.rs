@@ -1100,6 +1100,8 @@ fn run_publish(book_root: &Path, cfg: &BookConfig, target: Target, out: &Path) -
                     );
                     bower::publish::site_marker(&name, &fp)
                 }),
+            // Where the site is served decides `404.html`'s `<base href>`.
+            site_path: cfg.site.as_deref().map(MdBookRenderer::site_path),
         }),
         Target::Pdf => Box::new(TypstRenderer {
             // One epoch, every artifact: the value that already pins commit

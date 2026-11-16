@@ -318,3 +318,25 @@ fn pdf_plan_matches_the_epub_plan() {
         assert_eq!(e.markdown, p.markdown, "{} differs", e.path);
     }
 }
+
+/// mdBook's `404.html` is served for any missing path, at any depth, so it
+/// cannot use relative links: it carries `<base href>` from `site-url`, which
+/// defaults to `/`. On a project site (`…github.io/hello-playbook`) that sent
+/// the 404 page to the domain root for its CSS. A render bound for a site
+/// takes the path from `[book] site`; `book.toml` stays relocatable.
+#[test]
+#[ignore = "needs mdbook installed and mdbook-bower on PATH"]
+fn a_site_render_serves_its_404_page_from_the_site_path() {
+    use bower::publish::{MdBookRenderer, Renderer};
+
+    let out = scratch("site-404");
+    let renderer = MdBookRenderer {
+        book_root: book_root(),
+        site_marker: None,
+        site_path: Some("/hello-playbook/".to_string()),
+        extra: Vec::new(),
+    };
+    renderer.render(&plan_for(Target::Html), &out).unwrap();
+    let page = std::fs::read_to_string(out.join("404.html")).unwrap();
+    assert!(page.contains("<base href=\"/hello-playbook/\">"), "{page}");
+}
