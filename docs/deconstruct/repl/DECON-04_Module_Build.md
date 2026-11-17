@@ -1,7 +1,7 @@
 # DECON-04: Module Build
 
 > **How it works.** This epic explains one slice of bower's REPL control,
-> working from the code. The excerpts are quoted from commit [`5a9a04d`](https://github.com/ImperialBower/bower/commit/5a9a04d370905d2e34d1cd906d6da15b8ebe0f9d), with
+> working from the code. The excerpts are quoted from commit [`b96cad9`](https://github.com/ImperialBower/bower/commit/b96cad90dccf662e9e5db0f3582e7b6fc571742a), with
 > `// …` marking cuts and some calls reflowed onto fewer lines. Links point
 > to the files in this repo, with line anchors. The golden vectors under
 > `vectors/` are what that code produces.
@@ -166,7 +166,7 @@ pub fn module_dir(repo: &str, step: &PlannedStep) -> String {
 ```
 
 **1. The publish command asks for modules**
-([`bower/src/main.rs`](../../../bower/src/main.rs#L1065-L1072)) and hands them
+([`bower/src/main.rs`](../../../bower/src/main.rs#L1086-L1093)) and hands them
 to the mdBook renderer as extra files:
 
 ```rust
@@ -179,12 +179,12 @@ let repl_modules = match bower::repl::Repl::modules_for(target, &resolved, cfg, 
 Target::Html => Box::new(MdBookRenderer { book_root: book_root.to_path_buf(), extra: repl_modules, /* … */ }),
 ```
 
-`modules_for` ([`repl.rs`](../../../bower/src/repl.rs#L110-L123)) returns
+`modules_for` ([`repl.rs`](../../../bower/src/repl.rs#L109-L122)) returns
 nothing for `Epub` and `Pdf`. For `Html` it builds under the verifier's
 scratch directory.
 
 **2. `build` walks the bound steps**
-([`repl.rs`](../../../bower/src/repl.rs#L136-L178)). The two `let … else
+([`repl.rs`](../../../bower/src/repl.rs#L135-L177)). The two `let … else
 continue` lines are SD-09: no repo config or no `repl_build` means skip, not
 fail.
 
@@ -196,11 +196,11 @@ for repo in &plan.repos {
     let steps: Vec<&PlannedStep> =
         repo.steps.iter().filter(|s| !s.repls.is_empty()).collect();
     if steps.is_empty() { continue; }
-    check_path(name).map_err(|e| e.to_string())?;
+    Materialize::check_path(name).map_err(|e| e.to_string())?;
     let scaffolding = /* the repo's `template` dir, if any */;
     for step in steps {
         let mut blobs = scaffolding.clone();
-        blobs.extend(blobs_of(&step.tree));          // the bound step's own files
+        blobs.extend(Materialize::blobs_of(&step.tree));   // the bound step's own files
         let dir = Self::module_dir(name, step);
         let built = Self::build_one(command, &blobs, cfg, work, &dir)
             .map_err(|why| format!("{}: {why}", step.repls[0].loc))?;   // reported at the first block
@@ -220,17 +220,25 @@ The filter `!s.repls.is_empty()` counts empty transcripts too. That is why
 it.
 
 **3. `build_one` runs the book's command in the step's tree**
-([`repl.rs`](../../../bower/src/repl.rs#L182-L222)). It reuses the verifier's
-`run_tree`, so the toolchain pin and the time limit are the ones `check`
-gets:
+([`repl.rs`](../../../bower/src/repl.rs#L181-L222)). It reuses the verifier's
+`Verifier::run_tree`, so the toolchain pin and the time limit are the ones
+`check` gets. The `map_err` wrappers are cut to `?` here:
 
 ```rust
-write_tree_to_disk(&tree, blobs)?;
+Materialize::write_tree_to_disk(&tree, blobs)?;
 std::fs::create_dir_all(&built)?;
 let cmd = command.replace("{out}", &built.display().to_string());
-let ran = run_tree(&tree, &work.join("target"), blobs, &cmd, None,
-                   cfg.toolchain.as_deref(), TOOLCHAIN_PROBE, false,
-                   cfg.timeout.unwrap_or(DEFAULT_TIMEOUT))?;
+let ran = Verifier::run_tree(
+    &tree,
+    &work.join("target"),
+    blobs,
+    &cmd,
+    None,
+    cfg.toolchain.as_deref(),
+    TOOLCHAIN_PROBE,
+    false,
+    cfg.timeout.unwrap_or(DEFAULT_TIMEOUT),
+)?;
 if !ran.check.success {
     let tail: Vec<&str> = ran.check.output.lines().rev().take(12).collect();
     // …
@@ -367,18 +375,18 @@ transcripts). **Blocks:** [DECON-05](DECON-05_Page_Control.md) (the module the c
 
 ## Code references
 
-At [`5a9a04d`](https://github.com/ImperialBower/bower/commit/5a9a04d370905d2e34d1cd906d6da15b8ebe0f9d):
+At [`b96cad9`](https://github.com/ImperialBower/bower/commit/b96cad90dccf662e9e5db0f3582e7b6fc571742a):
 
 - `RepoConfig::repl_build`: [`bower/src/config.rs`](../../../bower/src/config.rs#L90-L94).
   The rust4failures value: [`books/rust4failures/bower.toml`](../../../books/rust4failures/bower.toml#L36-L40).
 - Constants and `module_dir`: [`bower/src/repl.rs`](../../../bower/src/repl.rs#L25-L44).
-- `modules_for` (HTML only): [`repl.rs`](../../../bower/src/repl.rs#L103-L123). The caller:
-  [`bower/src/main.rs`](../../../bower/src/main.rs#L1065-L1081).
-- `build`: [`repl.rs`](../../../bower/src/repl.rs#L125-L178).
-- `build_one`: [`repl.rs`](../../../bower/src/repl.rs#L180-L222).
+- `modules_for` (HTML only): [`repl.rs`](../../../bower/src/repl.rs#L102-L122). The caller:
+  [`bower/src/main.rs`](../../../bower/src/main.rs#L1086-L1102).
+- `build`: [`repl.rs`](../../../bower/src/repl.rs#L124-L177).
+- `build_one`: [`repl.rs`](../../../bower/src/repl.rs#L179-L222).
 - `collect`: [`repl.rs`](../../../bower/src/repl.rs#L224-L264).
-- `run_tree`, which is shared with the verifier: [`bower/src/verify.rs`](../../../bower/src/verify.rs#L368).
-- Tests: [`repl.rs`](../../../bower/src/repl.rs#L302-L485).
+- `Verifier::run_tree`, which is shared with the verifier: [`bower/src/verify.rs`](../../../bower/src/verify.rs#L649).
+- Tests: [`repl.rs`](../../../bower/src/repl.rs#L302-L488).
 - Design history: [`docs/EPIC-25_Repl.md`](../../EPIC-25_Repl.md), corrigenda 5 and 6. The design
   had one module per tree hash and a hard failure when `repl_build` is
   missing. As built, there is one module per step, and a missing setting

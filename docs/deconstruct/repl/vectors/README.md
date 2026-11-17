@@ -24,7 +24,10 @@ a consumer would:
 The second dumper runs the original in-page script, unmodified, against a
 minimal stand-in page and a stub command module (see [DECON-05](../DECON-05_Page_Control.md), Test Plan).
 Running both dumpers again at the same commit reproduces every file byte for
-byte. This was checked when the pack was generated.
+byte. This was checked when the pack was generated, and again on the
+16 November 2026 refresh at `b96cad9`. That refresh added the case
+`checkout-in-caption` to the Rust dumper's page-control job, and the `links`
+field to every [`render.json`](page-control/render.json) case.
 
 ## Envelope
 

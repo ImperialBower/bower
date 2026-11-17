@@ -88,7 +88,7 @@
       "book": "rust4failures",
       "transcripts": [
         {
-          "at": "src/1stPerspective/ch01a-scratch.md:194",
+          "at": "src/1stPerspective/ch01a-scratch.md:187",
           "command": "cargo run -q --example pkio",
           "exchanges": [],
           "expected_output": [],

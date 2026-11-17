@@ -87,12 +87,12 @@ moment by moment, with the epic that covers each:
   [`bower.lock`](../../../books/rust4failures/bower.lock):
 
 ```
-005 command_line_pkio expect=pass anchor=src/1stPerspective/ch01a-scratch.md:164 files=examples/pkio.rs
-    repl "cargo run -q --example pkio" at=src/1stPerspective/ch01a-scratch.md:212
+005 command_line_pkio expect=pass anchor=src/1stPerspective/ch01a-scratch.md:124 files=examples/pkio.rs
+    repl "cargo run -q --example pkio" at=src/1stPerspective/ch01a-scratch.md:172
 ```
 
-- The `:212` is stale. The block has since moved to line 194, and
-  re-planning the book refreshes it.
+- The `:172` is stale. The block has since moved to line 187, and
+  re-planning the book (`make failures-plan`) refreshes it.
 - Nothing is added to the repository. A transcript is about the code; it is
   not part of the code.
 
@@ -126,8 +126,9 @@ repl_build = "wasm-pack build --target web --no-typescript --no-pack --out-dir {
 
 **Rendering ([DECON-05](DECON-05_Page_Control.md))**
 
-- In the HTML, the fenced block is replaced by a caption,
-  `$ cargo run -q --example pkio · step 005 of rust4failures`, and then:
+- In the HTML, the fenced block is replaced by a caption naming the
+  commands a reader would type, `` $> `git checkout step-005-command_line_pkio` ``
+  and `` $> `cargo run -q --example pkio` ``, and then:
 
 ```html
 <div class="bower-repl" data-module="../repl/rust4failures/005/session.js" data-prompt="hand&gt;">
@@ -222,7 +223,7 @@ Hello, world!
 | **replay** | On page load, feeding the transcript's input lines to a fresh session so it is in the state the page shows. |
 | **echo** | The line the page appends when the reader submits: the prompt, a space, and what they typed. |
 | **fallback** | A control with no live session: the transcript, and no prompt. |
-| **caption** | The line above a control or a recorded output: `$ <command> · step <seq> of <repo>`. |
+| **caption** | The lines above a control: `` $> `git checkout <tag>` `` (when the repo has a remote), then `` $> `<command>` ``. |
 | **golden vector** | A JSON file under `vectors/` recording what the original bower produced for a given input. Made by running the code, never by hand. |
 | **normative, informative** | A normative rule or vector must be matched by a rebuild. An informative one records what the original did, defects included, and a rebuild may differ. |
 | **spec decision, SD-NN** | A recorded choice between two readings, with the reason. Most arise where the code and its design document disagree; the pack follows the code and says so. |
