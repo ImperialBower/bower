@@ -648,8 +648,19 @@ Exit criteria:
 
 ## Open questions — decisions, not code
 
-| # | Question |
-|---|---|
+All but one are decided; the play index's question waits on Phase 6.
+
+| # | Question | Decided |
+|---|---|---|
+| 1 | **Which error index.** Link stable, link the pinned version, or make it a template on the book? | A per-repo `[links] error_code` template, default the rustc index for a cargo repo. Answered by EPIC-11 before this EPIC was built. |
+| 2 | **Duplicate step ids across repos.** Refuse a placement over an ambiguous book at plan time, or namespace anchors once and take the SHA churn? | **Refuse**, 16 November 2026. An index that covers a repo using a step id another repo also uses is `IndexSharedStepId`, reported at the placement and naming the id and every repo that uses it. A book without an index is not affected. No anchor and no SHA changes. |
+| 3 | **A test-name index before EPIC-11.** | Moot: EPIC-11 shipped first, and test names come only from recorded output (Decision 7). |
+| 4 | **Default placement.** Should a future `bower new` scaffold `back-matter.md`? | **Yes**, 16 November 2026. `bower new` does not exist yet (spec § 13 M3). When it is built, it writes `appendix-back-matter.md` with all three placements and lists it in `SUMMARY.md` before the footnotes page, as `hello-playbook` does. |
+| 5 | **Lints as keys.** Index `clippy::unwrap_used` beside `E0308`? | **Yes**, 16 November 2026. A lint the recorded output shows at `deny` or `forbid` is a key beside the error codes (corrigendum 13). |
+| 6 | **Scaffolding in the file index.** A "from the template" line per repo, or silence? | **Silence**, 16 November 2026. Decision 5 stands: the file index is what the book wrote. |
+| 7 | **The play index's first home.** | Open. It waits on Phase 6. |
+
+---|---|
 | 1 | **Which error index.** `doc.rust-lang.org/error_codes/` tracks stable; a book pinned to an older toolchain by `rust-toolchain.toml` may cite a code whose page has since been reworded. Link stable, link the pinned version, or make it a template on the book? |
 | 2 | **Duplicate step ids across repos.** Anchors are `step-<id>` with no repo (`render.rs:72`); two repos sharing an id share an anchor, and Typst refuses a reference to a label that occurs twice. Namespacing anchors changes every `Book-Source` trailer (`trailers.rs:25`) and so every SHA. Refuse a placement over an ambiguous book at plan time, or namespace once and take the SHA churn? |
 | 3 | **A test-name index before EPIC-11.** Decision 7 rejects inferring tests from the tree. If EPIC-11 slips, is "tests this step adds", labelled as that, worth shipping — or is a half-true column worse than none? |
@@ -727,12 +738,42 @@ Built 16 November 2026. What building it found that the plan did not say.
     `the_failure_index_lists_the_three_declared_failures`. The testkit gained
     `Mechanism::IndexPlacement`, a `back_matter` fixture, three broken
     fixtures, and the biography property over branch books as well.
-11. **Open question 2 (duplicate step ids across repos) is still open.**
-    Nothing refuses a placement over such a book yet. Neither sample book has
-    one.
+11. **Open question 2 (duplicate step ids across repos)** was left open at
+    first. It was decided the same day; see corrigendum 12.
 
 Verified 16 November 2026: `make ayce` and `make slow` green. `make plan`
 leaves `bower.lock` unchanged. The real HTML book's 70 index links all resolve,
 and so do the epub's 70. `typst compile` succeeds; the index says p. 8 for step
 013, whose code starts on printed page 8; and two PDF renders are
 byte-identical.
+
+### Corrigenda, the decided open questions
+
+16 November 2026, after open questions 2, 4, 5 and 6 were decided.
+
+12. **A shared step id refuses the index, not the book.** `IndexSharedStepId`
+    comes from `IndexPlacement::check`. It is reported once per placement,
+    at the placement, for the first shared id in sort order, with every repo
+    using it in catalog order. A placement narrowed with `repo=` is refused
+    too when that repo uses a shared id: the link it writes could still land
+    on the other repo's step. Broken fixture `IndexSharedStepId` is in the
+    testkit corpus.
+13. **Lints are read like codes.** `Recorded::failure_lints` reads rustc's
+    and clippy's `= note:` line, which names the lint first:
+    `` `-D clippy::doc-markdown` implied by `-D warnings` `` or
+    `` `#[deny(clippy::doc_markdown)]` implied by `#[deny(clippy::pedantic)]` ``.
+    Only `deny` and `forbid` count, since a `warn` failed nothing. Hyphens
+    become underscores. `Evidence` gained `lints`, and `BackMatter` gained
+    `by_lint`. A failure is in the "no key" bucket only when it shows
+    neither a code nor a lint.
+14. **The by-code table is now "By error code or lint".** Codes come first,
+    then lints, then "No error code or lint". The "Shows" column lists
+    codes, then lints, then tests.
+15. **A new link template, `[links] lint`.** Like EPIC-11's `error_code`,
+    a cargo repo gets it by default:
+    `https://rust-lang.github.io/rust-clippy/master/index.html#{lint}`, with
+    `{lint}` the name without `clippy::`. Only `clippy::` lints are linked.
+    A rustc lint stays plain text, because its page depends on its default
+    level, which the output does not say.
+16. **No sample book records a lint failure yet.** The parser's fixtures are
+    clippy's own output from this repository's `make ayce`.

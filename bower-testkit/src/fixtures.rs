@@ -728,6 +728,21 @@ impl Fixture {
                     RepoCatalog::from_names(&["failers", "winners"]),
                 ),
             ),
+            (
+                "IndexSharedStepId",
+                Fixture::new(
+                    "IndexSharedStepId",
+                    BookSource::from_chapters(vec![Self::chapter(
+                        "bad.md",
+                        concat!(
+                            "<!-- bower repo=\"failers\" step=\"init\" file=\"a.rs\" -->\n```rust\nx\n```\n",
+                            "<!-- bower repo=\"winners\" step=\"init\" file=\"b.rs\" -->\n```rust\ny\n```\n",
+                            "<!-- bower index=\"steps\" -->\n",
+                        ),
+                    )]),
+                    RepoCatalog::from_names(&["failers", "winners"]),
+                ),
+            ),
         ]
     }
 

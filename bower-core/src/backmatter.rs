@@ -77,6 +77,7 @@ impl IndexPlacement {
         errors: &mut Errors,
     ) {
         let mut seen = BTreeSet::new();
+        let shared = Self::shared_ids(fed);
         for p in placements {
             if let Some(repo) = &p.repo {
                 if !catalog.contains(&repo.0) {
@@ -100,7 +101,32 @@ impl IndexPlacement {
                     kind: p.kind,
                 });
             }
+            let covers = |name: &String| p.repo.as_ref().is_none_or(|r| &r.0 == name);
+            if let Some((step, repos)) = shared.iter().find(|(_, repos)| repos.iter().any(covers)) {
+                errors.push(BowerError::IndexSharedStepId {
+                    loc: p.loc.clone(),
+                    step: step.clone(),
+                    repos: repos.clone(),
+                });
+            }
         }
+    }
+
+    /// Every step id more than one repo uses, with those repos in catalog
+    /// order. Sorted by id, so the first reported is the same every time.
+    fn shared_ids(fed: &[RepoPlan]) -> BTreeMap<String, Vec<String>> {
+        let mut by_id: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for repo in fed {
+            let ids: BTreeSet<&str> = repo.steps.iter().map(|s| s.id.0.as_str()).collect();
+            for id in ids {
+                by_id
+                    .entry(id.to_string())
+                    .or_default()
+                    .push(repo.repo.0.clone());
+            }
+        }
+        by_id.retain(|_, repos| repos.len() > 1);
+        by_id
     }
 }
 
@@ -146,6 +172,9 @@ pub struct FileBiography {
 pub struct Evidence {
     /// rustc error codes, `E0308`: [`Recorded::failure_codes`].
     pub codes: Vec<String>,
+    /// Lints at `deny` or `forbid`, `clippy::unwrap_used`:
+    /// [`Recorded::failure_lints`].
+    pub lints: Vec<String>,
     /// Failing tests, `tests::greets`: [`Recorded::failing_tests`].
     pub tests: Vec<String>,
     /// The first `error…` line: [`Recorded::headline`].
@@ -231,13 +260,26 @@ impl BackMatter {
         out
     }
 
-    /// Every failure that shows no error code — a test failure, a manifest
-    /// error, one never recorded. Listed, never dropped.
+    /// Every failure, spine index, under each denied lint it shows (EPIC-12
+    /// open question 5): a lint is a key beside an error code.
+    #[must_use]
+    pub fn by_lint(&self) -> BTreeMap<String, Vec<usize>> {
+        let mut out: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        for f in &self.failures {
+            for lint in &f.evidence.lints {
+                out.entry(lint.clone()).or_default().push(f.step);
+            }
+        }
+        out
+    }
+
+    /// Every failure that shows neither an error code nor a lint — a test
+    /// failure, a manifest error, one never recorded. Listed, never dropped.
     #[must_use]
     pub fn uncoded(&self) -> Vec<usize> {
         self.failures
             .iter()
-            .filter(|f| f.evidence.codes.is_empty())
+            .filter(|f| f.evidence.codes.is_empty() && f.evidence.lints.is_empty())
             .map(|f| f.step)
             .collect()
     }
@@ -259,6 +301,7 @@ impl BackMatter {
         let lines: Vec<String> = step.outputs.iter().flat_map(|o| o.lines.clone()).collect();
         Evidence {
             codes: Recorded::failure_codes(&lines),
+            lints: Recorded::failure_lints(&lines),
             tests: Recorded::failing_tests(&lines),
             headline: Recorded::headline(&lines),
         }
@@ -324,6 +367,9 @@ mod placement_tests {
         fn catalog() -> RepoCatalog {
             RepoCatalog::from_names(&["failers", "spare"])
         }
+
+        /// `init` in both repos: one `#step-init` anchor for two steps.
+        const SHARED: &'static str = "<!-- bower repo=\"failers\" step=\"init\" file=\"a.rs\" -->\n```rust\na\n```\n<!-- bower repo=\"spare\" step=\"init\" file=\"b.rs\" -->\n```rust\nb\n```\n";
 
         fn errors(chapters: &[(&str, &str)]) -> Vec<BowerError> {
             BookPlan::resolve(&Self::book(chapters), &Self::catalog())
@@ -478,6 +524,46 @@ mod placement_tests {
             errors.first(),
             Some(BowerError::IndexOnEmptyRepo { loc, repo }) if loc.line == 1 && repo == "spare"
         ));
+    }
+
+    #[test]
+    fn plan__index_over_a_step_id_two_repos_share_is_refused() {
+        // Anchors are `step-<id>` with no repo, so a link to `init` could land
+        // on either step, and Typst refuses a label that occurs twice.
+        let errors = Fixture::errors(&[
+            ("ch01.md", Fixture::SHARED),
+            ("back.md", "<!-- bower index=\"steps\" -->\n"),
+        ]);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(matches!(
+            errors.first(),
+            Some(BowerError::IndexSharedStepId { loc, step, repos })
+                if loc.line == 1 && step == "init" && repos == &["failers".to_string(), "spare".to_string()]
+        ));
+    }
+
+    #[test]
+    fn plan__a_narrowed_index_over_a_shared_step_id_is_refused_too() {
+        let errors = Fixture::errors(&[
+            ("ch01.md", Fixture::SHARED),
+            ("back.md", "<!-- bower index=\"files\" repo=\"spare\" -->\n"),
+        ]);
+        assert!(
+            matches!(errors.first(), Some(BowerError::IndexSharedStepId { .. })),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
+    fn plan__a_shared_step_id_without_an_index_still_plans() {
+        // Nothing links a step anchor until an index does.
+        assert!(
+            BookPlan::resolve(
+                &Fixture::book(&[("ch01.md", Fixture::SHARED)]),
+                &Fixture::catalog()
+            )
+            .is_ok()
+        );
     }
 
     #[test]
@@ -799,6 +885,17 @@ thread 'tests::greets' panicked at src/lib.rs:20:9:
 ```rust
 d
 ```
+
+<!-- bower repo=\"r\" step=\"linted\" file=\"e.rs\" expect=\"compile_fail\" -->
+```rust
+e
+```
+
+<!-- bower repo=\"r\" output=\"check\" -->
+```text
+error: used `unwrap()` on an `Option` value
+  = note: `-D clippy::unwrap-used` implied by `-D warnings`
+```
 ";
 
         fn back_matter() -> BackMatter {
@@ -855,6 +952,29 @@ d
         let bm = Fixture::back_matter();
         let ids: Vec<&str> = bm.uncoded().iter().map(|i| Fixture::id(&bm, *i)).collect();
         assert_eq!(ids, ["red", "manifest", "unrecorded"]);
+    }
+
+    #[test]
+    fn backmatter__evidence_reads_denied_lints() {
+        let bm = Fixture::back_matter();
+        let linted = bm
+            .failures
+            .iter()
+            .find(|f| Fixture::id(&bm, f.step) == "linted")
+            .unwrap();
+        assert_eq!(linted.evidence.lints, ["clippy::unwrap_used"]);
+        assert_eq!(linted.evidence.codes, Vec::<String>::new());
+    }
+
+    #[test]
+    fn backmatter__by_lint_keys_each_failure_under_its_lints() {
+        let bm = Fixture::back_matter();
+        let by_lint = bm.by_lint();
+        let ids: Vec<&str> = by_lint["clippy::unwrap_used"]
+            .iter()
+            .map(|i| Fixture::id(&bm, *i))
+            .collect();
+        assert_eq!(ids, ["linted"]);
     }
 
     #[test]

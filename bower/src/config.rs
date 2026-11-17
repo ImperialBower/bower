@@ -28,6 +28,11 @@ pub const DEFAULT_VERIFY: &str = "cargo test";
 /// `fork` is derived from `github`.
 pub const RUSTC_ERROR_CODES: &str = "https://doc.rust-lang.org/error_codes/{code}.html";
 
+/// Where clippy explains a lint. The `links.lint` a cargo repo gets when
+/// `[links]` declares none, as with [`RUSTC_ERROR_CODES`] (EPIC-12). `{lint}`
+/// is the name without its `clippy::` tool prefix.
+pub const CLIPPY_LINTS: &str = "https://rust-lang.github.io/rust-clippy/master/index.html#{lint}";
+
 /// The parsed `bower.toml`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BookConfig {
@@ -133,6 +138,10 @@ pub struct LinkTemplates {
     /// `https://…/{code}.html`. Declarable in `[links]`; derived from a cargo
     /// `check` command when absent (EPIC-11).
     pub error_code: Option<String>,
+    /// Where a `clippy::` lint in the failure index links:
+    /// `https://…#{lint}`. Declarable in `[links]`; derived from a cargo
+    /// `check` command when absent (EPIC-12). Rustc's own lints get no link.
+    pub lint: Option<String>,
     /// What a merged branch did since its fork:
     /// `https://…/compare/{from}...{to}`. Declarable in `[links]`; derived from
     /// `github` when absent (EPIC-09).
@@ -247,12 +256,19 @@ impl BookConfig {
                             .clone()
                             .unwrap_or_else(|| DEFAULT_VERIFY.to_string()),
                     );
-                    let error_code = r.links.error_code.clone().or_else(|| {
-                        check
-                            .as_deref()
-                            .is_some_and(|c| c.split_whitespace().next() == Some("cargo"))
-                            .then(|| RUSTC_ERROR_CODES.to_string())
-                    });
+                    let cargo = check
+                        .as_deref()
+                        .is_some_and(|c| c.split_whitespace().next() == Some("cargo"));
+                    let error_code = r
+                        .links
+                        .error_code
+                        .clone()
+                        .or_else(|| cargo.then(|| RUSTC_ERROR_CODES.to_string()));
+                    let lint = r
+                        .links
+                        .lint
+                        .clone()
+                        .or_else(|| cargo.then(|| CLIPPY_LINTS.to_string()));
                     // GitHub's shapes, and the ones `DESIGN_Forges.md` § 6.1
                     // proposes for every forge; a book on another forge
                     // declares its own.
@@ -292,6 +308,7 @@ impl BookConfig {
                                 check,
                                 verify,
                                 error_code,
+                                lint,
                                 compare,
                                 branch,
                             },
@@ -376,6 +393,7 @@ struct WireLinks {
     commit: Option<String>,
     fork: Option<String>,
     error_code: Option<String>,
+    lint: Option<String>,
     compare: Option<String>,
     branch: Option<String>,
 }
@@ -580,6 +598,30 @@ mod config_tests {
             cfg.repos.get("r").unwrap().links.error_code.as_deref(),
             Some("https://codes.invalid/{code}")
         );
+    }
+
+    #[test]
+    fn config__a_cargo_repo_links_clippy_lints() {
+        let cfg = BookConfig::parse(&format!("{MINIMAL}[repos.r]\n")).unwrap();
+        assert_eq!(
+            cfg.repos.get("r").unwrap().links.lint.as_deref(),
+            Some(CLIPPY_LINTS)
+        );
+    }
+
+    #[test]
+    fn config__a_declared_lint_link_wins_and_a_non_cargo_repo_gets_none() {
+        let text = format!(
+            "{MINIMAL}[repos.r]\n[repos.r.links]\nlint = \"https://lints.invalid/{{lint}}\"\n"
+        );
+        let cfg = BookConfig::parse(&text).unwrap();
+        assert_eq!(
+            cfg.repos.get("r").unwrap().links.lint.as_deref(),
+            Some("https://lints.invalid/{lint}")
+        );
+        let text = format!("{MINIMAL}[repos.r]\ncheck = \"make check\"\n");
+        let cfg = BookConfig::parse(&text).unwrap();
+        assert_eq!(cfg.repos.get("r").unwrap().links.lint, None);
     }
 
     #[test]

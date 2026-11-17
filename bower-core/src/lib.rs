@@ -217,6 +217,15 @@ pub enum BowerError {
     /// `repo=` on an index names a catalog repo the book never feeds, so the
     /// index would be empty by construction.
     IndexOnEmptyRepo { loc: Location, repo: String },
+    /// An index covers a repo with a step id another repo also uses. Step
+    /// anchors are `step-<id>` with no repo, so a link could land on either
+    /// step, and Typst refuses a label that occurs twice (EPIC-12 open
+    /// question 2). `repos` are every repo using the id, in catalog order.
+    IndexSharedStepId {
+        loc: Location,
+        step: String,
+        repos: Vec<String>,
+    },
     /// A block-form exercise has no preceding step of its repo to attach
     /// to, and names none explicitly.
     ExerciseUnbound { loc: Location },
@@ -377,6 +386,7 @@ impl BowerError {
             | Self::IndexConflictingKeys { loc }
             | Self::IndexDuplicate { loc, .. }
             | Self::IndexOnEmptyRepo { loc, .. }
+            | Self::IndexSharedStepId { loc, .. }
             | Self::ExerciseUnbound { loc }
             | Self::ExerciseUnknownStep { loc, .. }
             | Self::ExerciseDuplicate { loc, .. }
@@ -570,6 +580,11 @@ impl std::fmt::Display for BowerError {
             Self::IndexOnEmptyRepo { loc, repo } => write!(
                 f,
                 "{loc}: index names repo `{repo}`, which no chapter feeds; the index would be empty"
+            ),
+            Self::IndexSharedStepId { loc, step, repos } => write!(
+                f,
+                "{loc}: index covers step `{step}`, an id {} all use; its anchor could land on any of them, so rename all but one",
+                repos.join(" and ")
             ),
             Self::ExerciseUnbound { loc } => {
                 write!(f, "{loc}: exercise has no preceding step to attach to")

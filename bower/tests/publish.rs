@@ -174,7 +174,7 @@ fn failures_show_their_captured_code_and_test() {
     // ch07's branch experiment records nothing: listed, never dropped.
     let uncoded = failures
         .lines()
-        .find(|l| l.starts_with("| No error code |"))
+        .find(|l| l.starts_with("| No error code or lint |"))
         .unwrap();
     assert!(
         uncoded.contains("step-011") && uncoded.contains("shout"),

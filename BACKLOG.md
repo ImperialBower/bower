@@ -94,9 +94,12 @@
 > 875 tests pass. Still no `TODO`/`FIXME` in code, no open issues or PRs.
 
 > 16 November 2026, later: **EPIC-12 (back matter) is built**, Phases 0–5 —
-> moved to § Recently completed. The reader track's next is EPIC-13. Open
-> question 2 (duplicate step ids across repos) is still open; see the
-> EPIC's corrigendum 11.
+> moved to § Recently completed. The reader track's next is EPIC-13. Its open
+> questions are decided (corrigenda 12–16). An index over a step id two
+> repos share is refused. Lints are keys beside error codes. Template files
+> stay out of the file index. A future `bower new` (spec § 13 M3) must
+> scaffold `appendix-back-matter.md`. Only the play index (Phase 6) is left,
+> waiting on `--target ipynb`.
 
 > 16 November 2026, at `253710d`: **the free-function sweep is done.**
 > `b6f2118` and `253710d` moved every remaining module-level fn into an
@@ -519,7 +522,7 @@ repository. See `bower-spec.md` § 12.
 
 | Signal | State |
 |---|---|
-| Tests | 938 passing, 0 failing, 16 ignored (`cargo test --workspace`, 16 November 2026, EPIC-12 in the working tree) |
+| Tests | 950 passing, 0 failing, 16 ignored (`cargo test --workspace`, 16 November 2026) |
 | Slow lanes | 16 `#[ignore]`d; `make slow` green 16 November 2026 |
 | Clippy | 0 warnings, pedantic, `--all-features` |
 | Kernel purity | `cargo tree -p bower-core -e normal` prints one line |

@@ -317,6 +317,39 @@ impl Recorded {
         Self::error_codes(&errors)
     }
 
+    /// The lints that made an output fail, first-seen order, each once:
+    /// rustc's and clippy's `= note:` naming a lint at `deny` or `forbid`
+    /// level, as `` `-D clippy::doc-markdown` `` or
+    /// `` `#[deny(clippy::doc_markdown)]` ``. Only the first backticked name
+    /// on the line is the lint: what follows `implied by` is the group that
+    /// turned it on. A lint at `warn` failed nothing. Hyphens become
+    /// underscores, the name the lint is documented under (EPIC-12 open
+    /// question 5).
+    #[must_use]
+    pub fn failure_lints(lines: &[String]) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for line in lines {
+            let Some(note) = line.trim_start().strip_prefix("= note: `") else {
+                continue;
+            };
+            let Some(end) = note.find('`') else { continue };
+            let spec = &note[..end];
+            let lint = spec.strip_prefix("-D ").or_else(|| {
+                ["#[deny(", "#[forbid("]
+                    .iter()
+                    .find_map(|p| spec.strip_prefix(p))
+                    .and_then(|r| r.strip_suffix(")]"))
+            });
+            if let Some(lint) = lint.map(|l| l.trim().replace('-', "_"))
+                && !lint.is_empty()
+                && !out.contains(&lint)
+            {
+                out.push(lint);
+            }
+        }
+        out
+    }
+
     /// The tests an output says failed, first-seen order, each once: libtest's
     /// `test <name> ... FAILED`, and the `thread '<name>' panicked` headline an
     /// elided recording keeps. A binary's own `main` is not a test.
@@ -489,6 +522,56 @@ mod capture_tests {
             "  missing field `name`",
         ]);
         assert_eq!(Recorded::failure_codes(&lines), Vec::<String>::new());
+    }
+
+    #[test]
+    fn failure_lints__reads_a_lint_denied_on_the_command_line() {
+        // Clippy's own words, from `cargo clippy -- -D warnings`.
+        let lines = Fx::v(&[
+            "error: item in documentation is missing backticks",
+            "   --> bower-core/src/backmatter.rs:137:31",
+            "    |",
+            "    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#doc_markdown",
+            "    = note: `-D clippy::doc-markdown` implied by `-D warnings`",
+            "error: this function has too many lines (105/100)",
+            "    = note: `-D clippy::too-many-lines` implied by `-D warnings`",
+            "error: could not compile `bower-core` (lib) due to 2 previous errors",
+        ]);
+        assert_eq!(
+            Recorded::failure_lints(&lines),
+            ["clippy::doc_markdown", "clippy::too_many_lines"]
+        );
+    }
+
+    #[test]
+    fn failure_lints__reads_deny_and_forbid_attributes_and_rustc_lints() {
+        let lines = Fx::v(&[
+            "error: unused variable: `x`",
+            "  = note: `#[deny(unused_variables)]` on by default",
+            "error: used `unwrap()` on an `Option` value",
+            "  = note: `#[forbid(clippy::unwrap_used)]` implied by `#[forbid(clippy::restriction)]`",
+            "error: item in documentation is missing backticks",
+            "  = note: `#[deny(clippy::doc_markdown)]` implied by `#[deny(clippy::pedantic)]`",
+            "  = note: `#[deny(clippy::doc_markdown)]` implied by `#[deny(clippy::pedantic)]`",
+        ]);
+        assert_eq!(
+            Recorded::failure_lints(&lines),
+            [
+                "unused_variables",
+                "clippy::unwrap_used",
+                "clippy::doc_markdown"
+            ]
+        );
+    }
+
+    #[test]
+    fn failure_lints__a_warning_did_not_fail_anything() {
+        let lines = Fx::v(&[
+            "warning: unused variable: `x`",
+            "  = note: `#[warn(unused_variables)]` on by default",
+            "warning: 1 warning emitted",
+        ]);
+        assert_eq!(Recorded::failure_lints(&lines), Vec::<String>::new());
     }
 
     #[test]

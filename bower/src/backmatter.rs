@@ -140,6 +140,7 @@ impl<'a> Indices<'a> {
                     .codes
                     .iter()
                     .map(|c| self.code(&s.repo, c))
+                    .chain(f.evidence.lints.iter().map(|l| self.lint(&s.repo, l)))
                     .chain(f.evidence.tests.iter().map(|t| format!("test `{t}`")))
                     .collect();
                 format!(
@@ -153,16 +154,20 @@ impl<'a> Indices<'a> {
             .collect();
         let mut out = Self::table("| Step | Expect | Chapter | What fails | Shows |", rows)?;
         let mut by_code: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        let mut by_lint: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
         let mut uncoded = Vec::new();
         for f in &mine {
-            if f.evidence.codes.is_empty() {
+            if f.evidence.codes.is_empty() && f.evidence.lints.is_empty() {
                 uncoded.push(f.step);
             }
             for c in &f.evidence.codes {
                 by_code.entry(c).or_default().push(f.step);
             }
+            for l in &f.evidence.lints {
+                by_lint.entry(l).or_default().push(f.step);
+            }
         }
-        if by_code.is_empty() {
+        if by_code.is_empty() && by_lint.is_empty() {
             return Some(out);
         }
         let steps = |idx: &[usize]| {
@@ -174,15 +179,33 @@ impl<'a> Indices<'a> {
         let mut rows: Vec<String> = by_code
             .iter()
             .map(|(code, idx)| format!("| {} | {} |", self.code(repo, code), steps(idx)))
+            .chain(
+                by_lint
+                    .iter()
+                    .map(|(lint, idx)| format!("| {} | {} |", self.lint(repo, lint), steps(idx))),
+            )
             .collect();
         if !uncoded.is_empty() {
-            rows.push(format!("| No error code | {} |", steps(&uncoded)));
+            rows.push(format!("| No error code or lint | {} |", steps(&uncoded)));
         }
         out.push(String::new());
-        out.push("**By error code**".to_string());
+        out.push("**By error code or lint**".to_string());
         out.push(String::new());
         out.extend(Self::table("| Code | Steps |", rows)?);
         Some(out)
+    }
+
+    /// A denied lint as code text: a `clippy::` lint linked through the
+    /// repo's `lint` template, a rustc lint plain (its page depends on its
+    /// default level, which the output does not say).
+    fn lint(&self, repo: &RepoName, lint: &str) -> String {
+        let template = self.links.get(&repo.0).and_then(|l| l.lint.as_deref());
+        match (lint.strip_prefix("clippy::"), template) {
+            (Some(name), Some(template)) => {
+                format!("[`{lint}`]({})", template.replace("{lint}", name))
+            }
+            _ => format!("`{lint}`"),
+        }
     }
 
     /// A rustc error code, linked through the repo's `error_code` template
@@ -333,6 +356,19 @@ test tests::t ... FAILED
 ```
 
 <!-- bower repo=\"failers\" step=\"drop\" op=\"delete\" file=\"src/scratch.rs\" -->
+
+<!-- bower repo=\"failers\" step=\"linted\" file=\"src/l.rs\" expect=\"compile_fail\" -->
+```rust
+fn l() { None::<u8>.unwrap(); let x = 1; }
+```
+
+<!-- bower repo=\"failers\" output=\"check\" -->
+```text
+error: used `unwrap()` on an `Option` value
+  = note: `-D clippy::unwrap-used` implied by `-D warnings`
+error: unused variable: `x`
+  = note: `#[deny(unused_variables)]` on by default
+```
 ";
 
         const BACK: &'static str = "\
@@ -369,6 +405,7 @@ test tests::t ... FAILED
                 LinkTemplates {
                     tree: tree.then(|| "https://x.invalid/tree/{tag}".to_string()),
                     error_code: tree.then(|| "https://x.invalid/errors/{code}.html".to_string()),
+                    lint: tree.then(|| "https://x.invalid/lints#{lint}".to_string()),
                     ..LinkTemplates::default()
                 },
             );
@@ -412,7 +449,8 @@ test tests::t ... FAILED
         let out = Fx::rendered(Fx::BACK, Target::Html, false);
         let failures = Fx::section(&out, "Failures");
         let rows: Vec<&str> = failures.lines().filter(|l| l.starts_with("| [")).collect();
-        assert_eq!(rows.len(), 2, "{failures}");
+        assert_eq!(rows.len(), 3, "{failures}");
+        assert!(rows[2].contains("step-007-linted"), "{failures}");
         assert!(rows[0].contains("step-002-wont-compile"), "{failures}");
         assert!(rows[0].contains("| compile_fail |"), "{failures}");
         assert!(rows[1].contains("step-004-red"), "{failures}");
@@ -433,7 +471,7 @@ test tests::t ... FAILED
         let out = Fx::rendered(Fx::BACK, Target::Html, false);
         let steps = Fx::section(&out, "Steps");
         let rows: Vec<&str> = steps.lines().filter(|l| l.starts_with("| [")).collect();
-        assert_eq!(rows.len(), 6, "{steps}");
+        assert_eq!(rows.len(), 7, "{steps}");
         assert!(rows[5].contains("step-006-drop"), "{steps}");
     }
 
@@ -470,16 +508,54 @@ test tests::t ... FAILED
     fn render__by_error_code_links_the_error_index_and_lists_the_uncoded() {
         let out = Fx::rendered(Fx::BACK, Target::Html, true);
         let failures = Fx::section(&out, "Failures");
-        let by = &failures[failures.find("**By error code**").unwrap()..];
+        let by = &failures[failures.find("**By error code or lint**").unwrap()..];
         assert!(by.contains("| Code | Steps |"), "{by}");
         assert!(
             by.contains("| [E0308](https://x.invalid/errors/E0308.html) | [`step-002-wont-compile`](../ch01-tests.md#step-wont-compile)"),
             "{by}"
         );
-        assert!(by.contains("| No error code | [`step-004-red`]"), "{by}");
+        assert!(
+            by.contains("| No error code or lint | [`step-004-red`]"),
+            "{by}"
+        );
         // A by-code cell names steps, nothing else: the code links are in
         // the table above, and a list of steps and links reads ambiguously.
         assert!(!by.contains("[code]("), "{by}");
+    }
+
+    #[test]
+    fn render__failure_rows_show_their_denied_lints() {
+        let out = Fx::rendered(Fx::BACK, Target::Html, false);
+        let failures = Fx::section(&out, "Failures");
+        let row = failures
+            .lines()
+            .find(|l| l.contains("`step-007-linted`"))
+            .unwrap();
+        assert!(
+            row.ends_with("| `clippy::unwrap_used` · `unused_variables` |"),
+            "{row}"
+        );
+    }
+
+    #[test]
+    fn render__a_clippy_lint_links_through_the_lint_template_and_rustc_lints_stay_plain() {
+        let out = Fx::rendered(Fx::BACK, Target::Html, true);
+        let failures = Fx::section(&out, "Failures");
+        let by = &failures[failures.find("**By error code or lint**").unwrap()..];
+        assert!(
+            by.contains("| [`clippy::unwrap_used`](https://x.invalid/lints#unwrap_used) | [`step-007-linted`]"),
+            "{by}"
+        );
+        assert!(
+            by.contains("| `unused_variables` | [`step-007-linted`]"),
+            "{by}"
+        );
+        // A lint is a key beside the codes, so the linted step is not uncoded.
+        let uncoded = by
+            .lines()
+            .find(|l| l.starts_with("| No error code or lint |"))
+            .unwrap();
+        assert!(!uncoded.contains("linted"), "{uncoded}");
     }
 
     #[test]

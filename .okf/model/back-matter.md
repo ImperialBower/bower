@@ -20,7 +20,7 @@ says:
 
 | `index=` | Lists |
 |---|---|
-| `failures` | Every `compile_fail` and `test_fail` step, with what its [captured output](/model/captured-output.md) shows: rustc error codes and failing tests. A by-code table follows, and failures with no code are listed under "No error code". |
+| `failures` | Every `compile_fail` and `test_fail` step, with what its [captured output](/model/captured-output.md) shows: rustc error codes, lints at `deny` or `forbid`, and failing tests. A table by code or lint follows, and failures with neither are listed under "No error code or lint". |
 | `steps` | Every step, per repo, in `seq` order — the book's own version of the repository's `STEPS.md`. |
 | `files` | Every path the book wrote, and the steps that created, changed, and deleted it. |
 
@@ -37,14 +37,17 @@ into:
   and chapter title (`Chapter::title`, the one title rule). Everything else
   holds an index into it.
 * **Failures** — each with `Evidence` read only from recorded output
-  (`Recorded::failure_codes`, `failing_tests`, `headline`). Nothing is guessed
-  from the tree.
+  (`Recorded::failure_codes`, `failure_lints`, `failing_tests`, `headline`).
+  Nothing is guessed from the tree. A `clippy::` lint links through the
+  repo's `[links] lint` template.
 * **File biographies** — a tree diff against each step's **first parent**, not
   `seq - 1`, so a branch step diffs against its own line. A touch that writes
   the same bytes is not a change, and a re-created file is created twice.
 
-Three [errors](/model/errors.md): `IndexConflictingKeys`, `IndexDuplicate`
-(reported at the second placement) and `IndexOnEmptyRepo`. An unknown `repo=`
+Four [errors](/model/errors.md): `IndexConflictingKeys`, `IndexDuplicate`
+(reported at the second placement), `IndexOnEmptyRepo`, and
+`IndexSharedStepId`, for an index over a step id two repos share (both steps
+would get the same anchor). An unknown `repo=`
 is `UnknownRepo`, and `index="play"` is `BadValue` until a target renders play
 cells.
 
