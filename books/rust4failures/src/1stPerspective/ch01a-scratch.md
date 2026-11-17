@@ -73,7 +73,7 @@ For this "book" I wanted to try and see if we could do something different, wher
 the code you are studying right from the web page itself.
 
 
-` 🤖 ALERT 🤖` I had no idea how I was going to do this, so I 
+` 🤖 ALERT 🤖` I had no idea how to do this so I asked Claude Code. 
 
 
 
