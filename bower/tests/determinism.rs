@@ -214,6 +214,8 @@ fn editing_a_branch_step_moves_only_what_descends_from_it() {
         "step-028-repl-wasm",
         "step-029-long-names",
         "step-030-long-names-reply",
+        "step-031-yell",
+        "step-032-yell-done",
     ];
     for tag in HELLO_PLAYBOOK_TAGS
         .iter()

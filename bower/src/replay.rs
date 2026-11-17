@@ -136,9 +136,9 @@ impl Replayer<'_> {
             let tree = Self::write_tree(&repo, &blobs)?;
             let msg = trailers::Trailers::commit_message(
                 step,
+                plan,
                 &book_name,
                 self.config.site.as_deref(),
-                &repo_name,
             );
             // A parent of `0` with no scaffolding is no parent: a root commit.
             let parents: Vec<ObjectId> = step

@@ -98,6 +98,28 @@ fn both_targets_carry_every_chapter_and_its_metadata() {
 }
 
 #[test]
+fn epub_and_pdf_omit_a_hidden_solution() {
+    // EPIC-13 exit criterion 3: `reveal="never"` holds on every target, not
+    // only behind HTML's fold.
+    for target in [Target::Html, Target::Epub, Target::Pdf] {
+        let ch09 = Fx::chapter(target, "src/ch09-when-it-breaks.md");
+        assert!(!ch09.contains("to_uppercase"), "{target:?}: {ch09}");
+        assert!(
+            ch09.contains("step-032-yell-done"),
+            "{target:?}: the box names it"
+        );
+        let anchor = match target {
+            Target::Html => "id=\"step-yell-done\"",
+            Target::Epub | Target::Pdf => "[]{#step-yell-done}",
+        };
+        assert!(
+            ch09.contains(anchor),
+            "{target:?}: the anchor stays: {ch09}"
+        );
+    }
+}
+
+#[test]
 fn back_matter_reaches_every_target_plan() {
     // The same three indices, with the same rows, in html, epub, and pdf
     // (EPIC-12 exit criterion 1); they differ only in how a link is written.
@@ -130,13 +152,14 @@ fn back_matter_reaches_every_target_plan() {
 }
 
 #[test]
-fn the_failure_index_lists_the_three_declared_failures() {
+fn the_failure_index_lists_the_four_declared_failures() {
     // EPIC-12 exit criterion 3, as the sample book stands today: ch04's two,
-    // and ch07's experiment on a branch (EPIC-09, after the EPIC was filed).
+    // ch07's experiment on a branch (EPIC-09, after the EPIC was filed), and
+    // ch09's exercise with a hidden solution (EPIC-13).
     let back = Fx::back_matter(Target::Html);
     let failures = Fx::section(&back, "Failures");
     let rows: Vec<&str> = failures.lines().filter(|l| l.starts_with("| [`")).collect();
-    assert_eq!(rows.len(), 3, "{failures}");
+    assert_eq!(rows.len(), 4, "{failures}");
     assert!(rows[0].contains("[`step-011-test-that-fails`](ch04-tests-and-failing-on-purpose.md#step-test-that-fails)"), "{failures}");
     assert!(
         rows[0].contains("| test_fail |") && rows[0].contains("exercise"),
@@ -148,6 +171,10 @@ fn the_failure_index_lists_the_three_declared_failures() {
     );
     assert!(
         rows[2].contains("shout") && rows[2].contains("| test_fail |"),
+        "{failures}"
+    );
+    assert!(
+        rows[3].contains("`step-031-yell`") && rows[3].contains("| test_fail |"),
         "{failures}"
     );
 }
@@ -559,6 +586,15 @@ impl Fx {
     }
 
     /// The sample book's back matter, rendered for `target`.
+    fn chapter(target: Target, path: &str) -> String {
+        Self::plan_for(target)
+            .chapters
+            .into_iter()
+            .find(|c| c.path == path)
+            .unwrap()
+            .markdown
+    }
+
     fn back_matter(target: Target) -> String {
         Self::plan_for(target)
             .chapters

@@ -40,7 +40,11 @@ fn an_edited_chapter_makes_the_lock_stale() {
         .join("src")
         .join("ch04-tests-and-failing-on-purpose.md");
     let text = std::fs::read_to_string(&chapter).unwrap();
-    let edited = text.replace(r#"expect="test_fail""#, r#"expect="pass""#);
+    // Without `tests=`: a strict exercise on a `pass` step is refused at plan
+    // time, and this test is about the lock, not that rule (EPIC-13).
+    let edited = text
+        .replace(r#"expect="test_fail""#, r#"expect="pass""#)
+        .replace(r#" tests="greet_ignores_stray_whitespace""#, "");
     assert_ne!(edited, text, "the fixture must actually change");
     std::fs::write(&chapter, edited).unwrap();
 
@@ -66,7 +70,8 @@ fn a_stale_lock_names_the_command_that_fixes_it() {
     let text = std::fs::read_to_string(&chapter).unwrap();
     std::fs::write(
         &chapter,
-        text.replace(r#"expect="test_fail""#, r#"expect="pass""#),
+        text.replace(r#"expect="test_fail""#, r#"expect="pass""#)
+            .replace(r#" tests="greet_ignores_stray_whitespace""#, ""),
     )
     .unwrap();
 

@@ -2,34 +2,45 @@
 
 ## Summary
 
-- **Builds:** a figures appendix in `hello-playbook` that keeps every
-  carryable way of drawing a *figure* side by side — interactive in the HTML
-  book, a static picture in the epub and the PDF — each built against the
-  same two figures and scored on the same twelve criteria, in the book itself.
-- **Why:** `docs/spikes/component_library/` shows nine poker panels worth
-  having in a book, and `pkarena0-web` shows pkcore running in the browser.
-  Picking one way to draw them without measuring is how a book ends up with a
-  diagram that vanishes on paper — the EPIC-17 failure, again. And a method
-  measured once and thrown away cannot tell anyone, a year later, that a new
-  pandoc or Typst broke it. So the measurements ship, in the next release,
-  where every `make` builds them.
-- **Shape:** two fixtures (F-gate, the sample book's gate graph; F-grid, a
-  hand-range grid), one SVG contract every generator writes, five methods in
-  `appendix-figures.md`, two measured off-book, a `make figures-check` that
-  proves the committed pictures are what their sources produce, and a
-  `figures.yml` that runs it only when figures change.
-- **Proves it:** the appendix renders in HTML, epub, and PDF; every cell of
-  its scorecard holds a measured value or a "cannot" with a reason;
-  `figures-check` is green on a clean tree and red after a one-line fixture
-  edit; § Recommendation names the method for the sample book and for the
-  poker books, with their minuses.
-- **Status:** Spike filed 8 October 2026 at `e87924c`; reframed as a bake-off
-  the same day; reframed again on 9 October 2026 at `b512033` as a gallery
-  that ships in `hello-playbook`. Built 10 October 2026 on `epic-18-figures`
-  (`e090537`‥`3e92f2a`, then the scorecard commit): five methods carried in
-  the appendix, two measured off-book, every scorecard cell filled, and
-  `figures.yml` green on PR #14 (run 38089237869, at `b608214`). The appendix
-  first ships in the first release cut from `main` after v0.1.2.
+- **Builds:** a figures appendix in `hello-playbook` that draws the same two
+  figures seven ways (five in the book, two measured off-book) and scores each
+  on twelve criteria.
+- **Why:** picking a drawing method without measuring is how a diagram
+  vanishes on paper. Measurements that ship in the book are re-run by every
+  build.
+- **Shape:** two fixtures (a gate graph and a hand-range grid), one SVG
+  contract, `make figures-check`, and a `figures.yml` lane that runs only when
+  figures change.
+- **Proves it:** the appendix renders in HTML, epub and PDF; every scorecard
+  cell is measured or says why it cannot be; `figures-check` goes red after a
+  one-line fixture edit.
+- **Status:** Spike complete, 10 October 2026, merged as PR #14 (`c634033`).
+- **Found:** M3 (an authored SVG plus `figures.js`) for the sample book; M7 (a
+  Rust drawing crate fed at build time) for the poker books. See §
+  Recommendation.
+
+---
+
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+The spike is closed. Its follow-up, a **Figures EPIC**, is not written
+([`BACKLOG.md`](../BACKLOG.md) § Next up).
+
+1. **Write the Figures EPIC** from § Recommendation: make M3's SVG contract
+   and `figures.js` the documented way a bower book draws.
+2. **In it, fix the keyboard path.** One tab stop per figure, arrow keys
+   inside. The appendix page has 717 stops now.
+3. **In it, decide** whether M4's per-target embed is worth building. With
+   M3's script available it is low priority.
+4. **pkcore.** M6 found no match arms for 42s and 42o. When pkcore fixes them,
+   drop `PKCORE_GAPS` in `docs/spikes/figures/m6-wasm-js/` and run its test by
+   hand; no CI job runs it.
+
+Already done since the spike: `theme/**` and `book.toml` are in the site
+fingerprint (EPIC-19 Phase 3), and the poker drawing crate exists as bowery
+(EPIC-20).
 
 ---
 
@@ -137,6 +148,14 @@ variant) is measured off-book. It does not depend on *Rust for Failures*.
 | Phase 7 — off-book: M1 iframe, M6 pkcore wasm | **Complete** — `f190acc`, `3e92f2a` |
 | Phase 8 — `make figures`, `make figures-check`, `figures.yml` | **Complete** — `2c707f3`; `figures.yml` green on PR #14 (first run 38085418264) |
 | Phase 9 — scorecard filled, § Recommendation written | **Complete** — the commit after `3e92f2a` |
+
+**History.** Spike filed 8 October 2026 at `e87924c`; reframed as a bake-off
+the same day; reframed again on 9 October 2026 at `b512033` as a gallery that
+ships in `hello-playbook`. Built 10 October 2026 on `epic-18-figures`
+(`e090537`‥`3e92f2a`, then the scorecard commit): five methods carried in the
+appendix, two measured off-book, every scorecard cell filled, and
+`figures.yml` green on PR #14 (run 38089237869, at `b608214`). The appendix
+first ships in the first release cut from `main` after v0.1.2.
 
 ---
 

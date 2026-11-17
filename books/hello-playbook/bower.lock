@@ -14,17 +14,17 @@
 009 greet-lib expect=pass anchor=src/ch04-tests-and-failing-on-purpose.md:10 files=src/lib.rs,src/main.rs
 010 greet-test expect=pass anchor=src/ch04-tests-and-failing-on-purpose.md:53 files=src/lib.rs
 011 test-that-fails expect=test_fail anchor=src/ch04-tests-and-failing-on-purpose.md:75 files=src/lib.rs
-    exercise form=key answer=test-that-passes task="Make the test pass"
-    output verify at=src/ch04-tests-and-failing-on-purpose.md:113
+    exercise form=key answer=test-that-passes task="Make the test pass" tests=greet_ignores_stray_whitespace
+    output verify at=src/ch04-tests-and-failing-on-purpose.md:120
     > [...]
     > thread 'tests::greet_ignores_stray_whitespace' panicked at src/lib.rs:20:9:
     > assertion `left == right` failed
     >   left: "Hello,   world  !"
     >  right: "Hello, world!"
     > [...]
-012 test-that-passes expect=pass anchor=src/ch04-tests-and-failing-on-purpose.md:136 files=src/lib.rs
-013 wont-compile expect=compile_fail anchor=src/ch04-tests-and-failing-on-purpose.md:152 files=src/scratch.rs,src/lib.rs
-    output check at=src/ch04-tests-and-failing-on-purpose.md:182
+012 test-that-passes expect=pass anchor=src/ch04-tests-and-failing-on-purpose.md:143 files=src/lib.rs
+013 wont-compile expect=compile_fail anchor=src/ch04-tests-and-failing-on-purpose.md:159 files=src/scratch.rs,src/lib.rs
+    output check at=src/ch04-tests-and-failing-on-purpose.md:189
     > error[E0308]: mismatched types
     >  --> src/scratch.rs:4:18
     >   |
@@ -35,7 +35,7 @@
     > 
     > For more information about this error, try `rustc --explain E0308`.
     > error: could not compile `hello-playbook` (lib) due to 1 previous error
-014 scratch-fixed expect=pass anchor=src/ch04-tests-and-failing-on-purpose.md:199 files=src/scratch.rs
+014 scratch-fixed expect=pass anchor=src/ch04-tests-and-failing-on-purpose.md:206 files=src/scratch.rs
 015 deny-toml expect=pass anchor=src/ch05-supply-chain.md:9 files=deny.toml
 016 security-scan expect=pass anchor=src/ch05-supply-chain.md:27 files=bin/security-scan
 017 gate-test-audit expect=pass anchor=src/ch05-supply-chain.md:45 files=Makefile
@@ -67,6 +67,9 @@
     | That name is 49 characters; the most this greeter takes is 40.
     | > Grace
     | Hello, Grace!
+031 yell expect=test_fail anchor=src/ch09-when-it-breaks.md:192 files=src/lib.rs,tests/yell.rs
+    exercise form=key answer=yell-done task="Make yell raise its voice" tests=yell_raises_the_voice solution=named reveal=never
+032 yell-done expect=pass anchor=src/ch09-when-it-breaks.md:223 files=src/lib.rs
 
 [hello-playbook.branches]
 try/shout from=020 head=021 merged=no pr="Shout the greeting" state=open

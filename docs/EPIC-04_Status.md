@@ -2,15 +2,28 @@
 
 ## Summary
 
-- **Builds:** `bower status`, a drift report on whether `bower.lock` and a built
-  repository still match the book.
-- **Why:** editing a chapter left a stale lock and a stale repo with no sign of
-  either; the only check was to re-run everything.
+- **Builds:** `bower status`, a drift report on whether `bower.lock` and a
+  built repository still match the book.
+- **Why:** editing a chapter left a stale lock and a stale repo with no sign
+  of either; the only check was to re-run everything.
 - **Shape:** `LockDrift` diffs a regenerated lock, `RepoDrift` diffs tags and
   blobs, and `StatusReport` treats never-planned and never-built as honest.
-- **Proves it:** `bower/tests/status.rs`: clean exits 0, an edited chapter names
-  the stale step, a deleted file exits 1.
+- **Proves it:** `bower/tests/status.rs`: clean exits 0, an edited chapter
+  names the stale step, a deleted file exits 1.
 - **Status:** Shipped, 1 September 2026.
+
+---
+
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+**None. Closed.**
+
+- Still open: `status` covers the lock, the repo and the site, but does not
+  say whether a published PDF or epub is current.
+- § Still open after this EPIC was written when the EPIC shipped. The live
+  list is [`BACKLOG.md`](../BACKLOG.md) § Known gaps.
 
 ---
 

@@ -54,7 +54,7 @@ pub mod prelude {
     pub use crate::capture::{
         Drift, ELISION, Recorded, Scrub, drift, error_codes, normalize, rewrite, tidy,
     };
-    pub use crate::directive::{Capture, Directive, Expect, HomeKind, IndexKind, Op};
+    pub use crate::directive::{Capture, Directive, Expect, HomeKind, IndexKind, Op, Reveal};
     pub use crate::display::{BlockDisplay, DisplaySpan, LineRange};
     pub use crate::home::HomeBlock;
     #[allow(deprecated)]
@@ -239,6 +239,51 @@ pub enum BowerError {
     /// A play cell also declares `exercise=`. A cell is one thing or the
     /// other.
     ExerciseConflictingKeys { loc: Location },
+    /// `tests=`, `solution=` or `reveal=` on a directive with no `exercise=`
+    /// (EPIC-13 rule 1).
+    ExerciseKeyWithoutExercise { loc: Location, key: String },
+    /// An exercise names tests on a step that is not `test_fail`: the named
+    /// tests are the ones that fail there (rule 2).
+    ExerciseTestsNeedTestFail {
+        loc: Location,
+        step: String,
+        expect: Expect,
+    },
+    /// A named test is not defined in the exercise step's tree (rule 3).
+    ExerciseTestAbsent {
+        loc: Location,
+        step: String,
+        test: String,
+    },
+    /// A named test is defined at the exercise but not at its solution:
+    /// deleting the test is not a solution (rule 3).
+    SolutionDropsTest {
+        loc: Location,
+        solution: String,
+        test: String,
+    },
+    /// `solution=` names no step of the exercise's repo (rule 4).
+    SolutionUnknownStep { loc: Location, step: String },
+    /// `solution=` names a step at or before the exercise, or off its line
+    /// (rule 4).
+    SolutionNotAfterExercise {
+        loc: Location,
+        exercise: String,
+        solution: String,
+    },
+    /// A strict exercise's solution is not `pass` (rule 5).
+    SolutionNotGreen {
+        loc: Location,
+        solution: String,
+        expect: Expect,
+    },
+    /// A step already answers another exercise; reported at the second
+    /// (rule 6).
+    SolutionShared {
+        loc: Location,
+        solution: String,
+        first: String,
+    },
     /// An `output` block has no preceding step of its repo to attach to, and
     /// names none explicitly.
     OutputUnbound { loc: Location },
@@ -392,6 +437,14 @@ impl BowerError {
             | Self::ExerciseDuplicate { loc, .. }
             | Self::ExerciseWithoutAnswer { loc, .. }
             | Self::ExerciseConflictingKeys { loc }
+            | Self::ExerciseKeyWithoutExercise { loc, .. }
+            | Self::ExerciseTestsNeedTestFail { loc, .. }
+            | Self::ExerciseTestAbsent { loc, .. }
+            | Self::SolutionDropsTest { loc, .. }
+            | Self::SolutionUnknownStep { loc, .. }
+            | Self::SolutionNotAfterExercise { loc, .. }
+            | Self::SolutionNotGreen { loc, .. }
+            | Self::SolutionShared { loc, .. }
             | Self::OutputUnbound { loc }
             | Self::OutputUnknownStep { loc, .. }
             | Self::OutputConflictingKeys { loc }
@@ -605,6 +658,54 @@ impl std::fmt::Display for BowerError {
             Self::ExerciseConflictingKeys { loc } => {
                 write!(f, "{loc}: a play cell cannot also be an exercise")
             }
+            Self::ExerciseKeyWithoutExercise { loc, key } => {
+                write!(f, "{loc}: `{key}=` qualifies an exercise; add `exercise=`")
+            }
+            Self::ExerciseTestsNeedTestFail { loc, step, expect } => write!(
+                f,
+                "{loc}: exercise names tests, but step `{step}` is `{expect}`; named tests need `expect=\"test_fail\"`"
+            ),
+            Self::ExerciseTestAbsent { loc, step, test } => write!(
+                f,
+                "{loc}: test `{test}` is not defined at step `{step}` (no `fn {}` in a .rs file)",
+                test.rsplit("::").next().unwrap_or(test)
+            ),
+            Self::SolutionDropsTest {
+                loc,
+                solution,
+                test,
+            } => write!(
+                f,
+                "{loc}: solution `{solution}` no longer defines test `{test}`; deleting the test is not a solution"
+            ),
+            Self::SolutionUnknownStep { loc, step } => write!(
+                f,
+                "{loc}: solution names step `{step}`, which does not exist in this repo"
+            ),
+            Self::SolutionNotAfterExercise {
+                loc,
+                exercise,
+                solution,
+            } => write!(
+                f,
+                "{loc}: solution `{solution}` does not come after exercise step `{exercise}` on its line"
+            ),
+            Self::SolutionNotGreen {
+                loc,
+                solution,
+                expect,
+            } => write!(
+                f,
+                "{loc}: solution `{solution}` is `{expect}`; a solution must be `pass`"
+            ),
+            Self::SolutionShared {
+                loc,
+                solution,
+                first,
+            } => write!(
+                f,
+                "{loc}: step `{solution}` already answers the exercise on `{first}`"
+            ),
             Self::OutputUnbound { loc } => {
                 write!(f, "{loc}: output block has no preceding step to attach to")
             }

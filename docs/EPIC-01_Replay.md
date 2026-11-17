@@ -2,14 +2,28 @@
 
 ## Summary
 
-- **Builds:** the `bower` CLI: `bower plan` and `bower build` turn a book into a
-  deterministic git repository, one commit per step.
+- **Builds:** the `bower` CLI: `bower plan` and `bower build` turn a book into
+  a deterministic git repository, one commit per step.
 - **Why:** the kernel produced a `BookPlan` and nothing turned it into a repo.
-- **Shape:** `bower-core` stays pure; a new `bower` crate owns config, loading,
-  and a `Replayer` with fixed identity and timestamps, so SHAs never move.
-- **Proves it:** `bower/tests/determinism.rs` replays the sample book twice and
-  asserts identical SHAs, 26 tags, and the final tree.
+- **Shape:** `bower-core` stays pure; a new `bower` crate owns config,
+  loading, and a `Replayer` with fixed identity and timestamps, so SHAs never
+  move.
+- **Proves it:** `bower/tests/determinism.rs` replays the sample book twice
+  and asserts identical SHAs, 26 tags, and the final tree.
 - **Status:** Shipped, 1 September 2026; verification deferred to EPIC-02.
+
+---
+
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+**None. Closed.**
+
+- Verification, which this EPIC left out, shipped as
+  [EPIC-02](EPIC-02_Verification.md).
+- § Still open after this EPIC was written when the EPIC shipped. The live
+  list is [`BACKLOG.md`](../BACKLOG.md) § Known gaps.
 
 ---
 

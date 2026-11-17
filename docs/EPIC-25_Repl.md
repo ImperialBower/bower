@@ -4,21 +4,34 @@
 
 - **Builds:** a REPL control. The reader types a line into a prompt in the
   HTML book, the chapter's own Rust code answers it in the browser, and the
-  reply joins a transcript. The author runs the same code as a terminal loop.
-- **Why:** bower's controls show finished code and fixed outputs. A reader
-  cannot give the code their own input, so a chapter that builds something
-  interactive still reads as a listing.
+  reply joins a transcript.
+- **Why:** bower's controls showed finished code and fixed outputs. A reader
+  could not give the code their own input.
 - **Shape:** one pure seam, `Session::eval(&mut self, line: &str) -> String`,
-  authored in the book as ordinary blocks. Two thin shells drive it: a `bin`
-  over stdin/stdout and a `wasm-bindgen` export. A `repl` directive binds a
-  transcript fence to a step. `bower verify` replays the transcript through
-  the native shell, and the HTML build swaps the fence for a live prompt.
-- **Proves it:** `hello-playbook` ch08 answers a name typed into the page.
-  `bower verify` feeds the transcript to `cargo run -q --example repl` and
-  fails on a changed reply. Steps 001–024 keep their SHAs.
-- **Status:** Shipped 1 November 2026, merged as PR #23 (`d134f24`); built
-  on `78d7d17`. Every phase done but the scripted Playwright check; see the
-  corrigendum.
+  driven by a terminal shell and a `wasm-bindgen` export. A `repl` directive
+  binds a transcript fence to a step, and `bower verify` replays it.
+- **Proves it:** `hello-playbook` ch08 answers a name typed into the page, and
+  `bower verify` fails on a changed reply.
+- **Status:** Shipped 1 November 2026, merged as PR #23 (`d134f24`). Work item
+  18, the scripted browser check, is open.
+
+---
+
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+1. **Work item 18, the scripted browser check.** Give `hello-playbook` a node
+   harness like *Rust for Failures*' `make bowery-e2e`, and run the Playwright
+   check as a `make slow` lane: type `greet Ada`, see `Hello, Ada!`; two
+   controls on a page keep separate counts. It was driven by hand once
+   (corrigendum 10).
+2. **Debt: replies are judged with `[...]` elision**, which this EPIC rules
+   out ([`TECHNICAL_DEBT.md`](TECHNICAL_DEBT.md) § Deep review, 11 November
+   2026).
+3. **Set the bundle-size budget.** Risk 2 asked for the sample's size and a
+   budget before a second book adopted the control. *Rust for Failures* ch01a
+   has used it since 3 November 2026, and neither figure is recorded here.
 
 ---
 
@@ -345,60 +358,69 @@ pointing at the live page at `[book] site`, as EPIC-21 does for a table.
 
 ## Work Items
 
+> Ticked 17 November 2026 from the corrigendum's Phase status summary; the
+> boxes were left open when PR #23 (`d134f24`) merged. Item 18 is open
+> (corrigendum 10). Six items were built differently from their wording:
+> 0c was dropped, with no `repl` feature (corrigendum 4); 3 has its own
+> `Repl*` errors and binds as an output block (2); 6 is `Fed::judge` (7);
+> 9 does not fail on a missing `repl_build` (5); 10 builds one module per
+> step (6); 17's SHA claim excludes `step-025` (8).
+
+
 ### Phase 0 — Prerequisites
 
-- [ ] **0a.** `make` is green at `23d872b`, so any red is this EPIC's.
-- [ ] **0b.** `rustup target add wasm32-unknown-unknown` and `wasm-pack` in
+- [x] **0a.** `make` is green at `23d872b`, so any red is this EPIC's.
+- [x] **0b.** `rustup target add wasm32-unknown-unknown` and `wasm-pack` in
   CI's setup, checked with an empty `RUSTUP_HOME` (fresh-rustup trap).
-- [ ] **0c.** `repl` feature in `bower/Cargo.toml` beside `tables`
+- [x] **0c.** `repl` feature in `bower/Cargo.toml` beside `tables`
   (`bower/Cargo.toml:27-35`), default on. `make minimal` builds without it.
 
 ### Phase 1 — Kernel: the directive and its binding
 
-- [ ] **1.** `Directive::repl` and its parser arm
+- [x] **1.** `Directive::repl` and its parser arm
   (`bower-core/src/directive.rs:207,327`). Test `parse__repl_key_is_read`.
-- [ ] **2.** `Block::repl`; tree keys refused as for play cells
+- [x] **2.** `Block::repl`; tree keys refused as for play cells
   (`bower-core/src/block.rs:597,644`).
-- [ ] **3.** `ReplCell` and `BookPlan::repls`, bound by the play-cell
+- [x] **3.** `ReplCell` and `BookPlan::repls`, bound by the play-cell
   binder. Refusals reuse `PlayCellUnbound`, `PlayCellUnknownStep`,
   `PlayCellConflictingKeys`, or gain `Repl*` twins if the messages must
   differ.
-- [ ] **4.** `cargo test -p bower-core && make purity`.
+- [x] **4.** `cargo test -p bower-core && make purity`.
 
 ### Phase 2 — Transcript and verification
 
-- [ ] **5.** `Transcript::parse`. Tests in Test Plan.
-- [ ] **6.** `ReplCheck::run` on `run_tree`'s machinery
+- [x] **5.** `Transcript::parse`. Tests in Test Plan.
+- [x] **6.** `ReplCheck::run` on `run_tree`'s machinery
   (`bower/src/verify.rs:361`); verdicts counted into `VerifyReport`
   (`bower/src/verify.rs:211`).
-- [ ] **7.** Testkit fixture: a two-step repo whose `Session` changes a
+- [x] **7.** Testkit fixture: a two-step repo whose `Session` changes a
   reply between steps; one transcript passes at step 1 and fails at step 2.
-- [ ] **8.** `make`.
+- [x] **8.** `make`.
 
 ### Phase 3 — Build and render
 
-- [ ] **9.** `repl_build` in `bower/src/config.rs`; missing key with REPL
+- [x] **9.** `repl_build` in `bower/src/config.rs`; missing key with REPL
   cells is an error.
-- [ ] **10.** `ReplModules::build`, one module per tree hash; assets
+- [x] **10.** `ReplModules::build`, one module per tree hash; assets
   hashed into `site_fingerprint` (`bower/src/publish.rs:1105`).
-- [ ] **11.** HTML: `Renders` entries for REPL fences
+- [x] **11.** HTML: `Renders` entries for REPL fences
   (`bower/src/render.rs:400`), wired in `mdbook_bower.rs:92-101`; `repl.js`
   injected once per chapter.
-- [ ] **12.** epub/PDF: the transcript as text plus the site line.
-- [ ] **13.** `make`.
+- [x] **12.** epub/PDF: the transcript as text plus the site line.
+- [x] **13.** `make`.
 
 ### Phase 4 — The sample book
 
-- [ ] **14.** `books/hello-playbook/src/ch08-talk-to-it.md`, listed after
+- [x] **14.** `books/hello-playbook/src/ch08-talk-to-it.md`, listed after
   ch07 in `SUMMARY.md` (Part III). Steps: `session` (`src/session.rs`,
   `greet <name>`, `count`, `help`, unknown-command reply, unit tests over
   `eval`), `repl-bin` (`src/bin/repl.rs`), `repl-wasm` (`wasm` feature,
   `crate-type = ["rlib", "cdylib"]`, `wasm-bindgen` dependency).
-- [ ] **15.** `deny.toml` in the template admits `wasm-bindgen`'s tree, so
+- [x] **15.** `deny.toml` in the template admits `wasm-bindgen`'s tree, so
   ch05's supply-chain gate stays green on the new steps.
-- [ ] **16.** Two REPL fences: one bound to `repl-bin` with a transcript the
+- [x] **16.** Two REPL fences: one bound to `repl-bin` with a transcript the
   native shell proves, one bound to `repl-wasm` that the page runs live.
-- [ ] **17.** `make plan`: the lock gains ch08's steps; every earlier entry
+- [x] **17.** `make plan`: the lock gains ch08's steps; every earlier entry
   is unchanged. `make slow` and `make ship-hello` dry run: the 35 existing
   refs keep their SHAs.
 - [ ] **18.** A Playwright check (beside `make bowery-e2e`'s pattern): type
@@ -407,9 +429,9 @@ pointing at the live page at `[book] site`, as EPIC-21 does for a table.
 
 ### Phase 5 — Docs
 
-- [ ] **19.** Spec: § 17.2 "The REPL control", beside § 17.1
+- [x] **19.** Spec: § 17.2 "The REPL control", beside § 17.1
   (`bower-spec.md:926`); § 3.2 key table gains `repl`.
-- [ ] **20.** BACKLOG: move to § In flight, then § Recently completed.
+- [x] **20.** BACKLOG: move to § In flight, then § Recently completed.
 
 ---
 

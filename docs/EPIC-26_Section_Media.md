@@ -2,27 +2,47 @@
 
 ## Summary
 
-- **Builds:** a *media sheet* per chapter that binds a recording the author
-  supplies (narration audio, a video) to a section or a step, with a start
-  time. The HTML book gets a play button on each bound heading and one player
-  per page. `bower media` reports what is narrated, what is not, and what
-  was edited since it was recorded.
-- **Why:** a book with narration and video keeps them the way example repos
-  used to be kept: by hand, beside the source, drifting from it. Nothing says
-  which recording belongs to which paragraphs, or that chapter 3 changed
-  after it was read aloud.
-- **Shape:** the kernel learns what a *section* is and folds a chapter's
-  sheet into a pure `MediaPlan`, with located errors. Timestamps are the
-  author's, never computed. Bower hosts and binds media; it does not
-  generate, decode, transcode or align any.
-- **Proves it:** `hello-playbook` chapter 1, read aloud by the author, plays
-  from each heading in the published page. Edit one paragraph and
-  `bower media` names that section as stale. No lock line, tag or SHA moves.
+- **Builds:** a media sheet per chapter that binds the author's recordings
+  (narration, video) to a section or a step, with a start time. HTML gets a
+  play button on each bound heading. `bower media` reports what is narrated,
+  what is not, and what changed since it was recorded.
+- **Why:** recordings are kept by hand beside the book and drift from it, the
+  way example repos used to.
+- **Shape:** the kernel learns what a section is and folds a chapter's sheet
+  into a pure `MediaPlan`, with located errors. Timestamps are the author's.
+  bower binds and hosts media; it never generates or decodes any.
+- **Proves it:** `hello-playbook` chapter 1 plays from each heading. Edit one
+  paragraph and `bower media` names that section as stale. No lock line, tag
+  or SHA moves.
 - **Status:** Planned, filed 10 November 2026. Nothing built.
 
 This is the first of three. [EPIC-27](EPIC-27_Media_Hosting.md) moves the
 files off the site and onto a media host. [EPIC-28](EPIC-28_Book_Home.md)
 gives a book a home page and puts many books under one imprint.
+
+---
+
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+Fourth in the build order ([`BACKLOG.md`](../BACKLOG.md) § Order and seams).
+Nothing blocks it, and it can run beside EPIC-13.
+
+1. **Record `hello-playbook` chapter 1, read aloud.** Only the author can, and
+   Phase 5 needs the file.
+2. **Phase 0 (items 0a, 0b).** `make` green; `media/files/` in the sample
+   book's `.gitignore`.
+3. **Phases 1–2, the kernel.** `Section` and `sections()`; `digest` moved into
+   the kernel, which EPIC-16 then reuses (seam S1); the sheet grammar and
+   `MediaPlan`. This is the first of four line-oriented files, so its `format
+   1` header and parse rules become the shared convention (seam S4).
+4. **Phases 3–5.** `bower media`; play buttons and `media.js`, embedded as
+   `repl.js` is (S3); the "listen" link built in one function so EPIC-16 can
+   scope it (S2); the sample book and docs.
+
+Open questions: six, none decided. Question 5 (text before the first heading)
+bears on how a mark binds, so answer it before Phase 2.
 
 ---
 

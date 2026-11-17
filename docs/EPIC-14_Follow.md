@@ -2,16 +2,39 @@
 
 ## Summary
 
-- **Builds:** `bower-follow`, a reader's CLI (`start`, `where`, `diff`, `next`,
-  `check`) that walks a generated repo and runs the book's own verifier.
-- **Why:** every Bower tool faces the author and needs `bower.toml`; the reader
-  gets `git checkout {tag}` and nothing else.
+- **Builds:** `bower-follow`, a reader's CLI (`start`, `where`, `diff`,
+  `next`, `check`) that walks a generated repo and runs the book's own
+  verifier.
+- **Why:** every Bower tool faces the author and needs `bower.toml`; the
+  reader gets `git checkout {tag}` and nothing else.
 - **Shape:** a `.bower/steps` manifest in the final tree, and the verification
   matrix moved into `bower-core/src/verdict.rs` so `verify`, the exercise box,
   and `follow check` share one definition.
 - **Proves it:** `bower-follow start --from test-that-fails && bower-follow
   check` exits 1, and `cargo tree -p bower-follow` lists only two crates.
 - **Status:** Planned, filed 10 September 2026, nothing started.
+
+---
+
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+Fifth in the build order ([`BACKLOG.md`](../BACKLOG.md) § Order and seams).
+**Blocked on EPIC-13**, which is in progress.
+
+1. **Wait for EPIC-13 to merge.**
+2. **Check whether EPIC-26 has shipped.** If it has, `.bower/steps` follows
+   the media sheet's `format 1` header and parse rules and does not define its
+   own (seam S4, § Alignment).
+3. **Phase 0 (items 0a–0g).** `Touch` on `PlannedStep`; the verification
+   matrix moved to `bower-core/src/verdict.rs`; `.bower/steps` written into
+   the final tree. The last commit's SHA changes once.
+4. **Phases 1–4.** The `bower-follow` crate with `start`, `where` and `diff`;
+   `next` and `check`; hands-on; lines, staleness and docs.
+
+Open questions: seven, none decided. Question 4 waits for EPIC-16 to name the
+edition ref. Questions 2 and 5 have a lean.
 
 ---
 

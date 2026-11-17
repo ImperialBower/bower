@@ -14,6 +14,20 @@
 
 ---
 
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+**None. Closed.**
+
+- `--target pdf` shipped as [EPIC-07](EPIC-07_Pdf.md).
+- Still open: `--target ipynb`, which needs play cells
+  ([`BACKLOG.md`](../BACKLOG.md) § Next up).
+- § Still open after this EPIC was written when the EPIC shipped. The live
+  list is [`BACKLOG.md`](../BACKLOG.md) § Known gaps.
+
+---
+
 ## Context
 
 Five EPICs shipped. A book becomes a deterministic git repository, every

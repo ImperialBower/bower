@@ -280,6 +280,39 @@ impl std::str::FromStr for IndexKind {
     }
 }
 
+/// `reveal="…"` on an exercise (EPIC-13): whether its solution step's text
+/// appears in the book.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Reveal {
+    /// Today's behaviour: in HTML the solution folds behind a toggle; print
+    /// targets show it in full.
+    #[default]
+    Fold,
+    /// The solution is tagged and verified, but appears on no page.
+    Never,
+}
+
+impl std::fmt::Display for Reveal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Fold => "fold",
+            Self::Never => "never",
+        })
+    }
+}
+
+impl std::str::FromStr for Reveal {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "fold" => Ok(Self::Fold),
+            "never" => Ok(Self::Never),
+            other => Err(other.to_string()),
+        }
+    }
+}
+
 /// One parsed directive, keys as written. Nothing is defaulted or validated
 /// against the catalog yet — that happens in [`crate::block`] where the
 /// directive meets its code block and the repo catalog.
@@ -305,6 +338,15 @@ pub struct Directive {
     /// with no tree keys at all, a block-form exercise whose fence is the
     /// detail. See `docs/superpowers/specs/2026-09-06-exercises-design.md`.
     pub exercise: Option<String>,
+    /// `tests="a,b"` — on an exercise, the libtest names the reader turns
+    /// green (EPIC-13). Comma-split, like `paths`.
+    pub tests: Vec<String>,
+    /// `solution="step-id"` — on an exercise, the step that answers it when
+    /// it is not the next one (EPIC-13).
+    pub solution: Option<String>,
+    /// `reveal="fold"|"never"` — on an exercise, whether its solution's text
+    /// is printed (EPIC-13).
+    pub reveal: Option<Reveal>,
     /// `output="check"|"verify"` — the fence holds what that command printed
     /// at the bound step, normalized. Never repo content (EPIC-11).
     pub output: Option<Capture>,
@@ -425,6 +467,9 @@ impl Directive {
                 "include" => d.include = Some(value),
                 "after" => d.after = Some(value),
                 "exercise" => d.exercise = Some(value),
+                "tests" => d.tests = Self::list(&value),
+                "solution" => d.solution = Some(value),
+                "reveal" => d.reveal = Self::typed(&key, &value, loc, &mut errors),
                 "branch" => d.branch = Some(value),
                 "from" => d.from = Some(value),
                 "merge" => d.merge = Some(value),
@@ -455,14 +500,7 @@ impl Directive {
                         });
                     }
                 }
-                "paths" => {
-                    d.paths = value
-                        .split(',')
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                        .map(str::to_string)
-                        .collect();
-                }
+                "paths" => d.paths = Self::list(&value),
                 unknown => errors.push(BowerError::UnknownKey {
                     loc: loc.clone(),
                     key: unknown.to_string(),
@@ -475,6 +513,16 @@ impl Directive {
         } else {
             Err(errors)
         }
+    }
+
+    /// A comma-separated value: trimmed, empty entries dropped.
+    fn list(value: &str) -> Vec<String> {
+        value
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .collect()
     }
 
     /// A key whose value names one of a closed set: parsed, or reported as
@@ -517,6 +565,13 @@ impl Directive {
             after: self.after.clone().or_else(|| defaults.after.clone()),
             notebook: self.notebook.clone().or_else(|| defaults.notebook.clone()),
             exercise: self.exercise.clone().or_else(|| defaults.exercise.clone()),
+            tests: if self.tests.is_empty() {
+                defaults.tests.clone()
+            } else {
+                self.tests.clone()
+            },
+            solution: self.solution.clone().or_else(|| defaults.solution.clone()),
+            reveal: self.reveal.or(defaults.reveal),
             output: self.output.or(defaults.output),
             run: self.run.clone().or_else(|| defaults.run.clone()),
             branch: self.branch.clone().or_else(|| defaults.branch.clone()),
@@ -690,6 +745,27 @@ mod directive_tests {
         assert!(
             matches!(&errs.0[0], BowerError::BadValue { key, .. } if key == "part"),
             "{errs}"
+        );
+    }
+
+    #[test]
+    fn parse__exercise_keys_tests_solution_reveal() {
+        let d = Directive::parse(
+            "<!-- bower exercise=\"Fix\" tests=\"a, tests::b,\" solution=\"fixed\" reveal=\"never\" -->",
+            &Fx::loc(),
+        )
+        .unwrap();
+        assert_eq!(d.tests, vec!["a".to_string(), "tests::b".to_string()]);
+        assert_eq!(d.solution.as_deref(), Some("fixed"));
+        assert_eq!(d.reveal, Some(Reveal::Never));
+    }
+
+    #[test]
+    fn parse__reveal_outside_fold_or_never_is_a_bad_value() {
+        let errs = Directive::parse("<!-- bower reveal=\"end\" -->", &Fx::loc()).unwrap_err();
+        assert!(
+            matches!(&errs.0[0], BowerError::BadValue { key, value, .. } if key == "reveal" && value == "end"),
+            "{errs:?}"
         );
     }
 

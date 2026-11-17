@@ -13,6 +13,21 @@
 
 ---
 
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+**None. Closed.**
+
+- Stderr snapshots shipped as [EPIC-11](EPIC-11_Diagnostics.md). Parallel
+  verification landed on 18 September 2026 (`1715314`).
+- Still open: `bower verify` does not run the book's own gate (corrigendum
+  item 5), and play cells are not verified (spec § 15).
+- § Still open after this EPIC was written when the EPIC shipped. The live
+  list is [`BACKLOG.md`](../BACKLOG.md) § Known gaps.
+
+---
+
 ## Context
 
 EPIC-01 shipped. `bower plan` resolves a book into a `BookPlan`, and

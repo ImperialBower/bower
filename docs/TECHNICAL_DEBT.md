@@ -406,6 +406,38 @@ corrigenda ([`EPIC-28_Book_Home.md`](EPIC-28_Book_Home.md) § Corrigenda 4, 5, 7
   credits" sits under Part III. mdBook's sidebar draws it apart. Left as is
   by choice.
 
+### From EPIC-12 (back matter), 16 November 2026
+
+Added by the 17 November 2026 `/backlog` refresh from the EPIC's own
+corrigenda ([`EPIC-12_Back_Matter.md`](EPIC-12_Back_Matter.md) § Corrigenda 13–16, § Phase 6).
+
+- [ ] **No book records a lint failure.** `Recorded::failure_lints` is proven
+  only on clippy output pasted from this repo's `make ayce`; no sample-book
+  step fails on a `deny` lint, so the "By error code or lint" table's lint
+  rows are never rendered end to end (corrigendum 16).
+- [ ] **rustc lints in the failure index are plain text.** Only `clippy::`
+  lints get a `[links] lint` URL; a rustc lint's page depends on its default
+  level, which the output does not say (corrigendum 15). Left as is by choice.
+- [ ] **The play index (Phase 6) is unbuilt**, gated on `--target ipynb`.
+
+### From EPIC-13 (strict exercises), 17 November 2026
+
+Decided limits, from the EPIC's corrigenda 4, 6 and 7
+([`EPIC-13_Exercises.md`](EPIC-13_Exercises.md) § Corrigenda).
+
+- [ ] **`tests=` cannot name a macro-generated test.** `rstest`, `test_case`
+  and `proptest!` make names no `fn` defines, so `TreeState::defines_fn`
+  refuses them as `ExerciseTestAbsent` (`bower-core/src/tree.rs`). Lift it
+  when a chapter needs one: an escape key, or skip the check for a name with
+  a case suffix.
+- [ ] **Only libtest's output is read.** A `verify` command of `cargo nextest`
+  or `make test` makes every strict exercise `Broken`
+  (`Verifier::named_tests_verdict`). Open question 2 suggests a declared
+  `test_format` per repo.
+- [ ] **Plain exercises may share an answer; strict ones may not.** Rule 6 is
+  scoped to strict exercises to keep existing books unchanged, so `solves`
+  names only the first of two plain exercises answered by one step.
+
 ## 🤖 Automated review findings
 
 <!-- Promote good ones up to "Tracked debt", delete the rest. -->
@@ -897,7 +929,8 @@ Each was checked against the cited lines. Each EPIC that owns a fix says so.
   cells are not escaped (`bower/src/trailers.rs:97-103`). Suggested: escape
   `|`. EPIC-14 Phase 0 adds a machine-readable twin instead of parsing the
   table. (`bower/src/trailers.rs:97`)
-- [ ] 🤖 **The PDF has no step anchors.** The raw `<a id>` from
+- [x] ~~🤖 **The PDF has no step anchors.**~~ Closed 17 November 2026 by
+  EPIC-12 (PR #24): off the site a step anchor is a pandoc span `[]{#step-<id>}`. The raw `<a id>` from
   `bower/src/render.rs:72` is dropped by pandoc's Typst writer. Nothing links
   to one yet, so nothing breaks; the first link would fail with "label does
   not exist". Suggested: emit a pandoc span `[]{#step-id}`. EPIC-12 Phase 3.

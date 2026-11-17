@@ -2,23 +2,37 @@
 
 ## Summary
 
-- **Builds:** branches, merges, and pull requests in a generated repo, authored
-  with four directive keys: `branch=`, `from=`, `merge=`, `pr=`.
+- **Builds:** branches, merges, and pull requests in a generated repo,
+  authored with four directive keys: `branch=`, `from=`, `merge=`, `pr=`.
 - **Why:** a plan is one straight line, so a book cannot show an abandoned
   experiment or a change as a pull request the reader can check out.
 - **Shape:** `plan()` becomes a per-line fold with one tree per open branch; a
-  merge is the branch's blocks re-applied over main; `parents` live on the plan
-  so replay stays byte-identical.
+  merge is the branch's blocks re-applied over main; `parents` live on the
+  plan so replay stays byte-identical.
 - **Proves it:** the sixteen spike tests ported by name, plus a golden that a
   change on a branch reaches only what descends from it.
-- **Status:** Shipped, 14 September 2026 — slice 1 in PR #6, slice 2 in PR
-  #7, and the post-merge review's three fixes in PR #8. The live run on
-  `abstecker/hello-playbook` opened `feat/greet-many`'s PR (#1) on the stepping
-  stone `step-024-changelog`, and GitHub marked it merged by Bower's own merge
-  commit (`4d5f0ee`, `step-025-merge-greet-many`); `try/shout`'s PR (#2) stays
-  open. A second push reports `unchanged #2` and `merged #1, left alone` and
-  opens nothing (exit criterion 9). Open question 3 stays deferred; nothing
-  else is open.
+- **Status:** Shipped, 14 September 2026: slice 1 in PR #6, slice 2 in PR #7,
+  the post-merge review's three fixes in PR #8.
+
+---
+
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+**None. Closed.** What it left behind:
+
+1. **Two debt items can strand a live repository.** A push interrupted while
+   main stands on a stepping stone leaves the remote failing the marker gate
+   for good, and the gate reads `STEPS.md` from the forge's default branch,
+   not from `main`. Both are in [`TECHNICAL_DEBT.md`](TECHNICAL_DEBT.md); the
+   other EPIC-09 debt items are edges no book reaches yet.
+2. **Deferred features**, each waiting for a chapter that needs it: branches
+   off branches, merges into branches, rebases, closing a PR without merging
+   (open question 3), review comments (open question 4). They are listed in
+   [`BACKLOG.md`](../BACKLOG.md) § Deferred from EPIC-09.
+3. **Forgejo.** Whether a plain push marks a PR merged there is
+   [`DESIGN_Forges.md`](DESIGN_Forges.md) § 11 question 5.
 
 ---
 
@@ -80,6 +94,15 @@ Slice 1 is everything local and deterministic: a reader can check out the
 abandoned branch, and `bower push` publishes it. Slice 2 is the pull request
 on the forge; open questions 1 and 2 needed a real remote (Decision 12), and
 `docs/spikes/pr-remote/` answered them for GitHub on 14 September 2026.
+
+**History.** Shipped, 14 September 2026 — slice 1 in PR
+#6, slice 2 in PR #7, and the post-merge review's three fixes in PR #8. The
+live run on `abstecker/hello-playbook` opened `feat/greet-many`'s PR (#1) on
+the stepping stone `step-024-changelog`, and GitHub marked it merged by
+Bower's own merge commit (`4d5f0ee`, `step-025-merge-greet-many`);
+`try/shout`'s PR (#2) stays open. A second push reports `unchanged #2` and
+`merged #1, left alone` and opens nothing (exit criterion 9). Open question 3
+stays deferred; nothing else is open.
 
 ---
 

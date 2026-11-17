@@ -2,25 +2,34 @@
 
 ## Summary
 
-- **Builds:** a `BRANCH_REPORT.md` per published book, listing every branch on
-  that book's GitHub remote and whether its committed tree still compiles and
-  passes, using the book's own `check`/`verify`/`toolchain` keys.
-- **Why:** `bin/check-branches` audits bower's own dev branches with
-  hardcoded `cargo build`/`cargo test`; nothing re-checks a *published* book's
-  branches — `hello-playbook`'s `try/shout` and `feat/greet-many`, or
-  `hellbook`'s four AI-contender branches — after they are pushed, and none of
-  those branches get the book's own referee command (`make ci` for hellbook,
-  not plain `cargo test`).
-- **Shape:** `Forge::remote_heads` (`bower/src/forge.rs:148`) names every
-  branch; a new fetch step materializes each tip's tree; the book's `check`
-  then `verify` commands run against it with the existing toolchain-pinning
-  machinery (`bower/src/verify.rs:691,707`); one row per branch renders into
-  `BRANCH_REPORT.md`.
-- **Proves it:** a golden `BRANCH_REPORT.md` built against a `FakeForge` with
-  scripted branch trees and command outcomes (unit, no network), plus a
-  documented manual/CI run against each book's real published remote.
-- **Status:** Shipped 25 October 2026 — branches in PR #18 (`1479781`),
-  tags in PR #19 (`07c75cf`).
+- **Builds:** `bower branch-report`, which writes a `BRANCH_REPORT.md` for a
+  published book: every branch and tag on its remote, and whether that tree
+  still passes the book's own `check` and `verify`.
+- **Why:** nothing re-checked a published book's branches after they were
+  pushed. `bin/check-branches` knows only bower's own dev branches and plain
+  `cargo test`.
+- **Shape:** `Forge::remote_heads` names the branches, `fetch_branch_tree`
+  exports each tip, `Verifier::run_tree` runs the book's commands under its
+  toolchain pin, and each branch gets one row.
+- **Proves it:**
+  `branch_report__renders_one_row_per_branch_with_a_log_excerpt_on_failure`,
+  against `FakeForge`, with no network.
+- **Status:** Shipped 25 October 2026: branches in PR #18 (`1479781`), tags in
+  PR #19 (`07c75cf`). Work item 7 is open.
+
+---
+
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+1. **Finish work item 7.** Only `books/rust4failures/BRANCH_REPORT.md` is
+   committed. Run `make branch-report-hello` and `make branch-report-hell`,
+   then commit the two reports.
+2. **Debt** ([`TECHNICAL_DEBT.md`](TECHNICAL_DEBT.md) § Branch report): the
+   report lists tags that no current chapter makes, and it shows a declared
+   `compile_fail` or `test_fail` step as `FAIL`, because it does not know a
+   step's expected outcome.
 
 ---
 
@@ -104,12 +113,17 @@ Three things already exist that this EPIC reuses rather than re-implements:
 | Component | Status |
 |---|---|
 | Remote branch enumeration (`Forge::remote_heads`) | **Complete** (EPIC-05) |
-| Compile-state engine, toolchain pin, scrub (`Verifier`) | **Complete** (EPIC-02/EPIC-11), needs a tree-only entry point |
-| `Forge` method to fetch one branch's tip tree | Planned |
-| `bower branch-report` subcommand | Planned |
-| `BRANCH_REPORT.md` renderer | Planned |
-| Per-book Makefile target (`branch-report-hello`, `-failures`, `-hell`) | Planned |
-| `BRANCH_REPORT.md` committed for each of the three books | Planned |
+| Compile-state engine, toolchain pin, scrub (`Verifier`) | **Complete** (EPIC-02/EPIC-11) |
+| Tree-only entry point for the engine | **Complete** — `Verifier::run_tree` (`bower/src/verify.rs`) |
+| Fetch one branch's tip tree | **Complete** — `fetch_branch_tree` (`bower/src/branch_report.rs:394`), not a `Forge` method |
+| `bower branch-report` subcommand | **Complete** — `Command::BranchReport` (`bower/src/main.rs:157`) |
+| `BRANCH_REPORT.md` renderer | **Complete** — golden at `bower/src/branch_report.rs:2004` |
+| Per-book Makefile target (`branch-report-hello`, `-failures`, `-hell`) | **Complete** — `Makefile:131`, `:212`, `:264` |
+| Tags in the report (added after filing) | **Complete** — PR #19 (`07c75cf`) |
+| `BRANCH_REPORT.md` committed for each of the three books | **Partial** — `rust4failures` only; `hello-playbook` and `hellbook` have none |
+
+Rows checked against the code on 17 November 2026 at `b6d9c2b`. Until then
+this table still said Planned.
 
 ---
 
@@ -255,42 +269,47 @@ BranchReport {
 
 ## Work Items
 
+> Ticked 17 November 2026 against the code at `b6d9c2b`; the boxes were
+> left open when PRs #18 and #19 merged. Item 7 is open: only
+> `books/rust4failures/BRANCH_REPORT.md` is committed.
+
+
 ### Phase 0 — Prerequisites
 
-- [ ] **0a.** Factor `Verifier::run`'s check-then-verify-with-toolchain body
+- [x] **0a.** Factor `Verifier::run`'s check-then-verify-with-toolchain body
       into `run_tree` (`bower/src/verify.rs:535`), with `Verifier::run`
       calling it per step. Existing `verify.rs` tests must stay green
       unchanged — this is a refactor, not a behavior change.
-- [ ] **0b.** `cargo test -p bower verify::` green before touching anything
+- [x] **0b.** `cargo test -p bower verify::` green before touching anything
       new.
 
 ### Phase 1 — Remote tree fetch
 
-- [ ] **1.** `fetch_branch_tree` in `bower/src/branch_report.rs`, backed by a
+- [x] **1.** `fetch_branch_tree` in `bower/src/branch_report.rs`, backed by a
       scratch bare repo per remote (`git init --bare`, `git fetch <url>
       <branch>`, `git archive FETCH_HEAD | tar -x`), mirroring
       `bin/check-branches`'s export discipline (empty tree, keep `target/`,
       `tar -m` to defeat cargo's mtime skip).
-- [ ] **2.** Unit tests against a local bare repo fixture (no network):
+- [x] **2.** Unit tests against a local bare repo fixture (no network):
       `fetch_branch_tree__exports_the_tips_tree`,
       `fetch_branch_tree__unknown_branch_is_an_error`,
       `fetch_branch_tree__reuses_the_scratch_bare_repo_across_branches`.
 
 ### Phase 2 — Report assembly
 
-- [ ] **3.** `BranchReport`/`BranchResult`/`run_tree` wiring in
+- [x] **3.** `BranchReport`/`BranchResult`/`run_tree` wiring in
       `bower/src/branch_report.rs`; one `FakeForge`-backed test per outcome:
       pass, `check` fails, `verify` fails, fetch fails, branch has its own
       `rust-toolchain.toml`.
-- [ ] **4.** `Display for BranchReport` golden test:
+- [x] **4.** `Display for BranchReport` golden test:
       `branch_report__renders_one_row_per_branch_with_a_log_excerpt_on_failure`.
 
 ### Phase 3 — CLI and per-book wiring
 
-- [ ] **5.** `Command::BranchReport` in `bower/src/main.rs`, reading
+- [x] **5.** `Command::BranchReport` in `bower/src/main.rs`, reading
       `check`/`verify`/`toolchain`/`github` off `BookConfig`
       (`bower/src/config.rs`) exactly as `Verify`/`Push` already do.
-- [ ] **6.** Makefile targets `branch-report-hello`, `branch-report-failures`,
+- [x] **6.** Makefile targets `branch-report-hello`, `branch-report-failures`,
       `branch-report-hell` beside the existing `ship-*` targets
       (`Makefile:104,167,214`), each writing into its book's root.
 - [ ] **7.** Run each target once for real and commit the resulting

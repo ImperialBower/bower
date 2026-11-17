@@ -36,7 +36,7 @@ goes wrong:
 | Home blocks (EPIC-28) | `HomeConflictingKeys` |
 | [Back matter](/model/back-matter.md) | `IndexConflictingKeys`, `IndexDuplicate`, `IndexOnEmptyRepo`, `IndexSharedStepId` |
 | [Play cells](/model/play-cell.md) | `PlayCellUnbound`, `PlayCellUnknownStep`, `PlayCellConflictingKeys` |
-| [Exercises](/model/exercise.md) | `ExerciseUnbound`, `ExerciseUnknownStep`, `ExerciseDuplicate`, `ExerciseWithoutAnswer`, `ExerciseConflictingKeys` |
+| [Exercises](/model/exercise.md) | `ExerciseUnbound`, `ExerciseUnknownStep`, `ExerciseDuplicate`, `ExerciseWithoutAnswer`, `ExerciseConflictingKeys`, `ExerciseKeyWithoutExercise`, `ExerciseTestsNeedTestFail`, `ExerciseTestAbsent`, `SolutionDropsTest`, `SolutionUnknownStep`, `SolutionNotAfterExercise`, `SolutionNotGreen`, `SolutionShared` |
 | [Captured output](/model/captured-output.md) | `OutputUnbound`, `OutputUnknownStep`, `OutputConflictingKeys`, `OutputDuplicate`, `OutputNeverRuns` |
 | [Run outputs](/model/captured-output.md) | `RunCommandMissing`, `RunCommandMisplaced` |
 | [REPL transcripts](/model/repl.md) | `ReplUnbound`, `ReplUnknownStep`, `ReplConflictingKeys`, `ReplNeverRuns`, `ReplReplyBeforeInput` |

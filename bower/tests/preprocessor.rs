@@ -204,6 +204,45 @@ fn sample_book_footers_link_to_the_right_lines() {
 }
 
 #[test]
+fn sample_book_names_the_tests_to_turn_green() {
+    let ch04 = &Fx::rendered_chapters()[3];
+    assert!(
+        ch04.contains("The tests to turn green: `greet_ignores_stray_whitespace`."),
+        "{ch04}"
+    );
+    // Its answer is the next step, so the box still says so.
+    assert!(
+        ch04.contains("The answer is [the next step](#step-test-that-passes)."),
+        "{ch04}"
+    );
+}
+
+#[test]
+fn sample_book_hides_its_never_revealed_solution() {
+    let chapters = Fx::rendered_chapters();
+    let ch09 = chapters
+        .iter()
+        .find(|c| c.contains("with no answer printed"))
+        .unwrap();
+    assert!(
+        !ch09.contains("to_uppercase"),
+        "the solution's code: {ch09}"
+    );
+    assert!(
+        ch09.contains("id=\"step-yell-done\""),
+        "the anchor stays: {ch09}"
+    );
+    assert!(
+        ch09.contains("git diff step-031-yell step-032-yell-done   # one solution"),
+        "{ch09}"
+    );
+    assert!(
+        ch09.contains("One solution is tagged `step-032-yell-done` · [browse](https://github.com/abstecker/hello-playbook/tree/step-032-yell-done)"),
+        "{ch09}"
+    );
+}
+
+#[test]
 fn sample_book_renders_the_exercise_and_folds_its_answer() {
     let ch04 = &Fx::rendered_chapters()[3];
     assert!(ch04.contains("<div class=\"step-exercise\">"), "{ch04}");

@@ -113,6 +113,22 @@
 > preprocessor. 878 tests pass. Still no `TODO`/`FIXME` in code, no open
 > issues or PRs.
 
+> 17 November 2026, at `b6d9c2b`: **EPIC-12 merged as PR #24**, with its
+> open questions decided in `12f4135`: an index over a step id two repos
+> share is refused (`IndexSharedStepId`), and `deny`/`forbid` lints are keys
+> beside error codes (`[links] lint` points `clippy::` lints at clippy's
+> index). The PDF step-anchor 🤖 finding is closed by it. `d7e5d69` refreshed
+> the REPL deconstruct pack. Two small gaps from its corrigenda are in the
+> debt doc (§ From EPIC-12). Next on the reader track: EPIC-13. Still no
+> `TODO`/`FIXME` in code, no open issues or PRs.
+
+> 17 November 2026, later: **EPIC-13 (strict exercises) is built**, Phases
+> 0–5, uncommitted — moved to § Recently completed. `tests=`, `solution=` and
+> `reveal="never"` work. ch04's exercise names its test, and ch09 ends on a
+> hidden solution (steps 031–032), so `hello-playbook`'s SHAs move from step
+> 011 on. Next on the reader track is EPIC-14, which EPIC-13 unblocks. 989
+> tests pass; `make ayce` and `make slow` are green.
+
 ## In flight
 
 - **Migration — *Rust for Failures*** (spec § 11 Phase 5). The book lives in
@@ -166,7 +182,6 @@
 | **Media hosting** | [`docs/EPIC-27_Media_Hosting.md`](docs/EPIC-27_Media_Hosting.md) | After EPIC-26. A `MediaHost` beside `Forge`, content-addressed keys, `media.lock`, `[media]` in `bower.toml`; `bower push` uploads first and `status` reports `MediaDrift`. Tested end to end against a directory store. Keeps audio out of `gh-pages`. |
 | **The imprint (EPIC-28 Part B)** | [`docs/EPIC-28_Book_Home.md`](docs/EPIC-28_Book_Home.md) | Spec § 13 M4. Part A (the home page) shipped 11 November 2026. Part B — `imprint.toml`, a catalog fold, `bower imprint build/status/push` — puts all three books under one root, after EPIC-27. Sets each book's `MdBookRenderer::site_path` to its path under the imprint (corrigendum 5). |
 | **`--target ipynb`** | spec § 15 | The fourth publishing target. Needs play cells, which nothing renders yet. A Python proof of concept at `docs/spikes/bower-jupyter/bower-ipynb-poc/` renders one chapter to a notebook and verifies it headless, against the `pkcore.py` wheel, not a book-grown `bindings/` crate. It exercises the three play-cell plan errors and `expect="raises"` (open question 8). |
-| **Exercises, finished** | [`docs/EPIC-13_Exercises.md`](docs/EPIC-13_Exercises.md) | Idea A4. Exercises already ship (PR #4, `fdcd09b`). This EPIC adds `tests=`, `solution=`, and `reveal=`. Verify then checks that exactly the named tests fail, then pass (today any non-zero exit counts). `reveal="never"` closes the *hidden solution* gap below. Six phases; six open questions. |
 | **`bower follow`** | [`docs/EPIC-14_Follow.md`](docs/EPIC-14_Follow.md) | Idea A5. A light `bower-follow` binary for readers: `start`, `next`, `next --hands-on`, `check`, `diff`, `where`. Built on EPIC-13. A generated repo cannot rebuild its own verification today, so Phase 0 writes a machine-readable `.bower/steps` file into the final tree. Five phases; seven open questions. |
 | **The scrubber** | [`docs/EPIC-15_Scrubber.md`](docs/EPIC-15_Scrubber.md) | Idea A3. About 11 KB of JSON per repo, and a widget under 16 KB with no dependencies, in the HTML book only. It is the project's first JavaScript. The reverse line map the idea assumed does not exist, so the kernel gains a line diff. Shares EPIC-12's file history. Eight phases; six open questions. |
 | **Editions** | [`docs/EPIC-16_Editions.md`](docs/EPIC-16_Editions.md) | Spec § 13 M2 with ideas B1, B3, B4 and C4. `bower edition cut` writes one file that is both the pin and the verification receipt. Adds `edition-<id>/…` step tags that never move, and releases that only ever gain files. Owns `[book] version`. Found that today's `--clobber` and `push --force --tags` would overwrite a frozen edition. B4's toolchain board and B1's DOIs are deferred. Six phases; eight open questions. |
@@ -183,8 +198,8 @@ Aligned 11 November 2026. There are two tracks, and they meet at editions.
 | # | EPIC | After | Why here |
 |---|---|---|---|
 | 1 | ~~**28 Part A**, the home page~~ | — | **Shipped 11 November 2026.** Its relocatable-site test guards every link the later EPICs add. Built the generated-block seam (S5). |
-| 2 | ~~**12**, back matter~~ | — | **Built 16 November 2026** (uncommitted at this refresh). `FileBiography` is ready for EPIC-15; the PDF has step labels, so print links work. |
-| 3 | **13**, exercises | — | Blocks 14. Its `reveal="never"` binds 15. |
+| 2 | ~~**12**, back matter~~ | — | **Merged 17 November 2026** as PR #24 (`b6d9c2b`). `FileBiography` is ready for EPIC-15; the PDF has step labels, so print links work. |
+| 3 | ~~**13**, exercises~~ | — | **Built 17 November 2026** (uncommitted at this refresh). Unblocks 14; its `reveal="never"` binds 15. |
 | 4 | **26**, section media | — | Independent of the reader track; can run beside 2–3. Takes `digest` into the kernel (S1). |
 | 5 | **14**, `bower follow` | 13 | Sets the `.bower/steps` format, unless 26 got there first (S4). |
 | 6 | **27**, media hosting | 26 | Content-addressed keys are what let an edition pin its recordings. |
@@ -216,7 +231,7 @@ Planned. Each EPIC records where the idea met shipped code and changed shape:
 |---|---|---|
 | 1 | **A1** captured diagnostics | [EPIC-11](docs/EPIC-11_Diagnostics.md) — shipped |
 | 2 | **A9** generated back matter | [EPIC-12](docs/EPIC-12_Back_Matter.md) — built |
-| 3 | **A4 + A5** exercises and `bower follow` | [EPIC-13](docs/EPIC-13_Exercises.md), [EPIC-14](docs/EPIC-14_Follow.md) |
+| 3 | **A4 + A5** exercises and `bower follow` | [EPIC-13](docs/EPIC-13_Exercises.md) — built; [EPIC-14](docs/EPIC-14_Follow.md) |
 | 4 | **A3** the scrubber | [EPIC-15](docs/EPIC-15_Scrubber.md) |
 | 5 | **A6** verified alternate branches | [EPIC-09](docs/EPIC-09_Branches.md) |
 | 6–7 | **B1 + B3 + B4 + C4** permalinks, errata, toolchain board, receipt | [EPIC-16](docs/EPIC-16_Editions.md). B1's DOIs and B4's board are deferred inside it. |
@@ -268,8 +283,8 @@ Carried from the EPIC corrigenda. Detail and file references in
 - [ ] Play cells (spec § 15) are neither rendered nor verified
 - [ ] The REPL control's browser side has no scripted check — EPIC-25 corrigendum 10 drove it with Playwright by hand once; `hello-playbook` has no node harness to make it a `make slow` lane
 - [ ] 🤖 Eight `#[deprecated]` kernel wrappers (`plan`, `lock_text`, `drift`, `error_codes`, `normalize`, `rewrite`, `tidy`, `show_marker`) left by the free-function sweep must go at the next release. ~~~380 module-level free functions~~ — cleared 16 November 2026 (`b6f2118`, `253710d`)
-- [ ] Exercises have no place for a *reader's* answer — a per-exercise link to a Discussion or similar (exercises spec § 2) — EPIC-14's `follow check` judges a reader's answer but gives it no place; this narrows the gap and does not close it
-- [ ] Exercises cannot carry a hidden solution the book does not print; the answer is always the next step (exercises spec § 2) — EPIC-13's `reveal="never"` closes this
+- [ ] Exercises have no place for a *reader's* answer — a per-exercise link to a Discussion or similar (exercises spec § 2). Checking one is EPIC-14's `follow check` (EPIC-13 Decision 10); a place to discuss one waits on `bower-ideas.md` Part F Q8
+- [x] ~~Exercises cannot carry a hidden solution the book does not print~~ — closed 17 November 2026 by EPIC-13's `solution=` and `reveal="never"`
 - [ ] Nothing reports whether a *published artifact* is current — `status` covers the lock, the repo, and the site, but not the PDF or epub
 - [ ] An SVG epub cover is legal but unevenly supported; no reader has been tested
 - [ ] 🤖 Two notes on the verify worker pool: Ctrl-C no longer reaches a running step (the price of the timeout's process group), and old work directories keep a stale `target/`
@@ -392,12 +407,20 @@ repository. See `bower-spec.md` § 12.
 
 ## Recently completed
 
+- **[EPIC-13 — strict exercises](docs/EPIC-13_Exercises.md)** (built 17
+  November 2026, uncommitted) — `tests=` names the tests a `test_fail`
+  exercise hands the reader. Verify upholds the step only if exactly those
+  fail, and the answer only if each passes; the plan refuses a misspelled or
+  deleted test. `solution=` names a distant answer, and `reveal="never"`
+  keeps it off every page. Strict exercises carry `Bower-Exercise-Tests`,
+  `Bower-Solution` and `Bower-Solves` trailers, the repo-side contract
+  EPIC-14 reads.
 - **[EPIC-12 — generated back matter](docs/EPIC-12_Back_Matter.md)**
-  (16 November 2026) — `index="failures|steps|files"` puts a failure index,
+  (built 16 November 2026, merged as PR #24, `b6d9c2b`) — `index="failures|steps|files"` puts a failure index,
   a step index and a file index where the author places them, in all three
   targets, through EPIC-28's `Renders` seam. The failure index reads rustc
-  codes and failing tests from EPIC-11's recordings, then lists the failures
-  by code. Every file gets its created/changed/deleted history from a tree
+  codes, `deny`/`forbid` lints and failing tests from EPIC-11's
+  recordings, then lists the failures by code or lint. Every file gets its created/changed/deleted history from a tree
   diff against its first parent. Off the site, step anchors are now pandoc
   spans, so the PDF has labels to link to. The PDF rows give page numbers.
   `hello-playbook` gained `Appendix: back matter`. Phase 6, the play index,

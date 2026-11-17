@@ -14,6 +14,18 @@
 
 ---
 
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+**None. Closed.**
+
+- Still open: play cells are not rendered (spec § 15).
+- § Still open after this EPIC was written when the EPIC shipped. The live
+  list is [`BACKLOG.md`](../BACKLOG.md) § Known gaps.
+
+---
+
 ## Context
 
 Two EPICs shipped. `bower build` replays a book into a deterministic git

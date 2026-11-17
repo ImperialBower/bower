@@ -11,9 +11,26 @@
   tables per target.
 - **Proves it:** `backmatter__scratch_rs_is_created_changed_deleted` and
   `publish__pdf_with_an_index_compiles`.
-- **Status:** Built 16 November 2026, Phases 0–5 (see § Corrigenda). EPIC-11
-  had shipped, so the error-code and failing-test columns came in the same
-  pass. Phase 6 (play index) waits on `--target ipynb`.
+- **Status:** Shipped: built 16 November 2026, merged as PR #24 (`b6d9c2b`).
+  Phase 6 (the play index) is blocked on `--target ipynb`.
+
+---
+
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+Phases 0–5 are closed. What is left:
+
+1. **Phase 6, the play index (item 6a).** Blocked on `--target ipynb`. Open
+   question 7 is decided then.
+2. **Debt: no book records a lint failure.** No sample-book step fails on a
+   `deny` lint, so the lint rows of the failure index are never rendered end
+   to end. Closing it takes one such step in `hello-playbook`
+   ([`TECHNICAL_DEBT.md`](TECHNICAL_DEBT.md) § From EPIC-12).
+
+Left as is by choice: rustc lints in the failure index are plain text; only
+`clippy::` lints get a link.
 
 ---
 

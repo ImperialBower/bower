@@ -2,26 +2,45 @@
 
 ## Summary
 
-- **Builds:** a home page for a book, assembled from what bower already
-  knows (cover, edition, downloads, contents, narration), and an *imprint*:
-  one site holding many books, each under its own path, behind a catalog
-  page.
-- **Why:** a published book today opens on chapter 1. Nothing says what the
-  book is, which edition this is, where the epub is, or that it can be
-  listened to. And three books publish to three unrelated sites.
-- **Shape:** a `home="…"` directive the author places in an ordinary
-  chapter, expanded by the preprocessor. A book's site is relocatable, so
-  the same render serves a domain of its own or a path under an imprint. An
-  imprint is a small file listing books, and a pure fold from their metadata
-  to a catalog.
-- **Proves it:** `hello-playbook` opens on a home page. One `bower imprint
-  build` puts `hello-playbook`, `hellbook` and `rust4failures` under one
-  root with a catalog, and each still publishes alone, unchanged.
-- **Status:** Part A built 11 November 2026 (Phases 0–3, see § Corrigenda).
-  Part B planned, after EPIC-27.
+- **Builds:** a home page for a book, assembled from what bower already knows
+  (cover, edition, downloads, contents, narration), and an *imprint*: one site
+  holding many books behind a catalog page.
+- **Why:** a published book opens on chapter 1. Nothing says what the book is,
+  which edition this is, or where the epub is. And three books publish to
+  three unrelated sites.
+- **Shape:** a `home="…"` directive in an ordinary chapter, expanded by the
+  preprocessor; a relocatable site; and an `imprint.toml` listing books,
+  folded into a catalog.
+- **Proves it:** `hello-playbook` opens on a home page (built). `bower imprint
+  build` puts the three books under one root with a catalog, and each still
+  publishes alone (planned).
+- **Status:** Part A, the home page (Phases 0–3), shipped 11 November 2026 at
+  `30c2d41`. Part B, the imprint (Phases 4–5), is planned.
 
 Third of three, after [EPIC-26](EPIC-26_Section_Media.md) and
 [EPIC-27](EPIC-27_Media_Hosting.md). Part A (the home page) needs neither.
+
+---
+
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+Part A is closed. Part B is last in the build order
+([`BACKLOG.md`](../BACKLOG.md) § Order and seams), **blocked on EPIC-27** for
+the shared `[media]` table.
+
+1. **Wait for EPIC-27 to merge.**
+2. **Phase 4 (items 11–16).** `Imprint::load`, `catalog()`, `bower imprint
+   build`, `status` and `push`, and `[media]` inheritance. Set each book's
+   `MdBookRenderer::site_path` to its path under the imprint (corrigendum 5).
+3. **Phase 5 (items 17–18).** `imprint.toml` for this workspace, `make
+   imprint`, the README, and spec § 13 M4.
+4. **Debt from Part A** ([`TECHNICAL_DEBT.md`](TECHNICAL_DEBT.md) § From
+   EPIC-28 Part A): a home page can link a PDF that was never built, and
+   suffix chapters list under the last part.
+
+Open questions 2–6 are Part B's. None is decided.
 
 ---
 

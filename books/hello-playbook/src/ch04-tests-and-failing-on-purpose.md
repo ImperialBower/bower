@@ -72,7 +72,7 @@ opens with a blank line, which is how the separating blank line gets there.
 
 ## A test that fails
 
-<!-- bower repo="hello-playbook" step="test-that-fails" file="src/lib.rs" op="region" region="tests" expect="test_fail" msg="test: greet should ignore stray whitespace (failing)" exercise="Make the test pass" -->
+<!-- bower repo="hello-playbook" step="test-that-fails" file="src/lib.rs" op="region" region="tests" expect="test_fail" msg="test: greet should ignore stray whitespace (failing)" exercise="Make the test pass" tests="greet_ignores_stray_whitespace" -->
 
 ```rust
 #[cfg(test)]
@@ -107,6 +107,13 @@ The `exercise` key is the third thing. It marks this step as a place to stop
 reading and start typing: the box under the code above tells you how to fork
 the repository, check out exactly this commit, and run the tests yourself. The
 next section is one answer, and it stays folded until you open it.
+
+`tests="greet_ignores_stray_whitespace"` names the test you turn green, and the
+box says so. It also tightens the promise. Without it, any failing test would
+uphold this step — a typo in some other test included. With it, `bower verify`
+checks that this test, and only this test, fails here, and that it runs and
+passes at the answer. An answer that deletes the test is refused before
+anything compiles.
 
 Here is the part of what `cargo test` prints at this step that matters:
 

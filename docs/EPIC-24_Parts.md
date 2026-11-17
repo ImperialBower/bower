@@ -2,26 +2,27 @@
 
 ## Summary
 
-- **Builds:** a `part="name"` directive key that lets one block's code be
-  written as several fences with prose between them. The fences are joined
-  into one write to one file, in one step.
-- **Why:** a chapter that wants to walk a reader through a file a few lines at
-  a time cannot do it today. Splitting a `create` into a `create` plus
-  `append`s in one step is refused, and splitting it across steps needs
-  commits whose trees cannot compile. So authors write plain fences, which
+- **Builds:** a `part="name"` directive key. One block's code is written as
+  several fences with prose between them, and joined into one write to one
+  file in one step.
+- **Why:** a chapter could not walk a reader through a file a few lines at a
+  time without commits that do not compile, so authors wrote plain fences that
   nothing checks.
-- **Shape:** the extraction pass in `bower-core` folds a run of part blocks
-  into one `Block` before steps are grouped, keeping each part's location and
-  line range. The plan then produces one `BlockDisplay` per part, so the
-  preprocessor gives each fence its own source-link header without a change
-  to how it finds fences.
-- **Proves it:** `hello-playbook` ch04's `greet-lib` block for `src/lib.rs` is
-  rewritten as two parts. Replay produces the same commit SHAs, and
-  `bower.lock` moves only ch04's later line numbers. Kernel tests pin the
-  joins and every refusal.
-- **Status:** Built, 31 October 2026, on `f5e6789`. Every phase done. The
-  lock is identical except ch04's later anchor line numbers (see Exit
-  criterion 3); all 35 replayed refs keep their SHAs.
+- **Shape:** `bower-core` folds a run of part blocks into one `Block` before
+  steps are grouped. The plan gives each part its own `BlockDisplay`, so each
+  fence gets its own source-link header.
+- **Proves it:** `hello-playbook` ch04's `greet-lib` block is two parts.
+  Replay gives the same commit SHAs, and `bower.lock` moves only ch04's later
+  line numbers.
+- **Status:** Shipped 31 October 2026, merged as PR #21 (`7ce8f68`).
+
+---
+
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+**None. Closed.**
 
 ---
 
@@ -327,68 +328,72 @@ PartLanguageMismatch { loc: Location, head: String, part: String },
 
 ## Work Items
 
+> Ticked 17 November 2026 from § Status; the boxes were left open when
+> PR #21 (`7ce8f68`) merged.
+
+
 ### Phase 0 — Prerequisites
 
-- [ ] **0a.** Confirm `make` is green at `38f0f00` before starting, so any red
+- [x] **0a.** Confirm `make` is green at `38f0f00` before starting, so any red
   is this EPIC's.
 
 ### Phase 1 — Parse and fold (kernel)
 
-- [ ] **1.** `Directive::part` and its parser arm
+- [x] **1.** `Directive::part` and its parser arm
   (`bower-core/src/directive.rs:204,300`). Test
   `parse__part_key_is_read`.
-- [ ] **2.** `Part`, `Block::parts`, `Block::fences`
+- [x] **2.** `Part`, `Block::parts`, `Block::fences`
   (`bower-core/src/block.rs:27`). Every existing `Block` literal in the
   kernel's and testkit's tests gains `parts: Vec::new()`.
-- [ ] **3.** Open-group slot in `scan_chapter`
+- [x] **3.** Open-group slot in `scan_chapter`
   (`bower-core/src/block.rs:93`). Continuation detection: a directive whose
   keys are exactly `part` (+ optional `show`).
-- [ ] **4.** `PartGroup::join`. Tests in Test Plan, kernel section.
-- [ ] **5.** The four error variants and their `Display` arms
+- [x] **4.** `PartGroup::join`. Tests in Test Plan, kernel section.
+- [x] **5.** The four error variants and their `Display` arms
   (`bower-core/src/lib.rs:71,447`).
-- [ ] **6.** Testkit: a part-group fixture and every refusal as a fixture
+- [x] **6.** Testkit: a part-group fixture and every refusal as a fixture
   (`bower-testkit`, beside the existing error-case fixtures). Property test:
   splitting any create block's lines at any cut points into a part group
   yields the same plan, ignoring `Block::parts` and the display list.
-- [ ] **7.** `cargo test -p bower-core && cargo test -p bower-testkit && make purity`.
+- [x] **7.** `cargo test -p bower-core && cargo test -p bower-testkit && make purity`.
 
 ### Phase 2 — One display per part
 
-- [ ] **8.** `display::resolve_ranges_from` with a floor
+- [x] **8.** `display::resolve_ranges_from` with a floor
   (`bower-core/src/display.rs:203,241`). Test
   `resolve_ranges_from__skips_matches_before_the_floor`.
-- [ ] **9.** Plan loop over `Block::fences`
+- [x] **9.** Plan loop over `Block::fences`
   (`bower-core/src/plan.rs:185-199`). Test
   `plan__part_group_yields_one_display_per_fence_in_order`.
-- [ ] **10.** Preprocessor test: a chapter with a three-part head renders three
+- [x] **10.** Preprocessor test: a chapter with a three-part head renders three
   fences, each with a header whose range is its own
   (`bower/src/render.rs`, beside `footer__names_the_file_and_line_range` at
   `:1261`).
-- [ ] **11.** `make`.
+- [x] **11.** `make`.
 
 ### Phase 3 — Continuation header
 
-- [ ] **12.** `BlockDisplay::part` set by the plan. `footer` short form for a
+- [x] **12.** `BlockDisplay::part` set by the plan. `footer` short form for a
   continuation (`bower/src/render.rs:428`). Tests
   `footer__continuation_names_file_range_and_place` and
   `footer__head_of_a_part_group_is_unchanged`.
-- [ ] **13.** `make`.
+- [x] **13.** `make`.
 
 ### Phase 4 — Spec and sample book
 
-- [ ] **14.** `bower-spec.md` § 3.2: `part` row in the key table
+- [x] **14.** `bower-spec.md` § 3.2: `part` row in the key table
   (`bower-spec.md:122-142`). § 3.3: a third paragraph after `append`
   (`bower-spec.md:178`) naming parts as the in-chapter split. § 6.1: the four
   refusals (`bower-spec.md:389-396`).
-- [ ] **15.** `books/hello-playbook/src/ch04-tests-and-failing-on-purpose.md`:
+- [x] **15.** `books/hello-playbook/src/ch04-tests-and-failing-on-purpose.md`:
   split `greet-lib`'s `src/lib.rs` block (`:10-24`) into
   `part="header"` (doc comment, `mods` markers), the existing paragraph about
   the `mods` region (`:26-29`) moved between, and `part="greet"`.
-- [ ] **16.** `make plan`. `git diff books/hello-playbook/bower.lock` changes
+- [x] **16.** `make plan`. `git diff books/hello-playbook/bower.lock` changes
   only the line numbers of ch04's anchors after the split.
-- [ ] **17.** `make slow` (real mdBook build, 25-step verify sweep) and
+- [x] **17.** `make slow` (real mdBook build, 25-step verify sweep) and
   `make ship-hello` dry run: same tags, same SHAs as before the split.
-- [ ] **18.** `make`.
+- [x] **18.** `make`.
 
 ---
 

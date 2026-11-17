@@ -8,21 +8,32 @@
 //! The marker grammar is the kernel's (`bower_core::prelude::show_marker`), not
 //! a second copy. Fence syntax is `CommonMark`'s and is recognized locally.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bower_core::prelude::{
     BlockDisplay, BookPlan, Capture, CapturedOutput, Directive, Exercise, ExerciseForm, Expect,
-    Line, LineRange, PlannedStep, Recorded, ReplCell, RepoPlan, ShowMark, StepId, TreeState,
+    Line, LineRange, PlannedStep, Recorded, ReplCell, RepoPlan, Reveal, ShowMark, StepId,
+    TreeState,
 };
 
 use crate::config::{DEFAULT_CHECK, DEFAULT_VERIFY, LinkTemplates};
 use crate::publish::Target;
 use crate::repl::Repl;
 
+/// An exercise where it renders: its repo, its step, itself, and its answer
+/// step.
+type ExerciseAt<'a> = (
+    String,
+    &'a PlannedStep,
+    &'a Exercise,
+    Option<&'a PlannedStep>,
+);
+
 impl Renders {
     /// Rewrite one chapter's markdown, putting each render this holds in place
     /// of its bare fence. Infallible: whatever a render says was checked before.
     #[must_use]
+    #[allow(clippy::too_many_lines)] // one scan, one arm per directive kind; split, the cursor would be shared state
     pub fn chapter(
         &self,
         text: &str,
@@ -36,6 +47,7 @@ impl Renders {
         let blocks = Self::blocks_by_line(plan, chapter_path);
         let exercises = Self::exercises_by_line(plan, chapter_path);
         let folds = Self::folds_by_line(plan, chapter_path);
+        let hidden = Self::hidden_by_line(plan, chapter_path);
         let outputs = Self::outputs_by_line(plan, chapter_path);
         let mut repls = ReplAt::new(plan, chapter_path, forge, target);
         let lines: Vec<&str> = text.lines().collect();
@@ -72,8 +84,15 @@ impl Renders {
             }
 
             Self::push_anchor(&mut out, anchors.get(&directive_line), lines.get(i + 1));
-            Self::push_merge_line(&mut out, merges.get(&directive_line), forge);
             i += 1; // the directive itself never reaches the page
+
+            // A solution the book never reveals (EPIC-13): its anchor stays, so
+            // its `Book-Url` resolves; its code, on every target, does not.
+            if hidden.contains(&directive_line) {
+                i = Self::skip_directive_fence(&lines, i);
+                continue;
+            }
+            Self::push_merge_line(&mut out, merges.get(&directive_line), forge);
 
             // A REPL block (EPIC-25) or a block-form exercise replaces its fence.
             let entry = exercises.get(&directive_line);
@@ -507,15 +526,21 @@ impl Renders {
     /// page — a fence and its checkout line, or nothing at all for a prose step.
     fn push_key_box(
         out: &mut Vec<String>,
-        entry: Option<&(String, &PlannedStep, &Exercise)>,
+        entry: Option<&ExerciseAt<'_>>,
         forge: &BTreeMap<String, LinkTemplates>,
         target: Target,
     ) {
-        if let Some((repo, step, x)) = entry
+        if let Some((repo, step, x, answer)) = entry
             && x.form == ExerciseForm::Key
         {
             out.push(String::new());
-            out.extend(StepText::exercise_box(step, x, forge.get(repo), target));
+            out.extend(StepText::exercise_box(
+                step,
+                x,
+                *answer,
+                forge.get(repo),
+                target,
+            ));
             out.push(String::new());
         }
     }
@@ -546,17 +571,23 @@ impl Renders {
     /// past the fence that never renders. `None` for every other directive.
     fn push_block_box(
         out: &mut Vec<String>,
-        entry: Option<&(String, &PlannedStep, &Exercise)>,
+        entry: Option<&ExerciseAt<'_>>,
         forge: &BTreeMap<String, LinkTemplates>,
         target: Target,
         lines: &[&str],
         from: usize,
     ) -> Option<usize> {
-        let (repo, step, x) = entry?;
+        let (repo, step, x, answer) = entry?;
         if x.form != ExerciseForm::Block {
             return None;
         }
-        out.extend(StepText::exercise_box(step, x, forge.get(repo), target));
+        out.extend(StepText::exercise_box(
+            step,
+            x,
+            *answer,
+            forge.get(repo),
+            target,
+        ));
         out.push(String::new());
         Some(Self::skip_directive_fence(lines, from))
     }
@@ -693,33 +724,62 @@ impl Renders {
         out
     }
 
-    /// Line number → the exercise that renders there, with its step and repo.
-    /// Keyed by [`Exercise::at`]: the block form's own directive, or the key
-    /// form's last block.
+    /// Line number → the exercise that renders there, with its repo, its step
+    /// and its answer step. Keyed by [`Exercise::at`]: the block form's own
+    /// directive, or the key form's last block.
     fn exercises_by_line<'a>(
         plan: &'a BookPlan,
         chapter_path: &str,
-    ) -> BTreeMap<usize, (String, &'a PlannedStep, &'a Exercise)> {
+    ) -> BTreeMap<usize, ExerciseAt<'a>> {
         let mut out = BTreeMap::new();
         for repo in &plan.repos {
             for step in &repo.steps {
                 if let Some(x) = &step.exercise
                     && x.at.chapter == chapter_path
                 {
-                    out.insert(x.at.line, (repo.repo.0.clone(), step, x));
+                    let answer = repo.steps.iter().find(|s| s.id == x.answer);
+                    out.insert(x.at.line, (repo.repo.0.clone(), step, x, answer));
                 }
             }
         }
         out
     }
 
+    /// Every directive line of a step no page shows: the answer to an
+    /// exercise with `reveal="never"` (EPIC-13). Its blocks, outputs and
+    /// transcripts are consumed; its anchor stays.
+    fn hidden_by_line(plan: &BookPlan, chapter_path: &str) -> BTreeSet<usize> {
+        let mut out = BTreeSet::new();
+        for repo in &plan.repos {
+            for step in &repo.steps {
+                let Some(x) = step.exercise.as_ref().filter(|x| x.reveal == Reveal::Never) else {
+                    continue;
+                };
+                let Some(answer) = repo.steps.iter().find(|s| s.id == x.answer) else {
+                    continue;
+                };
+                let locs = answer
+                    .displays
+                    .iter()
+                    .map(|d| &d.loc)
+                    .chain(answer.outputs.iter().map(|o| &o.loc))
+                    .chain(answer.repls.iter().map(|r| &r.loc))
+                    .chain(std::iter::once(&answer.anchor));
+                out.extend(locs.filter(|l| l.chapter == chapter_path).map(|l| l.line));
+            }
+        }
+        out
+    }
+
     /// Line number → the fold's label, for every block of a step that is some
-    /// exercise's answer.
+    /// exercise's answer, unless the answer is never revealed.
     fn folds_by_line(plan: &BookPlan, chapter_path: &str) -> BTreeMap<usize, &'static str> {
         let mut out = BTreeMap::new();
         for repo in &plan.repos {
             for step in &repo.steps {
-                let Some(x) = &step.exercise else { continue };
+                let Some(x) = step.exercise.as_ref().filter(|x| x.reveal == Reveal::Fold) else {
+                    continue;
+                };
                 let Some(answer) = repo.steps.iter().find(|s| s.id == x.answer) else {
                     continue;
                 };
@@ -1151,6 +1211,7 @@ impl StepText {
     pub fn exercise_box(
         step: &PlannedStep,
         exercise: &Exercise,
+        answer: Option<&PlannedStep>,
         links: Option<&LinkTemplates>,
         target: Target,
     ) -> Vec<String> {
@@ -1159,6 +1220,12 @@ impl StepText {
             body.push(String::new());
             body.extend(exercise.detail.iter().cloned());
         }
+        if !exercise.tests.is_empty() {
+            let names: Vec<String> = exercise.tests.iter().map(|t| format!("`{t}`")).collect();
+            body.push(String::new());
+            body.push(format!("The tests to turn green: {}.", names.join(", ")));
+        }
+        let hidden = exercise.reveal == Reveal::Never;
 
         if let Some(l) = links
             && let Some(clone) = l.clone.as_deref()
@@ -1176,12 +1243,56 @@ impl StepText {
             if let Some(cmd) = Self::reader_command(step.expect, l) {
                 body.push(cmd.to_string());
             }
+            if hidden && let Some(a) = answer {
+                body.push(format!(
+                    "git diff {} {}   # one solution",
+                    step.tag(),
+                    a.tag()
+                ));
+            }
             body.push("```".to_string());
         }
 
         body.push(String::new());
-        body.push(Self::closing_line(step.expect, &exercise.answer, target));
+        body.push(match answer {
+            Some(a) if hidden => Self::hidden_line(a, links),
+            Some(a) if exercise.named && a.seq != step.seq + 1 => {
+                Self::distant_line(step.expect, a, target)
+            }
+            _ => Self::closing_line(step.expect, &exercise.answer, target),
+        });
         Self::wrap_box(body, target)
+    }
+
+    /// The last line for a solution the book never prints: its tag, and a
+    /// link to browse it where the repo has a `tree` template.
+    fn hidden_line(answer: &PlannedStep, links: Option<&LinkTemplates>) -> String {
+        let tag = answer.tag();
+        match Self::subst(links.and_then(|l| l.tree.as_deref()), &tag, None) {
+            Some(url) => format!("One solution is tagged `{tag}` · [browse]({url})"),
+            None => format!("One solution is tagged `{tag}`."),
+        }
+    }
+
+    /// The last line when the answer is not the next step (EPIC-13 Decision
+    /// 11): it is named by its number, and linked where there is an anchor.
+    fn distant_line(expect: Expect, answer: &PlannedStep, target: Target) -> String {
+        let (lower, upper) = match target {
+            Target::Html => (
+                format!("[step {:03}](#step-{})", answer.seq, answer.id),
+                format!("[Step {:03}](#step-{})", answer.seq, answer.id),
+            ),
+            Target::Epub | Target::Pdf => (
+                format!("step {:03}", answer.seq),
+                format!("Step {:03}", answer.seq),
+            ),
+        };
+        match expect {
+            Expect::CompileFail | Expect::TestFail => {
+                format!("Green means you did it. The answer is {lower}.")
+            }
+            Expect::Pass | Expect::Skip => format!("Keep it green. {upper} shows one way."),
+        }
     }
 
     /// Which of the repo's two commands a reader runs after this step: `check`
@@ -1324,6 +1435,16 @@ mod render_tests {
             l.check = Some("cargo check".to_string());
             l.verify = Some("cargo test".to_string());
             m
+        }
+
+        fn render_strict(target: Target, links: &BTreeMap<String, LinkTemplates>) -> String {
+            Renders::default().chapter(
+                STRICT_CH,
+                "src/ch01.md",
+                &Self::tiny_plan(STRICT_CH),
+                links,
+                target,
+            )
         }
 
         fn render_exercise(target: Target, links: &BTreeMap<String, LinkTemplates>) -> String {
@@ -2576,5 +2697,98 @@ mod render_tests {
             html,
             caption(&Fx::render_output(Target::Pdf, &Fx::output_links()))
         );
+    }
+
+    /// Two strict exercises (EPIC-13): `wrong` names its test and is answered
+    /// two steps on; `halve` hides its solution, `halve-done`.
+    const STRICT_CH: &str = concat!(
+        "<!-- bower repo=\"r\" step=\"wrong\" file=\"src/lib.rs\" expect=\"test_fail\" exercise=\"Make double right\" tests=\"doubles_two\" solution=\"right\" -->\n",
+        "```rust\npub fn double(x: u32) -> u32 { x + 1 }\n#[test]\nfn doubles_two() { assert_eq!(double(2), 4); }\n```\n\n",
+        "<!-- bower repo=\"r\" step=\"aside\" file=\"NOTES.md\" -->\n",
+        "```text\nan aside\n```\n\n",
+        "<!-- bower repo=\"r\" step=\"right\" file=\"src/lib.rs\" op=\"replace\" -->\n",
+        "```rust\npub fn double(x: u32) -> u32 { x * 2 }\n#[test]\nfn doubles_two() { assert_eq!(double(2), 4); }\n```\n\n",
+        "<!-- bower repo=\"r\" step=\"halve\" file=\"tests/half.rs\" expect=\"test_fail\" exercise=\"Write halve\" tests=\"halves_four\" solution=\"halve-done\" reveal=\"never\" -->\n",
+        "```rust\n#[test]\nfn halves_four() { assert_eq!(r::halve(4), 2); }\n```\n\n",
+        "<!-- bower repo=\"r\" step=\"halve-done\" file=\"src/lib.rs\" op=\"append\" -->\n",
+        "```rust\npub fn halve(x: u32) -> u32 { SECRET_HALVE }\n```\n\n",
+        "After the hidden step.\n",
+    );
+
+    #[test]
+    fn render__names_the_tests_to_turn_green() {
+        let out = Fx::render_strict(Target::Html, &Fx::exercise_links());
+        assert!(
+            out.contains("The tests to turn green: `doubles_two`."),
+            "{out}"
+        );
+        assert!(
+            out.contains("The tests to turn green: `halves_four`."),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn render__a_distant_solution_is_named_not_called_next() {
+        let html = Fx::render_strict(Target::Html, &Fx::exercise_links());
+        assert!(
+            html.contains("Green means you did it. The answer is [step 003](#step-right)."),
+            "{html}"
+        );
+        let epub = Fx::render_strict(Target::Epub, &Fx::exercise_links());
+        assert!(
+            epub.contains("> Green means you did it. The answer is step 003."),
+            "{epub}"
+        );
+        assert!(!html.contains("the next step") && !epub.contains("the next step"));
+    }
+
+    #[test]
+    fn render__hidden_solution_leaves_no_code_on_any_target() {
+        for target in [Target::Html, Target::Epub, Target::Pdf] {
+            let out = Fx::render_strict(target, &Fx::exercise_links());
+            assert!(!out.contains("SECRET_HALVE"), "{target:?}: {out}");
+            assert!(
+                !out.contains("git checkout step-005-halve-done"),
+                "{target:?}: {out}"
+            );
+            assert!(out.contains("After the hidden step."), "{target:?}: {out}");
+        }
+        // The revealed solution still folds; the hidden one has no fold to open.
+        let html = Fx::render_strict(Target::Html, &Fx::exercise_links());
+        assert_eq!(
+            html.matches("<details class=\"step-answer\">").count(),
+            1,
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn render__hidden_solution_keeps_its_anchor() {
+        let html = Fx::render_strict(Target::Html, &Fx::exercise_links());
+        assert!(html.contains("id=\"step-halve-done\""), "{html}");
+        let pdf = Fx::render_strict(Target::Pdf, &Fx::exercise_links());
+        assert!(pdf.contains("#step-halve-done"), "{pdf}");
+    }
+
+    #[test]
+    fn render__hidden_solution_box_prints_tag_browse_and_diff() {
+        let html = Fx::render_strict(Target::Html, &Fx::exercise_links());
+        assert!(
+            html.contains("git diff step-004-halve step-005-halve-done   # one solution"),
+            "{html}"
+        );
+        assert!(
+        html.contains(
+            "One solution is tagged `step-005-halve-done` · [browse](https://x.invalid/tree/step-005-halve-done)"
+        ),
+        "{html}"
+    );
+        let bare = Fx::render_strict(Target::Html, &Fx::no_links());
+        assert!(
+            bare.contains("One solution is tagged `step-005-halve-done`."),
+            "{bare}"
+        );
+        assert!(!bare.contains("git diff"), "{bare}");
     }
 }

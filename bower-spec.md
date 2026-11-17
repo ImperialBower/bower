@@ -134,6 +134,9 @@ Full key set:
 | `include` | no | — | Pull block content from the block library instead of inline (see § 14.3) |
 | `notebook` | no | — | `play`: a live notebook cell, not repo content (see § 15) |
 | `exercise` | no | — | A "your turn" task on this step. Alone, with no tree keys, it is a block-form exercise whose fence is the detail. See `docs/superpowers/specs/2026-09-06-exercises-design.md` |
+| `tests` | with `exercise` | — | Comma-separated libtest names the reader turns green. The step must be `test_fail`; exactly these tests fail there, and each runs and passes at the solution. A name matches a full path or any `::`-suffix of one. See `docs/EPIC-13_Exercises.md` |
+| `solution` | with `exercise` | the next step on the line | The step that answers the exercise. It must descend from the exercise and be `pass` |
+| `reveal` | with `exercise` | `fold` | `fold` \| `never`. `never`: the solution is tagged and verified but appears on no page; the box names its tag |
 | `output` | no | — | `check` \| `verify` \| `run`: the fence holds what that command printed at the bound step, normalized — for `run`, the program named by `run="…"`. `bower verify` compares; `bower verify --record` writes. A `[...]` line elides. See `docs/EPIC-11_Diagnostics.md` and `docs/superpowers/specs/2026-10-12-run-output-design.md` |
 | `run` | with `output="run"` | — | The command whose output an `output="run"` fence records, e.g. `cargo run -q --example deal`. Whitespace-split, no shell. Only valid on an `output="run"` block |
 | `branch` | no | — | This step lives on that branch, not on main. See `docs/EPIC-09_Branches.md` |
@@ -388,6 +391,7 @@ step's `expect`:
 | `pass` (default) | Build and tests succeed at this tree state |
 | `compile_fail` | `cargo check` **fails**. An `output="check"` block, if the book has one, must match what it printed (EPIC-11) |
 | `test_fail` | Build succeeds, tests **fail**. An `output="verify"` block, if present, records which test and how (EPIC-11) |
+| `test_fail` with `exercise` and `tests=` | As above, and the failed tests are **exactly** the named ones, each of which ran. At the solution each named test ran and passed. Read from libtest's `test … ok\|FAILED` lines; output with none is `Broken` (EPIC-13) |
 | `none` | Step is skipped (prose-only steps, mid-refactor states) |
 
 This is the load-bearing feature for *Rust for Failures*: the book's controlled
