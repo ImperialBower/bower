@@ -2,41 +2,35 @@
 
 ## Summary
 
-- **Builds:** a playable poker table inside the HTML edition of *Rust for
-  Failures*: the reader presses **Deal** in the prelude and plays a hand of
-  No-Limit Hold'em against pkcore's bots, in the page, with nothing installed
-  and no other site involved. The epub and the PDF show a picture of the same
-  table and the address of the live one.
-- **Why:** the prelude already *tells* the reader about the table
-  (`books/rust4failures/src/prelude/ch00a-introduction.md:111`,
-  `ch00c-why_rust.md:88`) and sends them to `imperialbower.github.io` to try
-  it. The book is about building that engine; the reader should be able to
-  play what they will build without leaving the chapter. A link is a promise;
-  a table in the page is proof.
-- **Shape:** three pieces in three repos. pkarena0-web grows an *embed build*,
-  `pk-table.js` + its wasm + one stylesheet, mounted as a `<pk-table>` custom
-  element with no fonts, no top bar, no log, no audio, pinned by tag and
-  released as a tarball. The book vendors that build under `src/play/pkarena/`
-  with a lock of its tag and digests, places an ordinary `![…](play/table.png)`
-  in the prelude, and a `theme/table.js` upgrades the picture to the live table
-  in HTML only, the M3 move from EPIC-18 ("the image is the figure; the script
-  only adds to it"). bower itself changes in one place: `site_fingerprint`
-  learns to hash `theme/**` and `book.toml`, the gap EPIC-18 deferred.
-- **Proves it:** a Playwright run against the rendered book plays one hand to
-  showdown and records that the page fetched nothing off its own origin;
-  `make table-check` is green on a clean tree and red after one byte of the
-  vendored wasm changes; the epub and the PDF carry the picture and the URL;
-  `bower.lock` and every SHA `make build` produces are unchanged.
-- **Status:** Shipped; closed 19 October 2026 at `4ab0259`. Filed 18 October 2026 on
-  `run-output` at `f4024d9`. That day: pkarena0-web `v0.2.0` relicensed
-  (0a); the fingerprint at `547bac1` (Phase 3); the embed upstream as
-  pkarena0-web v0.2.1 (`f90337c`, Phase 1); the pin and its tools at
-  `a863dda` (Phase 2); the mount, the still and the proof at `2ee38da`
-  (Phases 4 and 5). 19 October 2026: the seat plates clipped at the
-  chapter's column width, fixed upstream as pkarena0-web v0.2.2 (a container
-  query, corrigendum 4) and vendored here — the bump is one tag in the lock,
-  one version in the caption, `make table-fetch table-shot`; check, the three
-  Playwright tests and `make failures` green, `bower.lock` unchanged.
+- **Builds:** a playable poker table in the HTML edition of *Rust for
+  Failures*: the reader presses **Deal** in the prelude and plays No-Limit
+  Hold'em against pkcore's bots. The epub and the PDF show a picture and the
+  live address.
+- **Why:** the prelude told the reader about the table and sent them to
+  another site to try it.
+- **Shape:** pkarena0-web ships an embed build, `<pk-table>`; the book vendors
+  it under a lock of its tag and digests; a theme script upgrades a plain
+  image in HTML only. bower changes in one place: `site_fingerprint` hashes
+  `theme/**` and `book.toml`.
+- **Proves it:** a Playwright run plays a hand to showdown with no request off
+  the page's origin, and `make table-check` goes red when one byte of the
+  vendored wasm changes.
+- **Status:** Shipped 19 October 2026 at `4ab0259`. **Superseded** 25 October
+  2026 by EPIC-20 and EPIC-21; only the fingerprint change is still in the
+  tree.
+
+---
+
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+**None. Closed and superseded.**
+
+- `<pk-table>`, `play/`, `table.png`, `theme/table.*` and `make table-*` are
+  gone.
+- For the table as it is now, read [EPIC-20](EPIC-20_Bowery.md) and
+  [EPIC-21](EPIC-21_Bowery_Block.md).
 
 ---
 
@@ -156,7 +150,18 @@ sees it, and `bower.lock` cannot move. The word "play" is already taken by
 | Phase 4 — the mount: `theme/table.js`, `theme/table.css`, the picture, the prelude edit | *Rust for Failures* | **Complete** — `2ee38da`, 18 October 2026; still retaken at v0.2.2 on 19 October 2026 (1500×1248, every plate inside the frame); `make failures` green, `bower.lock` unchanged |
 | Phase 5 — the proof: Playwright hand to showdown, off-origin request count zero, paper check | bower repo | **Complete** — `2ee38da`, 18 October 2026: `make table-e2e` 3 passed (served, script off, `file://`); epub packs the still, PDF page 8 shows it at 238 ppi; § Measured filled. Green again at v0.2.2, 19 October 2026 |
 | Phase 6 — license carriage, docs, backlog | all three | **Complete** — 6a at `2ee38da`; 6b 19 October 2026 with the v0.2.2 bump (this table, `BACKLOG.md` § Recently completed) |
-| Superseded | bower repo (book side) | **Superseded by EPIC-20/21**, 25 October 2026 (EPIC-21 branch, commit pending): `<pk-table>`, `play/`, `table.png`, `theme/table.*` and `make table-*` are gone; *Rust for Failures* now carries ```` ```bowery ```` blocks. Phase 3 (`site_fingerprint` over `theme/**` and `book.toml`) stays. |
+| Superseded | bower repo (book side) | **Superseded by EPIC-20/21**, 25 October 2026 (EPIC-21, PR #20, `278d962`): `<pk-table>`, `play/`, `table.png`, `theme/table.*` and `make table-*` are gone; *Rust for Failures* now carries ```` ```bowery ```` blocks. Phase 3 (`site_fingerprint` over `theme/**` and `book.toml`) stays. |
+
+**History.** Shipped; closed 19 October 2026 at `4ab0259`. Filed 18 October
+2026 on `run-output` at `f4024d9`. That day: pkarena0-web `v0.2.0` relicensed
+(0a); the fingerprint at `547bac1` (Phase 3); the embed upstream as
+pkarena0-web v0.2.1 (`f90337c`, Phase 1); the pin and its tools at `a863dda`
+(Phase 2); the mount, the still and the proof at `2ee38da` (Phases 4 and 5).
+19 October 2026: the seat plates clipped at the chapter's column width, fixed
+upstream as pkarena0-web v0.2.2 (a container query, corrigendum 4) and
+vendored here — the bump is one tag in the lock, one version in the caption,
+`make table-fetch table-shot`; check, the three Playwright tests and `make
+failures` green, `bower.lock` unchanged.
 
 ---
 

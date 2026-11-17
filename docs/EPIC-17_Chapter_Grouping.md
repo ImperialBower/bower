@@ -11,8 +11,18 @@
   renderers write one divider file per part.
 - **Proves it:** the sample book gains three parts, its epub `nav.xhtml` lists
   all three, and every SHA `make build` produces is unchanged.
-- **Status:** Built 19 September 2026 on `epic-17-parts`, every phase done,
-  awaiting its PR. Filed and rewritten the same day; see the footer.
+- **Status:** Shipped 19 September 2026, merged as PR #12 (`4d3a78c`).
+
+---
+
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+**None. Closed.**
+
+- Open questions 2 (two levels of grouping), 3 (part tags) and 5 (the PDF's
+  part page) wait for a book that asks.
 
 ---
 

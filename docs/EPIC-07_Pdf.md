@@ -14,6 +14,18 @@
 
 ---
 
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+**None. Closed.**
+
+- Still open, and recorded only in this file (§ Still open after this EPIC): a
+  long URL wraps mid-URL inside a code block, and `TypstRenderer` has no
+  tests.
+
+---
+
 ## Context
 
 EPIC-06 shipped `bower publish` with two targets. `Target`

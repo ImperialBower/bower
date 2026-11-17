@@ -15,6 +15,29 @@
 
 ---
 
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+Seventh in the build order ([`BACKLOG.md`](../BACKLOG.md) § Order and seams).
+**Blocked on EPIC-26 and EPIC-27**, so that an edition pins its recordings
+with its text.
+
+1. **Wait for EPIC-26 and EPIC-27 to merge.**
+2. **Decide seam S2** (§ Alignment, open). A frozen epub or PDF links to a
+   living page for its "listen" line. Scope the link to an edition URL, or to
+   EPIC-27's content-addressed key.
+3. **Phase 0.** If EPIC-26 has moved `digest` into the kernel, item 0a is a
+   reuse (seam S1).
+4. **Phases 1–5.** Cut, receipt and status; edition tags; the frozen release;
+   frozen render and errata; the sample book cut at `0.1.0`.
+
+Open questions: eight, none decided. Question 5 (`Generated-By` makes every
+cut edition `Unreproducible` at each bower release) touches every edition, so
+settle it before the sample book is cut.
+
+---
+
 ## Context
 
 A book has one version today, and it is a label. `[book] version` is a free

@@ -4,16 +4,24 @@
 
 - **Builds:** an `output="check|verify"` directive whose fence holds what the
   compiler printed, checked by `bower verify` and written by `--record`.
-- **Why:** `verify` proves *that* a step fails but never *what it said*, so the
-  diagnostics the book quotes are hand-pasted and unchecked.
-- **Shape:** a pure `capture` module normalizes, diffs with `[...]` elision, and
-  rewrites fences; the edge keeps both streams in one pipe and pins the step's
-  toolchain.
-- **Proves it:** `reports_a_drifted_diagnostic_as_broken`: change one character
-  of a recorded E0308 and `verify` exits non-zero.
+- **Why:** `verify` proves *that* a step fails but never *what it said*, so
+  the diagnostics the book quotes are hand-pasted and unchecked.
+- **Shape:** a pure `capture` module normalizes, diffs with `[...]` elision,
+  and rewrites fences; the edge keeps both streams in one pipe and pins the
+  step's toolchain.
+- **Proves it:** `reports_a_drifted_diagnostic_as_broken`: change one
+  character of a recorded E0308 and `verify` exits non-zero.
 - **Status:** Shipped 12 September 2026, merged as PR #5 (`d8f24a4`).
-  Phase 0a and 0b landed first (`3a48828`, `a8c0bf1`, 11 to 12 September
-  2026) on `feat/diagnostics`.
+
+---
+
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+**None. Closed.**
+
+- Open question 7 (non-Rust books) waits until a second language exists.
 
 ---
 
@@ -79,6 +87,10 @@ verifies, and renders exactly as before.
 | Render: caption line and error-code link, all three targets | **Done** |
 | Books: the two hand-pasted outputs replaced; sample-book golden | **Done** |
 | Docs: spec § 3.2, § 6, § 12 Q3; `.okf`; backlog and debt | **Done** |
+
+**History.** Shipped 12 September 2026, merged as PR #5 (`d8f24a4`). Phase 0a
+and 0b landed first (`3a48828`, `a8c0bf1`, 11 to 12 September 2026) on
+`feat/diagnostics`.
 
 ---
 

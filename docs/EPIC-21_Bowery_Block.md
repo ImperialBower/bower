@@ -2,37 +2,31 @@
 
 ## Summary
 
-- **Builds:** a fenced block a chapter writes as ```` ```bowery ```` holding
-  a YAML table config. bower checks it at build time against pkcore's rules. In
-  the HTML book it becomes a live `<bowery-table>`, and in the epub and PDF a
-  still SVG of the moment the block names. *Rust for Failures* gets two: the
-  prelude's bots table, and "The Hand" in "Why Rust", replayed where the text
-  names Hansen and Negreanu, with the reader able to take Daniel's seat.
-- **Why:** EPIC-19 made the table an image that a theme script upgrades,
-  and declared that bower knows nothing about it (`bower-spec.md:887-890`).
-  That was right for one opaque app. It is wrong for a control whose whole
-  value is its config. A wrong config, like the one pkcore shipped for this
-  very hand (pkcore DEFECT_040), would reach readers unchecked, and every
-  still is a hand-run Playwright screenshot (`make table-shot`).
-- **Shape:** the kernel still never sees the block: a fence with no
-  directive is ordinary content (`bower-core/src/block.rs:108-111`), and that
-  stays true. The `bower` crate gains a `tables` module behind a default-on
-  feature. It links the `bowery` rlib (EPIC-20), checks every block before
-  rendering, inlines the `hand:` file, and hands `render::chapter` a ready
-  replacement per block per target. Bower injects the element and its script;
-  the book vendors the bowery release the way it vendored pkarena0-web's.
-- **Proves it:** `bower verify` fails, with the chapter, the line and pkcore's
-  finding, when the_hand.yaml from before DEFECT_040 is dropped into the
-  chapter; and passes with the fixed one. `make failures` renders both tables
-  in HTML, epub and PDF. Playwright plays both in the rendered book. EPIC-19's
-  `play/` tooling, `table.png`, `theme/table.*` and four Make targets are gone.
-  `bower.lock` and every step SHA are unchanged.
-- **Status:** Built 25 October 2026 against bowery `v0.3.0` (§ Status,
-  § Built). Filed 19 October 2026 on `main` at `c872f7a`. No longer
-  blocked on EPIC-20: bowery shipped `v0.1.0` (22 October) and `v0.2.0`
-  (24 October). Aligned on 25 October 2026 with bowery `0.3.0` (renamed API,
-  pkcore 0.20.0 dead cards), released the same day (crates.io, npm, GitHub).
-  See § What bowery is now.
+- **Builds:** a ```` ```bowery ```` fenced block holding a YAML table config.
+  bower checks it at build time. HTML gets a live `<bowery-table>`; the epub
+  and PDF get a still SVG.
+- **Why:** EPIC-19's table was an opaque image, so a wrong hand config (pkcore
+  DEFECT_040) would reach readers unchecked, and every still was a hand-run
+  screenshot.
+- **Shape:** a `tables` module in the `bower` crate, behind a default-on
+  feature. It links the `bowery` rlib, checks every block, and hands
+  `render::chapter` a replacement per target. The kernel never sees the block.
+- **Proves it:** `bower verify` fails on the pre-DEFECT_040 hand file, naming
+  chapter and line, and passes on the fixed one. Playwright plays both tables
+  in the rendered book.
+- **Status:** Shipped 25 October 2026 against bowery `v0.3.0`, merged as PR
+  #20 (`278d962`).
+
+---
+
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+**None. Closed.**
+
+- This EPIC removed EPIC-19's `play/` tooling, `table.png`, `theme/table.*`
+  and four Make targets.
 
 ---
 
@@ -186,6 +180,13 @@ names and shapes used below in these ways (bowery `CHANGELOG.md`
   its own (file-relative YAML errors, no text inlining); `Tables` is a type
   with associated functions, not free functions; `build` checks tables too
   (Scope 3); odds are drawn on paper when the page opens with them.
+
+**History.** Built 25 October 2026 against bowery `v0.3.0` (§ Status, §
+Built). Filed 19 October 2026 on `main` at `c872f7a`. No longer blocked on
+EPIC-20: bowery shipped `v0.1.0` (22 October) and `v0.2.0` (24 October).
+Aligned on 25 October 2026 with bowery `0.3.0` (renamed API, pkcore 0.20.0
+dead cards), released the same day (crates.io, npm, GitHub). See § What bowery
+is now.
 
 ---
 

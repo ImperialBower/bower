@@ -2,17 +2,37 @@
 
 ## Summary
 
-- **Builds:** `bower-voice`, a second kernel, plus `voices.toml`, `bower script`
-  and `bower voices`: the narrator's script, cast, and breakdown derived from
-  cues in the manuscript.
+- **Builds:** `bower-voice`, a second kernel, plus `voices.toml`, `bower
+  script` and `bower voices`: the narrator's script, cast, and breakdown
+  derived from cues in the manuscript.
 - **Why:** an audiobook's working documents are kept by hand beside the book
   and go stale silently, the drift Bower already removed for code.
 - **Shape:** a `<!-- voice … -->` comment directs the next paragraph or span;
   `script()`, `breakdown()`, and `fit()` are pure folds over a `Palette`.
-- **Proves it:** the spike's 41 tests, and `cargo tree -p bower-voice` printing
-  exactly two lines.
-- **Status:** Phase 0 spike complete at `docs/spikes/bower-voice-spike/`;
-  Phases 1 to 5 not started, filed 10 September 2026.
+- **Proves it:** the spike's 41 tests, and `cargo tree -p bower-voice`
+  printing exactly two lines.
+- **Status:** Phase 0 (the spike) is complete at
+  `docs/spikes/bower-voice-spike/`. Phases 1 to 5 are not started. Filed 10
+  September 2026. Not scheduled.
+
+---
+
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+Not scheduled: it is in [`BACKLOG.md`](../BACKLOG.md) § Next up, but not in §
+Order and seams.
+
+1. **Decide when.** Give it a place in the build order, or leave it parked.
+2. **Phase 1 (items 1a–1e).** Move the spike into a `bower-voice/` workspace
+   crate, share `key_values` from `bower-core/src/directive.rs`, and add the
+   two-line `cargo tree -p bower-voice` check to `make purity`.
+3. **Phases 2–4, in order.** The testkit corpus; then `voices.toml`, `bower
+   script` and `bower voices`; then the narrator's script as a render target.
+   Phase 5 is design only.
+
+Open questions 1–5 each have a leaning, and none blocks Phase 1.
 
 ---
 

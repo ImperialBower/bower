@@ -2,38 +2,33 @@
 
 ## Summary
 
-- **Builds:** `bowery`, a small library that puts a poker table in any web
-  page as `<bowery-table>`: a strict replay of a recorded hand, an
-  interactive replay where the reader takes over any seat at any moment, or a
-  table against pkcore's bots. Seats, names, stacks, blinds, ante, button,
-  deck, view and layout all come from a YAML config in the page. Many tables
-  can sit on one page. Black on white, about 680 px wide, with three layouts:
-  ring, spotlight and ledger.
-- **Why:** the EPIC-19 table works, but it cannot be told anything. It is
-  pkarena0-web's whole app, trimmed. It always deals a fresh 9-handed game, it
-  holds one game per wasm instance in `thread_local!` singletons, and its
-  end-of-hand flow loses the showdown. Every change to it is an upstream
-  release, a tag, a tarball and a re-vendor. The book wants Hansen–Negreanu on
-  the page where it names them, from Daniel's seat, and that has to be a
-  markdown edit.
-- **Shape:** one Rust crate, `bowery`, built two ways from one source. As an
-  **rlib** it is the kernel: config, check (pkcore's `validate`), a `Game` per
-  table, a pure `Frame` of what is on screen, and `draw::svg(frame, layout)`.
-  As a **cdylib** behind a `wasm` feature it adds one exported struct per table
-  and a 300-line custom element. The browser and the printed book draw the
-  same SVG from the same function.
-- **Proves it:** the eight defects found in EPIC-19's table each become a
-  Playwright test against a scripted hand, and all eight pass. A proptest
-  asserts that no two boxes in any layout overlap, for every seat count from 2
-  to 10 and every widest stack. A page with three tables runs three
-  independent games. `bower` links the same crate version and draws the
-  epub/PDF still with it (EPIC-21).
-- **Status:** Shipped — bowery v0.1.0 on 22 October 2026 (crates.io,
-  npm `@imperialbower/bowery` with provenance, GitHub release tarball).
-  Phases 0–6 complete. Filed 19 October 2026 on `main` at `c872f7a`, from a
-  design conversation the same day. Since then: `v0.2.0` (odds, 24 October)
-  and `v0.3.0` (dead cards, the API as methods, 25 October), which bower
-  links through EPIC-21. See § Implementation corrigendum.
+- **Builds:** `bowery`, a library that puts a poker table in a web page as
+  `<bowery-table>`: a replay of a recorded hand, a replay the reader can take
+  over, or a game against pkcore's bots. A YAML config in the page sets all of
+  it.
+- **Why:** EPIC-19's table could not be configured. It always dealt a fresh
+  9-handed game, held one game per page, and every change to it needed an
+  upstream release.
+- **Shape:** one Rust crate built two ways. As an rlib it is the kernel:
+  config, check, `Game`, `Frame`, `draw::svg`. As a wasm cdylib it adds the
+  custom element. The browser and the printed book draw the same SVG.
+- **Proves it:** the eight defects found in EPIC-19's table are Playwright
+  tests; a proptest shows no two boxes overlap for 2 to 10 seats; three tables
+  on one page run three games.
+- **Status:** Shipped as bowery `v0.1.0`, 22 October 2026 (crates.io, npm,
+  GitHub). bowery is now at `v0.3.0` (25 October 2026).
+
+---
+
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+**None in this repo. Closed.**
+
+- bowery lives in its own repo. Further work is tracked there, in
+  `docs/EPIC-110_Bowery.md`.
+- bower links bowery through [EPIC-21](EPIC-21_Bowery_Block.md).
 
 ---
 
@@ -205,6 +200,13 @@ the glue is `bowery_wasm.js` and `bowery_wasm_bg.wasm`, since the element is
 record are settled by rebuilding them as hand histories for pkcore's cursor,
 which needed pkcore 0.17.3 (DEFECT_041: a replayed table now logs the
 streets it lays).
+
+**History.** Shipped — bowery v0.1.0 on 22 October 2026 (crates.io, npm
+`@imperialbower/bowery` with provenance, GitHub release tarball). Phases 0–6
+complete. Filed 19 October 2026 on `main` at `c872f7a`, from a design
+conversation the same day. Since then: `v0.2.0` (odds, 24 October) and
+`v0.3.0` (dead cards, the API as methods, 25 October), which bower links
+through EPIC-21. See § Implementation corrigendum.
 
 ---
 

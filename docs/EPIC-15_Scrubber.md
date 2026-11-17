@@ -11,8 +11,33 @@
   blobs, per-step changes, blame as a fold); the widget only draws what the
   kernel computed.
 - **Proves it:** a reconstruction property replays the payload back to every
-  `PlannedStep::tree`; a slow-lane golden checks every footer's data attributes.
+  `PlannedStep::tree`; a slow-lane golden checks every footer's data
+  attributes.
 - **Status:** Planned, filed 10 September 2026, nothing built.
+
+---
+
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+Eighth in the build order ([`BACKLOG.md`](../BACKLOG.md) § Order and seams).
+EPIC-12 has shipped. **Blocked on EPIC-13**: the scrubber must respect
+`reveal="never"`.
+
+1. **Wait for EPIC-13 to merge.**
+2. **Correct this document first** (seam S3, § Alignment). § Context still
+   says this is the project's first JavaScript, and Decision 7 and § Key Files
+   plan `bower/assets/scrubber.js`. Make it `bower/src/scrubber.js`, embedded
+   with `include_str!` as `repl.js` is (`bower/src/repl.rs:31`).
+3. **Phase 0.** Write `diff::lines`. Item 0b is now a reuse: `FileBiography`
+   shipped with EPIC-12.
+4. **Phases 1–7.** The timeline; the payload; render hooks; the widget;
+   diff-reading mode; branches; the sample book and docs.
+
+Open questions: six, none decided. Question 2 (scaffolding content) said to
+answer EPIC-12's question 6 at the same time; EPIC-12 chose silence on 16
+November 2026.
 
 ---
 

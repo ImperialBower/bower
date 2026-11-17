@@ -2,35 +2,42 @@
 
 ## Summary
 
-- **Builds:** a gallery, in the sample book, of seven ways to put SageMath
-  into a bower book — from hand-typed formulas, through a Sage cell whose
-  printed result `bower verify` checks and `--record` writes, to a cell the
-  reader can edit on the page — each rendered to HTML, epub and PDF and
-  scored on one card.
-- **Why:** a bower book's code is checked against a real compiler, but every
-  number in its prose is typed by hand. The probabilities essay
-  (`docs/2_Probabilities_1_Table.md`) carries 990, 1,712,304 and ±0.6 points
-  with nothing behind them. The poker books will carry hundreds of such
-  numbers. "Controlled failing" for code should have a sibling for
-  mathematics: a claim on the page that the build recomputes, and that fails
-  the build when it stops being true.
-- **Shape:** the kernel never sees a Sage cell. A ```` ```sage ```` fence with
-  no directive is ordinary content to `bower-core` (`block.rs:107-111`), as
-  EPIC-21's ```` ```bowery ```` fence is. The `bower` crate gains a `sage`
-  module behind a default-on feature: it finds each cell and its
-  ```` ```sage-out ```` result fence, runs the chapter's cells in one Sage
-  process, judges the recording with the `[...]` elision `output="run"`
-  already uses (`bower-core/src/capture.rs:195`), and hands `render::chapter`
-  a replacement per fence per target. A result can be text, LaTeX that the
-  page typesets, or a file under `src/figures/sage/` that is the figure.
-- **Proves it:** an "Appendix: the arithmetic" in `hello-playbook` computes
-  the short-SHA collision bound, the poker counts from the essay, and the
-  Monte Carlo error curve, three ways each. Change a recorded number and
-  `bower verify` fails naming the chapter and line; `--record` puts it back.
-  `bower.lock` and every step SHA are unchanged. `make sage-check` is green on
-  a path-filtered CI lane that has Sage installed.
-- **Status:** Planned. Filed 25 October 2026 on `main` at `544dca3`. Nothing
-  built. Sage is not installed on the authoring machine.
+- **Builds:** a gallery in `hello-playbook` of seven ways to put SageMath in a
+  bower book, from hand-typed formulas to a cell the reader can edit. Each is
+  rendered to HTML, epub and PDF and scored on one card.
+- **Why:** a book's code is checked by a real compiler, but every number in
+  its prose is typed by hand. A computed claim should fail the build when it
+  stops being true.
+- **Shape:** a `sage` module in the `bower` crate, behind a default-on
+  feature. It runs a chapter's ```` ```sage ```` cells in one Sage process and
+  judges each ```` ```sage-out ```` recording with the `[...]` elision that
+  `output="run"` uses. The kernel never sees a cell.
+- **Proves it:** an "Appendix: the arithmetic" computes three results, three
+  ways each. Change a recorded number and `bower verify` fails, naming chapter
+  and line; `--record` puts it back.
+- **Status:** Planned, filed 25 October 2026 at `544dca3`. Nothing built. Sage
+  is not installed on the authoring machine. Not scheduled.
+
+---
+
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+Not scheduled: it is in [`BACKLOG.md`](../BACKLOG.md) § Next up, but not in §
+Order and seams.
+
+1. **Install Sage (item 0a).** Everything else waits on it. Try conda-forge
+   `sage` 10.9, then `passagemath-standard` in a venv, then the
+   `sagemath/sagemath` image. Record the one that works in
+   `docs/spikes/sage/INSTALL.md`.
+2. **The rest of Phase 0 (items 0b–0f).** `bin/check-dependencies`,
+   `sage.yml`, `make sage-check` and `make sage-record`.
+3. **Phases 1–7** measure one method each. **Phase 8** fills the scorecard and
+   makes the call.
+
+Open questions 1–7 are answered by measuring, each in the phase it names. None
+needs a decision first. Question 8 is for the Sage EPIC proper.
 
 ---
 

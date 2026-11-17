@@ -3,22 +3,41 @@
 ## Summary
 
 - **Builds:** a `MediaHost` beside `Forge`, a generated `media.lock`, and a
-  `[media]` table in `bower.toml`. `bower push` uploads a book's recordings
-  to a store and the page plays them from there. `bower status` reports a
-  recording that changed, is missing, or was never pushed.
-- **Why:** EPIC-26 lets a recording travel with the site, which is right for
-  a preview and wrong for a narrated book. Hours of audio do not belong in a
-  git branch, and a site cannot be gated later if its media is baked in.
+  `[media]` table in `bower.toml`. `bower push` uploads a book's recordings to
+  a store. `bower status` reports a recording that changed, is missing, or was
+  never pushed.
+- **Why:** hours of audio do not belong in a git branch, and a site cannot be
+  gated later if its media is baked in.
 - **Shape:** files are stored under content-addressed keys and never
-  overwritten. The page names a file by key and a single `base` turns the
-  key into a URL. That one indirection is the seam for access control.
-- **Proves it:** `hello-playbook`'s narration is served from a store, the
-  `gh-pages` branch carries no audio, a second push uploads nothing, and the
-  whole path is tested end to end against a directory store with no network.
+  overwritten. The page names a file by key, and one `base` turns the key into
+  a URL. That indirection is the seam for access control.
+- **Proves it:** `hello-playbook`'s narration plays from a store, `gh-pages`
+  carries no audio, and a second push uploads nothing. All of it is tested
+  against a directory store with no network.
 - **Status:** Planned, filed 10 November 2026. Nothing built.
 
 Second of three, after [EPIC-26](EPIC-26_Section_Media.md) and before
 [EPIC-28](EPIC-28_Book_Home.md).
+
+---
+
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+Sixth in the build order ([`BACKLOG.md`](../BACKLOG.md) § Order and seams).
+**Blocked on EPIC-26** (item 0a).
+
+1. **Wait for EPIC-26 to merge.**
+2. **Decide open question 1, the network CLI.** Item 0b needs it. The lean is
+   one tool that speaks to many object stores.
+3. **Spike open question 2 before Phase 2.** Does a forge release stream and
+   seek well enough to be a media host?
+4. **Phases 1–4.** Keys and `media.lock`; the hosts; push and render; the
+   sample book and docs.
+
+Access control is deferred (§ Deferred: gating). Open questions 3–6 are
+undecided and block nothing.
 
 ---
 

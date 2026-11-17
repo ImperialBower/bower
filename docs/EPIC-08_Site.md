@@ -16,6 +16,19 @@
 
 ---
 
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+**None. Closed.**
+
+- Left out by choice: `status` checks the local render, not the remote site,
+  because it makes no network call (§ Still open after this EPIC).
+- § Still open after this EPIC was written when the EPIC shipped. The live
+  list is [`BACKLOG.md`](../BACKLOG.md) § Known gaps.
+
+---
+
 ## Context
 
 Seven EPICs shipped, and on 2 September 2026 the whole chain ran for real:

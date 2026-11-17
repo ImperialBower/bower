@@ -2,16 +2,41 @@
 
 ## Summary
 
-- **Builds:** `tests=`, `solution=`, and `reveal="never"` on an exercise, so it
-  names the tests the reader turns green and can hide its answer.
-- **Why:** any failing test passes as the exercise, a solution that deletes the
-  test passes as a solution, and the answer is always printed in full.
+- **Builds:** `tests=`, `solution=`, and `reveal="never"` on an exercise, so
+  it names the tests the reader turns green and can hide its answer.
+- **Why:** any failing test passes as the exercise, a solution that deletes
+  the test passes as a solution, and the answer is always printed in full.
 - **Shape:** `Exercise` gains `tests`, `named`, `Reveal`; `PlannedStep` gains
   `solves`; `verify` gains `Outcome::stdout` and a pure `named_tests_verdict`.
 - **Proves it:** the sample step is upheld only because its one named test
   failed, and a copy with a second failing test is `Broken`.
-- **Status:** Planned; the base exercises shipped in PR #4 (`fdcd09b`,
-  6 September 2026), this EPIC's work unstarted.
+- **Status:** In progress, 17 November 2026. The kernel, the testkit and
+  `bower/src/verify.rs` are modified in the working tree, uncommitted; the
+  Status table below does not show it yet. The base exercises shipped in PR #4
+  (`fdcd09b`, 6 September 2026).
+
+---
+
+## Actions
+
+*Checked 17 November 2026 at `b6d9c2b`.*
+
+Third in the build order ([`BACKLOG.md`](../BACKLOG.md) § Order and seams). It
+blocks EPIC-14, and its `reveal="never"` binds EPIC-15.
+
+1. **Finish and commit Phase 0 (kernel) and Phase 1 (testkit).** Both are
+   under way. Gate: `cargo test -p bower-core && make purity`.
+2. **Phase 2, verification.** `Outcome::stdout`, `libtest_results`, and the
+   named-tests verdict.
+3. **Phases 3–5.** Replay trailers and `STEPS.md`; the render (tests line,
+   `reveal="never"` on every target); `tests=` on `hello-playbook` ch04 and
+   one hidden solution.
+4. **Flip the Status rows and tick the boxes** as each phase lands.
+
+Decide on the way: open question 1 (macro-generated test names) bears on item
+0d's `defines_fn` check, question 2 (runners other than libtest) on Phase 2,
+and question 3 (solutions in print) on Phase 4. Questions 4–6 wait for a
+chapter that asks.
 
 ---
 
