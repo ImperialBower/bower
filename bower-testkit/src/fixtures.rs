@@ -57,6 +57,8 @@ pub const HELLO_PLAYBOOK_TAGS: &[&str] = &[
     "step-028-repl-wasm",
     "step-029-long-names",
     "step-030-long-names-reply",
+    "step-031-yell",
+    "step-032-yell-done",
 ];
 
 /// Every path the book's main line leaves behind. The generated repository
@@ -76,6 +78,7 @@ pub const HELLO_PLAYBOOK_FINAL_PATHS: &[&str] = &[
     "src/lib.rs",
     "src/main.rs",
     "src/session.rs",
+    "tests/yell.rs",
 ];
 
 /// The branch saga (EPIC-09): the spike's six steps as a chapter. One branch
@@ -552,6 +555,32 @@ impl Fixture {
         )
     }
 
+    /// Strict exercises (EPIC-13): one names its test and is answered by the
+    /// next step; one names a distant solution and hides it.
+    #[must_use]
+    pub fn exercise_solutions() -> Fixture {
+        Fixture::new(
+            "exercise_solutions",
+            BookSource::from_chapters(vec![Self::chapter(
+                "ch08-solutions.md",
+                concat!(
+                    "# Your turn, strictly\n\n",
+                    "<!-- bower repo=\"failers\" file=\"src/lib.rs\" step=\"wrong\" expect=\"test_fail\" exercise=\"Make double right\" tests=\"doubles_two\" -->\n",
+                    "```rust\npub fn double(x: u32) -> u32 { x + 1 }\n#[cfg(test)]\nmod tests {\n    use super::*;\n    #[test]\n    fn doubles_two() { assert_eq!(double(2), 4); }\n}\n```\n\n",
+                    "<!-- bower repo=\"failers\" file=\"src/lib.rs\" op=\"replace\" step=\"right\" -->\n",
+                    "```rust\npub fn double(x: u32) -> u32 { x * 2 }\n#[cfg(test)]\nmod tests {\n    use super::*;\n    #[test]\n    fn doubles_two() { assert_eq!(double(2), 4); }\n}\n```\n\n",
+                    "<!-- bower repo=\"failers\" file=\"tests/half.rs\" step=\"halve\" expect=\"test_fail\" exercise=\"Write halve\" tests=\"halves_four\" solution=\"halve-done\" reveal=\"never\" -->\n",
+                    "```rust\n#[test]\nfn halves_four() { assert_eq!(failers::halve(4), 2); }\n```\n\n",
+                    "<!-- bower repo=\"failers\" file=\"NOTES.md\" step=\"aside\" -->\n",
+                    "```markdown\nA step between the exercise and its solution.\n```\n\n",
+                    "<!-- bower repo=\"failers\" file=\"src/lib.rs\" op=\"append\" step=\"halve-done\" -->\n",
+                    "```rust\npub fn halve(x: u32) -> u32 { x / 2 }\n```\n",
+                ),
+            )]),
+            Self::failers(),
+        )
+    }
+
     /// Every legal `capture × expect` pair, bound both ways: `check` on a green
     /// step and its `verify` reaching back by `step=` from the end of the chapter,
     /// a `run` on the green step, `check` on a `compile_fail` step, and `check`,
@@ -683,6 +712,7 @@ impl Fixture {
             Self::self_hosting_chapter(),
             Self::notebook_play(),
             Self::exercise_forms(),
+            Self::exercise_solutions(),
             Self::captured_outputs(),
             Self::branch_saga(),
             Self::line_textures(),
@@ -868,6 +898,9 @@ impl Fixture {
     /// Errors raised by exercises: binding, duplication, the missing answer, and
     /// the play-cell collision.
     fn broken_exercises() -> Vec<(&'static str, Fixture)> {
+        /// A fence defining test `t`, and a green step after it.
+        const TEST: &str = "```rust\n#[test]\nfn t() {}\n```\n";
+        const FIX: &str = "<!-- bower repo=\"failers\" file=\"a.rs\" op=\"replace\" step=\"fix\" -->\n```rust\n#[test]\nfn t() {}\n```\n";
         vec![
             Self::single(
                 "ExerciseUnbound",
@@ -888,6 +921,50 @@ impl Fixture {
             Self::single(
                 "ExerciseConflictingKeys",
                 "<!-- bower repo=\"failers\" notebook=\"play\" exercise=\"Try\" -->\n```python\nx\n```\n",
+            ),
+            Self::single(
+                "ExerciseKeyWithoutExercise",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" tests=\"t\" -->\n```rust\nx\n```\n",
+            ),
+            Self::single(
+                "ExerciseTestsNeedTestFail",
+                &format!(
+                    "<!-- bower repo=\"failers\" file=\"a.rs\" expect=\"compile_fail\" exercise=\"Try\" tests=\"t\" -->\n{TEST}{FIX}"
+                ),
+            ),
+            Self::single(
+                "ExerciseTestAbsent",
+                &format!(
+                    "<!-- bower repo=\"failers\" file=\"a.rs\" expect=\"test_fail\" exercise=\"Try\" tests=\"ghost\" -->\n{TEST}{FIX}"
+                ),
+            ),
+            Self::single(
+                "SolutionDropsTest",
+                "<!-- bower repo=\"failers\" file=\"a.rs\" expect=\"test_fail\" exercise=\"Try\" tests=\"t\" -->\n```rust\n#[test]\nfn t() {}\n```\n<!-- bower repo=\"failers\" file=\"a.rs\" op=\"replace\" -->\n```rust\nfn gone() {}\n```\n",
+            ),
+            Self::single(
+                "SolutionUnknownStep",
+                &format!(
+                    "<!-- bower repo=\"failers\" file=\"a.rs\" exercise=\"Try\" solution=\"ghost\" -->\n{TEST}{FIX}"
+                ),
+            ),
+            Self::single(
+                "SolutionNotAfterExercise",
+                &format!(
+                    "<!-- bower repo=\"failers\" file=\"z.rs\" step=\"early\" -->\n```rust\nz\n```\n<!-- bower repo=\"failers\" file=\"a.rs\" exercise=\"Try\" solution=\"early\" -->\n{TEST}{FIX}"
+                ),
+            ),
+            Self::single(
+                "SolutionNotGreen",
+                &format!(
+                    "<!-- bower repo=\"failers\" file=\"a.rs\" exercise=\"Try\" solution=\"fix\" -->\n{TEST}<!-- bower repo=\"failers\" file=\"a.rs\" op=\"replace\" step=\"fix\" expect=\"test_fail\" -->\n{TEST}"
+                ),
+            ),
+            Self::single(
+                "SolutionShared",
+                &format!(
+                    "<!-- bower repo=\"failers\" file=\"a.rs\" exercise=\"One\" solution=\"fix\" -->\n{TEST}<!-- bower repo=\"failers\" file=\"b.rs\" exercise=\"Two\" solution=\"fix\" -->\n{TEST}<!-- bower repo=\"failers\" file=\"c.rs\" step=\"fix\" -->\n{TEST}"
+                ),
             ),
         ]
     }

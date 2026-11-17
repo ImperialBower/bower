@@ -8,7 +8,7 @@
 
 use std::fmt::Write as _;
 
-use bower_core::prelude::{BranchSummary, Line, PlannedStep, PullRequest, RepoPlan};
+use bower_core::prelude::{BranchSummary, Line, PlannedStep, PullRequest, RepoPlan, StepId};
 
 /// The tool version, stamped into every commit so a repository says what built
 /// it without anyone having to guess.
@@ -19,14 +19,16 @@ const GENERATOR: &str = concat!("bower v", env!("CARGO_PKG_VERSION"));
 pub struct Trailers;
 
 impl Trailers {
-    /// The full commit message for one step: subject, blank line, trailers.
+    /// The full commit message for one step of `plan`: subject, blank line,
+    /// trailers.
     #[must_use]
     pub fn commit_message(
         step: &PlannedStep,
+        plan: &RepoPlan,
         book_name: &str,
         site: Option<&str>,
-        repo_name: &str,
     ) -> String {
+        let repo_name = &plan.repo.0;
         let anchor = format!("step-{}", step.id.0);
         let mut out = format!(
             "{}\n\nBook-Source: {book_name}/{}#{anchor}\n",
@@ -48,8 +50,46 @@ impl Trailers {
             }
             (Line::Main, None) => {}
         }
+        Self::exercise_trailers(&mut out, step, plan);
         let _ = writeln!(out, "Generated-By: {GENERATOR}");
         out
+    }
+
+    /// The repo-side contract of a strict exercise (EPIC-13 Decision 8): its
+    /// named tests and its solution's tag on the exercise, and the exercise's
+    /// tag on the solution. A plain exercise's commits carry none, so their
+    /// SHAs are what they were before EPIC-13.
+    fn exercise_trailers(out: &mut String, step: &PlannedStep, plan: &RepoPlan) {
+        let tag_of = |id: &StepId| {
+            plan.steps
+                .iter()
+                .find(|s| &s.id == id)
+                .map(PlannedStep::tag)
+        };
+        if let Some(x) = step.exercise.as_ref().filter(|x| x.strict()) {
+            if !x.tests.is_empty() {
+                let _ = writeln!(out, "Bower-Exercise-Tests: {}", x.tests.join(", "));
+            }
+            if let Some(tag) = tag_of(&x.answer) {
+                let _ = writeln!(out, "Bower-Solution: {tag}");
+            }
+        }
+        if let Some(ex) = Self::strict_exercise_solved(step, plan) {
+            let _ = writeln!(out, "Bower-Solves: {}", ex.tag());
+        }
+    }
+
+    /// The step whose strict exercise `step` answers, if any.
+    fn strict_exercise_solved<'p>(
+        step: &PlannedStep,
+        plan: &'p RepoPlan,
+    ) -> Option<&'p PlannedStep> {
+        let id = step.solves.as_ref()?;
+        plan.steps.iter().find(|s| &s.id == id).filter(|s| {
+            s.exercise
+                .as_ref()
+                .is_some_and(|x| x.strict() && x.answer == step.id)
+        })
     }
 
     /// The scaffolding commit's message. It comes from the template directory
@@ -120,6 +160,9 @@ impl Trailers {
             }
             if let Some(x) = &step.exercise {
                 let _ = write!(subject, " · exercise: {}", x.task);
+            }
+            if let Some(ex) = Self::strict_exercise_solved(step, plan) {
+                let _ = write!(subject, " · solves: `{}`", ex.tag());
             }
             let _ = writeln!(
                 out,
@@ -219,6 +262,17 @@ mod trailer_tests {
                 .unwrap()
         }
 
+        /// The testkit's strict-exercise fixture (EPIC-13), planned.
+        fn solutions_plan() -> RepoPlan {
+            let f = bower_testkit::fixtures::Fixture::exercise_solutions();
+            BookPlan::resolve(&f.book, &f.catalog)
+                .unwrap()
+                .repos
+                .into_iter()
+                .next()
+                .unwrap()
+        }
+
         fn step_named(plan: &RepoPlan, id: &str) -> PlannedStep {
             plan.steps.iter().find(|s| s.id.0 == id).unwrap().clone()
         }
@@ -281,9 +335,9 @@ mod trailer_tests {
         let step = Fx::step_named(&plan, "test-that-fails");
         let msg = Trailers::commit_message(
             &step,
+            &plan,
             "hello-playbook",
             Some("https://example.invalid/book/"),
-            "hello-playbook",
         );
 
         assert!(msg.starts_with("test: greet should ignore stray whitespace (failing)\n\n"));
@@ -298,10 +352,75 @@ mod trailer_tests {
     }
 
     #[test]
+    fn trailers__strict_exercise_carries_tests_and_solution() {
+        let plan = Fx::solutions_plan();
+        let msg = |id: &str| Trailers::commit_message(&Fx::step_named(&plan, id), &plan, "b", None);
+        let wrong = msg("wrong");
+        assert!(
+            wrong.contains("Bower-Exercise-Tests: doubles_two\n"),
+            "{wrong}"
+        );
+        assert!(
+            wrong.contains("Bower-Solution: step-002-right\n"),
+            "{wrong}"
+        );
+        let right = msg("right");
+        assert!(right.contains("Bower-Solves: step-001-wrong\n"), "{right}");
+        assert!(!right.contains("Bower-Solution"), "{right}");
+        let halve = msg("halve");
+        assert!(
+            halve.contains("Bower-Solution: step-005-halve-done\n"),
+            "{halve}"
+        );
+        assert!(msg("halve-done").contains("Bower-Solves: step-003-halve\n"));
+        // The trailers sit before the generator line, the last.
+        assert!(
+            wrong.ends_with(&format!("Generated-By: {GENERATOR}\n")),
+            "{wrong}"
+        );
+        let aside = msg("aside");
+        assert!(
+            !aside.contains("Bower-Solves") && !aside.contains("Bower-Solution"),
+            "{aside}"
+        );
+    }
+
+    #[test]
+    fn trailers__plain_exercise_message_is_unchanged() {
+        let f = bower_testkit::fixtures::Fixture::exercise_forms();
+        let plan = BookPlan::resolve(&f.book, &f.catalog)
+            .unwrap()
+            .repos
+            .remove(0);
+        for step in &plan.steps {
+            let msg = Trailers::commit_message(step, &plan, "b", None);
+            for key in ["Bower-Exercise-Tests", "Bower-Solution", "Bower-Solves"] {
+                assert!(!msg.contains(key), "{}: {msg}", step.id);
+            }
+        }
+    }
+
+    #[test]
+    fn steps_md__marks_a_solution_row() {
+        let plan = Fx::solutions_plan();
+        let md = Trailers::steps_md(&plan, "b", None);
+        let row = |tag: &str| md.lines().find(|l| l.contains(tag)).unwrap().to_string();
+        assert!(
+            row("step-002-right").contains(" · solves: `step-001-wrong`"),
+            "{md}"
+        );
+        assert!(
+            row("step-005-halve-done").contains(" · solves: `step-003-halve`"),
+            "{md}"
+        );
+        assert!(!row("step-004-aside").contains("solves"), "{md}");
+    }
+
+    #[test]
     fn trailers__book_url_is_omitted_without_a_site() {
         let plan = Fx::sample_plan();
         let step = Fx::step_named(&plan, "cargo-init");
-        let msg = Trailers::commit_message(&step, "hello-playbook", None, "hello-playbook");
+        let msg = Trailers::commit_message(&step, &plan, "hello-playbook", None);
         assert!(!msg.contains("Book-Url"), "{msg}");
         assert!(msg.contains("Book-Source:"), "{msg}");
     }
@@ -345,7 +464,7 @@ mod trailer_tests {
         let md = Trailers::steps_md(&plan, "hello-playbook", Some("https://example.invalid"));
         assert_eq!(
             md.matches("| step-").count() + md.matches("| `step-").count(),
-            30
+            32
         );
         assert!(md.contains("`step-011-test-that-fails`"));
         assert!(md.contains("test_fail"));

@@ -8,7 +8,7 @@ use crate::backmatter::IndexPlacement;
 use crate::block::Block;
 use crate::branch::{self, BranchSummary, Fold, Line};
 use crate::capture;
-use crate::directive::{Capture, Expect, Op};
+use crate::directive::{Capture, Expect, Op, Reveal};
 use crate::display::{self, BlockDisplay};
 use crate::home::HomeBlock;
 use crate::source::{BookSource, Location, RepoCatalog, RepoName};
@@ -78,6 +78,10 @@ pub struct PlannedStep {
     pub play_cells: Vec<PlayCell>,
     /// The "your turn" point on this step, if the book declares one.
     pub exercise: Option<Exercise>,
+    /// The exercise this step answers, if any: the inverse of
+    /// [`Exercise::answer`] (EPIC-13). A step answers at most one strict
+    /// exercise; when plain exercises share it, the first in document order.
+    pub solves: Option<StepId>,
     /// What the compiler said at this step, as the book records it: every
     /// `output="…"` block bound here, in document order (EPIC-11).
     pub outputs: Vec<CapturedOutput>,
@@ -271,8 +275,42 @@ pub struct Exercise {
     /// The block form's fenced body, verbatim markdown. Empty for the key
     /// form.
     pub detail: Vec<String>,
-    /// The step that carries the answer: the next step of the same repo.
+    /// The step that carries the answer: `solution=`, else the next step on
+    /// the exercise's line.
     pub answer: StepId,
+    /// `tests="…"`: the libtest names the reader turns green. Empty when the
+    /// exercise names none (EPIC-13).
+    pub tests: Vec<String>,
+    /// `answer` came from `solution=` rather than the next-step default.
+    pub named: bool,
+    /// Whether the answer's text is printed.
+    pub reveal: Reveal,
+}
+
+impl Exercise {
+    /// The new keys in the lock, each only when present, so a book that uses
+    /// none of them locks byte for byte as before EPIC-13.
+    fn lock_suffix(x: &Self) -> String {
+        let mut out = String::new();
+        if !x.tests.is_empty() {
+            out.push_str(" tests=");
+            out.push_str(&x.tests.join(","));
+        }
+        if x.named {
+            out.push_str(" solution=named");
+        }
+        if x.reveal == Reveal::Never {
+            out.push_str(" reveal=never");
+        }
+        out
+    }
+
+    /// Names tests or a solution: it carries trailers, and its answer must be
+    /// `pass` (EPIC-13 Decision 8, rule 5).
+    #[must_use]
+    pub fn strict(&self) -> bool {
+        !self.tests.is_empty() || self.named
+    }
 }
 
 /// How an exercise was written: a key on a tree block's directive, or its
@@ -414,6 +452,7 @@ impl BookPlan {
                     displays,
                     play_cells: Vec::new(),
                     exercise: None,
+                    solves: None,
                     outputs: Vec::new(),
                     repls: Vec::new(),
                     line: folded.line,
@@ -625,13 +664,12 @@ impl BookPlan {
                 });
                 continue;
             }
-            let Some(answer) = Self::next_on_line(planned, idx).map(|s| s.id.clone()) else {
-                errors.push(BowerError::ExerciseWithoutAnswer {
-                    loc: b.loc.clone(),
-                    step: step_id,
-                });
+            let Some(ans) = Self::answer_index(b, index, planned, idx, errors) else {
                 continue;
             };
+            if !Self::exercise_rules_hold(b, &planned[idx], &planned[ans], errors) {
+                continue;
+            }
             let at = match form {
                 ExerciseForm::Block => b.loc.clone(),
                 ExerciseForm::Key => ordered[idx]
@@ -640,6 +678,9 @@ impl BookPlan {
                     .max_by_key(|x| x.seq_in_book)
                     .map_or_else(|| b.loc.clone(), |x| x.end_loc().clone()),
             };
+            if planned[ans].solves.is_none() {
+                planned[ans].solves = Some(planned[idx].id.clone());
+            }
             planned[idx].exercise = Some(Exercise {
                 loc: b.loc.clone(),
                 form,
@@ -649,9 +690,137 @@ impl BookPlan {
                     ExerciseForm::Block => b.content.lines.clone(),
                     ExerciseForm::Key => Vec::new(),
                 },
-                answer,
+                answer: planned[ans].id.clone(),
+                tests: b.tests.clone(),
+                named: b.solution.is_some(),
+                reveal: b.reveal.unwrap_or_default(),
             });
         }
+    }
+
+    /// The index of the step that answers the exercise `b` on `planned[idx]`:
+    /// its `solution=`, which must descend from the exercise (EPIC-13 rule 4),
+    /// else the next step on its line. Reports why there is none.
+    fn answer_index(
+        b: &Block,
+        index: &StepIndex,
+        planned: &[PlannedStep],
+        idx: usize,
+        errors: &mut Errors,
+    ) -> Option<usize> {
+        let step = &planned[idx].id.0;
+        let ans = if let Some(id) = &b.solution {
+            let Some(&ans) = index.by_id.get(id) else {
+                errors.push(BowerError::SolutionUnknownStep {
+                    loc: b.loc.clone(),
+                    step: id.clone(),
+                });
+                return None;
+            };
+            if !Self::descends(planned, ans, idx) {
+                errors.push(BowerError::SolutionNotAfterExercise {
+                    loc: b.loc.clone(),
+                    exercise: step.clone(),
+                    solution: id.clone(),
+                });
+                return None;
+            }
+            ans
+        } else {
+            let Some(ans) =
+                Self::next_on_line(planned, idx).and_then(|s| index.by_id.get(&s.id.0).copied())
+            else {
+                errors.push(BowerError::ExerciseWithoutAnswer {
+                    loc: b.loc.clone(),
+                    step: step.clone(),
+                });
+                return None;
+            };
+            ans
+        };
+        // Rule 6 binds strict exercises only. Two plain exercises may share
+        // their default answer (a branch head and the main step before its
+        // merge both answer with the merge), as they could before EPIC-13;
+        // `solves` then names the first.
+        if let Some(first) = &planned[ans].solves {
+            let first_strict = index
+                .by_id
+                .get(&first.0)
+                .and_then(|&i| planned[i].exercise.as_ref())
+                .is_some_and(Exercise::strict);
+            let strict = !b.tests.is_empty() || b.solution.is_some();
+            if strict || first_strict {
+                errors.push(BowerError::SolutionShared {
+                    loc: b.loc.clone(),
+                    solution: planned[ans].id.0.clone(),
+                    first: first.0.clone(),
+                });
+                return None;
+            }
+        }
+        Some(ans)
+    }
+
+    /// Rules 2, 3 and 5 of EPIC-13 for the exercise `b` on `here`, answered by
+    /// `answer`. Every broken rule is reported; `false` if any was.
+    fn exercise_rules_hold(
+        b: &Block,
+        here: &PlannedStep,
+        answer: &PlannedStep,
+        errors: &mut Errors,
+    ) -> bool {
+        let before = errors.len();
+        if !b.tests.is_empty() && here.expect != Expect::TestFail {
+            errors.push(BowerError::ExerciseTestsNeedTestFail {
+                loc: b.loc.clone(),
+                step: here.id.0.clone(),
+                expect: here.expect,
+            });
+        }
+        let strict = !b.tests.is_empty() || b.solution.is_some();
+        if strict && answer.expect != Expect::Pass {
+            errors.push(BowerError::SolutionNotGreen {
+                loc: b.loc.clone(),
+                solution: answer.id.0.clone(),
+                expect: answer.expect,
+            });
+        }
+        for test in &b.tests {
+            if !here.tree.defines_fn(test) {
+                errors.push(BowerError::ExerciseTestAbsent {
+                    loc: b.loc.clone(),
+                    step: here.id.0.clone(),
+                    test: test.clone(),
+                });
+            } else if !answer.tree.defines_fn(test) {
+                errors.push(BowerError::SolutionDropsTest {
+                    loc: b.loc.clone(),
+                    solution: answer.id.0.clone(),
+                    test: test.clone(),
+                });
+            }
+        }
+        errors.len() == before
+    }
+
+    /// Is `planned[ancestor]` a proper ancestor of `planned[idx]` on the
+    /// parents DAG? Seq `n` is `planned[n - 1]`; seq 0 is the scaffolding.
+    fn descends(planned: &[PlannedStep], idx: usize, ancestor: usize) -> bool {
+        let target = ancestor + 1;
+        let mut stack: Vec<usize> = planned[idx].parents.clone();
+        let mut seen = std::collections::BTreeSet::new();
+        while let Some(seq) = stack.pop() {
+            if seq == target {
+                return true;
+            }
+            if seq == 0 || seq < target || !seen.insert(seq) {
+                continue;
+            }
+            if let Some(p) = planned.get(seq - 1) {
+                stack.extend(p.parents.iter().copied());
+            }
+        }
+        false
     }
 
     /// The step that answers an exercise on `planned[idx]` (EPIC-09 Decision 11):
@@ -756,8 +925,11 @@ impl BookPlan {
                 if let Some(x) = &s.exercise {
                     let _ = writeln!(
                         out,
-                        "    exercise form={} answer={} task={:?}",
-                        x.form, x.answer, x.task
+                        "    exercise form={} answer={} task={:?}{}",
+                        x.form,
+                        x.answer,
+                        x.task,
+                        Exercise::lock_suffix(x)
                     );
                     for line in &x.detail {
                         let _ = writeln!(out, "    | {line}");
@@ -898,6 +1070,25 @@ mod plan_tests {
                 ),
             )
         }
+
+        /// Three steps of `failers`: `ex` (a `test_fail` exercise carrying
+        /// `keys`, defining `fn adds`), `mid` and `fix` (writing `fix_body` to
+        /// `src/lib.rs`), with `ex_expect` and `fix_expect` as given.
+        fn strict(keys: &str, ex_expect: &str, fix_body: &str, fix_expect: &str) -> BookSource {
+            Self::one(&format!(
+                concat!(
+                    "<!-- bower repo=\"failers\" file=\"src/lib.rs\" step=\"ex\" expect=\"{}\" exercise=\"Make it add\" {} -->\n",
+                    "```rust\nfn add() -> u32 {{ 1 }}\n#[test]\nfn adds() {{}}\n```\n",
+                    "<!-- bower repo=\"failers\" file=\"notes.txt\" step=\"mid\" -->\n",
+                    "```text\nmid\n```\n",
+                    "<!-- bower repo=\"failers\" file=\"src/lib.rs\" op=\"replace\" step=\"fix\" expect=\"{}\" -->\n",
+                    "```rust\n{}\n```\n",
+                ),
+                ex_expect, keys, fix_expect, fix_body
+            ))
+        }
+
+        const FIXED: &str = "fn add() -> u32 { 2 }\n#[test]\nfn adds() {}";
 
         fn one(text: &str) -> BookSource {
             BookSource::from_chapters(vec![Chapter::new("ch.md", text)])
@@ -1192,6 +1383,186 @@ mod plan_tests {
         assert!(
             matches!(&errs.0[0], BowerError::ExerciseDuplicate { loc, step } if loc.line == 5 && step == "one"),
             "{errs}"
+        );
+    }
+
+    #[test]
+    fn exercise__solution_key_names_a_distant_answer() {
+        let book = Fx::strict(
+            "tests=\"adds\" solution=\"fix\"",
+            "test_fail",
+            Fx::FIXED,
+            "pass",
+        );
+        let p = BookPlan::resolve(&book, &Fx::catalog()).unwrap();
+        let steps = &p.repo("failers").unwrap().steps;
+        let x = steps[0].exercise.as_ref().unwrap();
+        assert_eq!(x.answer, StepId("fix".to_string()));
+        assert!(x.named && x.strict());
+        assert_eq!(x.tests, vec!["adds".to_string()]);
+        assert_eq!(x.reveal, Reveal::Fold);
+    }
+
+    #[test]
+    fn exercise__default_answer_is_still_the_next_step() {
+        let book = Fx::strict("tests=\"adds\"", "test_fail", Fx::FIXED, "pass");
+        // `mid` is next; it keeps `fn adds` and is `pass`.
+        let p = BookPlan::resolve(&book, &Fx::catalog()).unwrap();
+        let x = p.repo("failers").unwrap().steps[0]
+            .exercise
+            .clone()
+            .unwrap();
+        assert_eq!(x.answer, StepId("mid".to_string()));
+        assert!(!x.named && x.strict());
+    }
+
+    #[test]
+    fn exercise__solves_is_set_on_the_answer() {
+        let book = Fx::strict("solution=\"fix\"", "test_fail", Fx::FIXED, "pass");
+        let p = BookPlan::resolve(&book, &Fx::catalog()).unwrap();
+        let steps = &p.repo("failers").unwrap().steps;
+        assert_eq!(steps[2].solves, Some(StepId("ex".to_string())));
+        assert_eq!(steps[1].solves, None);
+        assert_eq!(steps[0].solves, None);
+    }
+
+    #[test]
+    fn exercise__solution_before_the_exercise_is_refused() {
+        let book = Fx::one(concat!(
+            "<!-- bower repo=\"failers\" file=\"a.rs\" step=\"first\" -->\n```rust\nx\n```\n",
+            "<!-- bower repo=\"failers\" file=\"b.rs\" step=\"ex\" exercise=\"Try\" solution=\"first\" -->\n```rust\ny\n```\n",
+            "<!-- bower repo=\"failers\" file=\"c.rs\" step=\"after\" -->\n```rust\nz\n```\n",
+        ));
+        let errs = BookPlan::resolve(&book, &Fx::catalog()).unwrap_err();
+        assert!(
+            matches!(&errs.0[0], BowerError::SolutionNotAfterExercise { exercise, solution, .. } if exercise == "ex" && solution == "first"),
+            "{errs}"
+        );
+    }
+
+    #[test]
+    fn exercise__solution_in_another_repo_is_unknown() {
+        let book = Fx::one(concat!(
+            "<!-- bower repo=\"failers\" file=\"a.rs\" step=\"ex\" exercise=\"Try\" solution=\"elsewhere\" -->\n```rust\nx\n```\n",
+            "<!-- bower repo=\"failers\" file=\"c.rs\" step=\"after\" -->\n```rust\nz\n```\n",
+            "<!-- bower repo=\"other\" file=\"a.rs\" step=\"elsewhere\" -->\n```rust\nz\n```\n",
+        ));
+        let catalog = RepoCatalog::from_names(&["failers", "other"]);
+        let errs = BookPlan::resolve(&book, &catalog).unwrap_err();
+        assert!(
+            matches!(&errs.0[0], BowerError::SolutionUnknownStep { step, .. } if step == "elsewhere"),
+            "{errs}"
+        );
+    }
+
+    #[test]
+    fn exercise__tests_on_a_compile_fail_step_is_refused() {
+        let book = Fx::strict("tests=\"adds\"", "compile_fail", Fx::FIXED, "pass");
+        let errs = BookPlan::resolve(&book, &Fx::catalog()).unwrap_err();
+        assert!(
+            matches!(&errs.0[0], BowerError::ExerciseTestsNeedTestFail { step, expect: Expect::CompileFail, .. } if step == "ex"),
+            "{errs}"
+        );
+    }
+
+    #[test]
+    fn exercise__strict_solution_must_be_pass() {
+        let book = Fx::strict("solution=\"fix\"", "test_fail", Fx::FIXED, "test_fail");
+        let errs = BookPlan::resolve(&book, &Fx::catalog()).unwrap_err();
+        assert!(
+            matches!(&errs.0[0], BowerError::SolutionNotGreen { solution, expect: Expect::TestFail, .. } if solution == "fix"),
+            "{errs}"
+        );
+    }
+
+    #[test]
+    fn exercise__a_plain_exercise_may_still_be_answered_by_a_failing_step() {
+        // Today's books: no new key, no new rule.
+        let book = Fx::strict("", "test_fail", Fx::FIXED, "pass");
+        let mut text = book.chapters[0].text.clone();
+        text = text.replace("step=\"mid\"", "step=\"mid\" expect=\"test_fail\"");
+        let book = Fx::one(&text);
+        assert!(BookPlan::resolve(&book, &Fx::catalog()).is_ok());
+    }
+
+    #[test]
+    fn exercise__two_exercises_one_solution_is_refused() {
+        let book = Fx::one(concat!(
+            "<!-- bower repo=\"failers\" file=\"a.rs\" step=\"one\" exercise=\"First\" solution=\"fix\" -->\n```rust\nx\n```\n",
+            "<!-- bower repo=\"failers\" file=\"b.rs\" step=\"two\" exercise=\"Second\" solution=\"fix\" -->\n```rust\ny\n```\n",
+            "<!-- bower repo=\"failers\" file=\"c.rs\" step=\"fix\" -->\n```rust\nz\n```\n",
+        ));
+        let errs = BookPlan::resolve(&book, &Fx::catalog()).unwrap_err();
+        assert!(
+            matches!(&errs.0[0], BowerError::SolutionShared { solution, first, .. } if solution == "fix" && first == "one"),
+            "{errs}"
+        );
+    }
+
+    #[test]
+    fn exercise__named_test_absent_from_the_tree_is_refused() {
+        let book = Fx::strict("tests=\"tests::addz\"", "test_fail", Fx::FIXED, "pass");
+        let errs = BookPlan::resolve(&book, &Fx::catalog()).unwrap_err();
+        assert!(
+            matches!(&errs.0[0], BowerError::ExerciseTestAbsent { step, test, .. } if step == "ex" && test == "tests::addz"),
+            "{errs}"
+        );
+    }
+
+    #[test]
+    fn exercise__solution_that_drops_the_test_is_refused() {
+        let book = Fx::strict(
+            "tests=\"adds\" solution=\"fix\"",
+            "test_fail",
+            "fn add() -> u32 { 2 }",
+            "pass",
+        );
+        let errs = BookPlan::resolve(&book, &Fx::catalog()).unwrap_err();
+        assert!(
+            matches!(&errs.0[0], BowerError::SolutionDropsTest { solution, test, .. } if solution == "fix" && test == "adds"),
+            "{errs}"
+        );
+    }
+
+    #[test]
+    fn exercise__tests_key_without_exercise_is_refused() {
+        let book = Fx::one(
+            "<!-- bower repo=\"failers\" file=\"a.rs\" tests=\"adds\" reveal=\"never\" -->\n```rust\nx\n```\n",
+        );
+        let errs = BookPlan::resolve(&book, &Fx::catalog()).unwrap_err();
+        let keys: Vec<&str> = errs
+            .0
+            .iter()
+            .filter_map(|e| match e {
+                BowerError::ExerciseKeyWithoutExercise { key, .. } => Some(key.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(keys, vec!["tests", "reveal"], "{errs}");
+    }
+
+    #[test]
+    fn lock_text__new_keys_appear_only_when_present() {
+        let book = Fx::strict(
+            "tests=\"adds\" solution=\"fix\" reveal=\"never\"",
+            "test_fail",
+            Fx::FIXED,
+            "pass",
+        );
+        let lock = BookPlan::resolve(&book, &Fx::catalog())
+            .unwrap()
+            .lock_text();
+        assert!(
+            lock.contains("    exercise form=key answer=fix task=\"Make it add\" tests=adds solution=named reveal=never\n"),
+            "{lock}"
+        );
+        let plain = Fx::strict("", "test_fail", Fx::FIXED, "pass");
+        let lock = BookPlan::resolve(&plain, &Fx::catalog())
+            .unwrap()
+            .lock_text();
+        assert!(
+            lock.contains("    exercise form=key answer=mid task=\"Make it add\"\n"),
+            "{lock}"
         );
     }
 

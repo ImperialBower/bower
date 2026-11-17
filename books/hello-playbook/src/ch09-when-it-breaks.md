@@ -182,3 +182,50 @@ That name is 49 characters; the most this greeter takes is 40.
 > Grace
 Hello, Grace!
 ```
+
+## Your turn, with no answer printed
+
+Every exercise so far had its answer on the page, folded shut. This one does
+not. The answer is in the repository, tagged and verified like every other
+step, but no target prints it: not this page, not the epub, not the PDF.
+
+<!-- bower repo="hello-playbook" step="yell" file="src/lib.rs" op="append" expect="test_fail" msg="test: yell should raise the voice (failing)" exercise="Make yell raise its voice" tests="yell_raises_the_voice" solution="yell-done" reveal="never" -->
+
+```rust
+
+// bower:begin yell
+/// A greeting at the top of the voice.
+#[must_use]
+pub fn yell(name: &str) -> String {
+    greet(name)
+}
+// bower:end yell
+```
+
+<!-- bower repo="hello-playbook" step="yell" file="tests/yell.rs" -->
+
+```rust
+use hello_playbook::yell;
+
+#[test]
+fn yell_raises_the_voice() {
+    assert_eq!(yell("ada"), "HELLO, ADA!");
+}
+```
+
+`solution="yell-done"` names the step that answers it, and
+`reveal="never"` keeps that step's code off every page. The box still says
+where it is: its tag, a link to browse it, and the `git diff` that shows it
+against this step. `bower verify` holds it to the same rule as a printed
+answer: `yell_raises_the_voice` fails here, it is the only test that fails,
+and it runs and passes at the solution.
+
+<!-- bower repo="hello-playbook" step="yell-done" file="src/lib.rs" op="region" region="yell" msg="fix: yell raises the voice" -->
+
+```rust
+/// A greeting at the top of the voice.
+#[must_use]
+pub fn yell(name: &str) -> String {
+    greet(name).to_uppercase()
+}
+```

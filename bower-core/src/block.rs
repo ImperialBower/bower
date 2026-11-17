@@ -7,7 +7,7 @@
 //! own syntax) is never parsed as one.
 
 use crate::branch::BranchSummary;
-use crate::directive::{Capture, Directive, Expect, Op};
+use crate::directive::{Capture, Directive, Expect, Op, Reveal};
 use crate::source::{BookSource, Chapter, Location, RepoCatalog, RepoName};
 use crate::{BowerError, Errors};
 
@@ -67,6 +67,13 @@ pub struct Block {
     /// is the exercise's detail. Like a play cell it never joins a step or
     /// touches a tree; [`crate::plan`] binds it.
     pub exercise_block: bool,
+    /// `tests="…"` on an exercise: the libtest names the reader turns green
+    /// (EPIC-13). Empty when none are named.
+    pub tests: Vec<String>,
+    /// `solution="…"` on an exercise: the step that answers it.
+    pub solution: Option<String>,
+    /// `reveal="…"` on an exercise. `None` is [`Reveal::Fold`].
+    pub reveal: Option<Reveal>,
     /// `output="…"`: the fence records what that command printed at the bound
     /// step. Like a play cell it never joins a step or touches a tree;
     /// [`crate::plan`] binds it (EPIC-11).
@@ -286,6 +293,9 @@ impl PartGroup {
             ("notebook", d.notebook.is_some()),
             ("paths", !d.paths.is_empty()),
             ("exercise", d.exercise.is_some()),
+            ("tests", !d.tests.is_empty()),
+            ("solution", d.solution.is_some()),
+            ("reveal", d.reveal.is_some()),
             ("output", d.output.is_some()),
             ("run", d.run.is_some()),
             ("branch", d.branch.is_some()),
@@ -657,6 +667,23 @@ impl Block {
             errors.push(BowerError::RunCommandMisplaced { loc: loc.clone() });
         }
 
+        // The exercise keys qualify an exercise; without one they qualify
+        // nothing (EPIC-13 rule 1).
+        if directive.exercise.is_none() {
+            for (key, set) in [
+                ("tests", !directive.tests.is_empty()),
+                ("solution", directive.solution.is_some()),
+                ("reveal", directive.reveal.is_some()),
+            ] {
+                if set {
+                    errors.push(BowerError::ExerciseKeyWithoutExercise {
+                        loc: loc.clone(),
+                        key: key.to_string(),
+                    });
+                }
+            }
+        }
+
         // A prompt marks a transcript's inputs; without one it marks nothing.
         if directive.prompt.is_some() && !transcript {
             errors.push(BowerError::MissingKey {
@@ -758,6 +785,9 @@ impl Block {
             play,
             exercise: directive.exercise,
             exercise_block,
+            tests: directive.tests,
+            solution: directive.solution,
+            reveal: directive.reveal,
             output,
             run: directive
                 .run

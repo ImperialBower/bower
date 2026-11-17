@@ -267,3 +267,17 @@ Added to `BACKLOG.md` when this ships:
 
 - Reader's answers — a per-exercise link to a Discussion or similar.
 - Hidden solutions — an answer the book does not print.
+
+## Corrigendum — EPIC-13, 17 November 2026
+
+[`docs/EPIC-13_Exercises.md`](../../EPIC-13_Exercises.md) qualifies two
+sections of this spec. Every exercise that uses none of its three keys
+(`tests=`, `solution=`, `reveal=`) behaves exactly as written here.
+
+- **§ 2, hidden solutions.** `reveal="never"` closes the second backlog entry
+  of § 9. The answer is still a step: tagged, verified and in the repo, but no
+  target prints its code. `solution="step-id"` lets the answer be a later step
+  than the next.
+- **§ 5, "commit messages do not change".** Still true of a plain exercise.
+  An exercise with `tests=` or `solution=` adds `Bower-Exercise-Tests` and
+  `Bower-Solution` to its commit, and `Bower-Solves` to its answer's.

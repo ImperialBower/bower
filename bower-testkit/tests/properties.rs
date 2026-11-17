@@ -24,6 +24,11 @@
 //!     line, a path's last event says it is alive exactly when the step's
 //!     tree holds it (EPIC-12).
 //! 13. **Every back-matter pointer is in bounds** (EPIC-12).
+//! 14. **An exercise's answer comes after it** — on its own history, so
+//!     `seq` is larger too (EPIC-13).
+//! 15. **`solves` inverts `answer`** — every step that solves names an
+//!     exercise answered by it, and every answer solves something.
+//! 16. **A strict exercise's answer is `pass`.**
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -335,5 +340,101 @@ fn line_map_is_exact_on_the_fixture_corpus() {
                 }
             }
         }
+    }
+}
+
+/// The EPIC-13 laws (14–16) over one plan.
+struct ExerciseLaws;
+
+impl ExerciseLaws {
+    fn check(plan: &BookPlan) -> Result<(), String> {
+        for repo in &plan.repos {
+            let by_id = |id: &StepId| repo.steps.iter().find(|s| &s.id == id);
+            for s in &repo.steps {
+                if let Some(x) = &s.exercise {
+                    let ans = by_id(&x.answer).ok_or(format!("{}: answer missing", s.id))?;
+                    if ans.seq <= s.seq {
+                        return Err(format!("{}: answer {} comes first", s.id, ans.id));
+                    }
+                    if ans.solves.is_none() {
+                        return Err(format!("{}: answer {} solves nothing", s.id, ans.id));
+                    }
+                    if x.strict() && ans.expect != Expect::Pass {
+                        return Err(format!(
+                            "{}: strict answer {} is {}",
+                            s.id, ans.id, ans.expect
+                        ));
+                    }
+                }
+                if let Some(ex) = &s.solves {
+                    let owner = by_id(ex).and_then(|e| e.exercise.as_ref());
+                    if owner.map(|x| &x.answer) != Some(&s.id) {
+                        return Err(format!("{}: solves {ex}, which it does not answer", s.id));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// `book` with `exercise="Try"` on each directive line `mask` picks.
+    fn sprinkle(book: &BookSource, mask: &[bool]) -> BookSource {
+        let mut n = 0;
+        let chapters = book
+            .chapters
+            .iter()
+            .map(|c| {
+                let text: String = c
+                    .text
+                    .lines()
+                    .map(|line| {
+                        let pick = line.starts_with("<!-- bower ") && line.contains("file=");
+                        let out = if pick && mask.get(n).copied().unwrap_or(false) {
+                            line.replacen(" -->", " exercise=\"Try\" -->", 1)
+                        } else {
+                            line.to_string()
+                        };
+                        n += usize::from(pick);
+                        out + "\n"
+                    })
+                    .collect();
+                Chapter::new(&c.path, &text)
+            })
+            .collect();
+        BookSource {
+            chapters,
+            ..book.clone()
+        }
+    }
+}
+
+proptest! {
+    #[test]
+    fn exercise_laws_hold_on_generated_books(
+        (book, catalog) in Generators::arb_branch_book(),
+        mask in prop::collection::vec(any::<bool>(), 24),
+    ) {
+        let book = ExerciseLaws::sprinkle(&book, &mask);
+        match BookPlan::resolve(&book, &catalog) {
+            Ok(plan) => prop_assert_eq!(ExerciseLaws::check(&plan), Ok(())),
+            Err(errs) => {
+                // Only the two plain-exercise refusals a random sprinkle can hit.
+                prop_assert!(
+                    errs.0.iter().all(|e| matches!(
+                        e,
+                        BowerError::ExerciseDuplicate { .. } | BowerError::ExerciseWithoutAnswer { .. }
+                    )),
+                    "{}", errs
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn exercise_laws_hold_on_the_fixture_corpus() {
+    for f in fixtures::Fixture::valid() {
+        let plan = BookPlan::resolve(&f.book, &f.catalog).unwrap();
+        assert_eq!(ExerciseLaws::check(&plan), Ok(()), "{}", f.name);
     }
 }

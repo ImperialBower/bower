@@ -7,36 +7,31 @@
 - **Why:** any failing test passes as the exercise, a solution that deletes
   the test passes as a solution, and the answer is always printed in full.
 - **Shape:** `Exercise` gains `tests`, `named`, `Reveal`; `PlannedStep` gains
-  `solves`; `verify` gains `Outcome::stdout` and a pure `named_tests_verdict`.
+  `solves`; `verify` gains a libtest reader and a pure `named_tests_verdict`.
 - **Proves it:** the sample step is upheld only because its one named test
   failed, and a copy with a second failing test is `Broken`.
-- **Status:** In progress, 17 November 2026. The kernel, the testkit and
-  `bower/src/verify.rs` are modified in the working tree, uncommitted; the
-  Status table below does not show it yet. The base exercises shipped in PR #4
-  (`fdcd09b`, 6 September 2026).
+- **Status:** Built 17 November 2026, Phases 0–5, uncommitted (see
+  § Corrigenda).
 
 ---
 
 ## Actions
 
-*Checked 17 November 2026 at `b6d9c2b`.*
+*Checked 17 November 2026 at `b6d9c2b`, working tree.*
 
-Third in the build order ([`BACKLOG.md`](../BACKLOG.md) § Order and seams). It
-blocks EPIC-14, and its `reveal="never"` binds EPIC-15.
+Every phase is built and verified: `make ayce`, `make slow` and `make purity`
+are green, and `bower verify` upholds steps 011, 012, 031 and 032 against a
+real compiler.
 
-1. **Finish and commit Phase 0 (kernel) and Phase 1 (testkit).** Both are
-   under way. Gate: `cargo test -p bower-core && make purity`.
-2. **Phase 2, verification.** `Outcome::stdout`, `libtest_results`, and the
-   named-tests verdict.
-3. **Phases 3–5.** Replay trailers and `STEPS.md`; the render (tests line,
-   `reveal="never"` on every target); `tests=` on `hello-playbook` ch04 and
-   one hidden solution.
-4. **Flip the Status rows and tick the boxes** as each phase lands.
+1. **Commit and open the PR.** Then flip Status to Shipped with the PR number.
+2. **Push `hello-playbook`.** Step 011 gains trailers, so its SHAs move from
+   step 011 on (§ Compatibility); `make ship-hello-execute` force-pushes
+   behind the marker gate.
+3. **EPIC-14 is unblocked.** `bower follow check` reads the trailers of
+   Decision 8 and runs `Verifier::named_tests_verdict`.
 
-Decide on the way: open question 1 (macro-generated test names) bears on item
-0d's `defines_fn` check, question 2 (runners other than libtest) on Phase 2,
-and question 3 (solutions in print) on Phase 4. Questions 4–6 wait for a
-chapter that asks.
+Open questions 1 and 2 are decided (corrigenda 6 and 7). Questions 3–6 wait
+for a chapter that asks.
 
 ---
 
@@ -113,14 +108,14 @@ byte-identically.
 | Component | Status |
 |---|---|
 | Exercise key, two forms, binding, five errors, box, HTML fold, lock, `STEPS.md` marker | **Complete** (PR #4, `fdcd09b`; pre-existing, not this EPIC's work) |
-| Kernel: `tests=`, `solution=`, `reveal=` keys; `Exercise` fields; `PlannedStep::solves` | **Planned** |
-| Kernel: eight plan-time errors, textual test-presence check | **Planned** |
-| Kernel: lock text for the new keys (only when present) | **Planned** |
-| Testkit: fixtures, three mechanisms, three properties | **Planned** |
-| Verify: `Outcome::stdout`, `libtest_results`, the named-tests verdict | **Planned** |
-| Replay: `Bower-Exercise-Tests`, `Bower-Solution`, `Bower-Solves` trailers; `STEPS.md` | **Planned** |
-| Render: tests line, honest closing line, `reveal="never"` on every target | **Planned** |
-| Books: `tests=` on hello-playbook ch04; one hidden solution in a sample chapter | **Planned** |
+| Kernel: `tests=`, `solution=`, `reveal=` keys; `Exercise` fields; `PlannedStep::solves` | **Built** 17 November 2026 |
+| Kernel: eight plan-time errors, textual test-presence check | **Built** |
+| Kernel: lock text for the new keys (only when present) | **Built** |
+| Testkit: fixtures, three mechanisms, three properties | **Built** |
+| Verify: libtest reader, the named-tests verdict | **Built** (no `Outcome::stdout`: corrigendum 1) |
+| Replay: `Bower-Exercise-Tests`, `Bower-Solution`, `Bower-Solves` trailers; `STEPS.md` | **Built** |
+| Render: tests line, honest closing line, `reveal="never"` on every target | **Built** |
+| Books: `tests=` on hello-playbook ch04; one hidden solution in a sample chapter | **Built** (ch09, steps 031–032) |
 
 ---
 
@@ -451,35 +446,35 @@ paths need no code of their own.
 
 ### Phase 0 — Kernel
 
-- [ ] **0a.** Directive keys `tests`, `solution`, `reveal`. Parse tests, the
+- [x] **0a.** Directive keys `tests`, `solution`, `reveal`. Parse tests, the
   overlay, and `Block` fields. `ExerciseKeyWithoutExercise`.
-- [ ] **0b.** `Exercise::{tests, named, reveal}`, `Reveal`, `strict()`,
+- [x] **0b.** `Exercise::{tests, named, reveal}`, `Reveal`, `strict()`,
   `PlannedStep::solves`. Resolve `solution=` in `bind_exercises` with
   `SolutionUnknownStep`, `SolutionNotAfterExercise`, and `SolutionShared`.
-- [ ] **0c.** `ExerciseTestsNeedTestFail` and `SolutionNotGreen`.
-- [ ] **0d.** `TreeState::defines_fn`, `ExerciseTestAbsent`, and
+- [x] **0c.** `ExerciseTestsNeedTestFail` and `SolutionNotGreen`.
+- [x] **0d.** `TreeState::defines_fn`, `ExerciseTestAbsent`, and
   `SolutionDropsTest`, with unit tests for a `#[test] fn` in a `mod tests`, a
   suffix path, and a non-`.rs` file that must not match.
-- [ ] **0e.** Lock text for the new keys. Assert that the `exercise_forms`
+- [x] **0e.** Lock text for the new keys. Assert that the `exercise_forms`
   lock is unchanged byte for byte.
-- [ ] **0f.** `make purity` still prints one line.
+- [x] **0f.** `make purity` still prints one line.
 
 ### Phase 1 — Testkit
 
-- [ ] **1a.** `exercise_solutions()` fixture, and eight broken fixtures.
-- [ ] **1b.** The three `Mechanism`s. Corpus coverage stays complete.
-- [ ] **1c.** The three properties.
+- [x] **1a.** `exercise_solutions()` fixture, and eight broken fixtures.
+- [x] **1b.** The three `Mechanism`s. Corpus coverage stays complete.
+- [x] **1c.** The three properties.
 
 ### Phase 2 — Verification
 
-- [ ] **2a.** `Outcome::stdout`, captured in `run` (`verify.rs:289`). If
+- [x] **2a.** `Outcome::stdout`, captured in `run` (`verify.rs:289`). If
   EPIC-11 has already added it, reuse it.
-- [ ] **2b.** `libtest_results` over recorded libtest output: pass, fail,
+- [x] **2b.** `libtest_results` over recorded libtest output: pass, fail,
   ignored, doc tests, and two binaries with a name in both.
-- [ ] **2c.** `named_tests_verdict`, one unit test per `happened` string.
+- [x] **2c.** `named_tests_verdict`, one unit test per `happened` string.
   `Verifier::run` assigns roles.
-- [ ] **2d.** `main.rs` prints the stdout tail for a named-test `Broken`.
-- [ ] **2e.** Goldens in `bower/tests/verification.rs`, copying
+- [x] **2d.** `main.rs` prints the stdout tail for a named-test `Broken`.
+- [x] **2e.** Goldens in `bower/tests/verification.rs`, copying
   `reports_a_wrong_expectation_as_broken` (`:79`): a copy of the sample book
   where the named test is misspelled (plan-time error), one where a second
   test also fails (`Broken`), and one where the fix deletes the test
@@ -487,37 +482,37 @@ paths need no code of their own.
 
 ### Phase 3 — Replay
 
-- [ ] **3a.** Trailers on strict exercises and their solutions. Pass the step's
+- [x] **3a.** Trailers on strict exercises and their solutions. Pass the step's
   solution and exercise tags to `commit_message`.
-- [ ] **3b.** `STEPS.md` `· solves:` marker.
-- [ ] **3c.** Determinism golden (`bower/tests/determinism.rs`): a book with
+- [x] **3b.** `STEPS.md` `· solves:` marker.
+- [x] **3c.** Determinism golden (`bower/tests/determinism.rs`): a book with
   no strict exercise has the same SHAs as before this EPIC, and two builds of
   `exercise_solutions` are identical.
 
 ### Phase 4 — Render
 
-- [ ] **4a.** Tests line and the distance-aware closing line.
-- [ ] **4b.** `reveal="never"`: `hidden_by_line`, consume on every target,
+- [x] **4a.** Tests line and the distance-aware closing line.
+- [x] **4b.** `reveal="never"`: `hidden_by_line`, consume on every target,
   and keep the anchor. The fold skips it.
-- [ ] **4c.** Hidden-solution box: tag, browse, and `git diff`, with and without
+- [x] **4c.** Hidden-solution box: tag, browse, and `git diff`, with and without
   templates.
-- [ ] **4d.** Preprocessor and publish tests (Test Plan).
+- [x] **4d.** Preprocessor and publish tests (Test Plan).
 
 ### Phase 5 — Books and docs
 
-- [ ] **5a.** `tests="greet_ignores_stray_whitespace"` on
+- [x] **5a.** `tests="greet_ignores_stray_whitespace"` on
   `books/hello-playbook/src/ch04-tests-and-failing-on-purpose.md:70`, and a
   sentence in the chapter's `exercise` paragraph (`:101`) saying what it
   buys.
-- [ ] **5b.** One hidden solution in the sample book.
-- [ ] **5c.** `bower-spec.md` § 3.2 key table (three rows) and § 6
+- [x] **5b.** One hidden solution in the sample book.
+- [x] **5c.** `bower-spec.md` § 3.2 key table (three rows) and § 6
   (the named-tests row). Add a corrigendum to the exercises spec, since
   § 2's "hidden solutions" and § 5's "commit messages do not change" are now
   qualified. Update `.okf/model/exercise.md`, `.okf/model/errors.md`, and the
   README § Exercises.
-- [ ] **5d.** `BACKLOG.md`: close line 89 (gap b). Point line 88 (gap a) at
+- [x] **5d.** `BACKLOG.md`: close line 89 (gap b). Point line 88 (gap a) at
   EPIC-14 and Part F Q8. Mark rank 3's A4 half as this EPIC.
-- [ ] **5e.** Flip Status rows. Append the corrigendum.
+- [x] **5e.** Flip Status rows. Append the corrigendum.
 
 ---
 
@@ -665,6 +660,70 @@ Exit criteria:
 | 6 | **Reader answers (gap a).** Decision 10 splits it: EPIC-14 checks, and Part F Q8 decides whether anything is discussed. If Q8 says yes, the link is a `discuss` template in `[repos.<name>.links]`. It is not decided here. |
 
 ---
+
+## Corrigenda
+
+Built 17 November 2026. What building it found that the plan did not say.
+
+1. **No `Outcome::stdout`.** EPIC-11 shipped first and keeps both streams
+   interleaved in `Outcome::output`, as a terminal shows them. libtest's
+   `test … ok` lines are in it, so `TestResult::parse_libtest` reads that, and
+   item 2d needed no code: `main.rs` already prints the output's tail.
+2. **House rule: no free functions.** `libtest_results` is
+   `TestResult::parse_libtest`, the name match is `TestResult::names`, and
+   `named_tests_verdict` is `Verifier::named_tests_verdict(&Role, &Outcome)`.
+   `Role` owns its names (`Role::of(plan)`), and the roles ride on the
+   verifier's `Bench`, so each worker sees them.
+3. **Rule 4 is ancestry, not `seq`.** EPIC-09 shipped first, so
+   `solution=` must descend from the exercise on the parents DAG
+   (`BookPlan::descends`). An answer on another line is
+   `SolutionNotAfterExercise`.
+4. **Rule 6 binds strict exercises only.** Two plain exercises may share
+   their default answer, since a branch head and the main step before its
+   merge both answer with the merge. They could before this EPIC, and
+   refusing that would change existing books. `SolutionShared` fires when
+   either exercise is strict, and `solves` names the first in document order.
+5. **`commit_message` takes the `RepoPlan`** in place of the repo name (a
+   breaking change, in the CHANGELOG). `StepText::exercise_box` takes the
+   answer step.
+6. **Open question 1, decided: `tests=` names only what the text defines.**
+   `TreeState::defines_fn` looks for `fn <last segment>` in a `.rs` file, with
+   word boundaries on both sides. A macro-generated test is refused until a
+   chapter needs one.
+7. **Open question 2, decided: libtest only.** A verify command that prints
+   no `test … ok|FAILED|ignored` line is `Broken`, and a named test that only
+   shows up as `ignored` counts as never having run.
+8. **The verdict strings.** At an exercise: "test `x` never ran (… `cargo
+   test --no-fail-fast` runs them all)", "test `x` passed, so there is nothing
+   for the reader to do", and "test `y` failed too, and the exercise does not
+   name it". At a solution: "never ran" and "test `x` failed at the solution".
+   A name two test binaries share keeps its worst result.
+9. **A hidden solution hides everything bound to it.** The directive lines of
+   its blocks, its outputs and its transcripts are all consumed. Its `#step-`
+   anchor stays, and it is pushed before the skip. Its merge line, if it had
+   one, is skipped too.
+10. **The sample book's hidden solution is ch09's `yell`** (steps 031–032),
+    appended after the last step so no earlier step number moves. The first
+    draft used the id `shout`, which ch07's branch already uses, and its
+    blocks silently joined that step. Step ids are book-wide.
+11. **Tests that flipped ch04's `expect`.** `status.rs`'s two lock tests and
+    `verification.rs`'s `reports_a_wrong_expectation_as_broken` now drop
+    `tests=` as well. Otherwise rule 2 refuses the edit at plan time, before
+    the thing they test is reached.
+12. **Test names.** Kernel and render tests keep the plan's names. Beyond the
+    plan: `exercise__a_plain_exercise_may_still_be_answered_by_a_failing_step`,
+    `role__exercise_and_its_answer_are_assigned`,
+    `named_test_mistakes_are_refused_before_anything_compiles` (the
+    misspelled and deleted goldens), and
+    `sample_book_hides_its_never_revealed_solution`. The three properties are
+    `exercise_laws_hold_on_generated_books` (branch books with exercises
+    sprinkled on) and `exercise_laws_hold_on_the_fixture_corpus`.
+
+Verified 17 November 2026. `make ayce`, `make slow` and `make purity` are
+green, with 989 tests passing. `bower verify` upholds steps 011, 012, 031 and
+032. Exit criterion 5 was checked directly: *Rust for Failures* and *Hell in a
+Cell*, built by `HEAD`'s bower and by this one, have identical SHAs on all 63
+refs. `hello-playbook` keeps steps 001–010 and moves from 011.
 
 *Drafted 10 September 2026 against `ImperialBower/bower` @ `b6bfd19`
 ("docs: file EPIC-09 branches, the ideas doc, and the spikes; fold them into

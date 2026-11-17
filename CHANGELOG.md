@@ -4,6 +4,31 @@
 
 ### Added
 
+- Strict exercises (EPIC-13). Three keys beside `exercise=`:
+  - `tests="a,b"` names the tests the reader turns green, on a `test_fail`
+    step. `bower verify` upholds the step only when exactly those tests fail,
+    each of which ran, and the answer only when each runs and passes. It reads
+    libtest's `test … ok|FAILED|ignored` lines. Output with none is `Broken`,
+    and a named test that never ran gets a `--no-fail-fast` hint.
+  - `solution="step-id"` names the answer when it is not the next step. It
+    must descend from the exercise and be `pass`. The box calls it "step NNN",
+    not "the next step".
+  - `reveal="never"` keeps the answer off every page, while it stays tagged
+    and verified. The box gives its tag, a browse link, and
+    `git diff <exercise-tag> <solution-tag>`.
+  - The box prints "The tests to turn green: …".
+  - Commits of a strict exercise carry `Bower-Exercise-Tests` and
+    `Bower-Solution`; its answer's carry `Bower-Solves`, and its `STEPS.md` row
+    says `· solves: <tag>`. A plain exercise's commits are unchanged.
+- `bower-core`: `Reveal`, `Exercise::{tests, named, reveal, strict}`,
+  `PlannedStep::solves`, `TreeState::defines_fn`, and eight errors:
+  `ExerciseKeyWithoutExercise`, `ExerciseTestsNeedTestFail`,
+  `ExerciseTestAbsent`, `SolutionDropsTest`, `SolutionUnknownStep`,
+  `SolutionNotAfterExercise`, `SolutionNotGreen`, `SolutionShared`.
+- `bower`: `verify::TestResult`, `verify::Role`,
+  `Verifier::named_tests_verdict`.
+- `hello-playbook`: ch04's exercise names its test, and ch09 ends with an
+  exercise whose solution is never printed (steps 031–032).
 - Generated back matter (EPIC-12). `<!-- bower index="failures" -->`,
   `index="steps"` and `index="files"` put an index where the author places
   it, in every target. `repo="…"` narrows one to a repo.
@@ -41,6 +66,11 @@
 
 ### Breaking
 
+- `bower::trailers::Trailers::commit_message(step, plan, book_name, site)`
+  takes the step's `RepoPlan` in place of the repo name, which it now reads
+  from the plan (EPIC-13).
+- `bower::render::StepText::exercise_box` takes the answer step as a third
+  argument (EPIC-13).
 - `bower-core`: `plan(book, catalog)` is now `BookPlan::resolve(book, catalog)`,
   and `lock_text(&plan)` is now `plan.lock_text()`. The free functions remain
   for one release, `#[deprecated]`, and are still in the prelude.

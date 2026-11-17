@@ -257,6 +257,17 @@ print it with a note. An exercise can sit on any step but the last, and a step
 carries at most one. Design:
 `docs/superpowers/specs/2026-09-06-exercises-design.md`.
 
+Three keys make an exercise strict
+([`docs/EPIC-13_Exercises.md`](docs/EPIC-13_Exercises.md)).
+`tests="greet_ignores_stray_whitespace"` names the tests the reader turns
+green, on a `test_fail` step: `bower verify` checks that exactly those fail
+there and that each passes at the answer, and a misspelled or deleted test is
+refused at plan time. `solution="step-id"` names an answer further on than the
+next step. `reveal="never"` keeps that answer off every page; the box gives
+its tag, a browse link, and the `git diff` to see it. Strict exercises carry
+`Bower-Exercise-Tests`, `Bower-Solution` and `Bower-Solves` trailers in the
+generated repo.
+
 ### Recorded output
 
 A step that fails on purpose can show what the compiler said, and prove it.

@@ -48,6 +48,37 @@ impl TreeState {
         self.0.keys().map(String::as_str)
     }
 
+    /// Does some `.rs` file of the tree define `fn <name>`, where `name` is
+    /// the last `::` segment of a libtest path? Textual, so it is only a
+    /// floor (EPIC-13 Decision 4): it catches a typo or a deleted test, and
+    /// cannot see a test a macro generates.
+    #[must_use]
+    pub fn defines_fn(&self, name: &str) -> bool {
+        let last = name.rsplit("::").next().unwrap_or(name).trim();
+        if last.is_empty() {
+            return false;
+        }
+        let ident = |c: char| c.is_alphanumeric() || c == '_';
+        self.paths()
+            .filter(|p| {
+                std::path::Path::new(p)
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("rs"))
+            })
+            .filter_map(|p| self.text(p))
+            .any(|text| {
+                text.match_indices(last).any(|(at, _)| {
+                    let before = text[..at].trim_end();
+                    let after = text[at + last.len()..].chars().next();
+                    before
+                        .strip_suffix("fn")
+                        .is_some_and(|b| b.chars().next_back().is_none_or(|c| !ident(c)))
+                        && text[..at].ends_with(char::is_whitespace)
+                        && after.is_none_or(|c| !ident(c))
+                })
+            })
+    }
+
     /// The tree as the replay layer should write it: region markers
     /// stripped unless the repo keeps them. Display markers never reach a
     /// `TreeState` at all — they are removed at assembly.
@@ -500,6 +531,30 @@ mod tree_tests {
 
     struct Fx;
 
+    #[test]
+    fn tree__defines_fn_matches_the_last_path_segment_only_in_rust_files() {
+        let t = TreeState(BTreeMap::from([
+            (
+                "src/lib.rs".to_string(),
+                FileBody::Text(
+                    "pub fn greet() {}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn greet_trims() {}\n}\n"
+                        .to_string(),
+                ),
+            ),
+            (
+                "README.md".to_string(),
+                FileBody::Text("fn only_in_markdown() {}\n".to_string()),
+            ),
+        ]));
+        assert!(t.defines_fn("greet_trims"));
+        assert!(t.defines_fn("tests::greet_trims"));
+        assert!(t.defines_fn("greet"));
+        assert!(!t.defines_fn("greet_tri"), "a prefix is not the name");
+        assert!(!t.defines_fn("trims"), "a suffix is not the name");
+        assert!(!t.defines_fn("only_in_markdown"), "not a .rs file");
+        assert!(!t.defines_fn(""));
+    }
+
     impl Fx {
         fn block(op: Op, file: &str, lines: &[&str]) -> Block {
             Block {
@@ -526,6 +581,9 @@ mod tree_tests {
                 play: false,
                 exercise: None,
                 exercise_block: false,
+                tests: Vec::new(),
+                solution: None,
+                reveal: None,
                 output: None,
                 run: None,
                 branch: None,

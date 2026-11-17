@@ -38,11 +38,17 @@ pub enum Mechanism {
     CapturedOutput,
     /// An `index="…"` back-matter placement (EPIC-12).
     IndexPlacement,
+    /// An exercise that names its tests, `tests="…"` (EPIC-13).
+    NamedTests,
+    /// An exercise that names its solution, `solution="…"` (EPIC-13).
+    NamedSolution,
+    /// An exercise whose solution is never printed, `reveal="never"`.
+    HiddenSolution,
 }
 
 impl Mechanism {
     #[must_use]
-    pub fn all() -> [Mechanism; 12] {
+    pub fn all() -> [Mechanism; 15] {
         [
             Self::HiddenLines,
             Self::Regions,
@@ -56,6 +62,9 @@ impl Mechanism {
             Self::Exercise,
             Self::CapturedOutput,
             Self::IndexPlacement,
+            Self::NamedTests,
+            Self::NamedSolution,
+            Self::HiddenSolution,
         ]
     }
 }
@@ -75,6 +84,9 @@ impl std::fmt::Display for Mechanism {
             Self::Exercise => "exercise",
             Self::CapturedOutput => "captured-output",
             Self::IndexPlacement => "index-placement",
+            Self::NamedTests => "named-tests",
+            Self::NamedSolution => "named-solution",
+            Self::HiddenSolution => "hidden-solution",
         };
         write!(f, "{s}")
     }
@@ -121,6 +133,16 @@ impl CoverageReport {
         for b in &blocks {
             if b.exercise.is_some() {
                 self.mechanisms.insert(Mechanism::Exercise.to_string());
+                if !b.tests.is_empty() {
+                    self.mechanisms.insert(Mechanism::NamedTests.to_string());
+                }
+                if b.solution.is_some() {
+                    self.mechanisms.insert(Mechanism::NamedSolution.to_string());
+                }
+                if b.reveal == Some(Reveal::Never) {
+                    self.mechanisms
+                        .insert(Mechanism::HiddenSolution.to_string());
+                }
             }
             if b.output.is_some() {
                 self.mechanisms

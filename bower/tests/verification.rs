@@ -63,6 +63,77 @@ fn upholds_the_two_deliberate_failures() {
     }
 }
 
+/// A second failing test at the exercise breaks it, and the report names the
+/// test (EPIC-13 exit criterion 2): "some test failed" is no longer enough.
+#[test]
+fn an_extra_failing_test_breaks_the_exercise() {
+    let book = Fx::scratch("extra-fail-book");
+    Fx::copy_dir(&Fx::book_root(), &book);
+    let chapter = Fx::chapter_of(&book);
+    let text = std::fs::read_to_string(&chapter).unwrap();
+    let edited = text.replacen(
+        "        assert_eq!(greet(\"  world  \"), \"Hello, world!\");\n    }\n",
+        "        assert_eq!(greet(\"  world  \"), \"Hello, world!\");\n    }\n\n    #[test]\n    fn greet_shouts() {\n        assert_eq!(greet(\"x\"), \"HELLO, X!\");\n    }\n",
+        1,
+    );
+    assert_ne!(edited, text, "the fixture must actually change");
+    std::fs::write(&chapter, edited).unwrap();
+
+    let out = Fx::verify(
+        &book,
+        &Fx::scratch("extra-fail-work"),
+        &["--step", "test-that-fails"],
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !out.status.success(),
+        "an unnamed failure must break it:\n{stdout}"
+    );
+    assert!(
+        stderr.contains("test `tests::greet_shouts` failed too, and the exercise does not name it"),
+        "{stdout}\n{stderr}"
+    );
+}
+
+/// A misspelled name and a solution that deletes the test are refused at plan
+/// time, before any compiler runs.
+#[test]
+fn named_test_mistakes_are_refused_before_anything_compiles() {
+    let cases = [
+        (
+            "misspelled",
+            "tests=\"greet_ignores_stray_whitespace\"",
+            "tests=\"greet_ignores_stray_whitespac\"",
+            "test `greet_ignores_stray_whitespac` is not defined at step `test-that-fails`",
+        ),
+        (
+            "deleted",
+            "    format!(\"Hello, {}!\", name.trim())\n}\n```\n",
+            "    format!(\"Hello, {}!\", name.trim())\n}\n```\n\n<!-- bower repo=\"hello-playbook\" step=\"test-that-passes\" file=\"src/lib.rs\" op=\"region\" region=\"tests\" -->\n\n```rust\n#[cfg(test)]\nmod tests {}\n```\n",
+            "solution `test-that-passes` no longer defines test `greet_ignores_stray_whitespace`",
+        ),
+    ];
+    for (name, from, to, says) in cases {
+        let book = Fx::scratch(&format!("{name}-book"));
+        Fx::copy_dir(&Fx::book_root(), &book);
+        let chapter = Fx::chapter_of(&book);
+        let text = std::fs::read_to_string(&chapter).unwrap();
+        let edited = text.replacen(from, to, 1);
+        assert_ne!(edited, text, "{name}: the fixture must actually change");
+        std::fs::write(&chapter, edited).unwrap();
+
+        let out = Fx::bower_verify(
+            &book,
+            &Fx::scratch(&format!("{name}-work")),
+            &["--step", "test-that-fails"],
+        );
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success(), "{name}: must be refused");
+        assert!(stderr.contains(says), "{name}:\n{stderr}");
+    }
+}
+
 /// The test that proves the output check can say no (EPIC-11 exit
 /// criterion 2), as `reports_a_wrong_expectation_as_broken` does for `expect`.
 #[test]
@@ -178,7 +249,11 @@ fn reports_a_wrong_expectation_as_broken() {
         .join("src")
         .join("ch04-tests-and-failing-on-purpose.md");
     let text = std::fs::read_to_string(&chapter).unwrap();
-    let lie = text.replace(r#"expect="test_fail""#, r#"expect="pass""#);
+    // Without `tests=`, which would refuse the lie at plan time (EPIC-13 rule
+    // 2): this test is about the verifier catching it.
+    let lie = text
+        .replace(r#"expect="test_fail""#, r#"expect="pass""#)
+        .replace(r#" tests="greet_ignores_stray_whitespace""#, "");
     assert_ne!(lie, text, "the fixture must actually change");
     std::fs::write(&chapter, lie).unwrap();
 
@@ -291,10 +366,10 @@ fn upholds_every_step() {
         "some claim in the book is not true:\n{stdout}\n{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    assert!(stdout.contains("30 step(s)"), "{stdout}");
+    assert!(stdout.contains("32 step(s)"), "{stdout}");
     // Step rows start two spaces in; output rows start seven.
     let steps_ok = stdout.lines().filter(|l| l.starts_with("  ok ")).count();
-    assert_eq!(steps_ok, 30, "{stdout}");
+    assert_eq!(steps_ok, 32, "{stdout}");
     // ch01's `cargo run -q`, ch04's `verify` and `check`.
     assert_eq!(stdout.matches("       ok   output=").count(), 3, "{stdout}");
     // The transcripts of ch08 and ch09, each fed to `cargo run -q --example
