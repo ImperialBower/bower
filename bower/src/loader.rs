@@ -549,6 +549,7 @@ mod loader_tests {
                 "src/ch09-when-it-breaks.md",
                 "src/appendix-credits.md",
                 "src/appendix-figures.md",
+                "src/appendix-back-matter.md",
                 "src/FOOTNOTES.md",
             ]
         );

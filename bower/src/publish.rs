@@ -328,7 +328,7 @@ impl Renders {
                 let markdown = self.chapter(&c.text, &c.path, plan, links, target);
                 RenderedChapter {
                     path: c.path.clone(),
-                    title: Publish::heading_of(&c.text).unwrap_or_else(|| c.path.clone()),
+                    title: c.title(),
                     markdown: match target {
                         Target::Html => markdown,
                         Target::Epub | Target::Pdf => {
@@ -1140,18 +1140,6 @@ impl Publish {
             }
         }
         String::from_utf8_lossy(&out).into_owned()
-    }
-
-    /// A chapter's first ATX heading, if it has one.
-    ///
-    /// Only a top-level `# `: a `##` is a section within the chapter, and naming a
-    /// chapter after its second subsection would be worse than naming it after its
-    /// file.
-    pub(crate) fn heading_of(text: &str) -> Option<String> {
-        text.lines()
-            .find_map(|l| l.strip_prefix("# "))
-            .map(|h| h.trim().to_string())
-            .filter(|h| !h.is_empty())
     }
 
     /// Whether a binary can be run at all.
@@ -2031,9 +2019,22 @@ mod publish_tests {
         let html = &html.chapters[1..];
         assert_eq!(html.len(), epub.chapters.len());
 
-        // Chapters without display markers render identically.
+        // Chapters without display markers render identically, but for how
+        // a step anchor is written (EPIC-12: a pandoc span off the site).
+        let as_html = |md: &str| {
+            md.lines()
+                .map(
+                    |l| match l.strip_prefix("[]{#").and_then(|r| r.strip_suffix('}')) {
+                        Some(id) => format!("<a id=\"{id}\"></a>"),
+                        None => l.to_string(),
+                    },
+                )
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
         assert_eq!(
-            html[0].markdown, epub.chapters[0].markdown,
+            html[0].markdown.trim_end(),
+            as_html(&epub.chapters[0].markdown),
             "an unmarked chapter must not vary by target"
         );
 
@@ -2045,17 +2046,6 @@ mod publish_tests {
         assert!(!e4.contains("# mod tests {"), "epub has no toggle to keep");
         assert!(e4.contains("lines elided"), "epub says what it left out");
         assert!(e4.contains("full file: https://x.invalid/blob/"), "{e4}");
-    }
-
-    #[test]
-    fn heading__falls_back_to_the_path() {
-        assert_eq!(
-            Publish::heading_of("# Real Title\n\nprose"),
-            Some("Real Title".into())
-        );
-        // A `##` is a section within the chapter, not the chapter.
-        assert_eq!(Publish::heading_of("## Subsection\n"), None);
-        assert_eq!(Publish::heading_of("no heading at all"), None);
     }
 
     #[test]
@@ -2154,7 +2144,7 @@ mod publish_tests {
 
         assert_eq!(fake.seen().len(), 1);
         assert_eq!(fake.seen()[0].target, Target::Epub);
-        assert_eq!(fake.seen()[0].chapters.len(), 12);
+        assert_eq!(fake.seen()[0].chapters.len(), 13);
         assert_eq!(artifact.bytes, 0, "a fake writes nothing");
     }
 
@@ -2421,7 +2411,7 @@ mod publish_tests {
         let dir = std::env::temp_dir().join("bower-write-chapters");
         let files = Publish::write_chapters(&dir, &rp).unwrap();
 
-        // Twelve chapters and the sample's three part dividers (EPIC-17).
+        // Thirteen chapters and the sample's three part dividers (EPIC-17).
         assert_eq!(
             Fx::names(&files),
             [
@@ -2439,7 +2429,8 @@ mod publish_tests {
                 "012-ch09-when-it-breaks.md",
                 "013-appendix-credits.md",
                 "014-appendix-figures.md",
-                "015-FOOTNOTES.md",
+                "015-appendix-back-matter.md",
+                "016-FOOTNOTES.md",
             ],
             "the appendices and footnotes are last, outside Part III"
         );
@@ -2461,7 +2452,7 @@ mod publish_tests {
                 },
             ]
         );
-        assert_eq!(rp.chapters.len(), 12, "a part adds no chapter");
+        assert_eq!(rp.chapters.len(), 13, "a part adds no chapter");
     }
 
     #[test]
@@ -2492,7 +2483,7 @@ mod publish_tests {
                 "005-ch03-lints-and-format.md",
             ]
         );
-        assert_eq!(files.len(), 14);
+        assert_eq!(files.len(), 15);
         assert_eq!(
             std::fs::read_to_string(&files[3]).unwrap(),
             Publish::part_divider("Part II: *Checks*")
@@ -2518,7 +2509,8 @@ mod publish_tests {
                 "009-ch09-when-it-breaks.md",
                 "010-appendix-credits.md",
                 "011-appendix-figures.md",
-                "012-FOOTNOTES.md",
+                "012-appendix-back-matter.md",
+                "013-FOOTNOTES.md",
             ]
         );
     }

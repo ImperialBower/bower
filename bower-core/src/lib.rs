@@ -28,6 +28,7 @@
     clippy::missing_panics_doc       // library code has no panic paths; tests unwrap freely
 )]
 
+pub mod backmatter;
 pub mod block;
 pub mod branch;
 pub mod capture;
@@ -44,13 +45,16 @@ pub mod prelude {
     //! one import a consumer (or a doc test) needs.
 
     pub use crate::BowerError;
+    pub use crate::backmatter::{
+        BackMatter, Evidence, Failure, FileBiography, FileEvent, IndexPlacement, StepRef,
+    };
     pub use crate::block::{Block, BlockContent};
     pub use crate::branch::{BranchSummary, Line, PrState, PullRequest};
     #[allow(deprecated)]
     pub use crate::capture::{
         Drift, ELISION, Recorded, Scrub, drift, error_codes, normalize, rewrite, tidy,
     };
-    pub use crate::directive::{Capture, Directive, Expect, HomeKind, Op};
+    pub use crate::directive::{Capture, Directive, Expect, HomeKind, IndexKind, Op};
     pub use crate::display::{BlockDisplay, DisplaySpan, LineRange};
     pub use crate::home::HomeBlock;
     #[allow(deprecated)]
@@ -66,7 +70,7 @@ pub mod prelude {
     pub use crate::tree::{FileBody, ShowMark, TreeState, show_marker};
 }
 
-use crate::directive::{Capture, Expect};
+use crate::directive::{Capture, Expect, IndexKind};
 use crate::source::Location;
 
 /// The central kernel error. Every variant carries enough context to point
@@ -204,6 +208,24 @@ pub enum BowerError {
     /// A `home="…"` directive carries another key. A home block is whole in
     /// its one key: it takes no fence, step, repo, or tree (EPIC-28).
     HomeConflictingKeys { loc: Location },
+    /// An `index="…"` directive carries a key other than `repo`. An index
+    /// takes no fence, step, or tree (EPIC-12).
+    IndexConflictingKeys { loc: Location },
+    /// The same index, for the same repo or for the whole book, placed
+    /// twice; reported at the second.
+    IndexDuplicate { loc: Location, kind: IndexKind },
+    /// `repo=` on an index names a catalog repo the book never feeds, so the
+    /// index would be empty by construction.
+    IndexOnEmptyRepo { loc: Location, repo: String },
+    /// An index covers a repo with a step id another repo also uses. Step
+    /// anchors are `step-<id>` with no repo, so a link could land on either
+    /// step, and Typst refuses a label that occurs twice (EPIC-12 open
+    /// question 2). `repos` are every repo using the id, in catalog order.
+    IndexSharedStepId {
+        loc: Location,
+        step: String,
+        repos: Vec<String>,
+    },
     /// A block-form exercise has no preceding step of its repo to attach
     /// to, and names none explicitly.
     ExerciseUnbound { loc: Location },
@@ -361,6 +383,10 @@ impl BowerError {
             | Self::PlayCellUnknownStep { loc, .. }
             | Self::PlayCellConflictingKeys { loc }
             | Self::HomeConflictingKeys { loc }
+            | Self::IndexConflictingKeys { loc }
+            | Self::IndexDuplicate { loc, .. }
+            | Self::IndexOnEmptyRepo { loc, .. }
+            | Self::IndexSharedStepId { loc, .. }
             | Self::ExerciseUnbound { loc }
             | Self::ExerciseUnknownStep { loc, .. }
             | Self::ExerciseDuplicate { loc, .. }
@@ -540,6 +566,25 @@ impl std::fmt::Display for BowerError {
             Self::HomeConflictingKeys { loc } => write!(
                 f,
                 "{loc}: home block carries another key; `home` takes no fence, repo, step, or tree"
+            ),
+            Self::IndexConflictingKeys { loc } => write!(
+                f,
+                "{loc}: index carries another key; `index` takes only `repo`, and no fence, step, or tree"
+            ),
+            Self::IndexDuplicate { loc, kind } => {
+                write!(
+                    f,
+                    "{loc}: the `{kind}` index is already placed for this repo"
+                )
+            }
+            Self::IndexOnEmptyRepo { loc, repo } => write!(
+                f,
+                "{loc}: index names repo `{repo}`, which no chapter feeds; the index would be empty"
+            ),
+            Self::IndexSharedStepId { loc, step, repos } => write!(
+                f,
+                "{loc}: index covers step `{step}`, an id {} all use; its anchor could land on any of them, so rename all but one",
+                repos.join(" and ")
             ),
             Self::ExerciseUnbound { loc } => {
                 write!(f, "{loc}: exercise has no preceding step to attach to")

@@ -1,7 +1,7 @@
 # DECON-05: Page Control
 
 > **How it works.** This epic explains one slice of bower's REPL control,
-> working from the code. The excerpts are quoted from commit [`5a9a04d`](https://github.com/ImperialBower/bower/commit/5a9a04d370905d2e34d1cd906d6da15b8ebe0f9d), with
+> working from the code. The excerpts are quoted from commit [`b96cad9`](https://github.com/ImperialBower/bower/commit/b96cad90dccf662e9e5db0f3582e7b6fc571742a), with
 > `// …` marking cuts and some calls reflowed onto fewer lines. Links point
 > to the files in this repo, with line anchors. The golden vectors under
 > `vectors/` are what that code produces.
@@ -15,7 +15,8 @@
     and which prompt to show, holding a `<pre>` with the transcript text,
     plus one `<script>` tag per chapter that loads bower's client;
   - for epub and PDF, a plain text listing;
-  - either way, the same caption a recorded-output block gets.
+  - either way, a caption with the commands a reader types to run it: the
+    checkout for the step, then the transcript's command.
 - **JavaScript side: in the browser.** The client finds each
   `<div class="bower-repl">` and, for each one:
   1. loads the module and creates a `Session`;
@@ -80,9 +81,13 @@ other blocks, footnotes), the book theme, or the module's contents ([DECON-01](D
    whole fence up to its matching close. A fence closes only at a fence line
    at least as long as the opening one, so a shorter fence line inside is
    transcript text.
-2. **Caption.** Every target first gets the caption the tool uses for a run
-   output: `<span class="step-output"><sub>$ <command> · step <seq> of
-   <repo></sub></span>`, where `<seq>` is three digits.
+2. **Caption.** Every target first gets a caption naming the commands a
+   reader types to see the session for themselves, each as
+   `` $> `<command>` `` inside one `<span class="step-output">`:
+   - when the repo has a checkout command (a repo with a remote does), first
+     that command for the bound step's tag, `git checkout <tag>`, then a
+     Markdown hard break (`\` at the end of the line);
+   - then the transcript's own command.
 3. **HTML.** After the caption and a blank line:
    - `<div class="bower-repl" data-module="<up>repl/<repo>/<seq>/session.js" data-prompt="<prompt>">`
    - `<pre class="bower-repl-log"><transcript lines joined by newlines></pre>`
@@ -156,8 +161,8 @@ other blocks, footnotes), the book theme, or the module's contents ([DECON-01](D
 | Independence | Separate sessions | [`page-control/client.json`](vectors/page-control/client.json) (`two-controls-separate-sessions`) |
 
 All vector paths are under `vectors/`. [`render.json`](vectors/page-control/render.json) cases carry
-`chapter_path`, `chapter` (the book text), and the rendered Markdown per
-target. [`client.json`](vectors/page-control/client.json) cases carry the controls as rendered (`log` as the page
+`chapter_path`, `chapter` (the book text), `links` (the repo's link
+templates, `null` for none), and the rendered Markdown per target. [`client.json`](vectors/page-control/client.json) cases carry the controls as rendered (`log` as the page
 text, `prompt`, and a description of `module`), the `submits` in order
 (`control` index, `text`), the number of `page_loads`, and the result:
 `styles_injected` (ids) and, per control, the final `log`, whether a prompt
@@ -210,21 +215,21 @@ reader's browser.
 ### Rust: replacing the fence
 
 The chapter rewriter tries a REPL block first, at each directive
-([`bower/src/render.rs`](../../../bower/src/render.rs#L92-L100)):
+([`bower/src/render.rs`](../../../bower/src/render.rs#L78-L86)):
 
 ```rust
 // A REPL block (EPIC-25) or a block-form exercise replaces its fence.
 let entry = exercises.get(&directive_line);
 let repl = repls.push(&mut out, &lines, i, directive_line);
 if let Some(next) =
-    repl.or_else(|| push_block_box(&mut out, entry, forge, target, &lines, i))
+    repl.or_else(|| Self::push_block_box(&mut out, entry, forge, target, &lines, i))
 {
     i = next;
     continue;
 }
 ```
 
-`ReplAt::push` ([`render.rs`](../../../bower/src/render.rs#L387-L420)) finds
+`ReplAt::push` ([`render.rs`](../../../bower/src/render.rs#L268-L301)) finds
 the fence and its true end, emits the control, and remembers that the script
 has been placed. That memory is what makes the script appear once per
 chapter:
@@ -233,9 +238,9 @@ chapter:
 let (repo, step, cell) = self.by_line.get(&directive_line)?;
 let mut j = i;
 while j < lines.len() && lines[j].trim().is_empty() { j += 1; }      // blank lines after the directive
-let Some(width) = fence_width(lines.get(j).copied().unwrap_or_default()) else { return Some(i) };
+let Some(width) = Fence::fence_width(lines.get(j).copied().unwrap_or_default()) else { return Some(i) };
 let mut k = j + 1;
-while k < lines.len() && fence_width(lines[k]).is_none_or(|w| w < width) { k += 1; }  // a shorter fence doesn't close
+while k < lines.len() && Fence::fence_width(lines[k]).is_none_or(|w| w < width) { k += 1; }  // a shorter fence doesn't close
 out.push(String::new());
 out.extend(Repl::render(self.chapter, repo, step, cell, self.forge.get(repo.as_str()), self.target, !self.script));
 out.push(String::new());
@@ -243,11 +248,22 @@ self.script = true;
 Some(k + 1)
 ```
 
-`fence_width` counts leading backticks
-([`render.rs`](../../../bower/src/render.rs#L497-L500)). `Repl::render`
-([`bower/src/repl.rs`](../../../bower/src/repl.rs#L49-L101)) emits the markup:
+`Fence::fence_width` counts leading backticks
+([`render.rs`](../../../bower/src/render.rs#L838-L841)). `Repl::render`
+([`bower/src/repl.rs`](../../../bower/src/repl.rs#L49-L100)) emits the markup:
 
 ```rust
+let caption = StepText::output_caption(
+    step,
+    &CapturedOutput {
+        loc: cell.loc.clone(),
+        capture: Capture::Run,
+        run: Some(cell.command.clone()),
+        info: cell.info.clone(),
+        lines: Vec::new(),
+    },
+    links,
+);
 let mut out = vec![caption, String::new()];
 match target {
     Target::Html => {
@@ -271,8 +287,26 @@ match target {
 }
 ```
 
-The caption is `output_caption` ([`render.rs`](../../../bower/src/render.rs#L775-L805)),
-the same one `output="run"` blocks get. `depth` counts `/` in the chapter path
+The caption is `StepText::output_caption`
+([`render.rs`](../../../bower/src/render.rs#L1126-L1139)). It puts each of
+`StepText::output_commands` ([`render.rs`](../../../bower/src/render.rs#L1055-L1075))
+after a `$>` prompt: the checkout for the step's tag when the repo has a
+checkout template, then the transcript's command. A recorded `output="run"`
+block shows the same commands, but inside its fence instead of above it:
+
+```rust
+let prompts: Vec<String> = Self::output_commands(step, output, links)
+    .into_iter()
+    .map(|cmd| format!("$> `{cmd}`"))
+    .collect();
+format!(
+    "<span class=\"step-output\">{}</span>",
+    prompts.join("\\\n")
+)
+```
+
+That is where the two-line caption in [`render.json`](vectors/page-control/render.json) case
+`checkout-in-caption` comes from. `depth` counts `/` in the chapter path
 below `src/` ([`repl.rs`](../../../bower/src/repl.rs#L285-L291)). For
 [`src/1stPerspective/ch01a-scratch.md`](../../../books/rust4failures/src/1stPerspective/ch01a-scratch.md) it is 1, so [ch01a](../../../books/rust4failures/src/1stPerspective/ch01a-scratch.md)'s control loads
 `../repl/rust4failures/005/session.js` and `../repl/repl.js` (step 005 is
@@ -405,6 +439,8 @@ disables the input and sets the reload placeholder.
   fence line. Pass `two-controls-script-once` (`html`).
 - [ ] **0c.** Paper listing. Pass every `epub` and `pdf` rendering except the
   one [SD-10](#sd-10) marks informative.
+- [ ] **0d.** Caption with and without a checkout. Pass `checkout-in-caption`
+  and `one-control-top-level` (every target).
 
 ### Phase 1: Client
 
@@ -513,14 +549,15 @@ checked transcript. **Blocks:** none.
 
 ## Code references
 
-At [`5a9a04d`](https://github.com/ImperialBower/bower/commit/5a9a04d370905d2e34d1cd906d6da15b8ebe0f9d):
+At [`b96cad9`](https://github.com/ImperialBower/bower/commit/b96cad90dccf662e9e5db0f3582e7b6fc571742a):
 
-- Where the chapter rewriter dispatches: [`bower/src/render.rs`](../../../bower/src/render.rs#L92-L100).
-- `ReplAt`: [`render.rs`](../../../bower/src/render.rs#L357-L421). `fence_width`:
-  [`render.rs`](../../../bower/src/render.rs#L497-L500).
-- `Repl::render`, `by_line`, `depth`, `escape`: [`bower/src/repl.rs`](../../../bower/src/repl.rs#L46-L101),
+- Where the chapter rewriter dispatches: [`bower/src/render.rs`](../../../bower/src/render.rs#L78-L86).
+- `ReplAt`: [`render.rs`](../../../bower/src/render.rs#L238-L302). `Fence::fence_width`:
+  [`render.rs`](../../../bower/src/render.rs#L838-L841).
+- `Repl::render`, `by_line`, `depth`, `escape`: [`bower/src/repl.rs`](../../../bower/src/repl.rs#L46-L100),
   [`repl.rs`](../../../bower/src/repl.rs#L266-L299).
-- `output_caption`: [`render.rs`](../../../bower/src/render.rs#L775-L805).
+- `StepText::output_caption` and `StepText::output_commands`: [`render.rs`](../../../bower/src/render.rs#L1126-L1139),
+  [`render.rs`](../../../bower/src/render.rs#L1055-L1075).
 - The client: [`bower/src/repl.js`](../../../bower/src/repl.js). `inputOf`
   [`L28`](../../../bower/src/repl.js#L28-L32), `append`
   [`L34`](../../../bower/src/repl.js#L34-L38), `evaluate`
@@ -528,9 +565,9 @@ At [`5a9a04d`](https://github.com/ImperialBower/bower/commit/5a9a04d370905d2e34d
   [`L65`](../../../bower/src/repl.js#L65-L69), `mount`
   [`L71`](../../../bower/src/repl.js#L71-L120), style once and mount all
   [`L122`](../../../bower/src/repl.js#L122-L128).
-- Tests: [`repl.rs`](../../../bower/src/repl.rs#L335-L375),
-  [`render.rs`](../../../bower/src/render.rs#L2031-L2072),
-  [`bower/tests/preprocessor.rs`](../../../bower/tests/preprocessor.rs#L230-L256).
-- The rust4failures use: [`ch01a-scratch.md`](../../../books/rust4failures/src/1stPerspective/ch01a-scratch.md#L194-L197).
+- Tests: [`repl.rs`](../../../bower/src/repl.rs#L349-L389),
+  [`render.rs`](../../../bower/src/render.rs#L2361-L2410),
+  [`bower/tests/preprocessor.rs`](../../../bower/tests/preprocessor.rs#L124-L150).
+- The rust4failures use: [`ch01a-scratch.md`](../../../books/rust4failures/src/1stPerspective/ch01a-scratch.md#L187-L190).
 - Design history: [`docs/EPIC-25_Repl.md`](../../EPIC-25_Repl.md), Design § The page and § Paper, and
   corrigendum 10 (the browser check was done by hand).

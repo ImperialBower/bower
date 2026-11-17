@@ -1,6 +1,6 @@
 # Bower REPL Control: How It Works (MANIFEST)
 
-**Source:** [`ImperialBower/bower`](https://github.com/ImperialBower/bower) at commit [`5a9a04d370905d2e34d1cd906d6da15b8ebe0f9d`](https://github.com/ImperialBower/bower/commit/5a9a04d370905d2e34d1cd906d6da15b8ebe0f9d) (2026-11-07)
+**Source:** [`ImperialBower/bower`](https://github.com/ImperialBower/bower) at commit [`b96cad90dccf662e9e5db0f3582e7b6fc571742a`](https://github.com/ImperialBower/bower/commit/b96cad90dccf662e9e5db0f3582e7b6fc571742a) (2026-11-16)
 **Scope:** the subsystem that embeds a live REPL in a book chapter, as used by
 [`books/rust4failures/src/1stPerspective/ch01a-scratch.md`](../../../books/rust4failures/src/1stPerspective/ch01a-scratch.md). This is a scoped
 run. The rest of bower is not deconstructed here.
@@ -86,13 +86,14 @@ digraph build_order {
 | Whole-stream comparison with `[...]` elision | 03 | [SD-05](DECON-03_Transcript_Verification.md#sd-05), [SD-06](DECON-03_Transcript_Verification.md#sd-06) |
 | Verdicts: matches, drifted, not recorded, could not run, timed out, unjudged | 03 | |
 | Empty transcript not run | 03 | [SD-07](DECON-03_Transcript_Verification.md#sd-07) |
-| Record mode never writes a transcript | 03 | Prose only |
+| Record mode never writes a transcript, and still fails on one that drifted | 03 | Prose only |
 | `repl_build` with `{out}`, per bound step, in the step's tree | 04 | |
 | Module layout, entry alias `session.js`, client script once | 04 | [SD-08](DECON-04_Module_Build.md#sd-08) |
 | Build refusals: failed, no module, no `Session` | 04 | |
 | No `repl_build` → transcript only | 04 | [SD-09](DECON-04_Module_Build.md#sd-09) |
 | HTML markup, escaping, depth-relative paths, script once per chapter | 05 | |
 | Fence replacement honors longer fences | 05 | |
+| Caption: the checkout for the step (when the repo has one), then the command | 05 | |
 | Paper listing with caption | 05 | [SD-10](DECON-05_Page_Control.md#sd-10), [SD-11](DECON-05_Page_Control.md#sd-11) |
 | Client: style once, load, replay, prompt, submit, echo, append | 05 | |
 | Client: failure during replay and on submit | 05 | [SD-13](DECON-05_Page_Control.md#sd-13) |
@@ -130,4 +131,9 @@ digraph build_order {
 
 ## Drift log
 
-<!-- Update mode only: | commit range | behavior change | epics touched | -->
+| Commit range | Behavior change | Epics touched |
+|---|---|---|
+| `5a9a04d`..`b96cad9` | `1075186`: `verify --record` used to report success over a drifted or unrecorded transcript, because recording does not write transcripts. It now reports them and fails | [DECON-03](DECON-03_Transcript_Verification.md) (rule 8, walkthrough 6, work item 2b, exit criterion 2) |
+| `5a9a04d`..`b96cad9` | `ddfa294`: the caption above a control was `$ <command> · step <seq> of <repo>` in a `<sub>`. It is now the commands a reader types, each after `$>`: the checkout for the step's tag when the repo has a checkout template, then the transcript's command. [`render.json`](vectors/page-control/render.json) changed in every case, and gained the case `checkout-in-caption` | [DECON-05](DECON-05_Page_Control.md) (rule 2, walkthrough, work item 0d), [README](README.md) |
+| `5a9a04d`..`b96cad9` | `b96cad9` (EPIC-12): in the epub and the PDF, a step's anchor above a transcript is a pandoc span (`[]{#step-<id>}`), not `<a id>`. The HTML anchor is unchanged. Outside this subsystem's rules; [`render.json`](vectors/page-control/render.json)'s `epub` and `pdf` outputs show it | none (vectors only) |
+| `5a9a04d`..`b96cad9` | No behavior change. `253710d` and `b6f2118` moved every free function into an `impl` (`Recorded::normalize`, `Verifier::judge_output`, `Materialize::blobs_of`, `Fence::fence_width`, …). Every excerpt was re-copied and every link re-anchored. The book's edits moved ch01a's transcript to line 187, which changes only `at` in [`sample-transcripts.json`](vectors/session-seam/sample-transcripts.json) | all |

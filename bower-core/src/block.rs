@@ -188,10 +188,11 @@ impl Block {
                         PartGroup::close(&mut group, blocks, errors);
                         group = Some(PartGroup::absorbing());
                     }
-                    Ok(directive) if directive.home.is_some() => {
-                        // A home block (EPIC-28) takes no fence and is never a
-                        // block; `HomeBlock::locate` finds it. It still ends
-                        // the open group.
+                    Ok(directive) if directive.home.is_some() || directive.index.is_some() => {
+                        // A home block (EPIC-28) or an index placement
+                        // (EPIC-12) takes no fence and is never a block;
+                        // `HomeBlock::locate` and `IndexPlacement::locate`
+                        // find them. It still ends the open group.
                         PartGroup::close(&mut group, blocks, errors);
                     }
                     Ok(directive) if PartGroup::is_continuation(&directive) => {

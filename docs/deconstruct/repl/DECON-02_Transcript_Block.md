@@ -1,7 +1,7 @@
 # DECON-02: The Transcript Block
 
 > **How it works.** This epic explains one slice of bower's REPL control,
-> working from the code. The excerpts are quoted from commit [`5a9a04d`](https://github.com/ImperialBower/bower/commit/5a9a04d370905d2e34d1cd906d6da15b8ebe0f9d), with
+> working from the code. The excerpts are quoted from commit [`b96cad9`](https://github.com/ImperialBower/bower/commit/b96cad90dccf662e9e5db0f3582e7b6fc571742a), with
 > `// …` marking cuts. Links point to the files in this repo, with line
 > anchors. The golden vectors under `vectors/` are what that code produces.
 
@@ -184,7 +184,7 @@ All of this slice lives in `bower-core`, the pure planning crate. It has no
 I/O and no dependencies. A transcript moves through four places.
 
 **1. The directive parser reads the keys**
-([`bower-core/src/directive.rs`](../../../bower-core/src/directive.rs#L321-L330)).
+([`bower-core/src/directive.rs`](../../../bower-core/src/directive.rs#L433-L442)).
 A blank `repl` or `prompt` is a typo, not a value. The prompt loses its
 trailing whitespace here, so `prompt="hand> "` and `prompt="hand>"` mean the
 same thing:
@@ -200,11 +200,11 @@ same thing:
 ```
 
 The command's whitespace is collapsed later, on the way into the `Block`
-([`block.rs`](../../../bower-core/src/block.rs#L764-L767)). This is the same
+([`block.rs`](../../../bower-core/src/block.rs#L771-L774)). This is the same
 normalization `run=` gets.
 
 **2. Block validation refuses mixed keys**
-([`bower-core/src/block.rs`](../../../bower-core/src/block.rs#L653-L677)). A
+([`bower-core/src/block.rs`](../../../bower-core/src/block.rs#L660-L684)). A
 transcript names its repo, its step and its command, and nothing else:
 
 ```rust
@@ -238,10 +238,12 @@ also fails the tree-block checks. That is where the extra missing-`file`
 refusal in [`binding.json`](vectors/transcript-block/binding.json) (`prompt-without-repl`) comes from.
 
 **3. The planner splits transcripts off and binds them**
-([`plan.rs`](../../../bower-core/src/plan.rs#L314)):
+([`plan.rs`](../../../bower-core/src/plan.rs#L379-L380), then
+[`plan.rs`](../../../bower-core/src/plan.rs#L430)):
 
 ```rust
-let (repl_blocks, rest): (Vec<_>, Vec<_>) = rest.into_iter().partition(|b| b.repl.is_some());
+let (repl_blocks, rest): (Vec<_>, Vec<_>) =
+    rest.into_iter().partition(|b| b.repl.is_some());
 // …
 ReplCell::bind_all(&repl_blocks, name, &index, &mut planned, &mut errors);
 ```
@@ -249,7 +251,7 @@ ReplCell::bind_all(&repl_blocks, name, &index, &mut planned, &mut errors);
 Splitting them off before steps are formed is what gives rule 12 (no tree
 effect): a transcript never reaches the code that builds trees. Binding uses
 the same `StepIndex::locate` that output blocks use
-([`plan.rs`](../../../bower-core/src/plan.rs#L505-L520)). An explicit id is
+([`plan.rs`](../../../bower-core/src/plan.rs#L340-L355)). An explicit id is
 looked up directly. Otherwise the planner takes the last step of this repo
 whose position in the book comes before the block:
 
@@ -268,7 +270,7 @@ fn locate(&self, explicit: Option<&str>, seq_in_book: usize) -> Result<usize, Un
 ```
 
 `bind_all` then checks the claim and the first line, and builds the cell
-([`plan.rs`](../../../bower-core/src/plan.rs#L182-L231)):
+([`plan.rs`](../../../bower-core/src/plan.rs#L190-L239)):
 
 ```rust
 let step = &mut planned[idx];
@@ -299,7 +301,7 @@ Self::Verify | Self::Run => matches!(expect, Expect::Pass | Expect::TestFail),
 ```
 
 **4. `ReplCell` answers the questions everything downstream asks**
-([`plan.rs`](../../../bower-core/src/plan.rs#L126-L176)). The cell keeps the
+([`plan.rs`](../../../bower-core/src/plan.rs#L134-L184)). The cell keeps the
 fence lines exactly as written and derives everything else from them on
 demand:
 
@@ -332,7 +334,7 @@ pub fn expected(&self) -> Vec<String> {
 `stdin` and `expected` are what [DECON-03](DECON-03_Transcript_Verification.md) feeds and compares. `lines` and
 `prompt` are what [DECON-05](DECON-05_Page_Control.md) renders.
 
-**The lock record** ([`plan.rs`](../../../bower-core/src/plan.rs#L754-L759))
+**The lock record** ([`plan.rs`](../../../bower-core/src/plan.rs#L782-L787))
 writes the command and location, then every fence line. It never writes the
 prompt, which is the [SD-04](#sd-04) gap:
 
@@ -347,9 +349,10 @@ for r in &s.repls {
 
 For [ch01a](../../../books/rust4failures/src/1stPerspective/ch01a-scratch.md) this produces
 [`books/rust4failures/bower.lock`](../../../books/rust4failures/bower.lock#L10-L11):
-`repl "cargo run -q --example pkio" at=…ch01a-scratch.md:212`, with no `|`
-lines because the fence is empty. The `:212` is stale; the block is at line
-194 now.
+`repl "cargo run -q --example pkio" at=…ch01a-scratch.md:172`, with no `|`
+lines because the fence is empty. The `:172` is stale: the chapter has been
+edited since `make failures-plan` last ran, and the block is at line 187 at
+this commit.
 
 ## Perspectives
 
@@ -461,23 +464,23 @@ within [SD-03](#sd-03) and [SD-04](#sd-04):
 
 ## Code references
 
-At [`5a9a04d`](https://github.com/ImperialBower/bower/commit/5a9a04d370905d2e34d1cd906d6da15b8ebe0f9d):
+At [`b96cad9`](https://github.com/ImperialBower/bower/commit/b96cad90dccf662e9e5db0f3582e7b6fc571742a):
 
-- `Directive::repl` and `Directive::prompt`: [`bower-core/src/directive.rs`](../../../bower-core/src/directive.rs#L238-L245).
-  Parsing: [`directive.rs`](../../../bower-core/src/directive.rs#L321-L330).
+- `Directive::repl` and `Directive::prompt`: [`bower-core/src/directive.rs`](../../../bower-core/src/directive.rs#L331-L338).
+  Parsing: [`directive.rs`](../../../bower-core/src/directive.rs#L433-L442).
 - Block validation (prompt without `repl`, conflicting keys, fence required):
-  [`bower-core/src/block.rs`](../../../bower-core/src/block.rs#L653-L677).
-  Command normalization: [`block.rs`](../../../bower-core/src/block.rs#L764-L767).
-- `ReplCell` and `Exchange`: [`bower-core/src/plan.rs`](../../../bower-core/src/plan.rs#L98-L124).
-  `PROMPT`, `input_of`, `exchanges`, `stdin`, `expected`: [`plan.rs`](../../../bower-core/src/plan.rs#L126-L176).
-- `bind_all`: [`plan.rs`](../../../bower-core/src/plan.rs#L178-L231). The partition and the call:
-  [`plan.rs`](../../../bower-core/src/plan.rs#L314), [`plan.rs`](../../../bower-core/src/plan.rs#L395).
-  `StepIndex::locate`: [`plan.rs`](../../../bower-core/src/plan.rs#L505-L520).
+  [`bower-core/src/block.rs`](../../../bower-core/src/block.rs#L660-L684).
+  Command normalization: [`block.rs`](../../../bower-core/src/block.rs#L771-L774).
+- `ReplCell` and `Exchange`: [`bower-core/src/plan.rs`](../../../bower-core/src/plan.rs#L106-L132).
+  `PROMPT`, `input_of`, `exchanges`, `stdin`, `expected`: [`plan.rs`](../../../bower-core/src/plan.rs#L134-L184).
+- `bind_all`: [`plan.rs`](../../../bower-core/src/plan.rs#L186-L239). The partition and the call:
+  [`plan.rs`](../../../bower-core/src/plan.rs#L379-L380), [`plan.rs`](../../../bower-core/src/plan.rs#L430).
+  `StepIndex::locate`: [`plan.rs`](../../../bower-core/src/plan.rs#L340-L355).
 - `Capture::runs_under`: [`bower-core/src/directive.rs`](../../../bower-core/src/directive.rs#L158-L163).
-- The five `Repl*` error variants: [`bower-core/src/lib.rs`](../../../bower-core/src/lib.rs#L239-L255).
-  Their messages: [`lib.rs`](../../../bower-core/src/lib.rs#L594-L612).
-- Lock record: [`plan.rs`](../../../bower-core/src/plan.rs#L754-L759).
-- Tests: [`plan.rs`](../../../bower-core/src/plan.rs#L1414-L1590), [`directive.rs`](../../../bower-core/src/directive.rs#L518-L548).
+- The five `Repl*` error variants: [`bower-core/src/lib.rs`](../../../bower-core/src/lib.rs#L262-L278).
+  Their messages: [`lib.rs`](../../../bower-core/src/lib.rs#L639-L657).
+- Lock record: [`plan.rs`](../../../bower-core/src/plan.rs#L782-L787).
+- Tests: [`plan.rs`](../../../bower-core/src/plan.rs#L1472-L1650), [`directive.rs`](../../../bower-core/src/directive.rs#L653-L684).
 - Design history: [`docs/EPIC-25_Repl.md`](../../EPIC-25_Repl.md), corrigenda 1-3. The
   design had the directive name a binary and left the lock unchanged. As
   built, the directive names a command, and the lock records the transcript.

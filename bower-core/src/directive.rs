@@ -235,6 +235,51 @@ impl std::str::FromStr for HomeKind {
     }
 }
 
+/// `index="…"` — generated back matter the renderer puts where the author
+/// placed the directive (EPIC-12). Plans to nothing: no step, no tree, no
+/// lock line. A play index waits for a target that renders play cells.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum IndexKind {
+    /// Every `compile_fail` and `test_fail` step.
+    Failures,
+    /// Every step, per repo, in `seq` order.
+    Steps,
+    /// Every path the book wrote, and the steps that created, changed, and
+    /// deleted it.
+    Files,
+}
+
+impl IndexKind {
+    /// Every kind, in the order the EPIC lists them.
+    #[must_use]
+    pub fn all() -> [IndexKind; 3] {
+        [Self::Failures, Self::Steps, Self::Files]
+    }
+}
+
+impl std::fmt::Display for IndexKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.pad(match self {
+            Self::Failures => "failures",
+            Self::Steps => "steps",
+            Self::Files => "files",
+        })
+    }
+}
+
+impl std::str::FromStr for IndexKind {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "failures" => Ok(Self::Failures),
+            "steps" => Ok(Self::Steps),
+            "files" => Ok(Self::Files),
+            other => Err(other.to_string()),
+        }
+    }
+}
+
 /// One parsed directive, keys as written. Nothing is defaulted or validated
 /// against the catalog yet — that happens in [`crate::block`] where the
 /// directive meets its code block and the repo catalog.
@@ -294,6 +339,9 @@ pub struct Directive {
     /// `home="cover"|"editions"|"contents"|"media"` — a generated block on
     /// the book's home page (EPIC-28). Takes no fence and no other key.
     pub home: Option<HomeKind>,
+    /// `index="failures"|"steps"|"files"` — generated back matter (EPIC-12).
+    /// Takes no fence; `repo` may narrow it, and nothing else may ride along.
+    pub index: Option<IndexKind>,
 }
 
 impl Directive {
@@ -306,6 +354,20 @@ impl Directive {
             && *self
                 == Self {
                     home: self.home,
+                    ..Self::default()
+                }
+    }
+
+    /// Does this directive carry `index`, at most `repo` beside it, and
+    /// nothing else? Any other key is a different kind of block written on
+    /// the same line.
+    #[must_use]
+    pub fn only_index(&self) -> bool {
+        self.index.is_some()
+            && *self
+                == Self {
+                    index: self.index,
+                    repo: self.repo.clone(),
                     ..Self::default()
                 }
     }
@@ -380,6 +442,7 @@ impl Directive {
                 "prompt" => d.prompt = Some(value.trim_end().to_string()),
                 "run" => d.run = Some(value),
                 "home" => d.home = Self::typed(&key, &value, loc, &mut errors),
+                "index" => d.index = Self::typed(&key, &value, loc, &mut errors),
                 "output" => d.output = Self::typed(&key, &value, loc, &mut errors),
                 "notebook" => {
                     if value == "play" {
@@ -466,6 +529,8 @@ impl Directive {
             prompt: self.prompt.clone().or_else(|| defaults.prompt.clone()),
             // A library entry is a fence; a home block has none to share.
             home: self.home,
+            // Nor an index.
+            index: self.index,
             paths: if self.paths.is_empty() {
                 defaults.paths.clone()
             } else {
@@ -744,6 +809,38 @@ mod directive_tests {
     fn parse__unterminated_value_is_an_error() {
         let errs = Directive::parse("<!-- bower repo=\"r -->", &Fx::loc()).unwrap_err();
         assert_eq!(errs.len(), 1);
+    }
+
+    #[test]
+    fn directive__index_key_parses_three_kinds() {
+        for kind in IndexKind::all() {
+            let d =
+                Directive::parse(&format!("<!-- bower index=\"{kind}\" -->"), &Fx::loc()).unwrap();
+            assert_eq!(d.index, Some(kind));
+        }
+        assert_eq!(
+            IndexKind::all().map(|k| k.to_string()),
+            ["failures", "steps", "files"]
+        );
+    }
+
+    #[test]
+    fn directive__index_play_is_a_bad_value() {
+        let errs = Directive::parse("<!-- bower index=\"play\" -->", &Fx::loc()).unwrap_err();
+        assert!(matches!(
+            errs.0.first(),
+            Some(BowerError::BadValue { key, value, .. }) if key == "index" && value == "play"
+        ));
+    }
+
+    #[test]
+    fn only_index__allows_repo_and_nothing_else() {
+        let p = |s: &str| Directive::parse(s, &Fx::loc()).unwrap();
+        assert!(p("<!-- bower index=\"steps\" -->").only_index());
+        assert!(p("<!-- bower index=\"steps\" repo=\"r\" -->").only_index());
+        assert!(!p("<!-- bower index=\"steps\" file=\"a.rs\" -->").only_index());
+        assert!(!p("<!-- bower index=\"steps\" home=\"cover\" -->").only_index());
+        assert!(!Directive::default().only_index());
     }
 
     #[test]

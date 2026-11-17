@@ -93,6 +93,14 @@
 > failures-record`, and a `ship-failures` that records before verifying.
 > 875 tests pass. Still no `TODO`/`FIXME` in code, no open issues or PRs.
 
+> 16 November 2026, later: **EPIC-12 (back matter) is built**, Phases 0–5 —
+> moved to § Recently completed. The reader track's next is EPIC-13. Its open
+> questions are decided (corrigenda 12–16). An index over a step id two
+> repos share is refused. Lints are keys beside error codes. Template files
+> stay out of the file index. A future `bower new` (spec § 13 M3) must
+> scaffold `appendix-back-matter.md`. Only the play index (Phase 6) is left,
+> waiting on `--target ipynb`.
+
 > 16 November 2026, at `253710d`: **the free-function sweep is done.**
 > `b6f2118` and `253710d` moved every remaining module-level fn into an
 > `impl` block across all three crates and their tests; the breaking moves
@@ -158,7 +166,6 @@
 | **Media hosting** | [`docs/EPIC-27_Media_Hosting.md`](docs/EPIC-27_Media_Hosting.md) | After EPIC-26. A `MediaHost` beside `Forge`, content-addressed keys, `media.lock`, `[media]` in `bower.toml`; `bower push` uploads first and `status` reports `MediaDrift`. Tested end to end against a directory store. Keeps audio out of `gh-pages`. |
 | **The imprint (EPIC-28 Part B)** | [`docs/EPIC-28_Book_Home.md`](docs/EPIC-28_Book_Home.md) | Spec § 13 M4. Part A (the home page) shipped 11 November 2026. Part B — `imprint.toml`, a catalog fold, `bower imprint build/status/push` — puts all three books under one root, after EPIC-27. Sets each book's `MdBookRenderer::site_path` to its path under the imprint (corrigendum 5). |
 | **`--target ipynb`** | spec § 15 | The fourth publishing target. Needs play cells, which nothing renders yet. A Python proof of concept at `docs/spikes/bower-jupyter/bower-ipynb-poc/` renders one chapter to a notebook and verifies it headless, against the `pkcore.py` wheel, not a book-grown `bindings/` crate. It exercises the three play-cell plan errors and `expect="raises"` (open question 8). |
-| **Back matter** | [`docs/EPIC-12_Back_Matter.md`](docs/EPIC-12_Back_Matter.md) | Idea A9. A step index, a failure index, and a file index, placed by an author-written `<!-- bower index="…" -->`. Built on EPIC-11 for error codes and failing test names. The step, by-step failure, and file indices can ship first. Found that the PDF drops step anchors today, so Phase 3 fixes print links. Seven phases; seven open questions. |
 | **Exercises, finished** | [`docs/EPIC-13_Exercises.md`](docs/EPIC-13_Exercises.md) | Idea A4. Exercises already ship (PR #4, `fdcd09b`). This EPIC adds `tests=`, `solution=`, and `reveal=`. Verify then checks that exactly the named tests fail, then pass (today any non-zero exit counts). `reveal="never"` closes the *hidden solution* gap below. Six phases; six open questions. |
 | **`bower follow`** | [`docs/EPIC-14_Follow.md`](docs/EPIC-14_Follow.md) | Idea A5. A light `bower-follow` binary for readers: `start`, `next`, `next --hands-on`, `check`, `diff`, `where`. Built on EPIC-13. A generated repo cannot rebuild its own verification today, so Phase 0 writes a machine-readable `.bower/steps` file into the final tree. Five phases; seven open questions. |
 | **The scrubber** | [`docs/EPIC-15_Scrubber.md`](docs/EPIC-15_Scrubber.md) | Idea A3. About 11 KB of JSON per repo, and a widget under 16 KB with no dependencies, in the HTML book only. It is the project's first JavaScript. The reverse line map the idea assumed does not exist, so the kernel gains a line diff. Shares EPIC-12's file history. Eight phases; six open questions. |
@@ -176,7 +183,7 @@ Aligned 11 November 2026. There are two tracks, and they meet at editions.
 | # | EPIC | After | Why here |
 |---|---|---|---|
 | 1 | ~~**28 Part A**, the home page~~ | — | **Shipped 11 November 2026.** Its relocatable-site test guards every link the later EPICs add. Built the generated-block seam (S5). |
-| 2 | **12**, back matter | — | Foundation of the reader track: `FileBiography` (EPIC-15), the generated chapter (EPIC-16 errata), and print anchors. |
+| 2 | ~~**12**, back matter~~ | — | **Built 16 November 2026** (uncommitted at this refresh). `FileBiography` is ready for EPIC-15; the PDF has step labels, so print links work. |
 | 3 | **13**, exercises | — | Blocks 14. Its `reveal="never"` binds 15. |
 | 4 | **26**, section media | — | Independent of the reader track; can run beside 2–3. Takes `digest` into the kernel (S1). |
 | 5 | **14**, `bower follow` | 13 | Sets the `.bower/steps` format, unless 26 got there first (S4). |
@@ -208,7 +215,7 @@ Planned. Each EPIC records where the idea met shipped code and changed shape:
 | Rank | Idea | EPIC |
 |---|---|---|
 | 1 | **A1** captured diagnostics | [EPIC-11](docs/EPIC-11_Diagnostics.md) — shipped |
-| 2 | **A9** generated back matter | [EPIC-12](docs/EPIC-12_Back_Matter.md) |
+| 2 | **A9** generated back matter | [EPIC-12](docs/EPIC-12_Back_Matter.md) — built |
 | 3 | **A4 + A5** exercises and `bower follow` | [EPIC-13](docs/EPIC-13_Exercises.md), [EPIC-14](docs/EPIC-14_Follow.md) |
 | 4 | **A3** the scrubber | [EPIC-15](docs/EPIC-15_Scrubber.md) |
 | 5 | **A6** verified alternate branches | [EPIC-09](docs/EPIC-09_Branches.md) |
@@ -385,6 +392,17 @@ repository. See `bower-spec.md` § 12.
 
 ## Recently completed
 
+- **[EPIC-12 — generated back matter](docs/EPIC-12_Back_Matter.md)**
+  (16 November 2026) — `index="failures|steps|files"` puts a failure index,
+  a step index and a file index where the author places them, in all three
+  targets, through EPIC-28's `Renders` seam. The failure index reads rustc
+  codes and failing tests from EPIC-11's recordings, then lists the failures
+  by code. Every file gets its created/changed/deleted history from a tree
+  diff against its first parent. Off the site, step anchors are now pandoc
+  spans, so the PDF has labels to link to. The PDF rows give page numbers.
+  `hello-playbook` gained `Appendix: back matter`. Phase 6, the play index,
+  waits on `--target ipynb`.
+
 - **[EPIC-28 Part A — the book's home page](docs/EPIC-28_Book_Home.md)**
   (11 November 2026, `2124a9c`, `03d1f23`, `30c2d41`) — a `home="…"`
   directive and `HomeBlock` in the kernel; four blocks (cover, editions,
@@ -504,8 +522,8 @@ repository. See `bower-spec.md` § 12.
 
 | Signal | State |
 |---|---|
-| Tests | 878 passing, 0 failing, 14 ignored (`cargo test --workspace`, 16 November 2026, at `253710d`) |
-| Slow lanes | 14 `#[ignore]`d today, not re-run this refresh; 11 were all green 18 September 2026 (`make slow`, the 25-step sweep in about 17 s) |
+| Tests | 950 passing, 0 failing, 16 ignored (`cargo test --workspace`, 16 November 2026) |
+| Slow lanes | 16 `#[ignore]`d; `make slow` green 16 November 2026 |
 | Clippy | 0 warnings, pedantic, `--all-features` |
 | Kernel purity | `cargo tree -p bower-core -e normal` prints one line |
 | Code markers | none in code. One prose `TODO` in *Rust for Failures* (`prelude/ch00e-the_plan.md:46`) |

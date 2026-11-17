@@ -24,4 +24,5 @@
 
 [Appendix: credits](appendix-credits.md)
 [Appendix: figures](appendix-figures.md)
+[Appendix: back matter](appendix-back-matter.md)
 [Footnotes](FOOTNOTES.md)

@@ -1,5 +1,14 @@
 # Update Log
 
+## 2026-11-16
+
+EPIC-12, generated back matter.
+
+* **Creation**: [Back matter](/model/back-matter.md) — `index="failures|steps|files"`, the `BackMatter` fold, evidence read from captured output, and per-target links. Step anchors outside HTML are now pandoc spans.
+* **Update**: [the directive](/model/directive.md) has 26 keys. `index` is new, and `home` (EPIC-28), which the bundle had missed, is added.
+* **Update**: [errors](/model/errors.md): 65 variants and 62 broken fixtures, with new Home-block and Back-matter groups.
+* **Update** (later): EPIC-12's open questions decided. [Back matter](/model/back-matter.md) keys failures by lint as well as by code and refuses an index over a shared step id; [errors](/model/errors.md) has 66 variants and 63 fixtures.
+
 ## 2026-11-07
 
 Brought the bundle up to `84dd727`, 152 commits after its last entry: EPICs 17–25, `output="run"`, verify parallelism, site-branch hardening, and a third book.

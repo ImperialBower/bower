@@ -279,6 +279,10 @@ impl Fixture {
                     include_str!("../../books/hello-playbook/src/appendix-figures.md"),
                 ),
                 Self::chapter(
+                    "src/appendix-back-matter.md",
+                    include_str!("../../books/hello-playbook/src/appendix-back-matter.md"),
+                ),
+                Self::chapter(
                     "src/FOOTNOTES.md",
                     include_str!("../../books/hello-playbook/src/FOOTNOTES.md"),
                 ),
@@ -627,6 +631,45 @@ impl Fixture {
         )
     }
 
+    /// Back matter (EPIC-12): one file created, changed, deleted, and
+    /// re-created; a touch that writes the bytes already there; a prose
+    /// step; a `compile_fail`, a `test_fail`, and an `expect="none"`; two
+    /// repos; and every `index=` form, whole-book and narrowed to a repo.
+    #[must_use]
+    pub fn back_matter() -> Fixture {
+        Fixture::new(
+            "back_matter",
+            BookSource::from_chapters(vec![
+                Self::chapter(
+                    "ch01-scratch.md",
+                    concat!(
+                        "# Scratch, and failing\n\n",
+                        "<!-- bower repo=\"failers\" step=\"init\" file=\"src/lib.rs\" -->\n```rust\npub fn a() {}\n```\n\n",
+                        "<!-- bower repo=\"failers\" step=\"scratch\" file=\"src/scratch.rs\" expect=\"compile_fail\" -->\n```rust\nlet n: u32 = \"42\";\n```\n\n",
+                        "<!-- bower repo=\"failers\" step=\"fixed\" file=\"src/scratch.rs\" op=\"replace\" -->\n```rust\nlet n: u32 = 42;\n```\n\n",
+                        "<!-- bower repo=\"failers\" step=\"same\" file=\"src/scratch.rs\" op=\"replace\" -->\n```rust\nlet n: u32 = 42;\n```\n\n",
+                        "<!-- bower repo=\"failers\" op=\"none\" step=\"talk\" expect=\"none\" msg=\"just prose\" -->\n\n",
+                        "<!-- bower repo=\"failers\" step=\"red\" file=\"tests/t.rs\" expect=\"test_fail\" -->\n```rust\n#[test] fn t() { panic!() }\n```\n\n",
+                        "<!-- bower repo=\"failers\" step=\"drop\" op=\"delete\" file=\"src/scratch.rs\" -->\n\n",
+                        "<!-- bower repo=\"failers\" step=\"again\" file=\"src/scratch.rs\" -->\n```rust\n// back\n```\n\n",
+                        "<!-- bower repo=\"winners\" step=\"other\" file=\"notes.txt\" -->\n```text\nn\n```\n",
+                    ),
+                ),
+                Self::chapter(
+                    "back-matter.md",
+                    concat!(
+                        "# Back matter\n\n",
+                        "## Failures\n\n<!-- bower index=\"failures\" -->\n\n",
+                        "## Steps\n\n<!-- bower index=\"steps\" -->\n\n",
+                        "## Files in failers\n\n<!-- bower index=\"files\" repo=\"failers\" -->\n\n",
+                        "## Files in winners\n\n<!-- bower index=\"files\" repo=\"winners\" -->\n",
+                    ),
+                ),
+            ]),
+            RepoCatalog::from_names(&["failers", "winners"]),
+        )
+    }
+
     /// Every valid fixture, for corpus-wide properties and the coverage report.
     #[must_use]
     pub fn valid() -> Vec<Fixture> {
@@ -643,6 +686,7 @@ impl Fixture {
             Self::captured_outputs(),
             Self::branch_saga(),
             Self::line_textures(),
+            Self::back_matter(),
             PartFixtures::part_groups(),
             Self::hello_playbook(),
         ]
@@ -659,6 +703,47 @@ impl Fixture {
                 Self::failers(),
             ),
         )
+    }
+
+    /// Every refusal an `index="…"` placement can raise (EPIC-12).
+    fn broken_indices() -> Vec<(&'static str, Fixture)> {
+        const STEP: &str = "<!-- bower repo=\"failers\" file=\"a.rs\" -->\n```rust\nx\n```\n";
+        vec![
+            Self::single(
+                "IndexConflictingKeys",
+                &format!("{STEP}<!-- bower index=\"steps\" file=\"a.rs\" -->\n"),
+            ),
+            Self::single(
+                "IndexDuplicate",
+                &format!("{STEP}<!-- bower index=\"steps\" -->\n<!-- bower index=\"steps\" -->\n"),
+            ),
+            (
+                "IndexOnEmptyRepo",
+                Fixture::new(
+                    "IndexOnEmptyRepo",
+                    BookSource::from_chapters(vec![Self::chapter(
+                        "bad.md",
+                        &format!("{STEP}<!-- bower index=\"files\" repo=\"winners\" -->\n"),
+                    )]),
+                    RepoCatalog::from_names(&["failers", "winners"]),
+                ),
+            ),
+            (
+                "IndexSharedStepId",
+                Fixture::new(
+                    "IndexSharedStepId",
+                    BookSource::from_chapters(vec![Self::chapter(
+                        "bad.md",
+                        concat!(
+                            "<!-- bower repo=\"failers\" step=\"init\" file=\"a.rs\" -->\n```rust\nx\n```\n",
+                            "<!-- bower repo=\"winners\" step=\"init\" file=\"b.rs\" -->\n```rust\ny\n```\n",
+                            "<!-- bower index=\"steps\" -->\n",
+                        ),
+                    )]),
+                    RepoCatalog::from_names(&["failers", "winners"]),
+                ),
+            ),
+        ]
     }
 
     /// Errors raised while reading the book source: directives, fences, and
@@ -910,6 +995,7 @@ impl Fixture {
         cases.extend(Self::broken_branches());
         cases.extend(PartFixtures::broken());
         cases.extend(ReplFixtures::broken());
+        cases.extend(Self::broken_indices());
 
         let mut malformed_include = BookSource::from_chapters(vec![Self::chapter(
             "bad.md",

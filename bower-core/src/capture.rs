@@ -304,6 +304,89 @@ impl Recorded {
         out
     }
 
+    /// The rustc error codes that made an output fail: [`Recorded::error_codes`]
+    /// without the warnings. A warning beside an error is not what failed
+    /// (EPIC-12's failure index keys on these).
+    #[must_use]
+    pub fn failure_codes(lines: &[String]) -> Vec<String> {
+        let errors: Vec<String> = lines
+            .iter()
+            .filter(|l| l.trim_start().starts_with("error["))
+            .cloned()
+            .collect();
+        Self::error_codes(&errors)
+    }
+
+    /// The lints that made an output fail, first-seen order, each once:
+    /// rustc's and clippy's `= note:` naming a lint at `deny` or `forbid`
+    /// level, as `` `-D clippy::doc-markdown` `` or
+    /// `` `#[deny(clippy::doc_markdown)]` ``. Only the first backticked name
+    /// on the line is the lint: what follows `implied by` is the group that
+    /// turned it on. A lint at `warn` failed nothing. Hyphens become
+    /// underscores, the name the lint is documented under (EPIC-12 open
+    /// question 5).
+    #[must_use]
+    pub fn failure_lints(lines: &[String]) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for line in lines {
+            let Some(note) = line.trim_start().strip_prefix("= note: `") else {
+                continue;
+            };
+            let Some(end) = note.find('`') else { continue };
+            let spec = &note[..end];
+            let lint = spec.strip_prefix("-D ").or_else(|| {
+                ["#[deny(", "#[forbid("]
+                    .iter()
+                    .find_map(|p| spec.strip_prefix(p))
+                    .and_then(|r| r.strip_suffix(")]"))
+            });
+            if let Some(lint) = lint.map(|l| l.trim().replace('-', "_"))
+                && !lint.is_empty()
+                && !out.contains(&lint)
+            {
+                out.push(lint);
+            }
+        }
+        out
+    }
+
+    /// The tests an output says failed, first-seen order, each once: libtest's
+    /// `test <name> ... FAILED`, and the `thread '<name>' panicked` headline an
+    /// elided recording keeps. A binary's own `main` is not a test.
+    #[must_use]
+    pub fn failing_tests(lines: &[String]) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for line in lines {
+            let t = line.trim();
+            let name = t
+                .strip_prefix("test ")
+                .and_then(|r| r.strip_suffix(" ... FAILED"))
+                .or_else(|| {
+                    let r = t.strip_prefix("thread '")?;
+                    let end = r.find("' panicked")?;
+                    Some(&r[..end])
+                });
+            if let Some(name) = name
+                && name != "main"
+                && !out.iter().any(|n| n == name)
+            {
+                out.push(name.to_string());
+            }
+        }
+        out
+    }
+
+    /// The first `error…` line of an output, trimmed: the one-line summary
+    /// of what the compiler said.
+    #[must_use]
+    pub fn headline(lines: &[String]) -> Option<String> {
+        lines
+            .iter()
+            .map(|l| l.trim())
+            .find(|l| l.starts_with("error"))
+            .map(str::to_string)
+    }
+
     /// Replace the body of the fence that follows the directive on
     /// `directive_line` (1-based) with `lines`, and touch nothing else: every byte
     /// outside the fence, line endings included, is copied back. The fence is
@@ -418,6 +501,128 @@ pub fn tidy(lines: &[String]) -> Vec<String> {
 #[allow(non_snake_case, clippy::unwrap_used)]
 mod capture_tests {
     use super::*;
+
+    #[test]
+    fn failure_codes__reads_every_error_code_once_and_no_warning() {
+        let lines = Fx::v(&[
+            "warning[E0599]: unused",
+            "error[E0308]: mismatched types",
+            "error[E0502]: cannot borrow",
+            "error[E0308]: mismatched types",
+            "error: could not compile `x` (lib) due to 3 previous errors",
+        ]);
+        assert_eq!(Recorded::failure_codes(&lines), ["E0308", "E0502"]);
+    }
+
+    #[test]
+    fn failure_codes__none_in_a_manifest_error() {
+        let lines = Fx::v(&[
+            "error: failed to parse manifest at `/w/Cargo.toml`",
+            "Caused by:",
+            "  missing field `name`",
+        ]);
+        assert_eq!(Recorded::failure_codes(&lines), Vec::<String>::new());
+    }
+
+    #[test]
+    fn failure_lints__reads_a_lint_denied_on_the_command_line() {
+        // Clippy's own words, from `cargo clippy -- -D warnings`.
+        let lines = Fx::v(&[
+            "error: item in documentation is missing backticks",
+            "   --> bower-core/src/backmatter.rs:137:31",
+            "    |",
+            "    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#doc_markdown",
+            "    = note: `-D clippy::doc-markdown` implied by `-D warnings`",
+            "error: this function has too many lines (105/100)",
+            "    = note: `-D clippy::too-many-lines` implied by `-D warnings`",
+            "error: could not compile `bower-core` (lib) due to 2 previous errors",
+        ]);
+        assert_eq!(
+            Recorded::failure_lints(&lines),
+            ["clippy::doc_markdown", "clippy::too_many_lines"]
+        );
+    }
+
+    #[test]
+    fn failure_lints__reads_deny_and_forbid_attributes_and_rustc_lints() {
+        let lines = Fx::v(&[
+            "error: unused variable: `x`",
+            "  = note: `#[deny(unused_variables)]` on by default",
+            "error: used `unwrap()` on an `Option` value",
+            "  = note: `#[forbid(clippy::unwrap_used)]` implied by `#[forbid(clippy::restriction)]`",
+            "error: item in documentation is missing backticks",
+            "  = note: `#[deny(clippy::doc_markdown)]` implied by `#[deny(clippy::pedantic)]`",
+            "  = note: `#[deny(clippy::doc_markdown)]` implied by `#[deny(clippy::pedantic)]`",
+        ]);
+        assert_eq!(
+            Recorded::failure_lints(&lines),
+            [
+                "unused_variables",
+                "clippy::unwrap_used",
+                "clippy::doc_markdown"
+            ]
+        );
+    }
+
+    #[test]
+    fn failure_lints__a_warning_did_not_fail_anything() {
+        let lines = Fx::v(&[
+            "warning: unused variable: `x`",
+            "  = note: `#[warn(unused_variables)]` on by default",
+            "warning: 1 warning emitted",
+        ]);
+        assert_eq!(Recorded::failure_lints(&lines), Vec::<String>::new());
+    }
+
+    #[test]
+    fn failing_tests__reads_libtest_failed_lines() {
+        let lines = Fx::v(&[
+            "running 3 tests",
+            "test tests::fine ... ok",
+            "test tests::greet_ignores_stray_whitespace ... FAILED",
+            "test tests::other ... FAILED",
+            "failures:",
+            "    tests::greet_ignores_stray_whitespace",
+            "test result: FAILED. 1 passed; 2 failed; 0 ignored",
+        ]);
+        assert_eq!(
+            Recorded::failing_tests(&lines),
+            ["tests::greet_ignores_stray_whitespace", "tests::other"]
+        );
+    }
+
+    #[test]
+    fn failing_tests__reads_a_panic_headline_with_a_backtrace() {
+        // What an elided recording keeps: the panic, not the summary.
+        let lines = Fx::v(&[
+            "[...]",
+            "thread 'tests::greet_ignores_stray_whitespace' panicked at src/lib.rs:20:9:",
+            "assertion `left == right` failed",
+            "stack backtrace:",
+            "   0: rust_begin_unwind",
+            "test tests::greet_ignores_stray_whitespace ... FAILED",
+            "thread 'main' panicked at src/main.rs:1:1:",
+        ]);
+        assert_eq!(
+            Recorded::failing_tests(&lines),
+            ["tests::greet_ignores_stray_whitespace"]
+        );
+    }
+
+    #[test]
+    fn headline__is_the_first_error_line() {
+        let lines = Fx::v(&[
+            "   Compiling x v0.1.0",
+            "warning: unused variable",
+            "error[E0308]: mismatched types",
+            "error: could not compile `x`",
+        ]);
+        assert_eq!(
+            Recorded::headline(&lines).as_deref(),
+            Some("error[E0308]: mismatched types")
+        );
+        assert_eq!(Recorded::headline(&Fx::v(&["all fine"])), None);
+    }
 
     struct Fx;
 

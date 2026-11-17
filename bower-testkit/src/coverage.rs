@@ -36,11 +36,13 @@ pub enum Mechanism {
     Exercise,
     /// An `output="…"` block (EPIC-11).
     CapturedOutput,
+    /// An `index="…"` back-matter placement (EPIC-12).
+    IndexPlacement,
 }
 
 impl Mechanism {
     #[must_use]
-    pub fn all() -> [Mechanism; 11] {
+    pub fn all() -> [Mechanism; 12] {
         [
             Self::HiddenLines,
             Self::Regions,
@@ -53,6 +55,7 @@ impl Mechanism {
             Self::PlayCell,
             Self::Exercise,
             Self::CapturedOutput,
+            Self::IndexPlacement,
         ]
     }
 }
@@ -71,6 +74,7 @@ impl std::fmt::Display for Mechanism {
             Self::PlayCell => "play-cell",
             Self::Exercise => "exercise",
             Self::CapturedOutput => "captured-output",
+            Self::IndexPlacement => "index-placement",
         };
         write!(f, "{s}")
     }
@@ -167,6 +171,12 @@ impl CoverageReport {
                 self.mechanisms
                     .insert(Mechanism::MultiBlockStep.to_string());
             }
+        }
+        // A placement never becomes a block: look for it the way the kernel
+        // does.
+        if !IndexPlacement::locate(&fixture.book, &mut bower_core::Errors::default()).is_empty() {
+            self.mechanisms
+                .insert(Mechanism::IndexPlacement.to_string());
         }
         if !fixture.book.library.is_empty() {
             self.mechanisms.insert(Mechanism::Include.to_string());

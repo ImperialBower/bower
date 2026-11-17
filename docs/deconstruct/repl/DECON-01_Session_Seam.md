@@ -1,7 +1,7 @@
 # DECON-01: The Session Seam
 
 > **How it works.** This epic explains one slice of bower's REPL control,
-> working from the code. The excerpts are quoted from commit [`5a9a04d`](https://github.com/ImperialBower/bower/commit/5a9a04d370905d2e34d1cd906d6da15b8ebe0f9d), with
+> working from the code. The excerpts are quoted from commit [`b96cad9`](https://github.com/ImperialBower/bower/commit/b96cad90dccf662e9e5db0f3582e7b6fc571742a), with
 > `// …` marking cuts. Links point to the files in this repo, with line
 > anchors. The golden vectors under `vectors/` are what that code produces.
 
@@ -168,7 +168,7 @@ feature they compile to nothing, so the crate is plain Rust and the native
 driver links it. With the feature, `wasm_bindgen` exports `Session`, its
 constructor, and `eval` to JavaScript. That export is the `class Session`
 that [DECON-04](DECON-04_Module_Build.md) checks for. The same chapter turns the feature on in
-[`ch01a-scratch.md`](../../../books/rust4failures/src/1stPerspective/ch01a-scratch.md#L120-L128):
+[`ch01a-scratch.md`](../../../books/rust4failures/src/1stPerspective/ch01a-scratch.md#L113-L121):
 
 ```toml
 [lib]
@@ -183,7 +183,7 @@ optional = true
 ```
 
 The native driver is the `pkio` example, from the same chapter
-([`ch01a-scratch.md`](../../../books/rust4failures/src/1stPerspective/ch01a-scratch.md#L159-L189)).
+([`ch01a-scratch.md`](../../../books/rust4failures/src/1stPerspective/ch01a-scratch.md#L152-L182)).
 Its comments are shortened here:
 
 ```rust
@@ -289,16 +289,16 @@ Any implementation must reproduce every file under `vectors/session-seam/`:
 
 ## Code references
 
-At [`5a9a04d`](https://github.com/ImperialBower/bower/commit/5a9a04d370905d2e34d1cd906d6da15b8ebe0f9d):
+At [`b96cad9`](https://github.com/ImperialBower/bower/commit/b96cad90dccf662e9e5db0f3582e7b6fc571742a):
 
 - The contract as bower states it: [`bower-spec.md` § 17.2](../../../bower-spec.md#L988-L1028),
   and [`docs/EPIC-25_Repl.md`](../../EPIC-25_Repl.md), Scope 1-3.
 - Bower generates no binding code: [`bower/src/repl.rs`](../../../bower/src/repl.rs#L9-L11).
 - The rust4failures session: [`books/rust4failures/code/session.rs`](../../../books/rust4failures/code/session.rs#L7-L25).
   It is copied into the repo by the `pkio_session` step of
-  [`ch01a-scratch.md`](../../../books/rust4failures/src/1stPerspective/ch01a-scratch.md#L100-L108).
-- The `wasm` feature and `cdylib` crate type: [`ch01a-scratch.md`](../../../books/rust4failures/src/1stPerspective/ch01a-scratch.md#L120-L128).
-- The native driver, which prompts only at a terminal: [`ch01a-scratch.md`](../../../books/rust4failures/src/1stPerspective/ch01a-scratch.md#L146-L189).
+  [`ch01a-scratch.md`](../../../books/rust4failures/src/1stPerspective/ch01a-scratch.md#L93-L101).
+- The `wasm` feature and `cdylib` crate type: [`ch01a-scratch.md`](../../../books/rust4failures/src/1stPerspective/ch01a-scratch.md#L113-L121).
+- The native driver, which prompts only at a terminal: [`ch01a-scratch.md`](../../../books/rust4failures/src/1stPerspective/ch01a-scratch.md#L139-L182).
 - The greeter samples: [`ch08-talk-to-it.md`](../../../books/hello-playbook/src/ch08-talk-to-it.md#L225-L232),
   [`ch09-when-it-breaks.md`](../../../books/hello-playbook/src/ch09-when-it-breaks.md#L83-L88)
   and [`ch09-when-it-breaks.md`](../../../books/hello-playbook/src/ch09-when-it-breaks.md#L175-L184).

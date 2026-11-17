@@ -19,6 +19,7 @@ use clap::{Parser, Subcommand};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
+use bower::backmatter::Indices;
 use bower::config::BookConfig;
 use bower::forge::{Forge, GitHubForge, PagesAction, Release};
 use bower::loader::BookLoader;
@@ -1067,9 +1068,11 @@ impl Cli {
         // than found, so paper's link to it is rebased with the rest.
         let mut assets = bower::publish::Publish::book_assets(book_root);
         assets.extend(tables.stills());
-        // The home page's blocks (EPIC-28) go through the same seam as a table.
+        // The home page's blocks (EPIC-28) and the back matter (EPIC-12) go
+        // through the same seam as a table.
         let mut renders = tables.renders(target, cfg.site.as_deref());
         renders.extend(bower::home::Home::new(meta.clone(), cfg).renders(&book, &resolved));
+        renders.extend(Indices::renders(&book, &resolved, &links, target));
         let plan: RenderPlan = renders.render_plan(
             &book,
             &resolved,

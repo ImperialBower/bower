@@ -4,41 +4,58 @@
     {
       "chapter": "<!-- bower repo=\"r\" step=\"s\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"r\" repl=\"cargo run -q --example repl\" -->\n\n```text\n> Ada\nHello, Ada!\n```\n\nAfter.\n",
       "chapter_path": "src/ch.md",
+      "links": null,
       "name": "one-control-top-level",
       "rendered": {
-        "epub": "<a id=\"step-s\"></a>\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-output\"><sub>$ cargo run -q --example repl · step 001 of r</sub></span>\n\n```text\n> Ada\nHello, Ada!\n```\n\n\nAfter.\n",
-        "html": "<a id=\"step-s\"></a>\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-output\"><sub>$ cargo run -q --example repl · step 001 of r</sub></span>\n\n<div class=\"bower-repl\" data-module=\"repl/r/001/session.js\" data-prompt=\"&gt;\">\n<pre class=\"bower-repl-log\">&gt; Ada\nHello, Ada!</pre>\n</div>\n<script type=\"module\" src=\"repl/repl.js\"></script>\n\n\nAfter.\n",
-        "pdf": "<a id=\"step-s\"></a>\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-output\"><sub>$ cargo run -q --example repl · step 001 of r</sub></span>\n\n```text\n> Ada\nHello, Ada!\n```\n\n\nAfter.\n"
+        "epub": "[]{#step-s}\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-output\">$> `cargo run -q --example repl`</span>\n\n```text\n> Ada\nHello, Ada!\n```\n\n\nAfter.\n",
+        "html": "<a id=\"step-s\"></a>\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-output\">$> `cargo run -q --example repl`</span>\n\n<div class=\"bower-repl\" data-module=\"repl/r/001/session.js\" data-prompt=\"&gt;\">\n<pre class=\"bower-repl-log\">&gt; Ada\nHello, Ada!</pre>\n</div>\n<script type=\"module\" src=\"repl/repl.js\"></script>\n\n\nAfter.\n",
+        "pdf": "[]{#step-s}\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-output\">$> `cargo run -q --example repl`</span>\n\n```text\n> Ada\nHello, Ada!\n```\n\n\nAfter.\n"
       }
     },
     {
       "chapter": "<!-- bower repo=\"r\" step=\"s\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"r\" repl=\"cargo run -q --example repl\" -->\n```text\n> <Ada> & \"Bob\"\nHello, <Ada> & \"Bob\"!\n```\n",
       "chapter_path": "src/part/ch.md",
+      "links": null,
       "name": "nested-chapter-escapes",
       "rendered": {
-        "epub": "<a id=\"step-s\"></a>\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-output\"><sub>$ cargo run -q --example repl · step 001 of r</sub></span>\n\n```text\n> <Ada> & \"Bob\"\nHello, <Ada> & \"Bob\"!\n```\n\n",
-        "html": "<a id=\"step-s\"></a>\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-output\"><sub>$ cargo run -q --example repl · step 001 of r</sub></span>\n\n<div class=\"bower-repl\" data-module=\"../repl/r/001/session.js\" data-prompt=\"&gt;\">\n<pre class=\"bower-repl-log\">&gt; &lt;Ada&gt; &amp; &quot;Bob&quot;\nHello, &lt;Ada&gt; &amp; &quot;Bob&quot;!</pre>\n</div>\n<script type=\"module\" src=\"../repl/repl.js\"></script>\n\n",
-        "pdf": "<a id=\"step-s\"></a>\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-output\"><sub>$ cargo run -q --example repl · step 001 of r</sub></span>\n\n```text\n> <Ada> & \"Bob\"\nHello, <Ada> & \"Bob\"!\n```\n\n"
+        "epub": "[]{#step-s}\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-output\">$> `cargo run -q --example repl`</span>\n\n```text\n> <Ada> & \"Bob\"\nHello, <Ada> & \"Bob\"!\n```\n\n",
+        "html": "<a id=\"step-s\"></a>\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-output\">$> `cargo run -q --example repl`</span>\n\n<div class=\"bower-repl\" data-module=\"../repl/r/001/session.js\" data-prompt=\"&gt;\">\n<pre class=\"bower-repl-log\">&gt; &lt;Ada&gt; &amp; &quot;Bob&quot;\nHello, &lt;Ada&gt; &amp; &quot;Bob&quot;!</pre>\n</div>\n<script type=\"module\" src=\"../repl/repl.js\"></script>\n\n",
+        "pdf": "[]{#step-s}\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-output\">$> `cargo run -q --example repl`</span>\n\n```text\n> <Ada> & \"Bob\"\nHello, <Ada> & \"Bob\"!\n```\n\n"
       }
     },
     {
       "chapter": "<!-- bower repo=\"r\" step=\"s\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"r\" repl=\"cargo run -q --example pkio\" prompt=\"hand>\" -->\n\n```text\n```\n",
       "chapter_path": "src/1stPerspective/ch01a.md",
+      "links": null,
       "name": "custom-prompt-empty-transcript",
       "rendered": {
-        "epub": "<a id=\"step-s\"></a>\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-output\"><sub>$ cargo run -q --example pkio · step 001 of r</sub></span>\n\n```text\n```\n\n",
-        "html": "<a id=\"step-s\"></a>\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-output\"><sub>$ cargo run -q --example pkio · step 001 of r</sub></span>\n\n<div class=\"bower-repl\" data-module=\"../repl/r/001/session.js\" data-prompt=\"hand&gt;\">\n<pre class=\"bower-repl-log\"></pre>\n</div>\n<script type=\"module\" src=\"../repl/repl.js\"></script>\n\n",
-        "pdf": "<a id=\"step-s\"></a>\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-output\"><sub>$ cargo run -q --example pkio · step 001 of r</sub></span>\n\n```text\n```\n\n"
+        "epub": "[]{#step-s}\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-output\">$> `cargo run -q --example pkio`</span>\n\n```text\n```\n\n",
+        "html": "<a id=\"step-s\"></a>\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-output\">$> `cargo run -q --example pkio`</span>\n\n<div class=\"bower-repl\" data-module=\"../repl/r/001/session.js\" data-prompt=\"hand&gt;\">\n<pre class=\"bower-repl-log\"></pre>\n</div>\n<script type=\"module\" src=\"../repl/repl.js\"></script>\n\n",
+        "pdf": "[]{#step-s}\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-output\">$> `cargo run -q --example pkio`</span>\n\n```text\n```\n\n"
       }
     },
     {
       "chapter": "<!-- bower repo=\"r\" step=\"s\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"r\" repl=\"sh a\" -->\n```text\n> a\nA\n```\n\nBetween.\n\n<!-- bower repo=\"r\" repl=\"sh b\" -->\n````text\n> b\n```\nB\n````\n",
       "chapter_path": "src/ch.md",
+      "links": null,
       "name": "two-controls-script-once",
       "rendered": {
-        "epub": "<a id=\"step-s\"></a>\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-output\"><sub>$ sh a · step 001 of r</sub></span>\n\n```text\n> a\nA\n```\n\n\nBetween.\n\n\n<span class=\"step-output\"><sub>$ sh b · step 001 of r</sub></span>\n\n```text\n> b\n```\nB\n```\n\n",
-        "html": "<a id=\"step-s\"></a>\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-output\"><sub>$ sh a · step 001 of r</sub></span>\n\n<div class=\"bower-repl\" data-module=\"repl/r/001/session.js\" data-prompt=\"&gt;\">\n<pre class=\"bower-repl-log\">&gt; a\nA</pre>\n</div>\n<script type=\"module\" src=\"repl/repl.js\"></script>\n\n\nBetween.\n\n\n<span class=\"step-output\"><sub>$ sh b · step 001 of r</sub></span>\n\n<div class=\"bower-repl\" data-module=\"repl/r/001/session.js\" data-prompt=\"&gt;\">\n<pre class=\"bower-repl-log\">&gt; b\n```\nB</pre>\n</div>\n\n",
-        "pdf": "<a id=\"step-s\"></a>\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-output\"><sub>$ sh a · step 001 of r</sub></span>\n\n```text\n> a\nA\n```\n\n\nBetween.\n\n\n<span class=\"step-output\"><sub>$ sh b · step 001 of r</sub></span>\n\n```text\n> b\n```\nB\n```\n\n"
+        "epub": "[]{#step-s}\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-output\">$> `sh a`</span>\n\n```text\n> a\nA\n```\n\n\nBetween.\n\n\n<span class=\"step-output\">$> `sh b`</span>\n\n```text\n> b\n```\nB\n```\n\n",
+        "html": "<a id=\"step-s\"></a>\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-output\">$> `sh a`</span>\n\n<div class=\"bower-repl\" data-module=\"repl/r/001/session.js\" data-prompt=\"&gt;\">\n<pre class=\"bower-repl-log\">&gt; a\nA</pre>\n</div>\n<script type=\"module\" src=\"repl/repl.js\"></script>\n\n\nBetween.\n\n\n<span class=\"step-output\">$> `sh b`</span>\n\n<div class=\"bower-repl\" data-module=\"repl/r/001/session.js\" data-prompt=\"&gt;\">\n<pre class=\"bower-repl-log\">&gt; b\n```\nB</pre>\n</div>\n\n",
+        "pdf": "[]{#step-s}\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-output\">$> `sh a`</span>\n\n```text\n> a\nA\n```\n\n\nBetween.\n\n\n<span class=\"step-output\">$> `sh b`</span>\n\n```text\n> b\n```\nB\n```\n\n"
+      }
+    },
+    {
+      "chapter": "<!-- bower repo=\"r\" step=\"s\" file=\"a.rs\" -->\n```rust\nx\n```\n<!-- bower repo=\"r\" repl=\"cargo run -q --example repl\" -->\n```text\n> Ada\nHello, Ada!\n```\n",
+      "chapter_path": "src/ch.md",
+      "links": {
+        "checkout": "git checkout {tag}"
+      },
+      "name": "checkout-in-caption",
+      "rendered": {
+        "epub": "[]{#step-s}\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-checkout\">$> `git checkout step-001-s`</span>\n\n<span class=\"step-output\">$> `git checkout step-001-s`\\\n$> `cargo run -q --example repl`</span>\n\n```text\n> Ada\nHello, Ada!\n```\n\n",
+        "html": "<a id=\"step-s\"></a>\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-checkout\">$> `git checkout step-001-s`</span>\n\n<span class=\"step-output\">$> `git checkout step-001-s`\\\n$> `cargo run -q --example repl`</span>\n\n<div class=\"bower-repl\" data-module=\"repl/r/001/session.js\" data-prompt=\"&gt;\">\n<pre class=\"bower-repl-log\">&gt; Ada\nHello, Ada!</pre>\n</div>\n<script type=\"module\" src=\"repl/repl.js\"></script>\n\n",
+        "pdf": "[]{#step-s}\n\n<span class=\"step-meta\"><sub>💾 `a.rs` · L1–L1 · step 001 of r</sub></span>\n\n```rust\nx\n```\n\n<span class=\"step-checkout\">$> `git checkout step-001-s`</span>\n\n<span class=\"step-output\">$> `git checkout step-001-s`\\\n$> `cargo run -q --example repl`</span>\n\n```text\n> Ada\nHello, Ada!\n```\n\n"
       }
     }
   ],

@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::backmatter::IndexPlacement;
 use crate::block::Block;
 use crate::branch::{self, BranchSummary, Fold, Line};
 use crate::capture;
@@ -23,6 +24,9 @@ pub struct BookPlan {
     /// Every `home="…"` directive, in document order (EPIC-28). Never part
     /// of a repo, a step, or the lock: the renderer fills them in.
     pub homes: Vec<HomeBlock>,
+    /// Every `index="…"` directive, in document order (EPIC-12). Like a home
+    /// block, never part of a repo, a step, or the lock.
+    pub indices: Vec<IndexPlacement>,
 }
 
 impl BookPlan {
@@ -368,6 +372,7 @@ impl BookPlan {
         let (blocks, extract_errors) = Block::extract(book, catalog);
         errors.extend(extract_errors);
         let homes = HomeBlock::locate(book, &mut errors);
+        let indices = IndexPlacement::locate(book, &mut errors);
 
         let (pr_blocks, rest): (Vec<_>, Vec<_>) = blocks.into_iter().partition(|b| b.pr_block);
         let (play_blocks, rest): (Vec<_>, Vec<_>) = rest.into_iter().partition(|b| b.play);
@@ -441,8 +446,14 @@ impl BookPlan {
             });
         }
 
+        IndexPlacement::check(&indices, catalog, &repos, &mut errors);
+
         if errors.is_empty() {
-            Ok(BookPlan { repos, homes })
+            Ok(BookPlan {
+                repos,
+                homes,
+                indices,
+            })
         } else {
             Err(errors)
         }

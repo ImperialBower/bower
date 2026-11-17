@@ -80,5 +80,5 @@
   ([SD-03](DECON-02_Transcript_Block.md#sd-03)).
 - The plan record does not include the prompt ([SD-04](DECON-02_Transcript_Block.md#sd-04)).
 - rust4failures' committed [`bower.lock`](../../../books/rust4failures/bower.lock) places the [ch01a](../../../books/rust4failures/src/1stPerspective/ch01a-scratch.md) REPL block at line
-  212. The chapter now has it at line 194. Re-planning that book refreshes
-  the lock.
+  172. The chapter now has it at line 187. Re-planning that book
+  (`make failures-plan`) refreshes the lock.

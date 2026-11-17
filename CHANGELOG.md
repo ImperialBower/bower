@@ -2,6 +2,43 @@
 
 ## Unreleased
 
+### Added
+
+- Generated back matter (EPIC-12). `<!-- bower index="failures" -->`,
+  `index="steps"` and `index="files"` put an index where the author places
+  it, in every target. `repo="…"` narrows one to a repo.
+  - The failure index lists every `compile_fail` and `test_fail` step, with
+    the rustc error codes and failing tests its recorded output shows, then
+    the same failures by error code. A failure with no code is listed under
+    "No error code".
+  - The file index lists every path the book wrote, and the steps that
+    created, changed, and deleted it.
+  - Rows link the step in the book. They also link the repository at the tag
+    when the repo has a `tree` template. In the PDF, each row gives the
+    step's page.
+  - Lints are keys beside error codes: a lint the recorded output shows at
+    `deny` or `forbid` (`clippy::unwrap_used`, `unused_variables`) is listed
+    with its failure, and in the "By error code or lint" table.
+  - An index over a book where two repos share a step id is refused
+    (`IndexSharedStepId`): both steps would get the same anchor.
+- `[links] lint`: where a `clippy::` lint links. A cargo repo gets clippy's
+  lint index by default (`config::CLIPPY_LINTS`).
+- `bower-core`: `IndexKind`, `IndexPlacement`, `BackMatter`, `StepRef`,
+  `Failure`, `Evidence`, `FileBiography` and `FileEvent`. Also
+  `Chapter::heading`, `Chapter::title`, `Recorded::failure_codes`,
+  `Recorded::failing_tests`, `Recorded::failure_lints`, `Recorded::headline`
+  and `BackMatter::by_lint`. Four new errors: `IndexConflictingKeys`,
+  `IndexDuplicate`, `IndexOnEmptyRepo` and `IndexSharedStepId`.
+- `bower`: `backmatter::Indices`.
+- `hello-playbook`: `Appendix: back matter`, with all three indices.
+
+### Changed
+
+- In the epub and the PDF, a step's anchor is a pandoc span
+  (`[]{#step-<id>}`) instead of `<a id="step-<id>">`. Pandoc's Typst writer
+  dropped the raw HTML, so the PDF had no step labels to link to. The HTML is
+  unchanged.
+
 ### Breaking
 
 - `bower-core`: `plan(book, catalog)` is now `BookPlan::resolve(book, catalog)`,
@@ -47,6 +84,13 @@
   
   `verify`'s private `run` is now `Verifier::run_command`, since `Verifier`
   already had a `run`.
+- `bower-core`: `BookPlan` has a new public field, `indices`, and `Directive`
+  has a new public field, `index`. A struct literal that names every field
+  must add them, or use `..Default::default()`.
+- `bower`: `config::LinkTemplates` has a new public field, `lint`, with the
+  same consequence for a struct literal.
+- `bower-testkit`: `Mechanism` has a new variant, `IndexPlacement`, and
+  `Mechanism::all()` returns 12 values instead of 11.
 
 ### Fixed
 

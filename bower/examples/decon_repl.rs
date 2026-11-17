@@ -628,10 +628,30 @@ impl Decon {
                     "{step}<!-- bower repo=\"r\" repl=\"sh a\" -->\n```text\n> a\nA\n```\n\nBetween.\n\n<!-- bower repo=\"r\" repl=\"sh b\" -->\n````text\n> b\n```\nB\n````\n"
                 ),
             ),
+            (
+                "checkout-in-caption",
+                "src/ch.md",
+                format!(
+                    "{step}<!-- bower repo=\"r\" repl=\"cargo run -q --example repl\" -->\n```text\n> Ada\nHello, Ada!\n```\n"
+                ),
+            ),
         ];
-        let forge: BTreeMap<String, bower::config::LinkTemplates> = BTreeMap::new();
         let mut out = Vec::new();
         for (name, path, text) in &chapters {
+            // One case gives the repo a checkout template, as a book with a
+            // remote has: the caption then leads with the checkout.
+            let mut forge: BTreeMap<String, bower::config::LinkTemplates> = BTreeMap::new();
+            let mut repo_config = Value::Null;
+            if *name == "checkout-in-caption" {
+                forge.insert(
+                    "r".to_string(),
+                    bower::config::LinkTemplates {
+                        checkout: Some("git checkout {tag}".to_string()),
+                        ..bower::config::LinkTemplates::default()
+                    },
+                );
+                repo_config = json!({ "checkout": "git checkout {tag}" });
+            }
             let p = Self::planned(&[(path, text)], &["r"]).map_err(|e| e.join("; "))?;
             let mut targets = BTreeMap::new();
             for (t, label) in [
@@ -645,7 +665,7 @@ impl Decon {
                 );
             }
             out.push(
-                json!({ "name": name, "chapter_path": path, "chapter": text, "rendered": targets }),
+                json!({ "name": name, "chapter_path": path, "chapter": text, "links": repo_config, "rendered": targets }),
             );
         }
         Self::write(dir, "DECON-05", "render", json!(out))
