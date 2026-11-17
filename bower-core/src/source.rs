@@ -184,6 +184,28 @@ impl Chapter {
         }
     }
 
+    /// The chapter's first ATX heading, if it has one.
+    ///
+    /// Only a top-level `# `: a `##` is a section within the chapter, and
+    /// naming a chapter after its second subsection would be worse than
+    /// naming it after its file.
+    #[must_use]
+    pub fn heading(&self) -> Option<String> {
+        self.text
+            .lines()
+            .find_map(|l| l.strip_prefix("# "))
+            .map(|h| h.trim().to_string())
+            .filter(|h| !h.is_empty())
+    }
+
+    /// What the book calls this chapter: its [`Chapter::heading`], else its
+    /// path. The one title rule the kernel, the render plan, and the
+    /// back matter share (EPIC-12).
+    #[must_use]
+    pub fn title(&self) -> String {
+        self.heading().unwrap_or_else(|| self.path.clone())
+    }
+
     /// The chapter's file stem, used when deriving commit subjects
     /// (`ch01-ranks.md` → `ch01-ranks`).
     #[must_use]
@@ -280,6 +302,21 @@ impl RepoCatalog {
 #[allow(non_snake_case, clippy::unwrap_used)]
 mod source_tests {
     use super::*;
+
+    #[test]
+    fn chapter__title_is_the_first_h1_else_the_path() {
+        let c = |t: &str| Chapter::new("src/ch01-intro.md", t);
+        assert_eq!(
+            c("# Real Title\n\nprose").heading(),
+            Some("Real Title".into())
+        );
+        assert_eq!(c("# Real Title\n\nprose").title(), "Real Title");
+        // A `##` is a section within the chapter, not the chapter.
+        assert_eq!(c("## Subsection\n").heading(), None);
+        assert_eq!(c("no heading at all").heading(), None);
+        assert_eq!(c("no heading at all").title(), "src/ch01-intro.md");
+        assert_eq!(c("#   \n").heading(), None);
+    }
 
     struct Fx;
 

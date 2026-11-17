@@ -11,8 +11,9 @@
   tables per target.
 - **Proves it:** `backmatter__scratch_rs_is_created_changed_deleted` and
   `publish__pdf_with_an_index_compiles`.
-- **Status:** Planned, filed 10 September 2026; error-code and failing-test
-  columns wait on EPIC-11.
+- **Status:** Built 16 November 2026, Phases 0–5 (see § Corrigenda). EPIC-11
+  had shipped, so the error-code and failing-test columns came in the same
+  pass. Phase 6 (play index) waits on `--target ipynb`.
 
 ---
 
@@ -86,16 +87,16 @@ dependency-free.
 
 | Component | Status |
 |---|---|
-| Kernel: `index=` key, `IndexPlacement` on `BookPlan`, three errors | **Planned** |
-| Kernel: `back_matter` fold — step spine, failure rows, file biographies | **Planned** |
-| Kernel: `Chapter::title` (moved from `publish::heading_of`) | **Planned** |
-| Testkit: back-matter textures and two properties | **Planned** |
-| Render: step index and failure index (by chapter and step) | **Planned** |
-| Render: pandoc-native step anchors outside HTML | **Planned** |
-| Render: file index — the biography of a file | **Planned** |
-| Print: page numbers in the PDF index | **Planned** |
-| Failure index by rustc error code and failing test (needs EPIC-11) | **Planned** |
-| Sample book back matter and goldens | **Planned** |
+| Kernel: `index=` key, `IndexPlacement` on `BookPlan`, three errors | **Built** |
+| Kernel: `back_matter` fold — step spine, failure rows, file biographies | **Built** |
+| Kernel: `Chapter::title` (moved from `publish::heading_of`) | **Built** |
+| Testkit: back-matter textures and two properties | **Built** |
+| Render: step index and failure index (by chapter and step) | **Built** |
+| Render: pandoc-native step anchors outside HTML | **Built** |
+| Render: file index — the biography of a file | **Built** |
+| Print: page numbers in the PDF index | **Built** |
+| Failure index by rustc error code and failing test (needs EPIC-11) | **Built** |
+| Sample book back matter and goldens | **Built** |
 | Play index (gated on `--target ipynb`) | **Planned** |
 
 ---
@@ -435,65 +436,65 @@ failure or event holds is in bounds.
 
 ### Phase 0 — Kernel
 
-- [ ] **0a.** `IndexKind`, `Directive::index`, the `resolve` branch, the
+- [x] **0a.** `IndexKind`, `Directive::index`, the `resolve` branch, the
   partition in `plan()`, `BookPlan::indices`, three error variants with
   `Display` arms and `location()`.
-- [ ] **0b.** `Chapter::title`; `publish::heading_of` deleted in favour of it.
-- [ ] **0c.** `backmatter.rs`: `StepRef`, the spine, `Failure` rows,
+- [x] **0b.** `Chapter::title`; `publish::heading_of` deleted in favour of it.
+- [x] **0c.** `backmatter.rs`: `StepRef`, the spine, `Failure` rows,
   `FileBiography` by tree diff, parent from one helper (Decision 6). Prelude
   exports.
-- [ ] **0d.** Testkit fixture, broken fixtures, coverage mechanism, the two
+- [x] **0d.** Testkit fixture, broken fixtures, coverage mechanism, the two
   properties. `make purity` still reports no dependencies.
 
 ### Phase 1 — Step and failure indices
 
-- [ ] **1a.** `indices_by_line`; the directive arm emits instead of dropping;
+- [x] **1a.** `indices_by_line`; the directive arm emits instead of dropping;
   `render::chapter` takes `&BackMatter`; both call sites build it once.
-- [ ] **1b.** `step_index` and `failure_index`, with relative HTML links and
+- [x] **1b.** `step_index` and `failure_index`, with relative HTML links and
   fragment links elsewhere; the empty sentence (Decision 10).
-- [ ] **1c.** Anchors as pandoc spans outside HTML; `sample_book_anchors_every_step`
+- [x] **1c.** Anchors as pandoc spans outside HTML; `sample_book_anchors_every_step`
   (`bower/tests/preprocessor.rs:227`) unchanged and green.
-- [ ] **1d.** Goldens against `FakeRenderer` for html and epub render plans.
+- [x] **1d.** Goldens against `FakeRenderer` for html and epub render plans.
 
 ### Phase 2 — The file index
 
-- [ ] **2a.** `file_index`: one `###` per path, grouped by repo, rows linking
+- [x] **2a.** `file_index`: one `###` per path, grouped by repo, rows linking
   each event's step.
-- [ ] **2b.** Golden: `src/scratch.rs` reads created 013, changed 014,
+- [x] **2b.** Golden: `src/scratch.rs` reads created 013, changed 014,
   deleted 020 in the rendered sample book.
 
 ### Phase 3 — Print
 
-- [ ] **3a.** Page numbers in `Target::Pdf` rows (Decision 9).
-- [ ] **3b.** Slow lane: render the sample book's PDF, `typst compile` exits 0,
+- [x] **3a.** Page numbers in `Target::Pdf` rows (Decision 9).
+- [x] **3b.** Slow lane: render the sample book's PDF, `typst compile` exits 0,
   and `pdf_is_byte_identical_across_runs` (`bower/tests/publish.rs:235`) still
   holds with the index in.
-- [ ] **3c.** Epub: the index chapter is in pandoc's `--toc`
+- [x] **3c.** Epub: the index chapter is in pandoc's `--toc`
   (`publish.rs:785`) and every `#step-` link resolves to an `id` in the
   package.
 
 ### Phase 4 — Error codes and failing tests (after EPIC-11)
 
-- [ ] **4a.** `error_codes` and `failing_tests`, with textures: a multi-code
+- [x] **4a.** `error_codes` and `failing_tests`, with textures: a multi-code
   diagnostic, a `warning[…]` beside an `error[…]`, a cargo manifest error with
   no code, a panicking test with a backtrace.
-- [ ] **4b.** `Evidence` on `Failure`; `by_code`, `by_test`, the "No error
+- [x] **4b.** `Evidence` on `Failure`; `by_code`, `by_test`, the "No error
   code" bucket.
-- [ ] **4c.** `failure_index` grows the by-code section, each code linking the
+- [x] **4c.** `failure_index` grows the by-code section, each code linking the
   rustc error index, and a failing-test column.
 
 ### Phase 5 — Book and docs
 
-- [ ] **5a.** `books/hello-playbook/src/back-matter.md` with all three
+- [x] **5a.** `books/hello-playbook/src/back-matter.md` with all three
   placements, listed in `SUMMARY.md`; the testkit's `include_str!` fixture and
   `loader__reads_hello_playbook_in_summary_order` (`loader.rs:172`) updated.
 - **5b.** ~~A failure index in `books/rust4failures` — the book the index
   exists for.~~ *Withdrawn 14 September 2026:* no EPIC depends on *Rust for
   Failures*. 5a's `hello-playbook` placements are the proof (exit criterion
   3); the book adopts an index as its own work.
-- [ ] **5c.** `.okf/model/` pages for placement and back matter; the key in
+- [x] **5c.** `.okf/model/` pages for placement and back matter; the key in
   the directive table; `BACKLOG.md` ideas row for A9 points here.
-- [ ] **5d.** Flip Status rows; append the corrigendum.
+- [x] **5d.** Flip Status rows; append the corrigendum.
 
 ### Phase 6 — Play index (gated on `--target ipynb`)
 
@@ -665,3 +666,73 @@ label in both epub and Typst, and a raw-Typst page reference compiled and
 printed the right page. Drafted 10 September 2026 against
 `ImperialBower/bower` @ HEAD ("docs: file the forge design and add it to the
 backlog").*
+
+---
+
+## Corrigenda
+
+Built 16 November 2026. What building it found that the plan did not say.
+
+1. **No new parameter on `render::chapter`.** EPIC-28 Part A built the
+   generated-block seam first (seam S5), so `Renders::chapter` keeps its
+   signature. `bower::backmatter::Indices::renders` folds `BackMatter` once
+   and inserts one render per placement into `Renders`, beside the home
+   blocks, at both call sites (`mdbook_bower.rs` and `main.rs`'s
+   `run_publish`). `push_generated` also treats an index placement with no
+   render as consumed, as it does a home block.
+2. **The fold is `BackMatter::new(book, plan)`**, not a free
+   `back_matter()` (house rule: no free functions). Placements are found by
+   `IndexPlacement::locate`, shaped like `HomeBlock::locate`, and checked by
+   `IndexPlacement::check` after the repos are planned.
+3. **`Chapter::heading` and `Chapter::title`.** `heading` is the old
+   `heading_of`; `title` falls back to the path. `Home::contents` keeps its
+   own fallback, the file stem, through `heading`.
+4. **Phase 4 shipped with the rest.** Open question 1 was already answered by
+   EPIC-11: each repo has an `error_code` link template, defaulting to the
+   rustc error index, and the failure index uses it. `Evidence` is one value
+   per failure, not a `Vec`: the codes, tests, and headline of every output
+   recorded at the step, together. The parsers live on `Recorded` beside
+   EPIC-11's `error_codes`:
+   - `failure_codes` drops warnings: a `warning[E…]` beside an error is not
+     what failed.
+   - `failing_tests` also reads libtest's `thread '<name>' panicked` line.
+     The sample book's step 011 recording is elided down to its panic, so
+     the `... FAILED` line alone would find nothing.
+   - `headline` is the first `error…` line.
+5. **The sample book declares three failures, not two.** EPIC-09 added
+   ch07's `step-021-shout`, a `test_fail` on a branch, after this EPIC was
+   filed. It records no output, so it sits under "No error code" (requirement
+   7). Exit criterion 3 now reads: steps 011, 013 and 021.
+6. **The chapter is `appendix-back-matter.md`**, named like its sibling
+   appendices, and listed before `FOOTNOTES.md`, which stays last.
+7. **The failure table gained a "Shows" column** (codes and tests), and the
+   "By error code" table follows it under a bold label, not a heading: the
+   author's headings around the placement stay the only ones. Its cells list
+   step links only, comma-separated. A raw `<br>` would vanish in the PDF, as
+   the `<a id>` anchors did.
+8. **A step can show up in a file biography because of its first parent.** A
+   merge diffs against main, so a file that arrives by merge is `created` at
+   the merge step. That matches `git log --first-parent -- <path>` on main.
+   Under a whole-book index of a multi-repo book, each repo is a `###` and
+   each path a `####`.
+9. **Existing tests that changed with the anchors.**
+   `render_plan__epub_and_html_differ_only_in_elision` and
+   `exercise__epub_is_a_blockquote_with_no_toggle_or_anchor_link` now allow
+   the span form. `pdf_plan_matches_the_epub_plan` ignores the PDF's page
+   references. `sample_book_anchors_every_step` is unchanged and green.
+10. **Test names.** The kernel and render tests keep the plan's names. The
+    integration tests in `bower/tests/publish.rs` drop the `publish__`
+    prefix, following that file's convention. Two more were added:
+    `failures_show_their_captured_code_and_test` (exit criterion 7) and
+    `the_failure_index_lists_the_three_declared_failures`. The testkit gained
+    `Mechanism::IndexPlacement`, a `back_matter` fixture, three broken
+    fixtures, and the biography property over branch books as well.
+11. **Open question 2 (duplicate step ids across repos) is still open.**
+    Nothing refuses a placement over such a book yet. Neither sample book has
+    one.
+
+Verified 16 November 2026: `make ayce` and `make slow` green. `make plan`
+leaves `bower.lock` unchanged. The real HTML book's 70 index links all resolve,
+and so do the epub's 70. `typst compile` succeeds; the index says p. 8 for step
+013, whose code starts on printed page 8; and two PDF renders are
+byte-identical.

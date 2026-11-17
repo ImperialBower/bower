@@ -31,7 +31,7 @@ impl Renders {
         forge: &BTreeMap<String, LinkTemplates>,
         target: Target,
     ) -> String {
-        let anchors = Self::anchors_by_line(plan, chapter_path);
+        let anchors = Self::anchors_by_line(plan, chapter_path, target);
         let merges = Self::merges_by_line(plan, chapter_path);
         let blocks = Self::blocks_by_line(plan, chapter_path);
         let exercises = Self::exercises_by_line(plan, chapter_path);
@@ -170,10 +170,11 @@ impl Renders {
     }
 
     /// The `#step-<id>` anchor for the step a directive opens, if it opens
-    /// one. `next` is the line after the directive.
-    fn push_anchor(out: &mut Vec<String>, id: Option<&String>, next: Option<&&str>) {
-        if let Some(id) = id {
-            out.push(format!("<a id=\"step-{id}\"></a>"));
+    /// one, as [`Renders::anchors_by_line`] wrote it. `next` is the line after
+    /// the directive.
+    fn push_anchor(out: &mut Vec<String>, anchor: Option<&String>, next: Option<&&str>) {
+        if let Some(anchor) = anchor {
+            out.push(anchor.clone());
             // Only add a separator if the book has not already left one.
             if !next.is_some_and(|l| l.trim().is_empty()) {
                 out.push(String::new());
@@ -181,7 +182,7 @@ impl Renders {
         }
     }
 
-    /// A generated block (EPIC-28's `home=`, and every later directive the
+    /// A generated block (EPIC-28's `home=`, EPIC-12's `index=`, and every later directive the
     /// renderer fills in): its render takes the place of the directive at
     /// `line`, and nothing after it is the directive's. A home block with no
     /// render shows nothing. Returns whether the directive was one.
@@ -199,6 +200,10 @@ impl Renders {
         plan.homes
             .iter()
             .any(|h| h.loc.chapter == chapter_path && h.loc.line == line)
+            || plan
+                .indices
+                .iter()
+                .any(|p| p.loc.chapter == chapter_path && p.loc.line == line)
     }
 
     /// Copy the fence opening at `lines[i]` through untouched, or put this
@@ -660,12 +665,28 @@ impl Renders {
     }
 
     /// Line number → step id, for every step anchored in this chapter.
-    fn anchors_by_line(plan: &BookPlan, chapter_path: &str) -> BTreeMap<usize, String> {
+    ///
+    /// Raw HTML for the site, byte for byte what every `Book-Url` trailer
+    /// points at. Elsewhere a pandoc span (EPIC-12): pandoc's Typst writer
+    /// drops raw HTML, and Typst refuses a link to a missing label, while a
+    /// span becomes an epub `id` and a Typst label alike.
+    fn anchors_by_line(
+        plan: &BookPlan,
+        chapter_path: &str,
+        target: Target,
+    ) -> BTreeMap<usize, String> {
         let mut out = BTreeMap::new();
         for repo in &plan.repos {
             for step in &repo.steps {
                 if step.anchor.chapter == chapter_path {
-                    out.insert(step.anchor.line, step.id.0.clone());
+                    let id = &step.id;
+                    out.insert(
+                        step.anchor.line,
+                        match target {
+                            Target::Html => format!("<a id=\"step-{id}\"></a>"),
+                            Target::Epub | Target::Pdf => format!("[]{{#step-{id}}}"),
+                        },
+                    );
                 }
             }
         }
@@ -1236,7 +1257,11 @@ impl StepText {
     /// a dependency, and a template that can compute is one that can fail at render
     /// time. An absent template yields no link at all rather than a plausible
     /// broken one — the rule `Book-Url` already follows.
-    fn subst(template: Option<&str>, tag: &str, range: Option<&LineRange>) -> Option<String> {
+    pub(crate) fn subst(
+        template: Option<&str>,
+        tag: &str,
+        range: Option<&LineRange>,
+    ) -> Option<String> {
         let mut url = template?.replace("{tag}", tag);
         if let Some(r) = range {
             url = url
@@ -1584,6 +1609,36 @@ mod render_tests {
             .expect("anchor missing");
         let fence = out.find("```rust").expect("fence missing");
         assert!(anchor < fence, "{out}");
+    }
+
+    #[test]
+    fn render__html_anchor_is_unchanged() {
+        let out = Renders::default().chapter(
+            CH,
+            "src/ch01.md",
+            &Fx::tiny_plan(CH),
+            &Fx::no_links(),
+            Target::Html,
+        );
+        assert!(out.contains("<a id=\"step-first\"></a>\n"), "{out}");
+        assert!(!out.contains("{#step-"), "{out}");
+    }
+
+    #[test]
+    fn render__anchors_are_pandoc_spans_outside_html() {
+        // pandoc's Typst writer drops raw HTML, and Typst refuses a link to a
+        // label that is not there; a span becomes an epub `id` and a label.
+        for target in [Target::Epub, Target::Pdf] {
+            let out = Renders::default().chapter(
+                CH,
+                "src/ch01.md",
+                &Fx::tiny_plan(CH),
+                &Fx::no_links(),
+                target,
+            );
+            assert!(out.contains("[]{#step-first}\n"), "{target:?}: {out}");
+            assert!(!out.contains("<a id="), "{target:?}: {out}");
+        }
     }
 
     #[test]
@@ -2231,7 +2286,8 @@ mod render_tests {
             out.contains("> Green means you did it. The answer is the next step."),
             "{out}"
         );
-        assert!(!out.contains("#step-fixed"), "{out}");
+        // The anchor is there (as a span); a link to it is not.
+        assert!(!out.contains("](#step-fixed)"), "{out}");
     }
 
     #[test]

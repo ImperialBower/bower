@@ -1,9 +1,9 @@
 ---
 type: Domain Concept
 title: Errors — located and collected
-description: One non-exhaustive enum of 61 variants, each carrying the chapter and line that caused it, reported all at once rather than one rebuild at a time.
+description: One non-exhaustive enum of 65 variants, each carrying the chapter and line that caused it, reported all at once rather than one rebuild at a time.
 tags: [model, kernel, errors]
-timestamp: '2026-11-07T00:00:00Z'
+timestamp: '2026-11-16T00:00:00Z'
 ---
 
 # The posture
@@ -21,7 +21,7 @@ Failures."* The tool for a book about failing well is itself built to fail well.
 # The type
 
 `BowerError` — `#[non_exhaustive]`, `Clone + Debug + Eq + Hash + PartialEq`,
-implements `Display` and `std::error::Error`. **61 variants**, grouped by what
+implements `Display` and `std::error::Error`. **65 variants**, grouped by what
 goes wrong:
 
 | Group | Variants |
@@ -33,6 +33,8 @@ goes wrong:
 | [Ordering](/model/ordering.md) | `OrphanAfter`, `OrderingCycle` |
 | [Display spans](/model/display-markers.md) | `UnclosedShowSpan`, `NestedShowSpan`, `OrphanShowEnd`, `UnknownShowSpan`, `SpanNotInTree` |
 | [Fence parts](/model/parts.md) | `PartWithoutHead`, `DuplicatePart`, `PartForeignKey`, `PartLanguageMismatch` |
+| Home blocks (EPIC-28) | `HomeConflictingKeys` |
+| [Back matter](/model/back-matter.md) | `IndexConflictingKeys`, `IndexDuplicate`, `IndexOnEmptyRepo` |
 | [Play cells](/model/play-cell.md) | `PlayCellUnbound`, `PlayCellUnknownStep`, `PlayCellConflictingKeys` |
 | [Exercises](/model/exercise.md) | `ExerciseUnbound`, `ExerciseUnknownStep`, `ExerciseDuplicate`, `ExerciseWithoutAnswer`, `ExerciseConflictingKeys` |
 | [Captured output](/model/captured-output.md) | `OutputUnbound`, `OutputUnknownStep`, `OutputConflictingKeys`, `OutputDuplicate`, `OutputNeverRuns` |
@@ -83,9 +85,11 @@ pub struct Errors(pub Vec<BowerError>);
 # Almost every variant has a fixture
 
 [`bower-testkit`](/architecture/crate-bower-testkit.md)'s `fixtures::broken()`
-yields **59** broken books, each named for the variant it must produce — 59 of
-the 61. The two without one: `SpanNotInTree`, unreachable by design, and
-`ConflictingRepoInStep`, which is raised (`step.rs`) but has no fixture yet.
+yields **62** broken books, each named for the variant it must produce — 62 of
+the 65. The three without one: `SpanNotInTree`, unreachable by design;
+`ConflictingRepoInStep`, which is raised (`step.rs`) but has no fixture yet;
+and `HomeConflictingKeys` (EPIC-28), tested in `home.rs` but not in the
+corpus.
 "Errors, not surprises" is an [invariant](/architecture/invariants.md) with a
 test behind it.
 

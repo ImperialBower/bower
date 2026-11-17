@@ -191,8 +191,9 @@ impl Home {
                 out.push(format!("**{}**", Self::escape_markdown(&part.title)));
                 out.push(String::new());
             }
-            let title =
-                Publish::heading_of(&chapter.text).unwrap_or_else(|| chapter.stem().to_string());
+            let title = chapter
+                .heading()
+                .unwrap_or_else(|| chapter.stem().to_string());
             let steps = plan
                 .repos
                 .iter()
@@ -218,7 +219,7 @@ impl Home {
 
     /// `to` as a link written in `from`: both are book paths under `src/`.
     /// mdBook turns the `.md` into `.html`.
-    fn link(from: &str, to: &str) -> String {
+    pub(crate) fn link(from: &str, to: &str) -> String {
         let depth = from
             .strip_prefix("src/")
             .unwrap_or(from)

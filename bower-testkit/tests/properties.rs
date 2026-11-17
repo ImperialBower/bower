@@ -20,6 +20,10 @@
 //! 11. **A fence cut into parts is the same write** — a book whose `create`
 //!     fences are cut into part groups plans to the same trees and, line
 //!     numbers aside, the same lock; and its line map stays exact (EPIC-24).
+//! 12. **A biography replays to the tree** — walking a step's first-parent
+//!     line, a path's last event says it is alive exactly when the step's
+//!     tree holds it (EPIC-12).
+//! 13. **Every back-matter pointer is in bounds** (EPIC-12).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -211,6 +215,103 @@ proptest! {
                 .map(|s| s.seq)
                 .max();
             prop_assert_eq!(Some(b.head), last);
+        }
+    }
+}
+
+/// Replays file biographies (EPIC-12) along a step's own history.
+struct Replay;
+
+impl Replay {
+    /// Every `(path, alive, in_tree)` for every step of every repo, where
+    /// `alive` is what the biography says and `in_tree` what the plan says.
+    fn presence(plan: &BookPlan, bm: &BackMatter) -> Vec<(String, usize, String, bool, bool)> {
+        let mut out = Vec::new();
+        for repo in &plan.repos {
+            for step in &repo.steps {
+                let chain = Self::first_parent_chain(repo, step.seq);
+                for bio in bm.files.iter().filter(|b| b.repo == repo.repo) {
+                    let alive = bio
+                        .events
+                        .iter()
+                        .rfind(|(_, i)| chain.contains(&bm.steps[*i].seq))
+                        .is_some_and(|(e, _)| *e != FileEvent::Deleted);
+                    let in_tree = step.tree.get(&bio.path).is_some();
+                    out.push((
+                        repo.repo.0.clone(),
+                        step.seq,
+                        bio.path.clone(),
+                        alive,
+                        in_tree,
+                    ));
+                }
+                for path in step.tree.paths() {
+                    let known = bm
+                        .files
+                        .iter()
+                        .any(|b| b.repo == repo.repo && b.path == path);
+                    out.push((repo.repo.0.clone(), step.seq, path.to_string(), known, true));
+                }
+            }
+        }
+        out
+    }
+
+    /// `seq`, its first parent, that one's first parent, … down to the
+    /// first step.
+    fn first_parent_chain(repo: &RepoPlan, mut seq: usize) -> Vec<usize> {
+        let mut chain = Vec::new();
+        while let Some(step) = repo.steps.iter().find(|s| s.seq == seq) {
+            chain.push(seq);
+            match step.parents.first() {
+                Some(&p) if p > 0 => seq = p,
+                _ => break,
+            }
+        }
+        chain
+    }
+
+    fn pointers_in_bounds(bm: &BackMatter) -> bool {
+        let n = bm.steps.len();
+        bm.failures.iter().all(|f| f.step < n)
+            && bm.files.iter().flat_map(|b| &b.events).all(|(_, i)| *i < n)
+    }
+}
+
+proptest! {
+    #[test]
+    fn biography_replays_to_tree_presence((book, catalog) in Generators::arb_book()) {
+        let plan = BookPlan::resolve(&book, &catalog).unwrap();
+        let bm = BackMatter::new(&book, &plan);
+        for (repo, seq, path, alive, in_tree) in Replay::presence(&plan, &bm) {
+            prop_assert_eq!(alive, in_tree, "{} step {} {}", repo, seq, path);
+        }
+    }
+
+    #[test]
+    fn biography_replays_to_tree_presence_on_branches((book, catalog) in Generators::arb_branch_book()) {
+        let plan = BookPlan::resolve(&book, &catalog).unwrap();
+        let bm = BackMatter::new(&book, &plan);
+        for (repo, seq, path, alive, in_tree) in Replay::presence(&plan, &bm) {
+            prop_assert_eq!(alive, in_tree, "{} step {} {}", repo, seq, path);
+        }
+    }
+
+    #[test]
+    fn every_step_pointer_is_in_bounds((book, catalog) in Generators::arb_book()) {
+        let plan = BookPlan::resolve(&book, &catalog).unwrap();
+        prop_assert!(Replay::pointers_in_bounds(&BackMatter::new(&book, &plan)));
+    }
+}
+
+#[test]
+fn back_matter_replays_on_the_fixture_corpus() {
+    for f in fixtures::Fixture::valid() {
+        let plan = BookPlan::resolve(&f.book, &f.catalog).unwrap();
+        let bm = BackMatter::new(&f.book, &plan);
+        assert!(Replay::pointers_in_bounds(&bm), "{}", f.name);
+        for (repo, seq, path, alive, in_tree) in Replay::presence(&plan, &bm) {
+            assert_eq!(alive, in_tree, "{}: {repo} step {seq} {path}", f.name);
         }
     }
 }

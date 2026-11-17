@@ -3,7 +3,7 @@ type: Domain Concept
 title: The bower directive
 description: An HTML comment carrying TOML-flavored key-values, placed immediately before a fenced code block, that binds that block to a file in a target repository.
 tags: [model, syntax, authoring]
-timestamp: '2026-11-07T00:00:00Z'
+timestamp: '2026-11-16T00:00:00Z'
 ---
 
 # What it is
@@ -60,8 +60,10 @@ directives are simply comments.
 | `part` | no | — | One fence of a block written as several. See [fence parts](/model/parts.md) |
 | `repl` | no | — | The fence is a transcript of a session with the bound step's program, this command. See [REPL transcripts](/model/repl.md) |
 | `prompt` | only on a `repl` block | `>` | What marks a transcript line as input; trailing whitespace dropped |
+| `home` | no | — | `cover` \| `editions` \| `contents` \| `media`: a generated block on the book's home page (EPIC-28). Takes no fence and no other key |
+| `index` | no | — | `failures` \| `steps` \| `files`: generated [back matter](/model/back-matter.md) (EPIC-12). Takes no fence; only `repo` may ride along |
 
-24 keys in all. A blank `part`, `repl` or `prompt` is a `BadValue`, not an
+26 keys in all. A blank `part`, `repl` or `prompt` is a `BadValue`, not an
 empty name.
 
 \* `file` is not required for `op="delete"` steps declared with `paths=[…]`, nor

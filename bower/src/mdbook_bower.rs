@@ -17,6 +17,7 @@
 use std::io::{Read, Write};
 use std::process::ExitCode;
 
+use bower::backmatter::Indices;
 use bower::config::BookConfig;
 use bower::home::Home;
 use bower::loader::BookLoader;
@@ -115,6 +116,8 @@ impl Preprocessor {
         let meta = BookMeta::load(&context.root).map_err(|e| e.to_string())?;
         let mut renders = tables.renders(Target::Html, config.site.as_deref());
         renders.extend(Home::new(meta, &config).renders(&source, &resolved));
+        // Back matter (EPIC-12), through the same seam.
+        renders.extend(Indices::renders(&source, &resolved, &links, Target::Html));
         mdbook::MdBook::map_chapters(&mut book, |path, text| {
             renders.chapter(text, path, &resolved, &links, Target::Html)
         });

@@ -80,7 +80,7 @@ fn both_targets_carry_every_chapter_and_its_metadata() {
         }
         assert_eq!(
             p.chapters.len(),
-            12,
+            13,
             "a dropped chapter is one nobody misses"
         );
         assert_eq!(p.chapters[0].title, "A repo that builds");
@@ -88,12 +88,125 @@ fn both_targets_carry_every_chapter_and_its_metadata() {
         assert_eq!(p.chapters[8].title, "When it breaks");
         assert_eq!(p.chapters[9].title, "Appendix: credits");
         assert_eq!(p.chapters[10].title, "Appendix: figures");
-        assert_eq!(p.chapters[11].title, "Footnotes");
+        assert_eq!(p.chapters[11].title, "Appendix: back matter");
+        assert_eq!(p.chapters[12].title, "Footnotes");
         assert!(
             p.meta.cover.is_some(),
             "the sample book ships a cover, and every target carries it"
         );
     }
+}
+
+#[test]
+fn back_matter_reaches_every_target_plan() {
+    // The same three indices, with the same rows, in html, epub, and pdf
+    // (EPIC-12 exit criterion 1); they differ only in how a link is written.
+    let mut rows = Vec::new();
+    for target in [Target::Html, Target::Epub, Target::Pdf] {
+        let back = Fx::back_matter(target);
+        assert!(!back.contains("bower index="), "{target:?}: {back}");
+        assert!(
+            back.contains("| Step | Expect | Chapter | What fails |"),
+            "{target:?}"
+        );
+        assert!(
+            back.contains("| Step | Expect | Chapter | Subject |"),
+            "{target:?}"
+        );
+        assert!(back.contains("### `src/scratch.rs`"), "{target:?}");
+        rows.push(
+            back.lines()
+                .filter(|l| l.starts_with("| "))
+                .map(|l| {
+                    l.replace("../", "")
+                        .replace("ch04-tests-and-failing-on-purpose.md#", "#")
+                })
+                .map(|l| Fx::without_chapter_paths(&Fx::without_page_numbers(&l)))
+                .collect::<Vec<_>>(),
+        );
+    }
+    assert_eq!(rows[0], rows[1], "html and epub list the same rows");
+    assert_eq!(rows[1], rows[2], "epub and pdf list the same rows");
+}
+
+#[test]
+fn the_failure_index_lists_the_three_declared_failures() {
+    // EPIC-12 exit criterion 3, as the sample book stands today: ch04's two,
+    // and ch07's experiment on a branch (EPIC-09, after the EPIC was filed).
+    let back = Fx::back_matter(Target::Html);
+    let failures = Fx::section(&back, "Failures");
+    let rows: Vec<&str> = failures.lines().filter(|l| l.starts_with("| [`")).collect();
+    assert_eq!(rows.len(), 3, "{failures}");
+    assert!(rows[0].contains("[`step-011-test-that-fails`](ch04-tests-and-failing-on-purpose.md#step-test-that-fails)"), "{failures}");
+    assert!(
+        rows[0].contains("| test_fail |") && rows[0].contains("exercise"),
+        "{failures}"
+    );
+    assert!(
+        rows[1].contains("`step-013-wont-compile`") && rows[1].contains("| compile_fail |"),
+        "{failures}"
+    );
+    assert!(
+        rows[2].contains("shout") && rows[2].contains("| test_fail |"),
+        "{failures}"
+    );
+}
+
+#[test]
+fn failures_show_their_captured_code_and_test() {
+    // EPIC-12 exit criterion 7: step 013 under the code its recorded check
+    // output shows, linked to the rustc error index; step 011 with the test
+    // its recorded verify output says failed.
+    let back = Fx::back_matter(Target::Html);
+    let failures = Fx::section(&back, "Failures");
+    assert!(
+        failures.contains("| [E0308](https://doc.rust-lang.org/error_codes/E0308.html) | [`step-013-wont-compile`]"),
+        "{failures}"
+    );
+    let row = failures
+        .lines()
+        .find(|l| l.contains("`step-011-test-that-fails`"))
+        .unwrap();
+    assert!(
+        row.ends_with("| test `tests::greet_ignores_stray_whitespace` |"),
+        "{row}"
+    );
+    // ch07's branch experiment records nothing: listed, never dropped.
+    let uncoded = failures
+        .lines()
+        .find(|l| l.starts_with("| No error code |"))
+        .unwrap();
+    assert!(
+        uncoded.contains("step-011") && uncoded.contains("shout"),
+        "{uncoded}"
+    );
+}
+
+#[test]
+fn scratch_rs_reads_created_changed_deleted() {
+    let back = Fx::back_matter(Target::Html);
+    let at = back.find("### `src/scratch.rs`").unwrap();
+    let scratch = &back[at..];
+    let scratch = &scratch[..scratch[4..].find("### ").map_or(scratch.len(), |i| i + 4)];
+    let events: Vec<(&str, &str)> = scratch
+        .lines()
+        .filter_map(|l| {
+            let word = ["created", "changed", "deleted"]
+                .into_iter()
+                .find(|w| l.starts_with(&format!("| {w} |")))?;
+            let tag = l.split('`').nth(1)?;
+            Some((word, tag))
+        })
+        .collect();
+    assert_eq!(
+        events,
+        [
+            ("created", "step-013-wont-compile"),
+            ("changed", "step-014-scratch-fixed"),
+            ("deleted", "step-020-drop-scratch"),
+        ],
+        "{scratch}"
+    );
 }
 
 #[test]
@@ -229,6 +342,71 @@ fn pdf_opens_on_the_cover() {
     );
 }
 
+/// The back matter's links are Typst labels the PDF really has: a link to a
+/// missing label fails `typst compile` (EPIC-12 Decision 8), and each row
+/// asks Typst for its step's page (Decision 9).
+///
+/// Ignored: needs pandoc and typst. See the module docs for the command.
+#[test]
+#[ignore = "needs pandoc and typst installed"]
+fn pdf_with_an_index_compiles() {
+    let out = Fx::scratch("pdf-index");
+    Fx::publish("pdf", &out);
+    let source = std::fs::read_to_string(out.join(".typst").join("book.typ")).unwrap();
+    assert!(
+        source.contains("<step-wont-compile>"),
+        "no step label in the Typst source"
+    );
+    assert!(
+        source.contains("counter(page).at(<step-wont-compile>)"),
+        "the failure index lost its page number"
+    );
+    assert!(
+        std::fs::read_dir(&out).unwrap().any(|e| e
+            .unwrap()
+            .path()
+            .extension()
+            .is_some_and(|x| x == "pdf")),
+        "typst wrote no PDF"
+    );
+}
+
+/// Every `#step-` link in the epub lands on an `id` in the package
+/// (EPIC-12 exit criterion 2), and the back matter is in its contents.
+///
+/// Ignored: needs pandoc and unzip. See the module docs for the command.
+#[test]
+#[ignore = "needs pandoc and unzip installed"]
+fn every_epub_step_link_resolves() {
+    let out = Fx::scratch("epub-links");
+    Fx::publish("epub", &out);
+    let epub = std::fs::read_dir(&out)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .find(|p| p.extension().is_some_and(|x| x == "epub"))
+        .expect("pandoc wrote no epub");
+    let listing = Fx::unzip(&epub, &["-Z1"]);
+    let pages: String = listing
+        .lines()
+        .filter(|n| n.ends_with(".xhtml"))
+        .map(|n| Fx::unzip(&epub, &["-p", n]))
+        .collect();
+    let mut links = 0;
+    for piece in pages.split("#step-").skip(1) {
+        let id = &piece[..piece.find('"').unwrap()];
+        links += 1;
+        assert!(
+            pages.contains(&format!("id=\"step-{id}\"")),
+            "#step-{id} lands nowhere"
+        );
+    }
+    assert!(links > 30, "only {links} step links: the index is missing");
+    assert!(
+        pages.contains("Appendix: back matter"),
+        "the back matter is not in the book"
+    );
+}
+
 /// The promise this project keeps everywhere else, kept here too.
 ///
 /// Ignored: needs pandoc and typst. See the module docs for the command.
@@ -269,8 +447,14 @@ fn pdf_plan_matches_the_epub_plan() {
     // must be identical. Two targets growing two engines would show here first.
     let epub = Fx::plan_for(Target::Epub);
     let pdf = Fx::plan_for(Target::Pdf);
+    // Save that the back matter's PDF rows add a page number (EPIC-12).
     for (e, p) in epub.chapters.iter().zip(pdf.chapters.iter()) {
-        assert_eq!(e.markdown, p.markdown, "{} differs", e.path);
+        assert_eq!(
+            e.markdown,
+            Fx::without_page_numbers(&p.markdown),
+            "{} differs",
+            e.path
+        );
     }
 }
 
@@ -333,7 +517,9 @@ impl Fx {
             .iter()
             .map(|(n, r)| (n.clone(), r.links.clone()))
             .collect();
-        Publish::render_plan(
+        // The back matter goes through the generated-block seam, as
+        // `bower publish` builds it (EPIC-12).
+        bower::backmatter::Indices::renders(&book, &resolved, &links, target).render_plan(
             &book,
             &resolved,
             meta,
@@ -342,5 +528,82 @@ impl Fx {
             cfg.version.clone(),
             Publish::book_assets(&Self::book_root()),
         )
+    }
+
+    /// Run `bower publish --target <target> -o <out>` on the sample book.
+    fn publish(target: &str, out: &Path) {
+        let result = Command::new(env!("CARGO_BIN_EXE_bower"))
+            .arg("--book")
+            .arg(Self::book_root())
+            .args(["publish", "--target", target, "-o"])
+            .arg(out)
+            .output()
+            .expect("the bower binary must run");
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+    }
+
+    /// What `unzip <args…> <epub>` prints, `args` before the archive for
+    /// `-Z1`, after it for a member to `-p`.
+    fn unzip(epub: &Path, args: &[&str]) -> String {
+        let mut cmd = Command::new("unzip");
+        match args {
+            ["-p", member] => cmd.arg("-p").arg(epub).arg(member),
+            _ => cmd.args(args).arg(epub),
+        };
+        let out = cmd.output().expect("unzip must be installed");
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    }
+
+    /// The sample book's back matter, rendered for `target`.
+    fn back_matter(target: Target) -> String {
+        Self::plan_for(target)
+            .chapters
+            .into_iter()
+            .find(|c| c.path == "src/appendix-back-matter.md")
+            .unwrap()
+            .markdown
+    }
+
+    /// The part of `text` under `## heading`, up to the next `## `.
+    fn section<'t>(text: &'t str, heading: &str) -> &'t str {
+        let start = text.find(&format!("## {heading}\n")).unwrap();
+        let rest = &text[start..];
+        &rest[..rest[3..].find("\n## ").map_or(rest.len(), |i| i + 3)]
+    }
+
+    /// `text` without the PDF's `· p. <page>` references.
+    fn without_page_numbers(text: &str) -> String {
+        let mut out = String::new();
+        let mut rest = text;
+        while let Some(at) = rest.find(" · p. `#context") {
+            out.push_str(&rest[..at]);
+            let tail = &rest[at..];
+            let end = tail.find("{=typst}").expect("an unclosed page reference") + "{=typst}".len();
+            rest = &tail[end..];
+        }
+        out.push_str(rest);
+        out
+    }
+
+    /// A row with every `(chapter.md#` link target cut to `(#`: html links
+    /// a page, paper a fragment.
+    fn without_chapter_paths(row: &str) -> String {
+        let mut out = String::new();
+        let mut rest = row;
+        while let Some(open) = rest.find("](") {
+            out.push_str(&rest[..open + 2]);
+            rest = &rest[open + 2..];
+            if let Some(hash) = rest.find('#')
+                && rest[..hash].ends_with(".md")
+            {
+                rest = &rest[hash..];
+            }
+        }
+        out.push_str(rest);
+        out
     }
 }
