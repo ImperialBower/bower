@@ -1215,22 +1215,36 @@ impl ForgeCli {
     }
 
     /// Recursively copy `from` into `to`, skipping any `.git` already present.
+    ///
+    /// Symbolic links are refused, not followed. This tree is pushed to a public
+    /// Pages branch, so a link in the rendered output pointing at `~/.ssh` or `/`
+    /// would otherwise publish whatever it points at (and a link cycle would
+    /// recurse forever). `DirEntry::file_type` does not follow links, unlike
+    /// `Path::is_dir` and `fs::copy`.
     fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
         std::fs::create_dir_all(to)?;
         for entry in std::fs::read_dir(from)? {
-            let path = entry?.path();
-            let Some(name) = path.file_name() else {
-                continue;
-            };
+            let entry = entry?;
+            let name = entry.file_name();
             if name == ".git" {
                 continue;
             }
-            let target = to.join(name);
-            if path.is_dir() {
+            let path = entry.path();
+            let kind = entry.file_type()?;
+            // `name` is one directory entry's own name: never empty, `.`, `..`,
+            // or containing a separator, so `to.join(name)` stays inside `to`.
+            let target = to.join(&name);
+            if kind.is_symlink() {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    format!("refusing to publish symbolic link {}", path.display()),
+                ));
+            } else if kind.is_dir() {
                 Self::copy_tree(&path, &target)?;
-            } else {
+            } else if kind.is_file() {
                 std::fs::copy(&path, &target)?;
             }
+            // Sockets, FIFOs and devices are skipped: nothing to publish.
         }
         Ok(())
     }
@@ -1554,6 +1568,54 @@ mod forge_tests {
     // 5 September 2026, before and after its Pages source was corrected.
     const PAGES_BROKEN: &str = r#"{"url":"https://api.github.com/repos/folkengine/rust4failures/pages","status":null,"cname":null,"custom_404":false,"html_url":"https://folkengine.github.io/rust4failures/","build_type":"workflow","source":{"branch":"main","path":"/"},"public":true,"https_enforced":true}"#;
     const PAGES_FIXED: &str = r#"{"url":"https://api.github.com/repos/folkengine/rust4failures/pages","status":"built","cname":null,"custom_404":true,"html_url":"https://folkengine.github.io/rust4failures/","build_type":"legacy","source":{"branch":"gh-pages","path":"/"},"public":true,"https_enforced":true}"#;
+
+    fn scratch(tag: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("bower-copy-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn copy_tree__copies_files_and_skips_git() {
+        let root = scratch("ok");
+        let (src, dst) = (root.join("src"), root.join("dst"));
+        std::fs::create_dir_all(src.join("sub")).unwrap();
+        std::fs::create_dir_all(src.join(".git")).unwrap();
+        std::fs::write(src.join("index.html"), "hi").unwrap();
+        std::fs::write(src.join("sub/page.html"), "p").unwrap();
+        std::fs::write(src.join(".git/HEAD"), "x").unwrap();
+
+        ForgeCli::copy_tree(&src, &dst).unwrap();
+
+        assert_eq!(
+            std::fs::read_to_string(dst.join("index.html")).unwrap(),
+            "hi"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dst.join("sub/page.html")).unwrap(),
+            "p"
+        );
+        assert!(!dst.join(".git").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn copy_tree__refuses_a_symlink_rather_than_publishing_its_target() {
+        let root = scratch("link");
+        let (src, dst) = (root.join("src"), root.join("dst"));
+        std::fs::create_dir_all(&src).unwrap();
+        let secret = root.join("secret");
+        std::fs::write(&secret, "private key").unwrap();
+        std::os::unix::fs::symlink(&secret, src.join("leak.txt")).unwrap();
+
+        let err = ForgeCli::copy_tree(&src, &dst).unwrap_err();
+
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
+        assert!(!dst.join("leak.txt").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn enable_pages__never_touches_a_repository_that_is_serving() {

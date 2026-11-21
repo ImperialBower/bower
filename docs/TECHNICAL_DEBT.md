@@ -438,6 +438,26 @@ Decided limits, from the EPIC's corrigenda 4, 6 and 7
   scoped to strict exercises to keep existing books unchanged, so `solves`
   names only the first of two plain exercises answered by one step.
 
+### From the Aikido scan, 21 November 2026
+
+The scan flagged `ForgeCli::copy_tree` for path traversal. That was a false
+alarm, but it led to a real fix: symlinks in the staged site are now refused,
+not followed. Looking at the same code turned up this item.
+
+- [ ] **The site staging directory has a predictable name.** `push_tree`
+  stages into `std::env::temp_dir().join("bower-site-<pid>")`
+  (`bower/src/forge.rs`, `GitHubForge::push_tree`), and that tree is
+  force-pushed to a public Pages branch. Where `temp_dir()` is shared between
+  users (`/tmp` on Linux), another local user can create that path first, as a
+  directory they control or as a symlink, in the gap between
+  `remove_dir_all` and `copy_tree`'s `create_dir_all`. They could then read
+  the staged site or add files to it before `git add -A`. On macOS
+  `temp_dir()` belongs to each user, so the exposure there is small. The fix:
+  create a directory with a random name and mode `0700` atomically (a
+  `tempfile::TempDir`, or a `create_dir` retry loop with a random suffix that
+  fails if the path exists), and remove it on every exit path, not only on
+  success. Today an early `?` leaves the staging copy behind.
+
 ## 🤖 Automated review findings
 
 <!-- Promote good ones up to "Tracked debt", delete the rest. -->
