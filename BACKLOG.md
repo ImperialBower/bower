@@ -246,6 +246,32 @@ The rest stay ideas:
 The doc's Part F carries eight open questions of its own. Q7 is the big one:
 is Bower-for-others a goal, or a side effect?
 
+### Other ideas
+
+- [ ] **Look over an untrusted book before running it.** `verify` and
+  `publish` run the book's own code, and the README now says to run them only
+  on a book you trust (added 21 November 2026, after an Aikido finding on
+  `verify.rs`'s `Program::run`). Nothing helps you decide whether to trust one.
+  Two parts:
+  - **`bower inspect`**, which runs nothing. It lists what `verify` and
+    `publish` would execute, built from what the kernel already parses:
+    - every distinct command: `bower.toml`'s `check` and `verify`, REPL
+      transcript commands, and `repl_build`;
+    - every step that adds or changes a `build.rs`, a `proc-macro` crate, a
+      script under `bin/`, or a `git`/`path` dependency or `[patch]` in a
+      `Cargo.toml`;
+    - every step that changes `rust-toolchain.toml`.
+
+    The output is readable to a person, and it exits non-zero on a fixed list
+    of findings so CI can gate on it.
+  - **`verify --sandbox`**, which runs the same commands in a container: no
+    network after the dependencies are fetched, the step's tree mounted
+    read-only except `target/`, and the process group's timeout kept. Docker or
+    Podman, chosen the way `need` chooses `pandoc`.
+
+  The trigger is idea **C1 + C2** above (other authors and a PR bot): a bot
+  that verifies a contributor's pull request runs that contributor's code.
+
 ### Deferred from EPIC-09
 
 What [EPIC-09](docs/EPIC-09_Branches.md) left out on purpose, each waiting for
