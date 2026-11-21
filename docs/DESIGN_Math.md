@@ -5,7 +5,8 @@
 
 ## Summary
 
-- **Recommendation:** use `mdbook-katex`, pinned to `0.9.x`, with `$…$` for
+- **Recommendation:** use `mdbook-katex`, matched to the mdBook
+  version (`0.10.x` for mdBook 0.5, which the repo is on now), with `$…$` for
   inline math and `$$…$$` for display math. That syntax goes through all three
   of bower's targets unchanged: pandoc reads the same delimiters for the epub
   and the PDF. mdBook's built-in `mathjax-support` uses `\\(…\\)`, which works
@@ -19,6 +20,11 @@
 
 Everything below was checked on the toolchain this repo uses: mdbook 0.4.52,
 pandoc 3.13 and typst 0.15.1. The sample input is in the appendix.
+
+> **Update, 21 November 2026.** The repo is on mdBook 0.5.4 now, and
+> `rust4failures` builds with `mdbook-katex` 0.10.0. The install instructions
+> below are current. The findings elsewhere in this document were made on
+> 0.4.52 and were not re-checked.
 
 ---
 
@@ -83,14 +89,15 @@ finished KaTeX markup and needs only a stylesheet, with no script.
 ### Install
 
 ```sh
-cargo install mdbook-katex --version '^0.9' --locked
+cargo install mdbook-katex --version '^0.10' --locked
 ```
 
-**Pin to 0.9.** `mdbook-katex` 0.10.0 expects mdBook 0.5's book format. Under
-mdBook 0.4.52 it fails with `missing field 'items'` and stops the build.
-0.9.4 works. It warns that it was built against mdBook 0.4.48, and the
-warning is harmless. When this repo moves to mdBook 0.5, move to
-`mdbook-katex` 0.10 in the same commit.
+**Match the mdBook version.** `mdbook-katex` 0.10 reads mdBook 0.5's book
+format (`items`), and 0.9 reads 0.4's (`sections`). A mismatch stops the build:
+0.10 under mdBook 0.4.52 fails with `missing field 'items'`. The repo moved to
+mdBook 0.5 (0.5.4) and `mdbook-katex` 0.10.0 on 21 November 2026. On mdBook
+0.4, use `--version '^0.9'` instead. 0.9.4 works there, and its warning about
+being built against 0.4.48 is harmless.
 
 `make` targets and CI would need the binary on `PATH`, the same way they need
 `mdbook-bower` now.

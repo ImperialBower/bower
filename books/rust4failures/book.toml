@@ -17,9 +17,9 @@ command = "mdbook-bower"
 # and PDF never run mdBook; pandoc reads the same delimiters. A dollar amount
 # in prose is written \$5. See docs/DESIGN_Math.md.
 #
-# Requires `mdbook-katex` on PATH, pinned to 0.9 while this repo is on
-# mdBook 0.4 (0.10 expects mdBook 0.5 and fails with "missing field `items`"):
-#   cargo install mdbook-katex --version '^0.9' --locked
+# Requires `mdbook-katex` on PATH, matched to mdBook: 0.10 for mdBook 0.5 (what
+# this repo uses), 0.9 for mdBook 0.4. A mismatch stops the build.
+#   cargo install mdbook-katex --version '^0.10' --locked
 [preprocessor.katex]
 after = ["links", "bower"]
 
