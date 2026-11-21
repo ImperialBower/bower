@@ -1,8 +1,8 @@
-.PHONY: open bowery-fetch bowery-check bowery-e2e default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity minimal plan slow book epub pdf figures figures-check serve-hello ship-hello ship-hello-execute branch-report-hello failures-book failures-epub failures-pdf serve-failures failures-plan failures-record failures ship-failures ship-failures-execute branch-report-failures hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute branch-report-hell
+.PHONY: open bowery-fetch bowery-check bowery-browser bowery-e2e default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity minimal plan slow book epub pdf figures figures-check serve-hello ship-hello ship-hello-execute branch-report-hello failures-book failures-epub failures-pdf serve-failures failures-plan failures-record failures ship-failures ship-failures-execute branch-report-failures hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute branch-report-hell
 default: help
 
 help:  ## self-documenting: every target has a '## comment' printed here
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  make %-20s %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  make %-20s %s\n", $$1, $$2}'
 
 open: ## open the repo's website (its origin remote on GitHub) in the default browser
 	@url=$$(git remote get-url origin | sed -E 's#^git@([^:]+):#https://\1/#; s#\.git$$##'); \
@@ -181,7 +181,14 @@ bowery-check: ## prove src/bowery/ is byte for byte what bowery/bowery.lock name
 $(BOWERY)/node_modules/.package-lock.json: $(BOWERY)/package-lock.json
 	cd $(BOWERY) && npm ci --no-fund --no-audit
 
-bowery-e2e: failures-book $(BOWERY)/node_modules/.package-lock.json ## the proof: both tables play in the rendered book, from one origin
+# Each Playwright release pins its own browser build, so an `npm ci` that moves
+# Playwright leaves the cached browser behind and every test fails at launch.
+# `install` fetches only what is missing (a no-op otherwise), and runs before
+# the book build so a missing browser is caught before a long render, not after.
+bowery-browser: $(BOWERY)/node_modules/.package-lock.json ## install the headless Chromium the bowery proof's Playwright needs, if missing
+	cd $(BOWERY) && npx playwright install --only-shell chromium
+
+bowery-e2e: bowery-browser failures-book ## the proof: both tables play in the rendered book, from one origin
 	cd $(BOWERY) && npx playwright test
 
 failures-plan: ## regenerate the Rust for Failures lock after editing a chapter

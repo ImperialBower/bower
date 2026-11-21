@@ -3,8 +3,8 @@
 // The tables (EPIC-21) only load over http.
 //   node serve.mjs <port> <dir>
 import { createServer } from 'node:http';
-import { createReadStream, statSync } from 'node:fs';
-import { extname, join, normalize, resolve } from 'node:path';
+import { createReadStream, realpathSync, statSync } from 'node:fs';
+import { extname, join, normalize, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const TYPES = {
@@ -15,12 +15,30 @@ const TYPES = {
 };
 
 export function serve(dir, port, host = '127.0.0.1') {
-  const root = resolve(dir);
+  const root = realpathSync(resolve(dir));
+  // Inside `root` itself, or under it at a separator: `/a/book` must not admit
+  // `/a/book-secrets`.
+  const inside = p => p === root || p.startsWith(root + sep);
   const server = createServer((req, res) => {
-    let file = join(root, normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)));
-    if (!file.startsWith(root)) { res.writeHead(403).end(); return; }
+    let path;
+    try {
+      path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    } catch {
+      // A malformed escape like `%E0%A4%A` throws. Uncaught, it would take the
+      // whole server down.
+      res.writeHead(400, { 'content-type': 'text/plain' }).end('bad request');
+      return;
+    }
+    // The path is rooted, so `normalize` clamps any `..` at `/` and `join` keeps
+    // the result under `root`. The check is the backstop, not the defence.
+    let file = join(root, normalize(path));
+    if (!inside(file)) { res.writeHead(403).end(); return; }
     try {
       if (statSync(file).isDirectory()) file = join(file, 'index.html');
+      // Follow symlinks before serving, and refuse one that points outside the
+      // book: `createReadStream` would read wherever it leads.
+      file = realpathSync(file);
+      if (!inside(file)) { res.writeHead(403).end(); return; }
       const size = statSync(file).size;
       res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-length': size });
       createReadStream(file).pipe(res);

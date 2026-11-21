@@ -46,16 +46,16 @@ jobs:
     name: figures-check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: rustup show active-toolchain
       # No wasm target and no wasm-pack: figures-check never rebuilds the
       # wasm. It checks the committed one by what it draws (check-m7.mjs).
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: books/hello-playbook/figures/m7-rust-svg
       # The version is written here, not read from .tool-versions: that file
       # is a local asdf convenience and is not committed.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24.14.1
       # Pinned to the version that drew the committed M5 figures, so a new

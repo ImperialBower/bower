@@ -123,6 +123,16 @@ cargo workspaces, and cargo refuses to build a package written inside one. When
 that happens `verify` says so by name instead of reporting every true claim as
 false.
 
+**`verify` and `publish` run the book's code. Only run them on a book you
+trust.** The commands come from the book itself: `bower.toml`'s `check` and
+`verify`, and each REPL transcript's command. bower splits each one on
+whitespace and runs it directly, never through a shell, so a step's text cannot
+turn into extra commands. But the program a command names runs with your
+permissions, and so does whatever it starts. `cargo test` alone runs every
+`build.rs` and test in the step's tree. That is what the book is for, the same
+as `make` runs a `Makefile`, so bower makes no attempt to sandbox it. To check a
+book from someone else, run it in a container or a throwaway VM.
+
 `status` answers the question between the other commands: what here is out of
 date? It compares the book against `bower.lock` and against a previously built
 repository, names the steps, tags, and files that drifted, and exits non-zero if
