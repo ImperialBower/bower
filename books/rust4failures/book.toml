@@ -22,6 +22,9 @@ command = "mdbook-bower"
 #   cargo install mdbook-katex --version '^0.10' --locked
 [preprocessor.katex]
 after = ["links", "bower"]
+# The stylesheet and fonts are vendored under src/katex/ and linked from
+# theme/head.hbs, so no page loads from jsDelivr (see src/katex/README.md).
+no-css = true
 
 [output.html]
 default-theme = "ayu"

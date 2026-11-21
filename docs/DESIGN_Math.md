@@ -148,6 +148,11 @@ What the test showed:
 - **Offline:** the page needs `katex.min.css` (by default from
   `cdn.jsdelivr.net`, KaTeX 0.16.4) and its fonts. With `no-css = true` and
   the stylesheet copied into `theme/`, the book needs no network.
+  `rust4failures` does this since 21 November 2026: `mdbook-katex` 0.10
+  links the jsDelivr stylesheet from *every* chapter, math or not, which broke
+  the bowery proof's one-origin check. The stylesheet and its woff2 fonts are
+  vendored under `src/katex/` (mdBook copies them into the book) and linked
+  from `theme/head.hbs`. See `books/rust4failures/src/katex/README.md`.
 
 ### Books that would need edits
 
