@@ -794,9 +794,9 @@ impl Forge for GitHubForge {
 
         // Staged in a scratch copy so no `.git` is ever left inside the book's
         // own rendered output.
-        let staging = std::env::temp_dir().join(format!("bower-site-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&staging);
-        ForgeCli::copy_tree(dir, &staging).map_err(|e| fail("staging the site", e.to_string()))?;
+        let staged = ForgeCli::stage_site(dir, &std::env::temp_dir())
+            .map_err(|e| fail("staging the site", e.to_string()))?;
+        let staging = staged.path().to_path_buf();
 
         let git = |args: &[&str]| -> Result<(bool, String), ForgeError> {
             let out = std::process::Command::new("git")
@@ -848,7 +848,6 @@ impl Forge for GitHubForge {
         }
 
         let files = ForgeCli::count_files(&staging);
-        let _ = std::fs::remove_dir_all(&staging);
         Ok(PushOutcome {
             commits: 1,
             tags: files,
@@ -1212,6 +1211,24 @@ impl ForgeCli {
     pub fn release_absent(stderr: &str) -> bool {
         let lower = stderr.to_ascii_lowercase();
         lower.contains("release not found") || lower.contains("no release found")
+    }
+
+    /// Copy the rendered site `from` into a fresh staging directory under `under`.
+    ///
+    /// The directory gets a random name and is created, mode `0700` on Unix, in
+    /// one step that fails if the path exists. A predictable name in a shared
+    /// `/tmp` let another local user create it first, then read or add to what
+    /// is force-pushed to a public Pages branch. Dropping the returned
+    /// `TempDir` removes it, so an error on any path cleans up too.
+    fn stage_site(from: &Path, under: &Path) -> std::io::Result<tempfile::TempDir> {
+        let mut builder = tempfile::Builder::new();
+        builder.prefix("bower-site-");
+        // `tempfile` leaves a directory's mode to the umask unless told.
+        #[cfg(unix)]
+        builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
+        let staged = builder.tempdir_in(under)?;
+        Self::copy_tree(from, staged.path())?;
+        Ok(staged)
     }
 
     /// Recursively copy `from` into `to`, skipping any `.git` already present.
@@ -1614,6 +1631,80 @@ mod forge_tests {
 
         assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
         assert!(!dst.join("leak.txt").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn stage_site__never_reuses_a_directory_already_at_its_name() {
+        // Another local user who knows bower's pid can create the old
+        // predictable name first, and read or add to what is pushed.
+        let root = scratch("planted");
+        let (src, under) = (root.join("src"), root.join("tmp"));
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("index.html"), "hi").unwrap();
+        let planted = under.join(format!("bower-site-{}", std::process::id()));
+        std::fs::create_dir_all(&planted).unwrap();
+        std::fs::write(planted.join("extra.html"), "theirs").unwrap();
+
+        let staged = ForgeCli::stage_site(&src, &under).unwrap();
+
+        assert_ne!(staged.path(), planted);
+        assert!(staged.path().join("index.html").is_file());
+        assert!(!staged.path().join("extra.html").exists());
+        drop(staged);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stage_site__is_readable_by_its_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = scratch("mode");
+        let (src, under) = (root.join("src"), root.join("tmp"));
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::create_dir_all(&under).unwrap();
+
+        let staged = ForgeCli::stage_site(&src, &under).unwrap();
+
+        let mode = std::fs::metadata(staged.path())
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o077, 0, "staging mode is {mode:o}");
+        drop(staged);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn stage_site__is_removed_when_dropped() {
+        let root = scratch("drop");
+        let (src, under) = (root.join("src"), root.join("tmp"));
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("index.html"), "hi").unwrap();
+        std::fs::create_dir_all(&under).unwrap();
+
+        let staged = ForgeCli::stage_site(&src, &under).unwrap();
+        let path = staged.path().to_path_buf();
+        assert!(path.is_dir());
+        drop(staged);
+
+        assert!(!path.exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stage_site__leaves_nothing_behind_when_the_copy_fails() {
+        let root = scratch("fail");
+        let (src, under) = (root.join("src"), root.join("tmp"));
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("index.html"), "hi").unwrap();
+        std::os::unix::fs::symlink(root.join("secret"), src.join("leak.txt")).unwrap();
+        std::fs::create_dir_all(&under).unwrap();
+
+        assert!(ForgeCli::stage_site(&src, &under).is_err());
+
+        assert_eq!(std::fs::read_dir(&under).unwrap().count(), 0);
         let _ = std::fs::remove_dir_all(&root);
     }
 

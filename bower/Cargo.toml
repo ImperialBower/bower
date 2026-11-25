@@ -47,6 +47,9 @@ gix = { workspace = true }
 pkcore = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true, optional = true }
+# The site staging directory: a random name, created `0700` in one step, and
+# removed on every exit. Already in the build through `gix`.
+tempfile = { workspace = true }
 time = { workspace = true }
 toml = { workspace = true }
 

@@ -124,6 +124,14 @@
 
 ### Fixed
 
+- `bower push` stages the rendered site in a directory with a random name,
+  created with mode `0700` in one step, and removes it on every exit,
+  including errors. It used `bower-site-<pid>` in the system temp directory.
+  On a shared `/tmp`, another local user could create that path first, then
+  read or add to the tree that is force-pushed to the public Pages branch.
+  The site staging also refuses symbolic links (`a037f4d`) rather than
+  publishing what they point at. `tempfile` is now a direct dependency of
+  `bower`; it was already in the build through `gix`.
 - `make slow` puts `target/debug` on `PATH` for the publish lane, so
   `a_site_render_serves_its_404_page_from_the_site_path` finds `mdbook-bower`
   on CI. mdBook 0.4 only warns when a preprocessor is missing, which is why
