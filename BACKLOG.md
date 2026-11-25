@@ -129,6 +129,17 @@
 > 011 on. Next on the reader track is EPIC-14, which EPIC-13 unblocks. 989
 > tests pass; `make ayce` and `make slow` are green.
 
+> 24 November 2026, at `0943067`: **EPIC-13 merged as PR #25** (`c6d6e78`);
+> its doc header still says *uncommitted*. Since then, unnumbered: the Aikido
+> scan's `copy_tree` finding led to symlinks in the staged site being refused
+> (`a037f4d`; the predictable staging directory it surfaced is under § Known
+> gaps), third-party GitHub Actions pinned to hashes with Dependabot watching
+> them (PR #26, PR #27), mdbook-katex 0.10 for mdBook 0.5 (`49d6582`,
+> `413a89c`), and `make bowery-browser` (`5a2885b`). Workspace is 0.2.2; the
+> newest tag is still `v0.1.2`, so the eight `#[deprecated]` wrappers have not
+> yet had their release. Still no `TODO`/`FIXME` in code, no open issues or
+> PRs. Next on the reader track is EPIC-14; EPIC-26 can start beside it.
+
 ## In flight
 
 - **Migration — *Rust for Failures*** (spec § 11 Phase 5). The book lives in
@@ -199,7 +210,7 @@ Aligned 11 November 2026. There are two tracks, and they meet at editions.
 |---|---|---|---|
 | 1 | ~~**28 Part A**, the home page~~ | — | **Shipped 11 November 2026.** Its relocatable-site test guards every link the later EPICs add. Built the generated-block seam (S5). |
 | 2 | ~~**12**, back matter~~ | — | **Merged 17 November 2026** as PR #24 (`b6d9c2b`). `FileBiography` is ready for EPIC-15; the PDF has step labels, so print links work. |
-| 3 | ~~**13**, exercises~~ | — | **Built 17 November 2026** (uncommitted at this refresh). Unblocks 14; its `reveal="never"` binds 15. |
+| 3 | ~~**13**, exercises~~ | — | **Merged 17 November 2026** as PR #25 (`c6d6e78`). Unblocks 14; its `reveal="never"` binds 15. |
 | 4 | **26**, section media | — | Independent of the reader track; can run beside 2–3. Takes `digest` into the kernel (S1). |
 | 5 | **14**, `bower follow` | 13 | Sets the `.bower/steps` format, unless 26 got there first (S4). |
 | 6 | **27**, media hosting | 26 | Content-addressed keys are what let an edition pin its recordings. |
@@ -435,7 +446,7 @@ repository. See `bower-spec.md` § 12.
 ## Recently completed
 
 - **[EPIC-13 — strict exercises](docs/EPIC-13_Exercises.md)** (built 17
-  November 2026, uncommitted) — `tests=` names the tests a `test_fail`
+  November 2026, merged as PR #25, `c6d6e78`) — `tests=` names the tests a `test_fail`
   exercise hands the reader. Verify upholds the step only if exactly those
   fail, and the answer only if each passes; the plan refuses a misspelled or
   deleted test. `solution=` names a distant answer, and `reveal="never"`
@@ -577,7 +588,7 @@ repository. See `bower-spec.md` § 12.
 | Clippy | 0 warnings, pedantic, `--all-features` |
 | Kernel purity | `cargo tree -p bower-core -e normal` prints one line |
 | Code markers | none in code. One prose `TODO` in *Rust for Failures* (`prelude/ch00e-the_plan.md:46`) |
-| Stale EPIC headers | none — EPIC-11, 19, 22 and 25 corrected 11 November 2026 |
+| Stale EPIC headers | EPIC-13 says *uncommitted*; it merged as PR #25 (`c6d6e78`). EPIC-11, 19, 22 and 25 corrected 11 November 2026 |
 | Free functions | none outside `fn main`, tests and eight `#[deprecated]` wrappers (16 November 2026) |
 | Open GitHub issues | none |
 | `make ayce` | green: clean, fmt, build, test, lint, security-scan, docs |

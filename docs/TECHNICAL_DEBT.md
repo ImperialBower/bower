@@ -40,6 +40,10 @@
 > 2026, and new evidence on `ConflictingRepoInStep` (it cannot fire). Older
 > items were not re-read.
 >
+> Re-checked 24 November 2026 at `0943067`: still no code markers. Nothing
+> new since § From the Aikido scan, 21 November 2026; older items were not
+> re-read and the deep review was not re-run.
+>
 > There are **no `TODO`, `FIXME`, `HACK`, or `XXX` markers anywhere in this
 > codebase**, so nothing here came from a code comment. (The one `TODO` in the
 > repo is book prose — `books/rust4failures/src/prelude/ch00e-the_plan.md:46` —
