@@ -672,7 +672,9 @@ was not shown to occur.
 
 A `/backlog` sweep, not a code review.
 
-- [ ] 🤖 **The REPL control's browser side is checked by hand only.**
+- [x] 🤖 ~~**The REPL control's browser side is checked by hand only.**~~
+  Closed 25 November 2026 by `make hello-e2e` (EPIC-25 corrigendum 11); the
+  panic message and closed prompt are driven in ch09, `prompt=` is not.
   EPIC-25 corrigendum 10: the live prompt was driven with Playwright once,
   on 1 November. Since then a panic path (`d871ce0`) and `prompt=`
   (`64c697b`) changed the page script, and nothing has driven either in a

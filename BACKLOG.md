@@ -319,7 +319,7 @@ Carried from the EPIC corrigenda. Detail and file references in
 - [ ] `GitHubForge` is untested, releases included — every `gh` and `git push` call is the acknowledged last inch. It has now cost two real defects (the lease, and the garbled release refusal); `push_ref_args` and `push_refs_args` (which replaced `push_branch_args` in EPIC-09 slice 2) are the first pieces pulled out into something testable
 - [ ] Play cells (spec § 15) are neither rendered nor verified
 - [x] ~~The site staging directory is `temp_dir()/bower-site-<pid>`.~~ Fixed 25 November 2026: a random `0700` `TempDir`, removed on every exit (`ForgeCli::stage_site`). Was: On a shared `/tmp`, another local user can create it first and read or add to what `bower push` publishes. Use a random `0700` directory and clean it up on failure too ([`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md) § From the Aikido scan, 21 November 2026)
-- [ ] The REPL control's browser side has no scripted check — EPIC-25 corrigendum 10 drove it with Playwright by hand once; `hello-playbook` has no node harness to make it a `make slow` lane
+- [x] ~~The REPL control's browser side has no scripted check.~~ Fixed 25 November 2026: `make hello-e2e` (`books/hello-playbook/e2e/`), run by `slow.yml`, drives ch08's and ch09's prompts (EPIC-25 corrigendum 11)
 - [ ] 🤖 Eight `#[deprecated]` kernel wrappers (`plan`, `lock_text`, `drift`, `error_codes`, `normalize`, `rewrite`, `tidy`, `show_marker`) left by the free-function sweep must go at the next release. ~~~380 module-level free functions~~ — cleared 16 November 2026 (`b6f2118`, `253710d`)
 - [ ] Exercises have no place for a *reader's* answer — a per-exercise link to a Discussion or similar (exercises spec § 2). Checking one is EPIC-14's `follow check` (EPIC-13 Decision 10); a place to discuss one waits on `bower-ideas.md` Part F Q8
 - [x] ~~Exercises cannot carry a hidden solution the book does not print~~ — closed 17 November 2026 by EPIC-13's `solution=` and `reveal="never"`
@@ -478,8 +478,8 @@ repository. See `bower-spec.md` § 12.
   feeds its inputs to the step's program and judges the replies; HTML gets a
   live prompt over a wasm `Session` built with `repl_build`; paper gets the
   transcript. Proven in `hello-playbook` ch08–09. Followed by a panic shown
-  in place of a reply (`d871ce0`) and `prompt="…"` (`64c697b`). Deferred: the
-  scripted browser check (§ Known gaps).
+  in place of a reply (`d871ce0`) and `prompt="…"` (`64c697b`). The scripted
+  browser check followed 25 November 2026 (`make hello-e2e`).
 - **`op="copy"`** (3 November 2026, `df98587`) — a block's file is read from
   the book (`src=`) rather than the fence, so a crate the book owns can reach
   the generated repo without living on the page.

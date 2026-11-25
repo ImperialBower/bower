@@ -2,7 +2,8 @@
 #
 # `make slow` runs the `#[ignore]`d tests: the 20-step verification sweep (a
 # real compiler run per step), a real mdbook build through the preprocessor,
-# and the epub and PDF publish tests. They are ignored by default because they
+# and the epub and PDF publish tests. `make hello-e2e` then drives the sample
+# book's REPL in a browser. They are ignored by default because they
 # are a tax on every `cargo test` — which makes CI, not a developer's laptop,
 # the right place to pay it.
 #
@@ -146,4 +147,15 @@ jobs:
       # Rust for Failures is not built here. It is a book in progress, and its
       # state must never decide whether bower's own CI is green; `make
       # failures` is for whoever is writing it.
-      - run: make book
+      #
+      # `make hello-e2e` renders it (`make book`), then drives ch08's REPL in
+      # headless Chromium: the checked transcript replays, and a typed name is
+      # answered by the wasm `Session` (EPIC-25 item 18). Node is pinned as in
+      # figures.yml; Playwright is pinned by books/hello-playbook/e2e's lock.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.14.1
+      - run: make hello-browser
+      - name: the libraries headless Chromium needs
+        run: cd books/hello-playbook/e2e && sudo npx playwright install-deps chromium
+      - run: make hello-e2e

@@ -1,4 +1,4 @@
-.PHONY: open bowery-fetch bowery-check bowery-browser bowery-e2e default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity minimal plan slow book epub pdf figures figures-check serve-hello ship-hello ship-hello-execute branch-report-hello failures-book failures-epub failures-pdf serve-failures failures-plan failures-record failures ship-failures ship-failures-execute branch-report-failures hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute branch-report-hell
+.PHONY: open bowery-fetch bowery-check bowery-browser bowery-e2e hello-browser hello-e2e default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity minimal plan slow book epub pdf figures figures-check serve-hello ship-hello ship-hello-execute branch-report-hello failures-book failures-epub failures-pdf serve-failures failures-plan failures-record failures ship-failures ship-failures-execute branch-report-failures hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute branch-report-hell
 default: help
 
 help:  ## self-documenting: every target has a '## comment' printed here
@@ -85,10 +85,25 @@ book: ## render the sample book as HTML
 	PATH="$(CURDIR)/target/debug:$$PATH" cargo run -q -p bower -- \
 		--book books/hello-playbook publish --target html -o books/hello-playbook/book
 
-# The same dependency-free server `serve-failures` uses (SERVE_PORT and
-# BOWERY are set beside it, below). Ctrl-C stops it.
+# The sample book's own dependency-free server, the one its browser proof uses
+# (SERVE_PORT is set beside serve-failures, below). Ctrl-C stops it.
+HELLO_E2E := $(HELLO)/e2e
+
 serve-hello: book ## render the sample book as HTML and serve it on localhost:3000 (needs node; SERVE_PORT=n to move it)
-	node $(BOWERY)/serve.mjs $(SERVE_PORT) $(HELLO)/book
+	node $(HELLO_E2E)/serve.mjs $(SERVE_PORT) $(HELLO)/book
+
+# The browser proof of ch08's REPL (EPIC-25 item 18), the same shape as
+# `bowery-e2e`: Playwright lives under e2e/ only (not a dependency of bower),
+# `npm ci` runs once per lockfile change, and the browser is installed before
+# the book is rendered, so a missing one is caught before a long build.
+$(HELLO_E2E)/node_modules/.package-lock.json: $(HELLO_E2E)/package-lock.json
+	cd $(HELLO_E2E) && npm ci --no-fund --no-audit
+
+hello-browser: $(HELLO_E2E)/node_modules/.package-lock.json ## install the headless Chromium the sample book's Playwright needs, if missing
+	cd $(HELLO_E2E) && npx playwright install --only-shell chromium
+
+hello-e2e: hello-browser book ## the proof: ch08's REPL answers a typed line in the rendered sample book, from one origin
+	cd $(HELLO_E2E) && npx playwright test
 
 epub: ## render the sample book as an epub (needs pandoc)
 	cargo run -q -p bower -- --book $(HELLO) publish --target epub -o $(HELLO)/published
