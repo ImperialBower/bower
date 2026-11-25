@@ -448,7 +448,10 @@ The scan flagged `ForgeCli::copy_tree` for path traversal. That was a false
 alarm, but it led to a real fix: symlinks in the staged site are now refused,
 not followed. Looking at the same code turned up this item.
 
-- [ ] **The site staging directory has a predictable name.** `push_tree`
+- [x] ~~**The site staging directory has a predictable name.**~~ Closed 25
+  November 2026, test first: `ForgeCli::stage_site` makes a `tempfile::TempDir`
+  with mode `0700`, so a planted path is never reused and the copy is removed
+  on every exit (four `stage_site__*` tests in `bower/src/forge.rs`). Was: `push_tree`
   stages into `std::env::temp_dir().join("bower-site-<pid>")`
   (`bower/src/forge.rs`, `GitHubForge::push_tree`), and that tree is
   force-pushed to a public Pages branch. Where `temp_dir()` is shared between
