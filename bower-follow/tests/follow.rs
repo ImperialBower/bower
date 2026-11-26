@@ -13,8 +13,130 @@ use std::sync::OnceLock;
 
 use bower::config::BookConfig;
 use bower::loader::BookLoader;
+use bower::materialize::Materialize;
 use bower::replay::Replayer;
-use bower_core::prelude::BookPlan;
+use bower_core::prelude::{BookPlan, Line, RepoPlan};
+use bower_follow::{Git as _, ShellGit};
+
+/// Decision 3: the tree at a step's tag is the tree `bower verify` judged —
+/// the scaffolding plus the step's tree — so "your tree is canonical and still
+/// fails" can only mean the toolchain differs. The last main step's commit
+/// also carries the generated index files, and nothing else.
+#[test]
+fn follow__canonical_tree_equals_the_verified_tree() {
+    let (config, book, plan) = Fx::sample_plan();
+    let scaffolding = Replayer::scaffolding(&config, &book, &plan.repo.0).unwrap();
+    let git = ShellGit::at(Fx::book_repo());
+    let last_main = plan
+        .steps
+        .iter()
+        .rev()
+        .find(|s| s.line == Line::Main)
+        .unwrap();
+    for step in &plan.steps {
+        let mut verified = scaffolding.clone();
+        verified.extend(Materialize::blobs_of(&step.tree));
+        let mut tagged = git.tree(&step.tag()).unwrap();
+        if step.id == last_main.id {
+            for generated in ["STEPS.md", ".bower/steps", "PULLS.md"] {
+                tagged.remove(generated);
+            }
+        }
+        assert!(
+            tagged == verified,
+            "{}: the tag's tree is not the verified tree",
+            step.tag()
+        );
+    }
+}
+
+/// Walk the whole main line with `next`: every landing is the book's tree.
+#[test]
+fn follow__next_walks_the_main_line_landing_on_each_steps_tree() {
+    let (_config, _book, plan) = Fx::sample_plan();
+    let main: Vec<String> = plan
+        .steps
+        .iter()
+        .filter(|s| s.line == Line::Main)
+        .map(bower_core::prelude::PlannedStep::tag)
+        .collect();
+    let (_tmp, repo) = Fx::clone_at(None);
+    for tag in &main[1..] {
+        let text = Fx::ok(&Fx::follow(&repo, &["next", "--no-check"]));
+        assert!(text.contains(&format!("· {tag} ·")), "{text}");
+        assert_eq!(
+            Fx::ok(&Fx::follow(&repo, &["diff"])),
+            format!("your tree matches {tag}\n")
+        );
+    }
+    let out = Fx::follow(&repo, &["next"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("the book's last step"));
+}
+
+#[test]
+fn follow__next_refuses_to_overwrite_a_reader_change() {
+    let (_tmp, repo) = Fx::clone_at(Some("greet-test"));
+    let lib = repo.join("src").join("lib.rs");
+    std::fs::write(&lib, "// my own greet\n").unwrap();
+    let out = Fx::follow(&repo, &["next", "--no-check"]);
+    assert_eq!(out.status.code(), Some(2));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("pass --force") && err.contains("  src/lib.rs"),
+        "{err}"
+    );
+    assert_eq!(std::fs::read_to_string(&lib).unwrap(), "// my own greet\n");
+
+    let text = Fx::ok(&Fx::follow(&repo, &["next", "--no-check", "--force"]));
+    assert!(
+        text.contains("overwrote your changes to:\n  src/lib.rs\n"),
+        "{text}"
+    );
+    assert_eq!(
+        Fx::ok(&Fx::follow(&repo, &["diff"])),
+        "your tree matches step-011-test-that-fails\n"
+    );
+}
+
+/// EPIC-14 2d: a book whose commands are shell scripts its own steps write,
+/// so every row of the § 6 matrix reaches `check` with no compiler. Each
+/// `next` runs `check` and exits with its code.
+#[test]
+fn follow__check_drives_every_row_of_the_matrix() {
+    let tmp = tempfile::tempdir().unwrap();
+    let book = tmp.path().join("book");
+    let built = tmp.path().join("built");
+    Fx::matrix_book(&book);
+    Fx::replay(&book, &built);
+    let url = built.to_str().unwrap();
+    Fx::ok(&Fx::follow(tmp.path(), &["start", url, "m"]));
+    let repo = tmp.path().join("m");
+
+    let first = Fx::follow(&repo, &["check"]);
+    let mut seen = vec![(first.status.code(), Fx::verdict_word(&first))];
+    loop {
+        let out = Fx::follow(&repo, &["next"]);
+        if out.status.code() == Some(2) {
+            assert!(String::from_utf8_lossy(&out.stderr).contains("last step"));
+            break;
+        }
+        seen.push((out.status.code(), Fx::verdict_word(&out)));
+    }
+    assert_eq!(
+        seen,
+        [
+            (Some(0), "ok"),      // pass, and it passes
+            (Some(1), "not yet"), // pass, but its tests fail
+            (Some(0), "ok"),      // test_fail, and they fail
+            (Some(0), "ok"),      // compile_fail, and it does not compile
+            (Some(1), "not yet"), // test_fail, but it does not compile
+            (Some(1), "not yet"), // compile_fail, but it compiles
+            (Some(0), "nothing"), // none: nothing runs
+            (Some(1), "not yet"), // test_fail, but the tests pass
+        ]
+    );
+}
 
 #[test]
 fn follow__starts_in_a_fresh_clone_and_says_where() {
@@ -60,8 +182,10 @@ fn follow__diff_is_empty_on_the_canonical_tree_and_shows_an_edit() {
 
     let diff = Fx::ok(&Fx::follow(&repo, &["diff"]));
     assert!(diff.contains("+// mine"), "{diff}");
-    assert!(diff.contains("untracked, so not in any diff"), "{diff}");
-    assert!(diff.contains("  NOTES.md\n"), "{diff}");
+    assert!(
+        diff.contains("+++ b/NOTES.md"),
+        "a new file is in the diff: {diff}"
+    );
 
     let stat = Fx::ok(&Fx::follow(&repo, &["diff", "--stat"]));
     assert!(stat.contains("src/lib.rs | 2 ++"), "{stat}");
@@ -123,27 +247,127 @@ fn follow__where_before_start_says_so() {
 struct Fx;
 
 impl Fx {
+    fn sample_book() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("books")
+            .join("hello-playbook")
+    }
+
+    /// A book's config and its first repo's plan.
+    fn plan_of(book: &Path) -> (BookConfig, RepoPlan) {
+        let config = BookConfig::load(book).unwrap();
+        let source = BookLoader::new(book).load().unwrap();
+        let plan = BookPlan::resolve(&source, &config.catalog()).unwrap();
+        (config, plan.repos.into_iter().next().unwrap())
+    }
+
+    fn sample_plan() -> (BookConfig, PathBuf, RepoPlan) {
+        let book = Self::sample_book();
+        let (config, plan) = Self::plan_of(&book);
+        (config, book, plan)
+    }
+
+    /// Replay `book`'s first repo into `out`, as `bower build` does.
+    fn replay(book: &Path, out: &Path) {
+        let (config, plan) = Self::plan_of(book);
+        Replayer {
+            config: &config,
+            book_root: book,
+            out_dir: out,
+        }
+        .run(&plan)
+        .unwrap();
+    }
+
     /// The sample book, replayed once per test run.
     fn book_repo() -> &'static Path {
         static REPO: OnceLock<PathBuf> = OnceLock::new();
         REPO.get_or_init(|| {
             let out = std::env::temp_dir().join("bower-follow-hello-playbook");
             let _ = std::fs::remove_dir_all(&out);
-            let book = Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("..")
-                .join("books")
-                .join("hello-playbook");
-            let config = BookConfig::load(&book).unwrap();
-            let source = BookLoader::new(&book).load().unwrap();
-            let plan = BookPlan::resolve(&source, &config.catalog()).unwrap();
-            let replayer = Replayer {
-                config: &config,
-                book_root: &book,
-                out_dir: &out,
-            };
-            replayer.run(&plan.repos[0]).unwrap();
+            Self::replay(&Self::sample_book(), &out);
             out
         })
+    }
+
+    /// A book whose `check` and `verify` are scripts its steps rewrite.
+    fn matrix_book(dir: &Path) {
+        let step = |id: &str, file: &str, op: &str, expect: &str, body: &str| {
+            format!(
+                "<!-- bower repo=\"m\" step=\"{id}\" file=\"{file}\"{op} expect=\"{expect}\" -->\n\n\
+                 ```sh\n{body}\n```\n\n"
+            )
+        };
+        let replace = " op=\"replace\"";
+        let chapter = [
+            "# Matrix\n\n".to_string(),
+            step("pass-holds", "check.sh", "", "pass", "exit 0"),
+            step("pass-holds", "verify.sh", "", "pass", "exit 0"),
+            step("pass-breaks", "verify.sh", replace, "pass", "exit 1"),
+            step("test-fail-holds", "note.txt", "", "test_fail", "3"),
+            step(
+                "compile-fail-holds",
+                "check.sh",
+                replace,
+                "compile_fail",
+                "exit 1",
+            ),
+            step(
+                "test-fail-uncompiled",
+                "note.txt",
+                replace,
+                "test_fail",
+                "5",
+            ),
+            step(
+                "compile-fail-compiles",
+                "check.sh",
+                replace,
+                "compile_fail",
+                "exit 0",
+            ),
+            step("none", "note.txt", replace, "none", "7"),
+            step(
+                "test-fail-passes",
+                "verify.sh",
+                replace,
+                "test_fail",
+                "exit 0",
+            ),
+        ]
+        .concat();
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(
+            dir.join("bower.toml"),
+            "[book]\nepoch = 2026-09-01T00:00:00Z\n\n\
+             [identity]\nname = \"T\"\nemail = \"t@example.invalid\"\n\n\
+             [repos.m]\ncheck = \"sh check.sh\"\nverify = \"sh verify.sh\"\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("src").join("SUMMARY.md"),
+            "# Summary\n\n- [Matrix](ch01.md)\n",
+        )
+        .unwrap();
+        std::fs::write(dir.join("src").join("ch01.md"), chapter).unwrap();
+    }
+
+    /// The first word of `check`'s verdict line.
+    fn verdict_word(out: &Output) -> &'static str {
+        let text = String::from_utf8_lossy(&out.stdout);
+        if text.contains("ok: ") {
+            "ok"
+        } else if text.contains("not yet: ") {
+            "not yet"
+        } else if text.contains("nothing to check") {
+            "nothing"
+        } else {
+            panic!(
+                "no verdict in:\n{text}\n{}",
+                String::from_utf8_lossy(&out.stderr)
+            )
+        }
     }
 
     /// A fresh clone of the sample book, started with `bower-follow start <url>`.

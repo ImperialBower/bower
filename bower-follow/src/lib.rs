@@ -16,10 +16,13 @@ pub mod args;
 pub mod error;
 pub mod git;
 pub mod reader;
+pub mod run;
 pub mod state;
+pub mod worktree;
 
 pub use args::Verb;
 pub use error::FollowError;
 pub use git::{Git, ShellGit, Tree};
-pub use reader::Follow;
+pub use reader::{Follow, Report};
+pub use run::{ProcessRunner, Runner};
 pub use state::State;

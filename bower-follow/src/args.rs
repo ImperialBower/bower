@@ -19,6 +19,10 @@ pub enum Verb {
     Where,
     /// `diff [--stat]`
     Diff { stat: bool },
+    /// `next [--force] [--no-check]`
+    Next { force: bool, no_check: bool },
+    /// `check`
+    Check,
     /// `help`, `-h`, `--help`, or no verb.
     Help,
     /// `version`, `-V`, `--version`.
@@ -36,6 +40,11 @@ usage:
   bower-follow where  the step you are on, its chapter, and the book's URL
   bower-follow diff [--stat]
                       your working tree against the book's tree for the step
+  bower-follow next [--force] [--no-check]
+                      show the next step's diff, write its files, run check;
+                      refuses to overwrite a file you changed unless --force
+  bower-follow check  the book's own verification, against your tree:
+                      exit 0 when the step's claim holds, 1 when it does not
 
 A step is named by its id (test-that-fails), its tag, or its number (11).";
 
@@ -59,6 +68,8 @@ A step is named by its id (test-that-fails), its tag, or its number (11).";
             "version" | "-V" | "--version" => Self::none(&verb, &rest, Verb::Version),
             "where" => Self::none(&verb, &rest, Verb::Where),
             "diff" => Self::diff(&rest),
+            "check" => Self::none(&verb, &rest, Verb::Check),
+            "next" => Self::next(&rest),
             "start" => Self::start(rest),
             other => Err(FollowError::Usage(format!("unknown command `{other}`"))),
         }
@@ -82,6 +93,18 @@ A step is named by its id (test-that-fails), its tag, or its number (11).";
             }
         }
         Ok(Verb::Diff { stat })
+    }
+
+    fn next(rest: &[String]) -> Result<Verb, FollowError> {
+        let (mut force, mut no_check) = (false, false);
+        for a in rest {
+            match a.as_str() {
+                "--force" => force = true,
+                "--no-check" => no_check = true,
+                other => return Err(Self::unexpected("next", other)),
+            }
+        }
+        Ok(Verb::Next { force, no_check })
     }
 
     fn start(rest: Vec<String>) -> Result<Verb, FollowError> {
@@ -180,5 +203,19 @@ mod tests {
     fn args__diff_stat() {
         assert_eq!(Fx::parse("diff --stat").unwrap(), Verb::Diff { stat: true });
         assert_eq!(Fx::parse("diff").unwrap(), Verb::Diff { stat: false });
+    }
+
+    #[test]
+    fn args__next_and_check() {
+        assert_eq!(
+            Fx::parse("next --no-check --force").unwrap(),
+            Verb::Next {
+                force: true,
+                no_check: true
+            }
+        );
+        assert_eq!(Fx::parse("check").unwrap(), Verb::Check);
+        assert!(Fx::parse("check now").is_err());
+        assert!(Fx::parse("next --hard").is_err());
     }
 }

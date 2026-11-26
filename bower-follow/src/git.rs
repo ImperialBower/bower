@@ -46,19 +46,26 @@ pub trait Git {
     /// When this is not a git repository.
     fn git_dir(&self) -> Result<PathBuf, FollowError>;
 
+    /// The top of the working tree, where commands run and files are written.
+    ///
+    /// # Errors
+    ///
+    /// When this is not a git repository with a working tree.
+    fn top(&self) -> Result<PathBuf, FollowError>;
+
+    /// What changed from `from` to `to`, as `next` shows it before writing.
+    ///
+    /// # Errors
+    ///
+    /// When `git` fails.
+    fn diff_between(&self, from: &str, to: &str, stat: bool) -> Result<String, FollowError>;
+
     /// Paths with changes to tracked files, staged or not, and untracked files.
     ///
     /// # Errors
     ///
     /// When `git` fails.
     fn dirty(&self) -> Result<Vec<String>, FollowError>;
-
-    /// Untracked, unignored files: the ones `git diff` cannot show.
-    ///
-    /// # Errors
-    ///
-    /// When `git` fails.
-    fn untracked(&self) -> Result<Vec<String>, FollowError>;
 
     /// Whether the local branch exists.
     ///
@@ -75,7 +82,9 @@ pub trait Git {
     /// When `git` refuses.
     fn switch_new(&self, branch: &str, rev: &str, force: bool) -> Result<(), FollowError>;
 
-    /// The working tree against `rev`, leaving out `exclude`.
+    /// The working tree against `rev`, leaving out `exclude` — every file,
+    /// whether or not the reader's index knows it: `next` writes files the
+    /// index has never seen, and they belong in the diff.
     ///
     /// # Errors
     ///
@@ -107,12 +116,56 @@ impl ShellGit {
     }
 
     fn output(&self, args: &[&str]) -> Result<Output, FollowError> {
-        Command::new("git")
-            .arg("-C")
-            .arg(&self.dir)
-            .args(args)
-            .output()
+        self.output_with(args, None)
+    }
+
+    /// Run `git`, with `GIT_INDEX_FILE` pointed at `index` when given.
+    fn output_with(&self, args: &[&str], index: Option<&Path>) -> Result<Output, FollowError> {
+        let mut cmd = Command::new("git");
+        cmd.arg("-C").arg(&self.dir).args(args);
+        if let Some(index) = index {
+            cmd.env("GIT_INDEX_FILE", index);
+        }
+        cmd.output()
             .map_err(|e| FollowError::Io(format!("cannot run git: {e}")))
+    }
+
+    fn run_with(&self, args: &[&str], index: &Path) -> Result<Vec<u8>, FollowError> {
+        let out = self.output_with(args, Some(index))?;
+        if out.status.success() {
+            Ok(out.stdout)
+        } else {
+            Err(Self::failed(args, &out))
+        }
+    }
+
+    /// `diff` in a throwaway index: `rev`'s tree, plus every untracked,
+    /// unignored file marked intent-to-add, which writes no object. The
+    /// reader's own index is never touched (requirement 3).
+    fn diff_in(
+        &self,
+        index: &Path,
+        rev: &str,
+        stat: bool,
+        exclude: &[&str],
+    ) -> Result<String, FollowError> {
+        self.run_with(&["read-tree", rev], index)?;
+        let new = Self::nul_list(
+            &self.run_with(&["ls-files", "--others", "--exclude-standard", "-z"], index)?,
+        );
+        if !new.is_empty() {
+            let mut args = vec!["add", "--intent-to-add", "--"];
+            args.extend(new.iter().map(String::as_str));
+            self.run_with(&args, index)?;
+        }
+        let excluded: Vec<String> = exclude.iter().map(|p| format!(":(exclude){p}")).collect();
+        let mut args = vec!["diff"];
+        if stat {
+            args.push("--stat");
+        }
+        args.extend([rev, "--", "."]);
+        args.extend(excluded.iter().map(String::as_str));
+        self.run_with(&args, index).map(Self::text)
     }
 
     /// Run `git`, returning stdout, or the failure with its stderr.
@@ -193,6 +246,20 @@ impl Git for ShellGit {
         Ok(PathBuf::from(out.trim_end()))
     }
 
+    fn top(&self) -> Result<PathBuf, FollowError> {
+        let out = Self::text(self.run(&["rev-parse", "--show-toplevel"])?);
+        Ok(PathBuf::from(out.trim_end()))
+    }
+
+    fn diff_between(&self, from: &str, to: &str, stat: bool) -> Result<String, FollowError> {
+        let mut args = vec!["diff"];
+        if stat {
+            args.push("--stat");
+        }
+        args.extend([from, to]);
+        self.run(&args).map(Self::text)
+    }
+
     fn dirty(&self) -> Result<Vec<String>, FollowError> {
         let out = self.run(&["status", "--porcelain=v1", "-z"])?;
         let mut paths = Vec::new();
@@ -209,11 +276,6 @@ impl Git for ShellGit {
         Ok(paths)
     }
 
-    fn untracked(&self) -> Result<Vec<String>, FollowError> {
-        let out = self.run(&["ls-files", "--others", "--exclude-standard", "-z"])?;
-        Ok(Self::nul_list(&out))
-    }
-
     fn branch_exists(&self, branch: &str) -> Result<bool, FollowError> {
         let full = format!("refs/heads/{branch}");
         self.ask(&["rev-parse", "--verify", "--quiet", &full])
@@ -226,14 +288,14 @@ impl Git for ShellGit {
     }
 
     fn diff(&self, rev: &str, stat: bool, exclude: &[&str]) -> Result<String, FollowError> {
-        let excluded: Vec<String> = exclude.iter().map(|p| format!(":(exclude){p}")).collect();
-        let mut args = vec!["diff"];
-        if stat {
-            args.push("--stat");
-        }
-        args.extend([rev, "--", "."]);
-        args.extend(excluded.iter().map(String::as_str));
-        self.run(&args).map(Self::text)
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let index =
+            std::env::temp_dir().join(format!("bower-follow-index-{}-{nanos}", std::process::id()));
+        let result = self.diff_in(&index, rev, stat, exclude);
+        let _ = std::fs::remove_file(&index);
+        result
     }
 
     fn clone_into(&self, url: &str, dir: &Path) -> Result<Self, FollowError> {
@@ -257,6 +319,7 @@ impl Git for ShellGit {
 /// A [`Git`] with no repository behind it: files and refs are whatever the
 /// test says, and every call is recorded by name.
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 pub(crate) mod fake {
     use std::cell::RefCell;
     use std::collections::{BTreeMap, BTreeSet};
@@ -270,17 +333,23 @@ pub(crate) mod fake {
         /// `(rev, path)` → bytes.
         pub files: BTreeMap<(String, String), Vec<u8>>,
         pub dirty: Vec<String>,
-        pub untracked: Vec<String>,
+        /// What `diff` answers: empty means the tree is canonical.
+        pub diff: String,
         pub branches: RefCell<BTreeSet<String>>,
         pub git_dir: PathBuf,
+        /// The working tree `next` writes into.
+        pub top: PathBuf,
         /// Every call, as `"verb arg…"`.
         pub calls: RefCell<Vec<String>>,
     }
 
     impl FakeGit {
+        /// A repository whose working tree is `dir` and git directory `dir/.git`.
         pub(crate) fn with_git_dir(dir: &Path) -> FakeGit {
+            std::fs::create_dir_all(dir.join(".git")).unwrap();
             FakeGit {
-                git_dir: dir.to_path_buf(),
+                git_dir: dir.join(".git"),
+                top: dir.to_path_buf(),
                 ..FakeGit::default()
             }
         }
@@ -289,6 +358,17 @@ pub(crate) mod fake {
             self.files
                 .insert((rev.into(), path.into()), text.as_bytes().to_vec());
             self
+        }
+
+        /// The working tree as `rev`'s, file by file.
+        pub(crate) fn check_out(&self, rev: &str) {
+            for ((r, path), bytes) in &self.files {
+                if r == rev {
+                    let p = self.top.join(path);
+                    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+                    std::fs::write(p, bytes).unwrap();
+                }
+            }
         }
 
         fn call(&self, what: String) {
@@ -322,14 +402,19 @@ pub(crate) mod fake {
             Ok(self.git_dir.clone())
         }
 
+        fn top(&self) -> Result<PathBuf, FollowError> {
+            self.call("top".into());
+            Ok(self.top.clone())
+        }
+
+        fn diff_between(&self, from: &str, to: &str, stat: bool) -> Result<String, FollowError> {
+            self.call(format!("diff_between {from} {to} {stat}"));
+            Ok(String::new())
+        }
+
         fn dirty(&self) -> Result<Vec<String>, FollowError> {
             self.call("dirty".into());
             Ok(self.dirty.clone())
-        }
-
-        fn untracked(&self) -> Result<Vec<String>, FollowError> {
-            self.call("untracked".into());
-            Ok(self.untracked.clone())
         }
 
         fn branch_exists(&self, branch: &str) -> Result<bool, FollowError> {
@@ -345,7 +430,7 @@ pub(crate) mod fake {
 
         fn diff(&self, rev: &str, stat: bool, exclude: &[&str]) -> Result<String, FollowError> {
             self.call(format!("diff {rev} {stat} {}", exclude.join(",")));
-            Ok(String::new())
+            Ok(self.diff.clone())
         }
 
         fn clone_into(&self, url: &str, dir: &Path) -> Result<Self, FollowError> {
@@ -353,6 +438,7 @@ pub(crate) mod fake {
             Ok(FakeGit {
                 files: self.files.clone(),
                 git_dir: self.git_dir.clone(),
+                top: self.top.clone(),
                 ..FakeGit::default()
             })
         }

@@ -27,6 +27,17 @@
   The position is `.git/bower-follow`, never committed. It shells out to
   `git` and depends on `bower-core` alone; `make follow-light`, part of
   `make lint`, asserts that.
+- `bower-follow next` and `check` (EPIC-14 Phase 2). `check` runs the
+  manifest's `check`/`verify` in the reader's tree through the kernel's
+  `Verdict::judge` — the function `bower verify` uses — including a strict
+  exercise's named tests, and exits 0 when the step's claim holds, 1 when it
+  does not, 2 when `follow` cannot run. A failure on the book's own tree is
+  reported as a toolchain difference. `next [--force] [--no-check]` prints
+  the next step's diff, writes the files it changes (exec bit kept, removed
+  files removed), refuses by name any file the reader changed unless
+  `--force`, moves the position, and runs `check`. `diff` now shows files the
+  reader's index has never seen, using a throwaway index; the reader's own
+  index is never touched.
 - `bower-core`: `follow::Marker`, the `STEPS.md` marker sentence and its
   inverse. `Trailers::marker_line` and `Trailers::book_named_in` now
   delegate to it; their signatures are unchanged.

@@ -30,6 +30,12 @@ pub enum FollowError {
     NotFollowing,
     /// The state file is there but unreadable.
     State(String),
+    /// `next` would overwrite files the reader changed.
+    WouldOverwrite(Vec<String>),
+    /// `next` at the last step of its line.
+    AtTheEnd { tag: String, branch: Option<String> },
+    /// The manifest names an empty command.
+    EmptyCommand,
 }
 
 impl fmt::Display for FollowError {
@@ -68,6 +74,28 @@ impl fmt::Display for FollowError {
                 f,
                 "no step is named `{s}`; give a step id, its tag, or its number"
             ),
+            Self::WouldOverwrite(files) => {
+                write!(
+                    f,
+                    "the next step changes files you changed; keep your copies somewhere, \
+                     or pass --force to overwrite them:"
+                )?;
+                for file in files {
+                    write!(f, "\n  {file}")?;
+                }
+                Ok(())
+            }
+            Self::AtTheEnd { tag, branch: None } => {
+                write!(f, "{tag} is the book's last step: there is no next one")
+            }
+            Self::AtTheEnd {
+                tag,
+                branch: Some(b),
+            } => write!(
+                f,
+                "{tag} is the head of branch `{b}`; follow stops there (a branch is never merged for you)"
+            ),
+            Self::EmptyCommand => f.write_str("the manifest names an empty command"),
             Self::NotFollowing => f.write_str("not following yet: run `bower-follow start`"),
         }
     }

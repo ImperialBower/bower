@@ -12,7 +12,7 @@
   and `follow check` share one definition.
 - **Proves it:** `bower-follow start --from test-that-fails && bower-follow
   check` exits 1, and `cargo tree -p bower-follow` lists only two crates.
-- **Status:** In progress — Phases 0 and 1 built 26 November 2026.
+- **Status:** In progress — Phases 0–2 built 26 November 2026.
 
 ---
 
@@ -21,13 +21,11 @@
 *Checked 26 November 2026, on `feat/epic-14-follow`.*
 
 EPIC-13 has merged and EPIC-26 has not shipped, so this EPIC set the
-`format 1` convention (seam S4). Phases 0 and 1 are built.
+`format 1` convention (seam S4). Phases 0–2 are built.
 
-1. **Phase 2 (2a–2d).** `check` through `Verdict::judge` with a process
-   runner; `next` with the reader-change refusal; the canonical-tree test.
-2. **Phase 3.** `next --hands-on`, attempts, `--reveal`, and
+1. **Phase 3.** `next --hands-on`, attempts, `--reveal`, and
    `bower verify --hands-on`.
-3. **Phase 4.** Lines, stale clones, `bower follow` dispatch, README and spec.
+2. **Phase 4.** Lines, stale clones, `bower follow` dispatch, README and spec.
 
 Open questions: seven, none decided. Question 4 waits for EPIC-16 to name the
 edition ref. Questions 2 and 5 have a lean, which the build follows.
@@ -88,6 +86,31 @@ Where the build met code that moved since this EPIC was grounded:
    and repo names are slugs. It is refused when it names another repo.
 8. **Every refusal exits 2** — `follow` itself could not run. Exit 1 is kept
    for `check`'s "the claim does not hold" (Phase 2).
+
+## Corrigenda — Phase 2, 26 November 2026
+
+1. **`diff` uses a throwaway index.** `git diff <tag>` only compares paths
+   the reader's index knows, so a file `next` wrote showed as *deleted*.
+   `diff` now reads the tag into a temporary `GIT_INDEX_FILE`, marks every
+   untracked, unignored file intent-to-add (which writes no object), and
+   diffs there. New files appear in the diff; the reader's index is never
+   touched; the separate "untracked" list and `Git::untracked` are gone.
+2. **A `Runner` seam beside `Git`.** `ProcessRunner` splits on whitespace
+   like `bower verify`, merges stdout and stderr into one pipe, and copies
+   it to stderr as it arrives, so the reader watches cargo work. It has no
+   timeout: the reader can interrupt. A command that cannot start exits 2.
+3. **`check` reads a strict exercise's named tests** already (Decision 7's
+   second half). Which step it judges is still the position (or the
+   attempt); judging `Exercise::answer` from an exercise step is 3c. Until
+   then `start --from test-that-fails && check` exits 0, the exercise's own
+   `test_fail` holding — exit criterion 1 lands with 3c.
+4. **`next` refuses at a line's end** with exit 2, naming the last step or
+   the branch head. Reader-changed means neither the step before's file nor
+   the next step's, bytes and (on Unix) exec bit; a deleted file counts.
+5. **The matrix book (2d) drives `check` with `sh check.sh`/`sh verify.sh`**,
+   scripts its own steps rewrite, rather than `true`/`false`: one book then
+   reaches all eight rows — every claim upheld and broken, and `none`.
+6. **`next --reveal`** waits for Phase 3 with the rest of `reveal="never"`.
 
 ---
 
@@ -181,7 +204,7 @@ or step tree. The final tree gains one file.
 | `bower verify --hands-on`: which steps are real exercises | **Planned** |
 | `bower-follow` crate: git adapter, state file, dependency-light gate | **Built** (Phase 1) |
 | `follow start` / `where` / `diff` | **Built** (Phase 1) |
-| `follow next` / `check` (canonical) | **Planned** |
+| `follow next` / `check` (canonical) | **Built** (Phase 2) |
 | `follow next --hands-on`, attempts, authored exercises | **Planned** |
 | Lines (EPIC-09), stale tags, `bower follow` dispatch | **Planned** |
 | Sample golden, README, spec § 7 / § 16.3 | **Planned** |
@@ -548,12 +571,12 @@ trait Git {                               // the only side-effect seam; FakeGit 
 
 ### Phase 2 — `next` and `check`, canonical
 
-- [ ] **2a.** `check` through `judge` with a process runner; exit codes 0/1/2.
-- [ ] **2b.** `next`: diff, file-level write that keeps the exec bit,
+- [x] **2a.** `check` through `judge` with a process runner; exit codes 0/1/2.
+- [x] **2b.** `next`: diff, file-level write that keeps the exec bit,
   refusal list, `--force`, `--no-check`.
-- [ ] **2c.** `follow__canonical_tree_equals_the_verified_tree` for every
+- [x] **2c.** `follow__canonical_tree_equals_the_verified_tree` for every
   step of the sample book (Decision 3).
-- [ ] **2d.** A test book with `check = "true"`/`verify = "false"` drives
+- [x] **2d.** A test book with `check = "true"`/`verify = "false"` drives
   every row of the matrix through `check` without cargo.
 
 ### Phase 3 — Hands-on and exercises

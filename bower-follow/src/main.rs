@@ -2,7 +2,7 @@
 
 use std::process::ExitCode;
 
-use bower_follow::{Follow, ShellGit, Verb};
+use bower_follow::{Follow, ProcessRunner, ShellGit, Verb};
 
 fn main() -> ExitCode {
     let verb = match Verb::parse(std::env::args().skip(1)) {
@@ -21,10 +21,10 @@ fn main() -> ExitCode {
             println!("bower-follow {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
-        verb => match Follow::new(ShellGit::at(".")).run(&verb) {
-            Ok(text) => {
-                print!("{text}");
-                ExitCode::SUCCESS
+        verb => match Follow::new(ShellGit::at("."), ProcessRunner { echo: true }).run(&verb) {
+            Ok(report) => {
+                print!("{}", report.text);
+                ExitCode::from(report.code)
             }
             Err(e) => {
                 eprintln!("bower-follow: {e}");
