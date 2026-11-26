@@ -4,6 +4,20 @@
 
 ### Added
 
+- `.bower/steps` (EPIC-14 Phase 0): every generated repo's final tree carries
+  a machine-readable twin of `STEPS.md` — the repo's `check` and `verify`
+  commands, its hands-on patterns, and per step its tag, `expect`, line,
+  chapter, book URL, which files a hands-on reader is given or writes, and
+  its exercise. The final commit's SHA changes once; no earlier SHA moves.
+  `bower status` reports a stale manifest like a stale `STEPS.md`.
+- `[repos.X.follow] given = ["tests/", "region:tests", …]` in `bower.toml`:
+  what a hands-on reader is handed. Defaults to `Cargo.toml`, `Cargo.lock`,
+  `tests/`, `benches/` and the region `tests`.
+- `bower-core`: `PlannedStep::touches` (each block's file and whether it
+  wrote the whole file, a region, or its end); the `follow` module
+  (`Manifest`, `RepoHeader`, `HandsOn`, `HandsOnSpec`); the `verdict` module
+  (below). `Touch` and `TouchKind` join the prelude.
+
 - Strict exercises (EPIC-13). Three keys beside `exercise=`:
   - `tests="a,b"` names the tests the reader turns green, on a `test_fail`
     step. `bower verify` upholds the step only when exactly those tests fail,
@@ -65,6 +79,17 @@
   unchanged.
 
 ### Breaking
+
+- The spec § 6 matrix moved into the kernel as `bower_core::verdict`
+  (EPIC-14 Decision 4), so `bower verify`, the exercise box and
+  `bower-follow` share one definition. `Outcome`, `Verdict`, `TestResult`
+  and `Role` keep their `bower::verify` paths as re-exports, and `Which` joins
+  them. `Verifier::verdict_for` is now `Verdict::of`, and
+  `Verifier::named_tests_verdict` is now `Verdict::named_tests`; `Verdict::judge`
+  runs the matrix with a caller-supplied runner.
+- `bower::replay::Replayer::final_blobs(plan, book_name, config, scaffolding)`
+  takes the `BookConfig` in place of the site, because `.bower/steps` needs
+  the repo's commands.
 
 - `bower::trailers::Trailers::commit_message(step, plan, book_name, site)`
   takes the step's `RepoPlan` in place of the repo name, which it now reads

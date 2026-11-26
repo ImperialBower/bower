@@ -12,7 +12,7 @@
   and `follow check` share one definition.
 - **Proves it:** `bower-follow start --from test-that-fails && bower-follow
   check` exits 1, and `cargo tree -p bower-follow` lists only two crates.
-- **Status:** Planned, filed 10 September 2026, nothing started.
+- **Status:** In progress — Phase 0 built 26 November 2026.
 
 ---
 
@@ -35,6 +35,38 @@ Fifth in the build order ([`BACKLOG.md`](../BACKLOG.md) § Order and seams).
 
 Open questions: seven, none decided. Question 4 waits for EPIC-16 to name the
 edition ref. Questions 2 and 5 have a lean.
+
+---
+
+## Corrigenda — Phase 0, 26 November 2026
+
+Where the build met code that moved since this EPIC was grounded:
+
+1. **`Touch` already existed.** EPIC-09 shipped `step::Touch { file, kind:
+   TouchKind }` (`Whole`, `Region`, `Append`); `PlannedStep::touches` reuses
+   it rather than adding an `op`.
+2. **`Outcome` carries `timed_out` and `output`**, not `stderr`, since
+   verify's timeout and EPIC-11. The kernel's matrix keeps that shape. House
+   rule (no free functions): `verdict_for` is `Verdict::of`,
+   `named_tests_verdict` is `Verdict::named_tests`, `judge` is
+   `Verdict::judge(expect, role, run)` and also reads a strict exercise's
+   named tests, `reader_command`'s choice is `Which::for_reader`.
+   `TestResult` and `Role` moved with them.
+3. **The manifest module is `bower_core::follow`**, with `Manifest::of`,
+   `Manifest::text` and `Manifest::parse` in place of `manifest_text` and
+   `parse_manifest`. `HandsOn::classify` and `HandsOn::tree` landed here, not
+   in Phase 3, because the manifest records each step's given/yours/mixed
+   split. `HandsOn::tree` is generic over the file body, so the reader's git
+   blobs and the kernel's `TreeState` share it.
+4. **Format details.** Hands-on patterns are one `given-file`/`given-region`
+   line each; a step's files are repeated `given=`/`yours=`/`mixed=` keys; its
+   subject is `msg=`; an exercise's named tests are repeated `test=` keys. A
+   value is bare when it is one plain token and `{:?}`-quoted otherwise.
+5. **The default given set lives in `bower`** (`config::DEFAULT_GIVEN`), not
+   the kernel: `Cargo.toml` is a Rust policy, and the kernel stays neutral.
+6. **Seam S4.** EPIC-26 has not shipped, so `.bower/steps` sets the shared
+   `format 1` convention.
+7. **`final_blobs` takes the `BookConfig`**, not the site.
 
 ---
 
@@ -120,11 +152,11 @@ or step tree. The final tree gains one file.
 
 | Component | Status |
 |---|---|
-| Kernel: `Touch` per planned step (file, region, op) | **Planned** |
-| Kernel: the verification matrix promoted (`Outcome`, `Verdict`, `judge`, `reader_command`) | **Planned** |
-| Kernel: `.bower/steps` writer and parser, round-trip | **Planned** |
+| Kernel: `Touch` per planned step (file, region, op) | **Built** (Phase 0) |
+| Kernel: the verification matrix promoted (`Outcome`, `Verdict`, `judge`, `reader_command`) | **Built** (Phase 0) |
+| Kernel: `.bower/steps` writer and parser, round-trip | **Built** (Phase 0) |
 | Kernel: hands-on classification and `hands_on_tree` | **Planned** |
-| Replay: `[repos.X.follow]` config, `.bower/steps` in the final tree, `status` coverage | **Planned** |
+| Replay: `[repos.X.follow]` config, `.bower/steps` in the final tree, `status` coverage | **Built** (Phase 0) |
 | `bower verify --hands-on`: which steps are real exercises | **Planned** |
 | `bower-follow` crate: git adapter, state file, dependency-light gate | **Planned** |
 | `follow start` / `where` / `diff` | **Planned** |
@@ -463,22 +495,22 @@ trait Git {                               // the only side-effect seam; FakeGit 
 
 ### Phase 0 — The metadata the repo lacks
 
-- [ ] **0a.** `Touch` on `PlannedStep`, filled in `plan()` (`plan.rs:167`);
+- [x] **0a.** `Touch` on `PlannedStep`, filled in `plan()` (`plan.rs:167`);
   `lock_text` is unchanged. Test: `plan__touches_name_file_region_and_op`.
-- [ ] **0b.** Move `Outcome`, `Verdict`, `verdict_for`, `reader_command` into
+- [x] **0b.** Move `Outcome`, `Verdict`, `verdict_for`, `reader_command` into
   `bower-core/src/verdict.rs`; add `judge`; re-export from `bower::verify`
   and `bower::render`. Every `matrix__*` test moves with its function.
-- [ ] **0c.** `bower-core/src/follow.rs`: `RepoHeader`, `manifest_text`,
+- [x] **0c.** `bower-core/src/follow.rs`: `RepoHeader`, `manifest_text`,
   `parse_manifest`, `ManifestError` (line-located). `book_url` moves in.
-- [ ] **0d.** `[repos.X.follow] given` in `config.rs`; defaults beside
+- [x] **0d.** `[repos.X.follow] given` in `config.rs`; defaults beside
   `DEFAULT_CHECK`; `config__follow_given_defaults_and_region_entries`.
-- [ ] **0e.** `final_blobs` writes `.bower/steps`; `STEPS.md` unchanged.
+- [x] **0e.** `final_blobs` writes `.bower/steps`; `STEPS.md` unchanged.
   Update the determinism golden (`bower/tests/determinism.rs`) and
   `HELLO_PLAYBOOK_FINAL_PATHS` (`bower-testkit/src/fixtures.rs`), since the
   last commit's SHA changes once.
-- [ ] **0f.** Testkit: `parse_manifest(manifest_text(p)) ≅ p` over `arb_book`
+- [x] **0f.** Testkit: `parse_manifest(manifest_text(p)) ≅ p` over `arb_book`
   (`bower-testkit/src/generators.rs:52`); a subject with `|` round-trips.
-- [ ] **0g.** `make purity` green: `bower-core` still has no dependencies.
+- [x] **0g.** `make purity` green: `bower-core` still has no dependencies.
 
 ### Phase 1 — `bower-follow`: the crate, `start`, `where`, `diff`
 

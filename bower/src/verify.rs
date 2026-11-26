@@ -25,35 +25,9 @@ use bower_core::prelude::{
 use crate::config::{BookConfig, DEFAULT_CHECK, DEFAULT_VERIFY};
 use crate::materialize::{Blobs, Materialize};
 
-/// The result of running one command in one tree.
-#[derive(Clone, Debug)]
-pub struct Outcome {
-    pub command: String,
-    pub success: bool,
-    /// The command ran past its deadline and was killed. `success` is then
-    /// false, and no claim can be upheld by it.
-    pub timed_out: bool,
-    /// Both streams, interleaved in the order they were written: what a
-    /// reader's terminal shows. The failure report prints its tail, and a
-    /// recorded output is judged against it (EPIC-11 Decision 2).
-    pub output: String,
-}
-
-/// A step's claim, measured against what actually happened.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Verdict {
-    /// The step behaved as declared.
-    Upheld,
-    /// It did not. Carries enough to go and fix the book: what happened, the
-    /// command that showed it, and what that command printed.
-    Broken {
-        happened: String,
-        command: String,
-        output: String,
-    },
-    /// `expect="none"`.
-    Skipped,
-}
+/// The § 6 matrix lives in the kernel (EPIC-14 Decision 4), so `verify`, the
+/// exercise box and `bower-follow check` judge with one definition.
+pub use bower_core::verdict::{Outcome, Role, TestResult, Verdict, Which};
 
 /// What became of one recorded output.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -225,75 +199,6 @@ struct Bench<'a> {
     /// Steps of a strict exercise, by id (EPIC-13).
     roles: BTreeMap<String, Role>,
 }
-
-/// What one libtest line said about one test.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub enum TestResult {
-    Ignored,
-    Ok,
-    Failed,
-}
-
-impl TestResult {
-    /// Every `test <name> ... ok|FAILED|ignored` line of libtest's human output,
-    /// wherever it sits among the rest. Doc tests (`src/lib.rs - f (line 3)`)
-    /// are names like any other. A name two test binaries share keeps its worst
-    /// result.
-    #[must_use]
-    pub fn parse_libtest(output: &str) -> BTreeMap<String, TestResult> {
-        let mut out = BTreeMap::new();
-        for line in output.lines() {
-            let Some(rest) = line.trim_end().strip_prefix("test ") else {
-                continue;
-            };
-            let Some((name, said)) = rest.rsplit_once(" ... ") else {
-                continue;
-            };
-            let result = match said {
-                "ok" => Self::Ok,
-                "FAILED" => Self::Failed,
-                s if s == "ignored" || s.starts_with("ignored, ") => Self::Ignored,
-                _ => continue,
-            };
-            out.entry(name.trim().to_string())
-                .and_modify(|r: &mut TestResult| *r = (*r).max(result))
-                .or_insert(result);
-        }
-        out
-    }
-
-    /// Does the libtest path `path` name the test the author called `name`?
-    /// The whole path, or any `::`-suffix of it (EPIC-13 Decision 2).
-    #[must_use]
-    pub fn names(path: &str, name: &str) -> bool {
-        path == name || path.strip_suffix(name).is_some_and(|p| p.ends_with("::"))
-    }
-}
-
-/// The part a step plays in a strict exercise (EPIC-13): the exercise whose
-/// named tests must be the ones that fail, or the solution where they pass.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Role {
-    Exercise(Vec<String>),
-    Solution(Vec<String>),
-}
-
-impl Role {
-    /// Every step of `plan` with a role, by step id. A step never has both:
-    /// an exercise with tests is `test_fail`, its solution `pass`.
-    #[must_use]
-    pub fn of(plan: &RepoPlan) -> BTreeMap<String, Role> {
-        let mut roles = BTreeMap::new();
-        for s in &plan.steps {
-            if let Some(x) = s.exercise.as_ref().filter(|x| !x.tests.is_empty()) {
-                roles.insert(s.id.0.clone(), Self::Exercise(x.tests.clone()));
-                roles.insert(x.answer.0.clone(), Self::Solution(x.tests.clone()));
-            }
-        }
-        roles
-    }
-}
-
 /// One step, verified: its claim, its outputs, and whether it records output
 /// with nothing pinning its toolchain.
 struct StepRun {
@@ -805,7 +710,7 @@ impl Verifier<'_> {
             }
         }
 
-        let verify_arg = (step.expect != Expect::CompileFail).then_some(bench.verify_cmd);
+        let verify_arg = Which::needs_verify(step.expect).then_some(bench.verify_cmd);
         let TreeOutcome { check, verify } = Self::run_tree(
             tree_dir,
             target_dir,
@@ -817,11 +722,11 @@ impl Verifier<'_> {
             records,
             bench.timeout,
         )?;
-        let mut verdict = Self::verdict_for(step.expect, &check, verify.as_ref());
+        let mut verdict = Verdict::of(step.expect, &check, verify.as_ref());
         if let (Verdict::Upheld, Some(role), Some(v)) =
             (&verdict, bench.roles.get(&step.id.0), verify.as_ref())
         {
-            verdict = Self::named_tests_verdict(role, v);
+            verdict = Verdict::named_tests(role, v);
         }
 
         let scrub = Self::scrub_for(tree_dir, target_dir, bench.cargo_home.as_deref());
@@ -956,119 +861,6 @@ impl Verifier<'_> {
         done.sort_by_key(|(pos, _)| *pos);
         done.into_iter().map(|(_, run)| run).collect()
     }
-
-    /// The matrix from spec § 6, as one pure function.
-    ///
-    /// `verify` is `None` whenever the verify command was not run — either the
-    /// check failed, or the step declared `compile_fail` and the check is the whole
-    /// claim.
-    #[must_use]
-    pub fn verdict_for(expect: Expect, check: &Outcome, verify: Option<&Outcome>) -> Verdict {
-        let broken = |happened: &str, o: &Outcome| Verdict::Broken {
-            happened: happened.to_string(),
-            command: o.command.clone(),
-            output: o.output.clone(),
-        };
-
-        if expect == Expect::Skip {
-            return Verdict::Skipped;
-        }
-        // A killed command exits non-zero, which `compile_fail` and `test_fail`
-        // would otherwise read as the failure they promised.
-        if let Some(late) = std::iter::once(check).chain(verify).find(|o| o.timed_out) {
-            return broken("it did not finish in time", late);
-        }
-
-        match expect {
-            Expect::Skip => Verdict::Skipped,
-
-            Expect::CompileFail => {
-                if check.success {
-                    broken("it compiled", check)
-                } else {
-                    Verdict::Upheld
-                }
-            }
-
-            Expect::Pass => {
-                if !check.success {
-                    return broken("it did not compile", check);
-                }
-                match verify {
-                    Some(v) if v.success => Verdict::Upheld,
-                    Some(v) => broken("its tests failed", v),
-                    None => broken("the verify command did not run", check),
-                }
-            }
-
-            Expect::TestFail => {
-                if !check.success {
-                    return broken("it did not compile, so its tests never ran", check);
-                }
-                match verify {
-                    Some(v) if v.success => broken("its tests passed", v),
-                    Some(_) => Verdict::Upheld,
-                    None => broken("the verify command did not run", check),
-                }
-            }
-        }
-    }
-
-    /// EPIC-13 rule 7, as one pure function, called only once
-    /// [`Verifier::verdict_for`] upheld the step. At an exercise the failed
-    /// tests are exactly the named ones, and each ran; at its solution each
-    /// named test ran and passed. Output Bower cannot read is `Broken`, never
-    /// guessed at.
-    #[must_use]
-    pub fn named_tests_verdict(role: &Role, verify: &Outcome) -> Verdict {
-        let broken = |happened: String| Verdict::Broken {
-            happened,
-            command: verify.command.clone(),
-            output: verify.output.clone(),
-        };
-        let results = TestResult::parse_libtest(&verify.output);
-        if results.is_empty() {
-            return broken(
-                "its verify command printed no test results Bower can read (libtest's `test … ok` lines)"
-                    .to_string(),
-            );
-        }
-        let (names, at_exercise) = match role {
-            Role::Exercise(n) => (n, true),
-            Role::Solution(n) => (n, false),
-        };
-        for name in names {
-            let hits: Vec<TestResult> = results
-                .iter()
-                .filter(|(path, _)| TestResult::names(path, name))
-                .map(|(_, r)| *r)
-                .collect();
-            if hits.is_empty() || hits.iter().all(|r| *r == TestResult::Ignored) {
-                return broken(format!(
-                    "test `{name}` never ran (cargo test stops at the first failing test binary; `cargo test --no-fail-fast` runs them all)"
-                ));
-            }
-            if at_exercise && hits.contains(&TestResult::Ok) {
-                return broken(format!(
-                    "test `{name}` passed, so there is nothing for the reader to do"
-                ));
-            }
-            if !at_exercise && hits.contains(&TestResult::Failed) {
-                return broken(format!("test `{name}` failed at the solution"));
-            }
-        }
-        if at_exercise
-            && let Some((path, _)) = results.iter().find(|(path, r)| {
-                **r == TestResult::Failed && !names.iter().any(|n| TestResult::names(path, n))
-            })
-        {
-            return broken(format!(
-                "test `{path}` failed too, and the exercise does not name it"
-            ));
-        }
-        Verdict::Upheld
-    }
-
     /// Whether a failed command failed because cargo found a workspace above it.
     ///
     /// A substring match on cargo's own wording, kept as its own function so the
@@ -1158,50 +950,6 @@ mod verify_tests {
     struct Fx;
 
     impl Fx {
-        /// A failing `cargo test` that printed `text`.
-        fn tested(text: &str) -> Outcome {
-            Outcome {
-                command: "cargo test".to_string(),
-                success: false,
-                timed_out: false,
-                output: text.to_string(),
-            }
-        }
-
-        fn named(role: &str, names: &[&str]) -> Role {
-            let names = names.iter().map(ToString::to_string).collect();
-            if role == "exercise" {
-                Role::Exercise(names)
-            } else {
-                Role::Solution(names)
-            }
-        }
-
-        fn happened(v: &Verdict) -> &str {
-            match v {
-                Verdict::Broken { happened, .. } => happened,
-                _ => "",
-            }
-        }
-
-        fn ok(cmd: &str) -> Outcome {
-            Outcome {
-                command: cmd.to_string(),
-                success: true,
-                timed_out: false,
-                output: String::new(),
-            }
-        }
-
-        fn bad(cmd: &str) -> Outcome {
-            Outcome {
-                command: cmd.to_string(),
-                success: false,
-                timed_out: false,
-                output: "error[E0308]: mismatched types\n".to_string(),
-            }
-        }
-
         /// A shell script in its own directory, run the way `run` runs any
         /// command: split on whitespace, no shell of ours in between.
         fn script(case: &str, body: &str) -> PathBuf {
@@ -1283,15 +1031,6 @@ mod verify_tests {
             )])
         }
 
-        fn late(cmd: &str) -> Outcome {
-            Outcome {
-                command: cmd.to_string(),
-                success: false,
-                timed_out: true,
-                output: String::new(),
-            }
-        }
-
         /// `n` passing steps, one file each, planned for real.
         fn steps(n: usize) -> Vec<PlannedStep> {
             use bower_core::prelude::{BookPlan, BookSource, Chapter, RepoCatalog};
@@ -1359,76 +1098,6 @@ mod verify_tests {
 
     /// A deadline no test command comes near.
     const LONG: Duration = Duration::from_secs(60);
-
-    #[test]
-    fn matrix__pass_requires_both_to_succeed() {
-        assert_eq!(
-            Verifier::verdict_for(Expect::Pass, &Fx::ok("check"), Some(&Fx::ok("test"))),
-            Verdict::Upheld
-        );
-        assert!(matches!(
-            Verifier::verdict_for(Expect::Pass, &Fx::bad("check"), None),
-            Verdict::Broken { .. }
-        ));
-        assert!(matches!(
-            Verifier::verdict_for(Expect::Pass, &Fx::ok("check"), Some(&Fx::bad("test"))),
-            Verdict::Broken { .. }
-        ));
-    }
-
-    #[test]
-    fn matrix__compile_fail_requires_check_to_fail() {
-        assert_eq!(
-            Verifier::verdict_for(Expect::CompileFail, &Fx::bad("check"), None),
-            Verdict::Upheld
-        );
-        let broke = Verifier::verdict_for(Expect::CompileFail, &Fx::ok("check"), None);
-        match broke {
-            Verdict::Broken { happened, .. } => assert_eq!(happened, "it compiled"),
-            other => panic!("expected Broken, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn matrix__test_fail_requires_check_to_pass_and_verify_to_fail() {
-        assert_eq!(
-            Verifier::verdict_for(Expect::TestFail, &Fx::ok("check"), Some(&Fx::bad("test"))),
-            Verdict::Upheld
-        );
-        // Passing tests are the interesting failure: the book claimed a bug
-        // that is no longer there.
-        match Verifier::verdict_for(Expect::TestFail, &Fx::ok("check"), Some(&Fx::ok("test"))) {
-            Verdict::Broken { happened, .. } => assert_eq!(happened, "its tests passed"),
-            other => panic!("expected Broken, got {other:?}"),
-        }
-        // A compile failure is not a test failure, and must not be accepted as
-        // one — that would let a typo masquerade as a teaching point.
-        assert!(matches!(
-            Verifier::verdict_for(Expect::TestFail, &Fx::bad("check"), None),
-            Verdict::Broken { .. }
-        ));
-    }
-
-    #[test]
-    fn matrix__none_is_skipped() {
-        assert_eq!(
-            Verifier::verdict_for(Expect::Skip, &Fx::bad("check"), None),
-            Verdict::Skipped
-        );
-    }
-
-    #[test]
-    fn matrix__broken_carries_the_output() {
-        match Verifier::verdict_for(Expect::Pass, &Fx::bad("check"), None) {
-            Verdict::Broken {
-                output, command, ..
-            } => {
-                assert!(output.contains("E0308"));
-                assert_eq!(command, "check", "the report must name the command");
-            }
-            other => panic!("expected Broken, got {other:?}"),
-        }
-    }
 
     #[test]
     fn run__reports_success_and_failure() {
@@ -1773,30 +1442,6 @@ mod verify_tests {
     }
 
     #[test]
-    fn matrix__a_timeout_upholds_nothing() {
-        // A killed command exits non-zero, which is exactly what
-        // `compile_fail` and `test_fail` ask for. A step that hangs has not
-        // failed the way the book says it does.
-        let cases = [
-            (Expect::CompileFail, Fx::late("check"), None),
-            (Expect::TestFail, Fx::ok("check"), Some(Fx::late("test"))),
-            (Expect::Pass, Fx::ok("check"), Some(Fx::late("test"))),
-            (Expect::Pass, Fx::late("check"), None),
-        ];
-        for (expect, check, verify) in cases {
-            match Verifier::verdict_for(expect, &check, verify.as_ref()) {
-                Verdict::Broken { happened, .. } => {
-                    assert!(
-                        happened.contains("did not finish"),
-                        "{expect:?}: {happened}"
-                    );
-                }
-                other => panic!("{expect:?}: expected Broken, got {other:?}"),
-            }
-        }
-    }
-
-    #[test]
     fn run__a_command_past_its_deadline_is_killed_and_says_so() {
         // `sleep` is the shell's child, as a test binary is cargo's. Killing
         // only the direct child would leave it holding the pipe open, and the
@@ -1982,123 +1627,6 @@ mod verify_tests {
             matches!(v.result, OutputResult::CouldNotRun(_)),
             "{:?}",
             v.result
-        );
-    }
-
-    #[test]
-    fn libtest__parses_ok_failed_ignored_and_doc_tests() {
-        let out = concat!(
-            "running 4 tests\n",
-            "test tests::adds ... ok\n",
-            "error: something on stderr\n",
-            "test tests::subtracts ... FAILED\n",
-            "test tests::slow ... ignored, takes a minute\n",
-            "test tests::later ... ignored\n",
-            "test result: FAILED. 1 passed; 1 failed; 2 ignored\n",
-            "test src/lib.rs - add (line 3) ... ok\n",
-            "   Running tests/two.rs\n",
-            "test adds ... ok\n",
-            "test tests::adds ... FAILED\n",
-        );
-        let r = TestResult::parse_libtest(out);
-        assert_eq!(r.get("tests::subtracts"), Some(&TestResult::Failed));
-        assert_eq!(r.get("tests::slow"), Some(&TestResult::Ignored));
-        assert_eq!(r.get("tests::later"), Some(&TestResult::Ignored));
-        assert_eq!(r.get("src/lib.rs - add (line 3)"), Some(&TestResult::Ok));
-        assert_eq!(r.get("adds"), Some(&TestResult::Ok));
-        // Two binaries, one name: the worst result stands.
-        assert_eq!(r.get("tests::adds"), Some(&TestResult::Failed));
-        assert_eq!(r.len(), 6, "{r:?}");
-        assert!(TestResult::names("tests::adds", "adds"));
-        assert!(TestResult::names("adds", "adds"));
-        assert!(!TestResult::names("tests::readds", "adds"));
-    }
-
-    #[test]
-    fn named__exercise_upheld_when_exactly_the_named_tests_fail() {
-        let out = Fx::tested("test tests::doubles_two ... FAILED\ntest tests::other ... ok\n");
-        let v = Verifier::named_tests_verdict(&Fx::named("exercise", &["doubles_two"]), &out);
-        assert_eq!(v, Verdict::Upheld);
-    }
-
-    #[test]
-    fn named__an_unnamed_failure_breaks_the_exercise() {
-        let out = Fx::tested("test tests::doubles_two ... FAILED\ntest tests::other ... FAILED\n");
-        let v = Verifier::named_tests_verdict(&Fx::named("exercise", &["doubles_two"]), &out);
-        assert_eq!(
-            Fx::happened(&v),
-            "test `tests::other` failed too, and the exercise does not name it"
-        );
-    }
-
-    #[test]
-    fn named__a_passing_named_test_breaks_the_exercise() {
-        let out = Fx::tested("test tests::doubles_two ... ok\ntest tests::other ... FAILED\n");
-        let v = Verifier::named_tests_verdict(&Fx::named("exercise", &["doubles_two"]), &out);
-        assert_eq!(
-            Fx::happened(&v),
-            "test `doubles_two` passed, so there is nothing for the reader to do"
-        );
-    }
-
-    #[test]
-    fn named__a_test_that_never_ran_is_broken_with_the_no_fail_fast_hint() {
-        let out = Fx::tested("test tests::other ... FAILED\n");
-        let v = Verifier::named_tests_verdict(&Fx::named("exercise", &["doubles_two"]), &out);
-        assert!(
-            Fx::happened(&v).starts_with("test `doubles_two` never ran"),
-            "{v:?}"
-        );
-        assert!(Fx::happened(&v).contains("--no-fail-fast"), "{v:?}");
-    }
-
-    #[test]
-    fn named__unreadable_output_is_broken_not_guessed() {
-        let out = Fx::tested("    FAIL [   0.004s] failers tests::doubles_two\n");
-        let v = Verifier::named_tests_verdict(&Fx::named("exercise", &["doubles_two"]), &out);
-        assert!(
-            Fx::happened(&v)
-                .starts_with("its verify command printed no test results Bower can read"),
-            "{v:?}"
-        );
-    }
-
-    #[test]
-    fn named__solution_must_report_every_named_test_ok() {
-        let role = Fx::named("solution", &["doubles_two", "halves"]);
-        let ok = Fx::tested("test tests::doubles_two ... ok\ntest halves ... ok\n");
-        assert_eq!(Verifier::named_tests_verdict(&role, &ok), Verdict::Upheld);
-        let missing = Fx::tested("test tests::doubles_two ... ok\n");
-        assert!(
-            Fx::happened(&Verifier::named_tests_verdict(&role, &missing))
-                .starts_with("test `halves` never ran")
-        );
-        let failed = Fx::tested("test tests::doubles_two ... ok\ntest halves ... FAILED\n");
-        assert_eq!(
-            Fx::happened(&Verifier::named_tests_verdict(&role, &failed)),
-            "test `halves` failed at the solution"
-        );
-    }
-
-    #[test]
-    fn role__exercise_and_its_answer_are_assigned() {
-        use bower_core::prelude::{BookPlan, BookSource, Chapter, RepoCatalog};
-        let text = concat!(
-            "<!-- bower repo=\"r\" file=\"src/lib.rs\" step=\"ex\" expect=\"test_fail\" exercise=\"Fix\" tests=\"t\" -->\n",
-            "```rust\n#[test]\nfn t() {}\n```\n",
-            "<!-- bower repo=\"r\" file=\"src/lib.rs\" op=\"replace\" step=\"fix\" -->\n",
-            "```rust\n#[test]\nfn t() {}\n```\n",
-        );
-        let book = BookSource::from_chapters(vec![Chapter::new("ch.md", text)]);
-        let plan = BookPlan::resolve(&book, &RepoCatalog::from_names(&["r"])).unwrap();
-        let roles = Role::of(plan.repo("r").unwrap());
-        assert_eq!(
-            roles.get("ex"),
-            Some(&Role::Exercise(vec!["t".to_string()]))
-        );
-        assert_eq!(
-            roles.get("fix"),
-            Some(&Role::Solution(vec!["t".to_string()]))
         );
     }
 }

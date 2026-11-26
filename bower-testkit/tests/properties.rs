@@ -29,6 +29,8 @@
 //! 15. **`solves` inverts `answer`** — every step that solves names an
 //!     exercise answered by it, and every answer solves something.
 //! 16. **A strict exercise's answer is `pass`.**
+//! 17. **The manifest round-trips** — `.bower/steps` parses back to the value
+//!     it was written from, for every generated book and any site (EPIC-14).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -36,6 +38,33 @@ use bower_testkit::prelude::*;
 use proptest::prelude::*;
 
 proptest! {
+    #[test]
+    fn manifest_round_trips(
+        (book, catalog) in Generators::arb_book(),
+        site in proptest::option::of("[a-z:/.]{1,20}"),
+        check in "[ -~]{1,12}",
+    ) {
+        use bower_core::follow::{HandsOnSpec, Manifest, RepoHeader};
+        let p = BookPlan::resolve(&book, &catalog).unwrap();
+        for repo in &p.repos {
+            let header = RepoHeader {
+                book: "b \"q\" | p".to_string(),
+                repo: repo.repo.0.clone(),
+                site: site.clone(),
+                check: check.clone(),
+                verify: "cargo test".to_string(),
+                given: HandsOnSpec {
+                    files: vec!["tests/".to_string(), "*.toml".to_string()],
+                    regions: vec!["tests".to_string()],
+                },
+                scaffolding: true,
+            };
+            let m = Manifest::of(repo, &header);
+            let back = Manifest::parse(&m.text());
+            prop_assert_eq!(back.as_ref(), Ok(&m), "{}", m.text());
+        }
+    }
+
     #[test]
     fn generated_books_plan_cleanly((book, catalog) in Generators::arb_book()) {
         let result = BookPlan::resolve(&book, &catalog);

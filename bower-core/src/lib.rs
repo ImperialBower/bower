@@ -34,11 +34,13 @@ pub mod branch;
 pub mod capture;
 pub mod directive;
 pub mod display;
+pub mod follow;
 pub mod home;
 pub mod plan;
 pub mod source;
 pub mod step;
 pub mod tree;
+pub mod verdict;
 
 pub mod prelude {
     //! The curated public front door: `use bower_core::prelude::*;` is the
@@ -65,7 +67,7 @@ pub mod prelude {
     pub use crate::source::{
         BookSource, Chapter, Location, PartError, PartMark, RepoCatalog, RepoName, RepoSpec,
     };
-    pub use crate::step::StepId;
+    pub use crate::step::{StepId, Touch, TouchKind};
     #[allow(deprecated)]
     pub use crate::tree::{FileBody, ShowMark, TreeState, show_marker};
 }

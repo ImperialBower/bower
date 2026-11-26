@@ -12,7 +12,7 @@ use crate::directive::{Capture, Expect, Op, Reveal};
 use crate::display::{self, BlockDisplay};
 use crate::home::HomeBlock;
 use crate::source::{BookSource, Location, RepoCatalog, RepoName};
-use crate::step::{self, Step, StepId};
+use crate::step::{self, Step, StepId, Touch};
 use crate::tree::TreeState;
 use crate::{BowerError, Errors};
 
@@ -70,6 +70,11 @@ pub struct PlannedStep {
     pub expect: Expect,
     pub anchor: Location,
     pub files: Vec<String>,
+    /// What each block wrote, one per block × path, in document order: the
+    /// file, and whether the whole of it, one region, or its end. The repo's
+    /// history shows two edits to one file; this says which was the test
+    /// (EPIC-14, hands-on classification).
+    pub touches: Vec<Touch>,
     /// The materialized tree after this step — what the replay layer
     /// writes and commits.
     pub tree: TreeState,
@@ -448,6 +453,7 @@ impl BookPlan {
                     expect: s.expect,
                     anchor: s.anchor.clone(),
                     files: s.files(),
+                    touches: s.blocks.iter().flat_map(Step::touches).collect(),
                     tree: materialized,
                     displays,
                     play_cells: Vec::new(),
@@ -1277,6 +1283,30 @@ mod plan_tests {
         )]);
         let errs = BookPlan::resolve(&book, &Fx::catalog()).unwrap_err();
         assert!(errs.len() >= 2, "{errs}");
+    }
+
+    #[test]
+    fn plan__touches_name_file_region_and_op() {
+        use crate::step::TouchKind;
+        let book = BookSource::from_chapters(vec![Fx::ranks_chapter(), Fx::exercise_chapter()]);
+        let p = BookPlan::resolve(&book, &Fx::catalog()).unwrap();
+        let steps = &p.repos[0].steps;
+        let touch = |file: &str, kind: TouchKind| Touch {
+            file: file.to_string(),
+            kind,
+        };
+        assert_eq!(
+            steps[0].touches,
+            vec![touch("src/rank.rs", TouchKind::Whole)]
+        );
+        assert_eq!(
+            steps[1].touches,
+            vec![touch("src/rank.rs", TouchKind::Region("from_char".into()))]
+        );
+        let last = steps.iter().find(|s| s.id.0 == "last").unwrap();
+        assert_eq!(last.touches, vec![touch("src/lib.rs", TouchKind::Append)]);
+        // The lock is unchanged by it: touches are a plan value, not a lock key.
+        assert!(!p.lock_text().contains("touch"));
     }
 
     #[test]

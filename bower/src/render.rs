@@ -15,6 +15,7 @@ use bower_core::prelude::{
     Line, LineRange, PlannedStep, Recorded, ReplCell, RepoPlan, Reveal, ShowMark, StepId,
     TreeState,
 };
+use bower_core::verdict::Which;
 
 use crate::config::{DEFAULT_CHECK, DEFAULT_VERIFY, LinkTemplates};
 use crate::publish::Target;
@@ -1298,11 +1299,12 @@ impl StepText {
     /// Which of the repo's two commands a reader runs after this step: `check`
     /// after a `compile_fail`, `verify` after anything with tests to run, nothing
     /// after a step the verifier skips.
+    /// The choice is the kernel's ([`Which::for_reader`]), so the box names
+    /// the command `bower-follow check` runs (EPIC-14 Decision 4).
     fn reader_command(expect: Expect, links: &LinkTemplates) -> Option<&str> {
-        match expect {
-            Expect::CompileFail => links.check.as_deref(),
-            Expect::TestFail | Expect::Pass => links.verify.as_deref(),
-            Expect::Skip => None,
+        match Which::for_reader(expect)? {
+            Which::Check => links.check.as_deref(),
+            Which::Verify => links.verify.as_deref(),
         }
     }
 

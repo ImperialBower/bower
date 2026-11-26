@@ -8,6 +8,7 @@
 
 use std::fmt::Write as _;
 
+use bower_core::follow::Manifest;
 use bower_core::prelude::{BranchSummary, Line, PlannedStep, PullRequest, RepoPlan, StepId};
 
 /// The tool version, stamped into every commit so a repository says what built
@@ -224,21 +225,11 @@ impl Trailers {
         Some(out)
     }
 
-    /// The rendered book's URL for a chapter anchor, when the book declares a site.
-    /// Absent site means no link at all, rather than a plausible-looking broken one.
+    /// The rendered book's URL for a chapter anchor: the kernel's rule
+    /// ([`Manifest::book_url`]), so the trailer, `STEPS.md` and `.bower/steps`
+    /// cannot disagree (EPIC-14).
     fn book_url(site: Option<&str>, chapter: &str, anchor: &str) -> Option<String> {
-        let site = site?.trim_end_matches('/');
-        Some(format!("{site}/{}#{anchor}", Self::html_name(chapter)))
-    }
-
-    /// `src/ch03-lints-and-format.md` → `ch03-lints-and-format.html`, matching what
-    /// mdBook emits.
-    fn html_name(chapter: &str) -> String {
-        let name = chapter.strip_prefix("src/").unwrap_or(chapter);
-        match name.strip_suffix(".md") {
-            Some(stem) => format!("{stem}.html"),
-            None => name.to_string(),
-        }
+        Manifest::book_url(site, chapter, anchor)
     }
 }
 
@@ -318,14 +309,6 @@ mod trailer_tests {
         assert!(
             md.contains("| 003 | `step-003-lib-doc` | pass | ch01: document the crate |"),
             "a main row is unchanged: {md}"
-        );
-    }
-
-    #[test]
-    fn html_name__matches_what_mdbook_emits() {
-        assert_eq!(
-            Trailers::html_name("src/ch03-lints-and-format.md"),
-            "ch03-lints-and-format.html"
         );
     }
 

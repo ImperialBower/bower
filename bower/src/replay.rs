@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use bower_core::follow::{MANIFEST_PATH, Manifest};
 use bower_core::prelude::{Line, PlannedStep, RepoPlan};
 use gix::ObjectId;
 use gix::bstr::BStr;
@@ -111,9 +112,9 @@ impl Replayer<'_> {
         }
 
         let last_main = Self::last_main_seq(plan);
-        let site = self.config.site.as_deref();
-        let final_blobs = Self::final_blobs(plan, &book_name, site, &scaffolding);
-        let generated = Self::generated_files(plan, &book_name, site);
+        let final_blobs = Self::final_blobs(plan, &book_name, self.config, &scaffolding);
+        let generated =
+            Self::generated_files(plan, &book_name, self.config, !scaffolding.is_empty());
         // The steps whose trees hold the generated files: the last main step,
         // and every branch step descended from it.
         let mut carries_generated: BTreeSet<usize> = BTreeSet::new();
@@ -360,7 +361,8 @@ impl Replayer<'_> {
 
     /// The files a replay leaves in the working tree: the scaffolding, the last
     /// **main** step's tree overlaid on it (EPIC-09 Decision 16), the generated
-    /// `STEPS.md`, and `PULLS.md` when the book declares a pull request.
+    /// `STEPS.md` and `.bower/steps`, and `PULLS.md` when the book declares a
+    /// pull request.
     ///
     /// `STEPS.md` lists every step, later ones included, so it can only live in the
     /// final tree — writing it at every step would make each commit's tree depend
@@ -369,7 +371,7 @@ impl Replayer<'_> {
     pub fn final_blobs(
         plan: &RepoPlan,
         book_name: &str,
-        site: Option<&str>,
+        config: &BookConfig,
         scaffolding: &Blobs,
     ) -> Blobs {
         let Some(last) = plan.steps.iter().rev().find(|s| s.line == Line::Main) else {
@@ -377,16 +379,31 @@ impl Replayer<'_> {
         };
         let mut blobs = scaffolding.clone();
         blobs.extend(Materialize::blobs_of(&last.tree));
-        blobs.extend(Self::generated_files(plan, book_name, site));
+        blobs.extend(Self::generated_files(
+            plan,
+            book_name,
+            config,
+            !scaffolding.is_empty(),
+        ));
         blobs
     }
 
-    /// The files bower writes rather than the book: `STEPS.md`, and `PULLS.md` when
-    /// the book declares a pull request (EPIC-09 Decision 13).
-    fn generated_files(plan: &RepoPlan, book_name: &str, site: Option<&str>) -> Blobs {
+    /// The files bower writes rather than the book: `STEPS.md`, its
+    /// machine-readable twin `.bower/steps` (EPIC-14 Decision 1), and
+    /// `PULLS.md` when the book declares a pull request (EPIC-09 Decision 13).
+    fn generated_files(
+        plan: &RepoPlan,
+        book_name: &str,
+        config: &BookConfig,
+        scaffolding: bool,
+    ) -> Blobs {
         let mut blobs = Blobs::new();
+        let site = config.site.as_deref();
         let md = trailers::Trailers::steps_md(plan, book_name, site);
         blobs.insert("STEPS.md".to_string(), (md.into_bytes(), false));
+        let header = config.manifest_header(&plan.repo.0, book_name, scaffolding);
+        let manifest = Manifest::of(plan, &header).text();
+        blobs.insert(MANIFEST_PATH.to_string(), (manifest.into_bytes(), false));
         if let Some(md) = trailers::Trailers::pulls_md(plan, book_name) {
             blobs.insert("PULLS.md".to_string(), (md.into_bytes(), false));
         }

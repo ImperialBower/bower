@@ -882,7 +882,7 @@ impl Cli {
                     return ExitCode::FAILURE;
                 }
             };
-            let expected = Replayer::final_blobs(repo, &name, cfg.site.as_deref(), &scaffold);
+            let expected = Replayer::final_blobs(repo, &name, cfg, &scaffold);
 
             let repo_state = match StatusReport::repo_drift(&dir, repo, &expected) {
                 Ok(r) => r,

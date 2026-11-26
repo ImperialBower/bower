@@ -269,7 +269,7 @@ impl PushPlan {
                 source,
             })
         })?;
-        let expected = Replayer::final_blobs(plan, &book, cfg.site.as_deref(), &scaffold);
+        let expected = Replayer::final_blobs(plan, &book, cfg, &scaffold);
 
         let blocked = |reason: String| {
             Ok(PushPlan::Blocked {
@@ -1072,11 +1072,8 @@ mod plan_tests {
             }
             let name = Replayer::book_name(root, &plan.repo.0);
             let scaffold = Replayer::scaffolding(cfg, root, &plan.repo.0).unwrap();
-            Materialize::write_files(
-                &dir,
-                &Replayer::final_blobs(plan, &name, cfg.site.as_deref(), &scaffold),
-            )
-            .unwrap();
+            Materialize::write_files(&dir, &Replayer::final_blobs(plan, &name, cfg, &scaffold))
+                .unwrap();
             dir
         }
 

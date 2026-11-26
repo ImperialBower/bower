@@ -12,6 +12,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use bower_core::follow::{HandsOnSpec, RepoHeader};
 use bower_core::prelude::{RepoCatalog, RepoName, RepoSpec};
 use serde::Deserialize;
 use time::OffsetDateTime;
@@ -22,6 +23,18 @@ use time::format_description::well_known::Rfc3339;
 /// `bower verify` would not run.
 pub const DEFAULT_CHECK: &str = "cargo check";
 pub const DEFAULT_VERIFY: &str = "cargo test";
+
+/// What a hands-on reader is handed when `[repos.X.follow]` declares no
+/// `given` (EPIC-14 Decision 6): the build files, the test directories, and
+/// the region named `tests`. A `region:` entry names a region; anything else
+/// is a path — `dir/`, exact, or `*.ext`.
+pub const DEFAULT_GIVEN: &[&str] = &[
+    "Cargo.toml",
+    "Cargo.lock",
+    "tests/",
+    "benches/",
+    "region:tests",
+];
 
 /// Where rustc explains an error code. The `links.error_code` a repo gets when
 /// its `check` command is cargo and `[links]` declares none — derived the way
@@ -103,6 +116,9 @@ pub struct RepoConfig {
     /// `keep_region_markers` unless `bower.toml` sets it.
     pub show_region_markers: bool,
     pub links: LinkTemplates,
+    /// What `bower-follow next --hands-on` hands the reader:
+    /// `[repos.X.follow] given`, else [`DEFAULT_GIVEN`].
+    pub given: HandsOnSpec,
 }
 
 /// Forge URL templates, and the reader commands derived from them. Keeping the
@@ -186,6 +202,22 @@ impl fmt::Display for ConfigError {
 }
 
 impl std::error::Error for ConfigError {}
+
+impl RepoConfig {
+    /// `given` entries, split: `region:<name>` is a region, anything else a
+    /// path pattern.
+    #[must_use]
+    pub fn hands_on_spec(entries: Vec<String>) -> HandsOnSpec {
+        let mut spec = HandsOnSpec::default();
+        for e in entries {
+            match e.strip_prefix("region:") {
+                Some(r) => spec.regions.push(r.to_string()),
+                None => spec.files.push(e),
+            }
+        }
+        spec
+    }
+}
 
 impl BookConfig {
     /// Read and parse `<book_root>/bower.toml`.
@@ -298,6 +330,10 @@ impl BookConfig {
                             show_region_markers: r
                                 .show_region_markers
                                 .unwrap_or(r.keep_region_markers),
+                            given: RepoConfig::hands_on_spec(r.follow.map_or_else(
+                                || DEFAULT_GIVEN.iter().map(ToString::to_string).collect(),
+                                |f| f.given,
+                            )),
                             links: LinkTemplates {
                                 blob: r.links.blob,
                                 tree: r.links.tree,
@@ -317,6 +353,34 @@ impl BookConfig {
                 })
                 .collect(),
         })
+    }
+
+    /// The repo-wide lines of `.bower/steps` (EPIC-14): the commands with the
+    /// verifier's defaults applied — what `bower verify` runs, so what
+    /// `bower-follow check` runs — and the hands-on patterns.
+    #[must_use]
+    pub fn manifest_header(&self, repo: &str, book_name: &str, scaffolding: bool) -> RepoHeader {
+        let cfg = self.repos.get(repo);
+        RepoHeader {
+            book: book_name.to_string(),
+            repo: repo.to_string(),
+            site: self.site.clone(),
+            check: cfg
+                .and_then(|c| c.check.clone())
+                .unwrap_or_else(|| DEFAULT_CHECK.to_string()),
+            verify: cfg
+                .and_then(|c| c.verify.clone())
+                .unwrap_or_else(|| DEFAULT_VERIFY.to_string()),
+            given: cfg.map_or_else(
+                || {
+                    RepoConfig::hands_on_spec(
+                        DEFAULT_GIVEN.iter().map(ToString::to_string).collect(),
+                    )
+                },
+                |c| c.given.clone(),
+            ),
+            scaffolding,
+        }
     }
 
     /// The narrow projection the kernel accepts: repo names plus the two
@@ -383,6 +447,14 @@ struct WireRepo {
     show_region_markers: Option<bool>,
     #[serde(default)]
     links: WireLinks,
+    follow: Option<WireFollow>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WireFollow {
+    #[serde(default)]
+    given: Vec<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -458,6 +530,33 @@ mod config_tests {
             cfg.repos.get("r").unwrap().links.checkout.as_deref(),
             Some("git checkout {tag}")
         );
+    }
+
+    #[test]
+    fn config__follow_given_defaults_and_region_entries() {
+        let plain = BookConfig::parse(&format!("{MINIMAL}[repos.r]\n")).unwrap();
+        let given = &plain.repos.get("r").unwrap().given;
+        assert_eq!(
+            given.files,
+            ["Cargo.toml", "Cargo.lock", "tests/", "benches/"]
+        );
+        assert_eq!(given.regions, ["tests"]);
+
+        let text = format!(
+            "{MINIMAL}[repos.r]\n[repos.r.follow]\ngiven = [\"spec/\", \"region:checks\"]\n"
+        );
+        let cfg = BookConfig::parse(&text).unwrap();
+        let given = &cfg.repos.get("r").unwrap().given;
+        assert_eq!(given.files, ["spec/"]);
+        assert_eq!(given.regions, ["checks"]);
+
+        let header = cfg.manifest_header("r", "book", false);
+        assert_eq!(header.check, DEFAULT_CHECK);
+        assert_eq!(header.verify, DEFAULT_VERIFY);
+        assert_eq!(&header.given, given);
+
+        let typo = format!("{MINIMAL}[repos.r.follow]\ngiven = []\nyours = []\n");
+        assert!(BookConfig::parse(&typo).is_err(), "deny_unknown_fields");
     }
 
     #[test]
