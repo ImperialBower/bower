@@ -37,3 +37,8 @@ published/
 books/*/bowery/node_modules/
 books/*/bowery/test-results/
 books/*/bowery/playwright-report/
+
+# The sample book's REPL proof (EPIC-25): Playwright under e2e/, and its runs
+books/*/e2e/node_modules/
+books/*/e2e/test-results/
+books/*/e2e/playwright-report/

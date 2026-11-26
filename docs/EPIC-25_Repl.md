@@ -13,19 +13,16 @@
 - **Proves it:** `hello-playbook` ch08 answers a name typed into the page, and
   `bower verify` fails on a changed reply.
 - **Status:** Shipped 1 November 2026, merged as PR #23 (`d134f24`). Work item
-  18, the scripted browser check, is open.
+  18, the scripted browser check, landed 25 November 2026 as `make hello-e2e`.
 
 ---
 
 ## Actions
 
-*Checked 17 November 2026 at `b6d9c2b`.*
+*Checked 25 November 2026 at `1bef5a7`.*
 
-1. **Work item 18, the scripted browser check.** Give `hello-playbook` a node
-   harness like *Rust for Failures*' `make bowery-e2e`, and run the Playwright
-   check as a `make slow` lane: type `greet Ada`, see `Hello, Ada!`; two
-   controls on a page keep separate counts. It was driven by hand once
-   (corrigendum 10).
+1. ~~**Work item 18, the scripted browser check.**~~ Done 25 November 2026:
+   `make hello-e2e`, run by `slow.yml` (corrigendum 11).
 2. **Debt: replies are judged with `[...]` elision**, which this EPIC rules
    out ([`TECHNICAL_DEBT.md`](TECHNICAL_DEBT.md) § Deep review, 11 November
    2026).
@@ -109,7 +106,7 @@ rules out evcxr, the playground, rubri and rubrc
 | HTML render: live prompt + transcript, one `Session` per control | **Complete** (`ReplAt`, `bower/src/render.rs`; `bower/src/repl.js`) |
 | epub / PDF render: the checked transcript as text | **Complete** |
 | `hello-playbook` chapter 8: a name-only greeter, native and in the page | **Complete** (`books/hello-playbook/src/ch08-talk-to-it.md`) |
-| Scripted browser check in `make slow` | **Deferred** (checked by hand; corrigendum 9) |
+| Scripted browser check in `slow.yml` | **Complete** (`make hello-e2e`, `books/hello-playbook/e2e/`; corrigendum 11) |
 
 ---
 
@@ -359,8 +356,8 @@ pointing at the live page at `[book] site`, as EPIC-21 does for a table.
 ## Work Items
 
 > Ticked 17 November 2026 from the corrigendum's Phase status summary; the
-> boxes were left open when PR #23 (`d134f24`) merged. Item 18 is open
-> (corrigendum 10). Six items were built differently from their wording:
+> boxes were left open when PR #23 (`d134f24`) merged. Item 18 was
+> ticked 25 November 2026 (corrigendum 11). Six items were built differently from their wording:
 > 0c was dropped, with no `repl` feature (corrigendum 4); 3 has its own
 > `Repl*` errors and binds as an output block (2); 6 is `Fed::judge` (7);
 > 9 does not fail on a missing `repl_build` (5); 10 builds one module per
@@ -423,9 +420,9 @@ pointing at the live page at `[book] site`, as EPIC-21 does for a table.
 - [x] **17.** `make plan`: the lock gains ch08's steps; every earlier entry
   is unchanged. `make slow` and `make ship-hello` dry run: the 35 existing
   refs keep their SHAs.
-- [ ] **18.** A Playwright check (beside `make bowery-e2e`'s pattern): type
+- [x] **18.** A Playwright check (beside `make bowery-e2e`'s pattern): type
   `greet Ada`, see `Hello, Ada!`; two controls on the page keep separate
-  counts.
+  counts. Built against the chapter as written (corrigendum 11).
 
 ### Phase 5 — Docs
 
@@ -656,6 +653,30 @@ replays, `Grace` answers `Hello, Grace!`, focus stays in the input, no console
 errors. Not yet a scripted `make` target; hello-playbook has no node harness
 the way Rust for Failures' `make bowery-e2e` does.
 
+### 11. The browser check, scripted (25 November 2026)
+
+`make hello-e2e` renders the sample book (`make book`) and runs Playwright
+from `books/hello-playbook/e2e/`, a harness of its own: `package.json`
+pinning `@playwright/test` 1.64.1, `playwright.config.ts`, and a copy of
+*Rust for Failures*' `serve.mjs`, so neither the check nor `make serve-hello`
+reaches into that book any more. `slow.yml` runs it after `make slow`, in
+place of the bare `make book`.
+
+Item 18's wording predates the chapter. ch08's `Session` has no `greet` or
+`count` command and keeps no state, so there are no counts to keep apart.
+What the check asserts instead (`e2e/tests/repl.spec.ts`):
+
+- **ch08**: the transcript replays without changing the log; `Grace` is
+  answered `Hello, Grace!` and a blank line `Hello, world!`; the input clears
+  and keeps focus; no console errors; every request goes to one origin.
+- **ch08 from `file://`**: the transcript stays and no prompt is added.
+- **ch09, two controls on one page, two modules**: a long name panics the
+  first, which prints the panic's message and closes its prompt; the second
+  still answers the same name with its refusal, then `Hello, Grace!`. This is
+  what "separate counts" was for: each control holds its own `Session`.
+
+`prompt="…"` (`64c697b`) is not driven: no chapter of the sample sets it.
+
 ### Phase status summary
 
 | Phase | Status | Notes |
@@ -664,7 +685,7 @@ the way Rust for Failures' `make bowery-e2e` does.
 | 1 (kernel) | Shipped | items 1–3 |
 | 2 (transcript, verify) | Shipped | item 7 |
 | 3 (build, render) | Shipped | items 5, 6 |
-| 4 (sample book) | Shipped, Playwright **Deferred** | items 8–10 |
+| 4 (sample book) | Shipped | items 8–11; Playwright added 25 November 2026 |
 | 5 (docs) | Shipped | spec § 3.2 row, § 17.2 |
 
 ### Compatibility, as built
