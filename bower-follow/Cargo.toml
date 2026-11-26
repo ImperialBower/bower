@@ -1,0 +1,20 @@
+[package]
+name = "bower-follow"
+description = "The reader's CLI for a Bower-generated repository: start at a step, see where you are, diff against the book's tree. Depends on bower-core alone."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+# bower-core and nothing else: a reader installs this before anything else in
+# the book, so it must build fast. `make follow-light` asserts it stays so.
+bower-core = { workspace = true }
+
+[dev-dependencies]
+# The integration tests build the sample book with bower's own replay, as
+# `bower build` does. Dev-dependencies are not in `cargo tree -e normal`.
+bower = { path = "../bower" }
+tempfile = { workspace = true }

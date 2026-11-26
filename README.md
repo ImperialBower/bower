@@ -31,6 +31,7 @@ so far, and publishes to `abstecker/rust4failures`.
 | `bower-core` | The domain kernel. Parses `<!-- bower … -->` directives out of chapter markdown, groups blocks into steps, orders them (document order, bent by `after=`), folds each step into a complete `TreeState`, computes display spans and line-anchored ranges, binds `notebook="play"` cells to their steps, and reports every error in one located pass. Zero dependencies; no I/O or serialization in the public API. |
 | `bower` | The CLI. Reads `bower.toml` and the book's `SUMMARY.md`, resolves the plan through the kernel, and replays it into a git repository with `gix` — one commit per step, annotated tags, commit trailers pointing back at the chapter, and a generated `STEPS.md`. Verifies each step's declared `expect` against a real compiler and reports drift between book, lock, and built repo. Two runs of an unchanged book produce identical SHAs. |
 | `mdbook-bower` | The mdBook preprocessor, a second binary in the same crate behind the `preprocessor` feature. Strips directives, applies display markers, injects `#step-<id>` anchors, and adds a footer linking each block to its exact lines in the generated repository. A directive naming an unknown repo fails `mdbook build`. A ```` ```bowery ```` fence (the `tables` feature, EPIC-21) becomes a live `<bowery-table>` after its config passes pkcore's and bowery's rules; a false one fails the build with its chapter and line. |
+| `bower-follow` | The reader's CLI (EPIC-14, in progress). Reads `.bower/steps` off a generated repo's `main` and walks a reader through it on a `follow` branch: `start [<url>] [--from <step>]`, `where`, `diff`. Shells out to the reader's own `git`, and depends on `bower-core` alone — `make follow-light` holds it there. |
 | `bower-testkit` | The controllability half, per the kernel-testkit pattern: a fixture corpus covering every op, mechanism, and error variant; proptest generators over arbitrary valid books; and a state coverage report over (op × expect × mechanism). |
 
 ## The invariants (proven in the test suites)
@@ -98,7 +99,8 @@ make book      # render the sample book with the preprocessor
 ```
 
 `make ayce` is the whole gate and the default target. `lint` also asserts the
-kernel's purity (`cargo tree -p bower-core -e normal` must print one line), and
+kernel's purity (`cargo tree -p bower-core -e normal` must print one line) and
+that `bower-follow` depends on `bower-core` alone (`make follow-light`), and
 `build` also compiles the CLI with `--no-default-features` — both invariants run
 on every sweep without changing `ayce`'s prerequisites. If that purity line ever
 grows a second row, something crossed a boundary it should not have.

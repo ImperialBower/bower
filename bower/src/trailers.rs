@@ -8,7 +8,7 @@
 
 use std::fmt::Write as _;
 
-use bower_core::follow::Manifest;
+use bower_core::follow::{Manifest, Marker};
 use bower_core::prelude::{BranchSummary, Line, PlannedStep, PullRequest, RepoPlan, StepId};
 
 /// The tool version, stamped into every commit so a repository says what built
@@ -111,7 +111,7 @@ impl Trailers {
     /// stops recognizing repositories it wrote itself.
     #[must_use]
     pub fn marker_line(book_name: &str) -> String {
-        format!("This repository is generated from the book *{book_name}*. Do not open")
+        Marker::line(book_name)
     }
 
     /// The book named by a `STEPS.md`, if it carries the marker at all.
@@ -121,9 +121,7 @@ impl Trailers {
     /// overwrite.
     #[must_use]
     pub fn book_named_in(steps_md: &str) -> Option<&str> {
-        let after = steps_md.split("generated from the book *").nth(1)?;
-        let name = after.split('*').next()?;
-        (!name.is_empty()).then_some(name)
+        Marker::book_in(steps_md)
     }
 
     /// The repository's own table of contents back into the book.

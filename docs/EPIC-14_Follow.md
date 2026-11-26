@@ -12,29 +12,25 @@
   and `follow check` share one definition.
 - **Proves it:** `bower-follow start --from test-that-fails && bower-follow
   check` exits 1, and `cargo tree -p bower-follow` lists only two crates.
-- **Status:** In progress — Phase 0 built 26 November 2026.
+- **Status:** In progress — Phases 0 and 1 built 26 November 2026.
 
 ---
 
 ## Actions
 
-*Checked 17 November 2026 at `b6d9c2b`.*
+*Checked 26 November 2026, on `feat/epic-14-follow`.*
 
-Fifth in the build order ([`BACKLOG.md`](../BACKLOG.md) § Order and seams).
-**Blocked on EPIC-13**, which is in progress.
+EPIC-13 has merged and EPIC-26 has not shipped, so this EPIC set the
+`format 1` convention (seam S4). Phases 0 and 1 are built.
 
-1. **Wait for EPIC-13 to merge.**
-2. **Check whether EPIC-26 has shipped.** If it has, `.bower/steps` follows
-   the media sheet's `format 1` header and parse rules and does not define its
-   own (seam S4, § Alignment).
-3. **Phase 0 (items 0a–0g).** `Touch` on `PlannedStep`; the verification
-   matrix moved to `bower-core/src/verdict.rs`; `.bower/steps` written into
-   the final tree. The last commit's SHA changes once.
-4. **Phases 1–4.** The `bower-follow` crate with `start`, `where` and `diff`;
-   `next` and `check`; hands-on; lines, staleness and docs.
+1. **Phase 2 (2a–2d).** `check` through `Verdict::judge` with a process
+   runner; `next` with the reader-change refusal; the canonical-tree test.
+2. **Phase 3.** `next --hands-on`, attempts, `--reveal`, and
+   `bower verify --hands-on`.
+3. **Phase 4.** Lines, stale clones, `bower follow` dispatch, README and spec.
 
 Open questions: seven, none decided. Question 4 waits for EPIC-16 to name the
-edition ref. Questions 2 and 5 have a lean.
+edition ref. Questions 2 and 5 have a lean, which the build follows.
 
 ---
 
@@ -67,6 +63,31 @@ Where the build met code that moved since this EPIC was grounded:
 6. **Seam S4.** EPIC-26 has not shipped, so `.bower/steps` sets the shared
    `format 1` convention.
 7. **`final_blobs` takes the `BookConfig`**, not the site.
+
+## Corrigenda — Phase 1, 26 November 2026
+
+1. **The marker moved into the kernel.** `book_named_in` lived in
+   `bower::trailers`, which `bower-follow` cannot depend on. It is now
+   `bower_core::follow::Marker::{line, book_in}`; the `Trailers` functions
+   delegate, unchanged.
+2. **The `Git` trait is wider.** `start` and `diff` also need `dirty`,
+   `untracked`, `branch_exists` and `diff`. `switch_new` takes `force` for
+   `--restart`, and `clone_into` returns a `Git` bound to the clone.
+3. **Integration tests replay through `bower`'s library**, a
+   dev-dependency, not the `bower` binary: a crate's tests can only find its
+   own binaries. Dev-dependencies are not in `cargo tree -e normal`. Each
+   test clones the replayed repo through `bower-follow start <url>`, so the
+   repo under test has a reader's packed refs.
+4. **`start <url> [<dir>]`.** The clone directory is optional, defaulting to
+   the name `git clone` would pick.
+5. **"step k of n" counts along the step's own line** (Decision 11), not by
+   global `seq`.
+6. **`diff` names untracked files.** `git diff` cannot show them, and
+   `follow` may not touch the index (requirement 3).
+7. **The state file is `key value` lines** (`repo`, `at`, `attempting`); ids
+   and repo names are slugs. It is refused when it names another repo.
+8. **Every refusal exits 2** — `follow` itself could not run. Exit 1 is kept
+   for `check`'s "the claim does not hold" (Phase 2).
 
 ---
 
@@ -158,8 +179,8 @@ or step tree. The final tree gains one file.
 | Kernel: hands-on classification and `hands_on_tree` | **Planned** |
 | Replay: `[repos.X.follow]` config, `.bower/steps` in the final tree, `status` coverage | **Built** (Phase 0) |
 | `bower verify --hands-on`: which steps are real exercises | **Planned** |
-| `bower-follow` crate: git adapter, state file, dependency-light gate | **Planned** |
-| `follow start` / `where` / `diff` | **Planned** |
+| `bower-follow` crate: git adapter, state file, dependency-light gate | **Built** (Phase 1) |
+| `follow start` / `where` / `diff` | **Built** (Phase 1) |
 | `follow next` / `check` (canonical) | **Planned** |
 | `follow next --hands-on`, attempts, authored exercises | **Planned** |
 | Lines (EPIC-09), stale tags, `bower follow` dispatch | **Planned** |
@@ -514,14 +535,14 @@ trait Git {                               // the only side-effect seam; FakeGit 
 
 ### Phase 1 — `bower-follow`: the crate, `start`, `where`, `diff`
 
-- [ ] **1a.** New workspace member `bower-follow` (`Cargo.toml:3`); `Git`
+- [x] **1a.** New workspace member `bower-follow` (`Cargo.toml:3`); `Git`
   trait, `ShellGit`, `FakeGit`; the state file.
-- [ ] **1b.** A `make follow-light` target, folded into `lint` like `purity`,
+- [x] **1b.** A `make follow-light` target, folded into `lint` like `purity`,
   that asserts `cargo tree -p bower-follow -e normal` names only
   `bower-core`.
-- [ ] **1c.** `start` (marker check, dirty-tree refusal, `follow` branch,
+- [x] **1c.** `start` (marker check, dirty-tree refusal, `follow` branch,
   `--from`, `--restart`), `where`, `diff`.
-- [ ] **1d.** Integration tests that build the sample book with the real
+- [x] **1d.** Integration tests that build the sample book with the real
   `bower` binary into a temp dir, as `determinism.rs` does, then drive
   `bower-follow` against it.
 

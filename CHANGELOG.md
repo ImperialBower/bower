@@ -17,6 +17,19 @@
   wrote the whole file, a region, or its end); the `follow` module
   (`Manifest`, `RepoHeader`, `HandsOn`, `HandsOnSpec`); the `verdict` module
   (below). `Touch` and `TouchKind` join the prelude.
+- `bower-follow` (EPIC-14 Phase 1), a new crate and binary for readers of a
+  generated repo. `start [<url> [<dir>]] [--from <step>] [--restart]` clones
+  if given a URL, refuses a repo `bower` did not write, a dirty tree, or an
+  existing `follow` branch, then branches `follow` at the step (default: the
+  first). `where` prints the step, its chapter and book URL, its exercise,
+  and the mode. `diff [--stat]` compares the working tree with the step's
+  tag, leaving out `STEPS.md` and `.bower/steps` and naming untracked files.
+  The position is `.git/bower-follow`, never committed. It shells out to
+  `git` and depends on `bower-core` alone; `make follow-light`, part of
+  `make lint`, asserts that.
+- `bower-core`: `follow::Marker`, the `STEPS.md` marker sentence and its
+  inverse. `Trailers::marker_line` and `Trailers::book_named_in` now
+  delegate to it; their signatures are unchanged.
 
 - Strict exercises (EPIC-13). Three keys beside `exercise=`:
   - `tests="a,b"` names the tests the reader turns green, on a `test_fail`

@@ -124,6 +124,30 @@ impl HandsOn {
     }
 }
 
+/// The sentence that marks a repository as generated, and by which book.
+///
+/// `STEPS.md` carries it. `bower push` reads it off a remote before it will
+/// force-push over one, and `bower-follow start` reads it before it will
+/// follow one, so the writer and both readers share this one definition.
+pub struct Marker;
+
+impl Marker {
+    /// The marker sentence's first line, naming `book_name`.
+    #[must_use]
+    pub fn line(book_name: &str) -> String {
+        format!("This repository is generated from the book *{book_name}*. Do not open")
+    }
+
+    /// The book named by a `STEPS.md`, if it carries the marker at all. The
+    /// inverse of [`Marker::line`]: `None` means Bower did not write the text.
+    #[must_use]
+    pub fn book_in(steps_md: &str) -> Option<&str> {
+        let after = steps_md.split("generated from the book *").nth(1)?;
+        let name = after.split('*').next()?;
+        (!name.is_empty()).then_some(name)
+    }
+}
+
 /// The repo-wide lines of the manifest. Every string comes from the caller:
 /// the kernel never sees `bower.toml`.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -757,6 +781,14 @@ mod follow_tests {
                 .iter()
                 .all(|s| s.url.is_none())
         );
+    }
+
+    #[test]
+    fn marker__line_and_book_in_are_inverses() {
+        let md = format!("# Steps\n\n{}\npull requests here.\n", Marker::line("hp"));
+        assert_eq!(Marker::book_in(&md), Some("hp"));
+        assert_eq!(Marker::book_in("# A real project\n"), None);
+        assert_eq!(Marker::book_in("generated from the book **"), None);
     }
 
     #[test]
