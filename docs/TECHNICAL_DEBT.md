@@ -572,7 +572,9 @@ was not shown to occur.
   `ERROR`; a link to `/` reads the machine into memory; a FIFO hangs. Only
   the toolchain files are needed. Suggested: `entry.file_type()`, never
   follow; read only the pin files. *Confirmed.*
-- [ ] 🤖 **The site push stages in a predictable directory and leaks it.**
+- [x] 🤖 ~~**The site push stages in a predictable directory and leaks it.**~~
+  Closed 25 November 2026 by PR #28 (`4d4fe3a`, `ForgeCli::stage_site`): the
+  same defect as § From the Aikido scan's staging item. Was:
   `temp_dir()/bower-site-<pid>` (`bower/src/forge.rs:842`): on a shared
   `/tmp`, a pre-created `.git/config` or hook runs under `git commit`.
   Every early return before 893 skips the cleanup. `fresh_work_dir`

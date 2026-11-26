@@ -140,6 +140,15 @@
 > yet had their release. Still no `TODO`/`FIXME` in code, no open issues or
 > PRs. Next on the reader track is EPIC-14; EPIC-26 can start beside it.
 
+> 25 November 2026, at `07cc457`: two gaps closed and merged — the site now
+> stages in a private random `TempDir` (PR #28, `4d4fe3a`), which also closes
+> the duplicate 🤖 finding in the deep review, and `make hello-e2e` scripts
+> the REPL's browser check (PR #29, `812c296`, EPIC-25 item 18). Its sibling
+> 🤖 finding is still open: the site commit honours the user's global git
+> config (`gpgsign`, `hooksPath`, `excludesFile`). Still no `TODO`/`FIXME`
+> in code, no open issues or PRs; newest tag is still `v0.1.2`. Next on the
+> reader track is EPIC-14; EPIC-26 can start beside it.
+
 ## In flight
 
 - **Migration — *Rust for Failures*** (spec § 11 Phase 5). The book lives in
