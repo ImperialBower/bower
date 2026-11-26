@@ -38,6 +38,24 @@
   `--force`, moves the position, and runs `check`. `diff` now shows files the
   reader's index has never seen, using a throwaway index; the reader's own
   index is never touched.
+- Hands-on and exercises in `bower-follow` (EPIC-14 Phase 3). On an
+  exercise step `check` judges the *answer* step (Decision 7), so an
+  untouched exercise exits 1. `next` accepts a tree that passes as the
+  reader's answer: the position moves and their files stay. A failing
+  attempt is taken over only with `--force`. `next --hands-on` writes only
+  the next step's given files (`[repos.X.follow] given`), sets the attempt,
+  and says when a step is *trivial* (its claim holds before the reader
+  writes anything); a step mixing given and held-back writes in one file is
+  refused by name. An answer kept hidden with `reveal="never"` is neither
+  printed nor written without `next --reveal`, and `diff` never shows it.
+- `bower verify --hands-on`: judges each step on the tree a hands-on reader
+  starts from and reports it as an exercise, trivial, mixed, reading, or
+  unjudged (`expect="none"`). Reports only; it never fails on what it finds.
+  `make slow` runs it on the sample book, and the exercise loop with real
+  cargo.
+- `bower-core`: `HandsOn::attempt` (a step with its tree replaced by the
+  hands-on tree). `bower`: `BookConfig::given_for`,
+  `Verifier::run_hands_on`, `HandsOnReport`, `HandsOnVerdict`, `HandsOnKind`.
 - `bower-core`: `follow::Marker`, the `STEPS.md` marker sentence and its
   inverse. `Trailers::marker_line` and `Trailers::book_named_in` now
   delegate to it; their signatures are unchanged.

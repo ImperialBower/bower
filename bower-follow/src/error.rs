@@ -36,6 +36,13 @@ pub enum FollowError {
     AtTheEnd { tag: String, branch: Option<String> },
     /// The manifest names an empty command.
     EmptyCommand,
+    /// `next --hands-on` onto a step mixing given and held-back writes in one
+    /// file (requirement 6).
+    Mixed { tag: String, files: Vec<String> },
+    /// `next` onto an answer the book keeps hidden, without `--reveal`.
+    Hidden { tag: String },
+    /// `next --hands-on` while already attempting a step.
+    AlreadyAttempting(String),
 }
 
 impl fmt::Display for FollowError {
@@ -96,6 +103,23 @@ impl fmt::Display for FollowError {
                 "{tag} is the head of branch `{b}`; follow stops there (a branch is never merged for you)"
             ),
             Self::EmptyCommand => f.write_str("the manifest names an empty command"),
+            Self::Mixed { tag, files } => write!(
+                f,
+                "{tag} cannot be followed hands-on: these files mix code you are given with \
+                 code you would write, and follow never half-applies a file: {}\n\
+                 `bower-follow next` follows it as reading",
+                files.join(", ")
+            ),
+            Self::Hidden { tag } => write!(
+                f,
+                "{tag} is an answer the book keeps hidden; solve the exercise and \
+                 `bower-follow next` accepts your own, or pass --reveal to see the book's"
+            ),
+            Self::AlreadyAttempting(id) => write!(
+                f,
+                "you are already writing {id}: `bower-follow check` judges it, `next` \
+                 accepts it once it holds, `next --force` takes the book's version"
+            ),
             Self::NotFollowing => f.write_str("not following yet: run `bower-follow start`"),
         }
     }

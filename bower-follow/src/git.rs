@@ -53,12 +53,19 @@ pub trait Git {
     /// When this is not a git repository with a working tree.
     fn top(&self) -> Result<PathBuf, FollowError>;
 
-    /// What changed from `from` to `to`, as `next` shows it before writing.
+    /// What changed from `from` to `to`, as `next` shows it before writing;
+    /// only `paths` when any are given.
     ///
     /// # Errors
     ///
     /// When `git` fails.
-    fn diff_between(&self, from: &str, to: &str, stat: bool) -> Result<String, FollowError>;
+    fn diff_between(
+        &self,
+        from: &str,
+        to: &str,
+        stat: bool,
+        paths: &[String],
+    ) -> Result<String, FollowError>;
 
     /// Paths with changes to tracked files, staged or not, and untracked files.
     ///
@@ -251,12 +258,19 @@ impl Git for ShellGit {
         Ok(PathBuf::from(out.trim_end()))
     }
 
-    fn diff_between(&self, from: &str, to: &str, stat: bool) -> Result<String, FollowError> {
+    fn diff_between(
+        &self,
+        from: &str,
+        to: &str,
+        stat: bool,
+        paths: &[String],
+    ) -> Result<String, FollowError> {
         let mut args = vec!["diff"];
         if stat {
             args.push("--stat");
         }
-        args.extend([from, to]);
+        args.extend([from, to, "--"]);
+        args.extend(paths.iter().map(String::as_str));
         self.run(&args).map(Self::text)
     }
 
@@ -407,8 +421,17 @@ pub(crate) mod fake {
             Ok(self.top.clone())
         }
 
-        fn diff_between(&self, from: &str, to: &str, stat: bool) -> Result<String, FollowError> {
-            self.call(format!("diff_between {from} {to} {stat}"));
+        fn diff_between(
+            &self,
+            from: &str,
+            to: &str,
+            stat: bool,
+            paths: &[String],
+        ) -> Result<String, FollowError> {
+            self.call(format!(
+                "diff_between {from} {to} {stat} {}",
+                paths.join(",")
+            ));
             Ok(String::new())
         }
 

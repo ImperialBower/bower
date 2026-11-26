@@ -31,6 +31,12 @@
 //! 16. **A strict exercise's answer is `pass`.**
 //! 17. **The manifest round-trips** — `.bower/steps` parses back to the value
 //!     it was written from, for every generated book and any site (EPIC-14).
+//! 18. **Hands-on classification partitions a step's files** — given, yours
+//!     and mixed are disjoint and cover exactly the files it touches; give
+//!     everything and nothing is yours, give nothing and nothing is given.
+//! 19. **The hands-on tree is bounded by its two steps** — laying every file a
+//!     step touches over its first parent gives the step's tree, and laying
+//!     none gives the parent's (EPIC-14 Decision 5).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -62,6 +68,57 @@ proptest! {
             let m = Manifest::of(repo, &header);
             let back = Manifest::parse(&m.text());
             prop_assert_eq!(back.as_ref(), Ok(&m), "{}", m.text());
+        }
+    }
+
+    #[test]
+    fn hands_on_classification_partitions_a_steps_files(
+        (book, catalog) in Generators::arb_book(),
+    ) {
+        use bower_core::follow::{HandsOn, HandsOnSpec};
+        let p = BookPlan::resolve(&book, &catalog).unwrap();
+        let everything = HandsOnSpec { files: vec!["*".to_string()], regions: Vec::new() };
+        for step in p.repos.iter().flat_map(|r| &r.steps) {
+            let touched: std::collections::BTreeSet<&str> =
+                step.touches.iter().map(|t| t.file.as_str()).collect();
+            let some = HandsOn::classify(step, &HandsOnSpec {
+                files: vec!["tests/".to_string()],
+                regions: vec!["tests".to_string()],
+            });
+            let mut all: Vec<&str> = some.given.iter()
+                .chain(&some.yours).chain(&some.mixed).map(String::as_str).collect();
+            let n = all.len();
+            all.sort_unstable();
+            all.dedup();
+            prop_assert_eq!(n, all.len(), "the three lists overlap");
+            prop_assert_eq!(all.into_iter().collect::<std::collections::BTreeSet<_>>(), touched.clone());
+
+            let given_all = HandsOn::classify(step, &everything);
+            prop_assert!(given_all.yours.is_empty() && given_all.mixed.is_empty());
+            prop_assert!(given_all.is_reading());
+            let none = HandsOn::classify(step, &HandsOnSpec::default());
+            prop_assert!(none.given.is_empty() && none.mixed.is_empty());
+        }
+    }
+
+    #[test]
+    fn hands_on_tree_is_bounded_by_its_two_steps(
+        (book, catalog) in Generators::arb_book(),
+    ) {
+        use bower_core::follow::HandsOn;
+        let p = BookPlan::resolve(&book, &catalog).unwrap();
+        for repo in &p.repos {
+            for step in repo.steps.iter().filter(|s| s.merges.is_none()) {
+                let Some(parent) = step.parents.first()
+                    .and_then(|seq| repo.steps.iter().find(|s| s.seq == *seq))
+                else { continue };
+                let touched: Vec<String> = step.touches.iter().map(|t| t.file.clone()).collect();
+                prop_assert_eq!(
+                    &HandsOn::tree(&parent.tree.0, &step.tree.0, &touched), &step.tree.0,
+                    "{}: every touched file given is the step's tree", step.id.0
+                );
+                prop_assert_eq!(&HandsOn::tree(&parent.tree.0, &step.tree.0, &[]), &parent.tree.0);
+            }
         }
     }
 

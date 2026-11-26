@@ -30,7 +30,9 @@ use bower::push::{PushPlan, ReleasePush, SitePush};
 use bower::replay::Replayer;
 use bower::status::{LockDrift, RepoDrift, SiteDrift, StatusReport};
 use bower::tables::Tables;
-use bower::verify::{OutputResult, OutputVerdict, Verdict, Verifier, VerifyReport};
+use bower::verify::{
+    HandsOnKind, HandsOnReport, OutputResult, OutputVerdict, Verdict, Verifier, VerifyReport,
+};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -140,6 +142,13 @@ enum Command {
         /// four.
         #[arg(long, value_parser = clap::value_parser!(u16).range(1..))]
         jobs: Option<u16>,
+
+        /// Judge each step as a hands-on reader meets it: its parent's tree
+        /// with only the given files laid down (`[repos.X.follow] given`).
+        /// Reports which steps are real exercises, which are trivial, mixed
+        /// or reading. Reports only; never fails on a trivial step.
+        #[arg(long, conflicts_with = "record")]
+        hands_on: bool,
     },
     /// Replay the plan into a local git repository, one commit per step.
     Build {
@@ -218,11 +227,22 @@ fn main() -> ExitCode {
             work,
             record,
             jobs,
+            hands_on,
         } => {
             let scratch = Scratch {
                 work: work.unwrap_or_else(|| bower::verify::Verifier::default_work_dir(&cli.book)),
                 jobs: jobs.map_or_else(bower::verify::Verifier::default_jobs, usize::from),
             };
+            if hands_on {
+                return Cli::run_verify_hands_on(
+                    &cli.book,
+                    &cfg,
+                    repo.as_deref(),
+                    step.as_deref(),
+                    from.as_deref(),
+                    &scratch,
+                );
+            }
             Cli::run_verify(
                 &cli.book,
                 &cfg,
@@ -619,6 +639,83 @@ impl Cli {
             eprintln!("{timed_out} program(s) ran past the timeout");
         }
         ExitCode::FAILURE
+    }
+
+    /// `bower verify --hands-on`: every step's hands-on tree against its claim,
+    /// sorted into exercise / trivial / mixed / reading (EPIC-14 3d). Exits 0
+    /// whatever it finds (open question 2); only a verifier fault fails.
+    fn run_verify_hands_on(
+        book_root: &Path,
+        cfg: &BookConfig,
+        only_repo: Option<&str>,
+        step: Option<&str>,
+        from: Option<&str>,
+        scratch: &Scratch,
+    ) -> ExitCode {
+        let Some(resolved) = Self::resolve(book_root, cfg) else {
+            return ExitCode::FAILURE;
+        };
+        let named_step = step.or(from);
+        let mut ran_any = false;
+        for repo in resolved
+            .repos
+            .iter()
+            .filter(|r| only_repo.is_none_or(|want| want == r.repo.0))
+        {
+            if let Some(id) = named_step
+                && !repo.steps.iter().any(|s| s.id.0 == id)
+            {
+                continue;
+            }
+            ran_any = true;
+            let verifier = Verifier {
+                config: cfg,
+                book_root,
+                work_dir: &scratch.work,
+                jobs: scratch.jobs,
+            };
+            match verifier.run_hands_on(repo, step, from) {
+                Ok(report) => Self::print_hands_on(&report),
+                Err(e) => {
+                    eprintln!("bower: {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
+        if !ran_any {
+            match named_step {
+                Some(id) => eprintln!("bower: no step named `{id}` in any repo"),
+                None => eprintln!("bower: no repo matched"),
+            }
+            return ExitCode::FAILURE;
+        }
+        ExitCode::SUCCESS
+    }
+
+    fn print_hands_on(report: &HandsOnReport) {
+        println!("{} — {} step(s), hands-on", report.repo, report.steps.len());
+        let mut counts = [0_usize; 5];
+        for s in &report.steps {
+            let (i, word, note) = match &s.kind {
+                HandsOnKind::Exercise => (0, "exercise", format!("yours: {}", s.yours.join(", "))),
+                HandsOnKind::Trivial => (
+                    1,
+                    "trivial ",
+                    "the claim holds before you write anything".to_string(),
+                ),
+                HandsOnKind::Mixed(files) => {
+                    (2, "mixed   ", format!("refused: {}", files.join(", ")))
+                }
+                HandsOnKind::Reading => (3, "reading ", String::new()),
+                HandsOnKind::Unjudged => (4, "unjudged", "expect=none".to_string()),
+            };
+            counts[i] += 1;
+            println!("  {word} {:03} {:<28} {note}", s.seq, s.id.0);
+        }
+        println!(
+            "\n{} exercise(s), {} trivial, {} mixed, {} reading, {} unjudged",
+            counts[0], counts[1], counts[2], counts[3], counts[4]
+        );
     }
 
     /// One row per step, and under it one row per output block.

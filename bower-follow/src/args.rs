@@ -19,8 +19,13 @@ pub enum Verb {
     Where,
     /// `diff [--stat]`
     Diff { stat: bool },
-    /// `next [--force] [--no-check]`
-    Next { force: bool, no_check: bool },
+    /// `next [--hands-on] [--force] [--no-check] [--reveal]`
+    Next {
+        force: bool,
+        no_check: bool,
+        reveal: bool,
+        hands_on: bool,
+    },
     /// `check`
     Check,
     /// `help`, `-h`, `--help`, or no verb.
@@ -40,9 +45,15 @@ usage:
   bower-follow where  the step you are on, its chapter, and the book's URL
   bower-follow diff [--stat]
                       your working tree against the book's tree for the step
-  bower-follow next [--force] [--no-check]
+  bower-follow next [--force] [--no-check] [--reveal]
                       show the next step's diff, write its files, run check;
-                      refuses to overwrite a file you changed unless --force
+                      refuses to overwrite a file you changed unless --force.
+                      On an exercise, a tree that passes check is accepted
+                      as your answer instead. --reveal shows an answer the
+                      book keeps hidden
+  bower-follow next --hands-on
+                      write only the next step's given files (its tests and
+                      build files); you write the rest
   bower-follow check  the book's own verification, against your tree:
                       exit 0 when the step's claim holds, 1 when it does not
 
@@ -96,15 +107,22 @@ A step is named by its id (test-that-fails), its tag, or its number (11).";
     }
 
     fn next(rest: &[String]) -> Result<Verb, FollowError> {
-        let (mut force, mut no_check) = (false, false);
+        let (mut force, mut no_check, mut reveal, mut hands_on) = (false, false, false, false);
         for a in rest {
             match a.as_str() {
                 "--force" => force = true,
                 "--no-check" => no_check = true,
+                "--reveal" => reveal = true,
+                "--hands-on" => hands_on = true,
                 other => return Err(Self::unexpected("next", other)),
             }
         }
-        Ok(Verb::Next { force, no_check })
+        Ok(Verb::Next {
+            force,
+            no_check,
+            reveal,
+            hands_on,
+        })
     }
 
     fn start(rest: Vec<String>) -> Result<Verb, FollowError> {
@@ -211,7 +229,18 @@ mod tests {
             Fx::parse("next --no-check --force").unwrap(),
             Verb::Next {
                 force: true,
-                no_check: true
+                no_check: true,
+                reveal: false,
+                hands_on: false,
+            }
+        );
+        assert_eq!(
+            Fx::parse("next --hands-on --reveal").unwrap(),
+            Verb::Next {
+                force: false,
+                no_check: false,
+                reveal: true,
+                hands_on: true,
             }
         );
         assert_eq!(Fx::parse("check").unwrap(), Verb::Check);

@@ -12,7 +12,7 @@
   and `follow check` share one definition.
 - **Proves it:** `bower-follow start --from test-that-fails && bower-follow
   check` exits 1, and `cargo tree -p bower-follow` lists only two crates.
-- **Status:** In progress — Phases 0–2 built 26 November 2026.
+- **Status:** In progress — Phases 0–3 built 26 November 2026.
 
 ---
 
@@ -21,11 +21,9 @@
 *Checked 26 November 2026, on `feat/epic-14-follow`.*
 
 EPIC-13 has merged and EPIC-26 has not shipped, so this EPIC set the
-`format 1` convention (seam S4). Phases 0–2 are built.
+`format 1` convention (seam S4). Phases 0–3 are built.
 
-1. **Phase 3.** `next --hands-on`, attempts, `--reveal`, and
-   `bower verify --hands-on`.
-2. **Phase 4.** Lines, stale clones, `bower follow` dispatch, README and spec.
+1. **Phase 4.** Lines, stale clones, `bower follow` dispatch, README and spec.
 
 Open questions: seven, none decided. Question 4 waits for EPIC-16 to name the
 edition ref. Questions 2 and 5 have a lean, which the build follows.
@@ -111,6 +109,39 @@ Where the build met code that moved since this EPIC was grounded:
    scripts its own steps rewrite, rather than `true`/`false`: one book then
    reaches all eight rows — every claim upheld and broken, and `none`.
 6. **`next --reveal`** waits for Phase 3 with the rest of `reveal="never"`.
+
+## Corrigenda — Phase 3, 26 November 2026
+
+1. **An exercise is attempted without `--hands-on`.** On a step carrying an
+   exercise, `check` judges `Exercise::answer` (Decision 7), and `next`
+   treats the reader as attempting it: a passing tree is *accepted* (the
+   position moves to the answer, the reader's files stay), a failing one is
+   refused unless `--force` takes the book's. An exercise whose tree is still
+   the book's is read past, so a reader who only reads is never stopped.
+   Exit criterion 2 holds for every step except an exercise, where `check`
+   deliberately judges the answer, not the step.
+2. **The trivial case leaves the reader reading.** `next --hands-on` that
+   finds the claim already holding writes the given files, clears the
+   attempt, and says `next` follows the step as reading — accepting a tree
+   without the step's own changes would leave the reader off the book's line.
+   A step with nothing of the reader's is followed as reading at once.
+3. **`next --hands-on` exits 0** when it sets up an attempt whose check
+   fails: that failure is the point, not an error.
+4. **`diff` never shows a hidden answer.** While attempting a
+   `reveal="never"` answer it diffs against where the reader started, and
+   says so. After acceptance `diff` shows the book's answer — the reader
+   asked.
+5. **`bower verify --hands-on` has five results, not four.** `expect="none"`
+   with something to write is *unjudged*: nothing runs. Each step's hands-on
+   tree is its first parent's plus its given files (`HandsOn::attempt`);
+   steps with nothing to attempt stay in the plan as `none`, so a strict
+   exercise's roles still bind its answer. On the sample book: 7 exercises,
+   20 trivial, 5 reading — most configuration steps (`Makefile`, `rustfmt`)
+   pass `cargo test` before they are written. That is the authoring signal
+   open question 2 is about; it still does not gate.
+6. **`3a`'s properties are testkit properties 18 and 19**: classification
+   partitions a step's files, and the hands-on tree is bounded by its two
+   steps.
 
 ---
 
@@ -199,13 +230,13 @@ or step tree. The final tree gains one file.
 | Kernel: `Touch` per planned step (file, region, op) | **Built** (Phase 0) |
 | Kernel: the verification matrix promoted (`Outcome`, `Verdict`, `judge`, `reader_command`) | **Built** (Phase 0) |
 | Kernel: `.bower/steps` writer and parser, round-trip | **Built** (Phase 0) |
-| Kernel: hands-on classification and `hands_on_tree` | **Planned** |
+| Kernel: hands-on classification and `hands_on_tree` | **Built** (Phases 0, 3) |
 | Replay: `[repos.X.follow]` config, `.bower/steps` in the final tree, `status` coverage | **Built** (Phase 0) |
-| `bower verify --hands-on`: which steps are real exercises | **Planned** |
+| `bower verify --hands-on`: which steps are real exercises | **Built** (Phase 3) |
 | `bower-follow` crate: git adapter, state file, dependency-light gate | **Built** (Phase 1) |
 | `follow start` / `where` / `diff` | **Built** (Phase 1) |
 | `follow next` / `check` (canonical) | **Built** (Phase 2) |
-| `follow next --hands-on`, attempts, authored exercises | **Planned** |
+| `follow next --hands-on`, attempts, authored exercises | **Built** (Phase 3) |
 | Lines (EPIC-09), stale tags, `bower follow` dispatch | **Planned** |
 | Sample golden, README, spec § 7 / § 16.3 | **Planned** |
 
@@ -581,13 +612,13 @@ trait Git {                               // the only side-effect seam; FakeGit 
 
 ### Phase 3 — Hands-on and exercises
 
-- [ ] **3a.** `classify` and `hands_on_tree` in the kernel; properties: an
+- [x] **3a.** `classify` and `hands_on_tree` in the kernel; properties: an
   all-given split gives the next tree; an empty given set gives the previous tree.
-- [ ] **3b.** `next --hands-on`, `attempting`, the trivial-case message, and
+- [x] **3b.** `next --hands-on`, `attempting`, the trivial-case message, and
   accept-on-green.
-- [ ] **3c.** `check` targets `Exercise::answer` on an exercise step
+- [x] **3c.** `check` targets `Exercise::answer` on an exercise step
   (Decision 7), built on whatever binding EPIC-13 ships.
-- [ ] **3d.** `bower verify --hands-on` with its four-way report; the slow
+- [x] **3d.** `bower verify --hands-on` with its four-way report; the slow
   lane runs it on the sample book.
 
 ### Phase 4 — Lines, staleness, book, docs

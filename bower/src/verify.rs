@@ -22,6 +22,8 @@ use bower_core::prelude::{
     Scrub, StepId,
 };
 
+use bower_core::follow::HandsOn;
+
 use crate::config::{BookConfig, DEFAULT_CHECK, DEFAULT_VERIFY};
 use crate::materialize::{Blobs, Materialize};
 
@@ -319,6 +321,110 @@ impl Verifier<'_> {
             repo: repo_name,
             verdicts,
             unpinned_step,
+        })
+    }
+}
+
+/// What `verify --hands-on` found a step to be for a reader who writes their
+/// own part of it (EPIC-14 Decision 5). It reports and never gates (open
+/// question 2).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum HandsOnKind {
+    /// With only the given files laid down, the claim does not hold yet: the
+    /// reader has something to prove.
+    Exercise,
+    /// The claim already holds before the reader writes anything: the step
+    /// teaches nothing hands-on. An authoring smell, not a false claim.
+    Trivial,
+    /// A file mixes given and held-back writes; `next --hands-on` refuses it.
+    Mixed(Vec<String>),
+    /// Nothing is the reader's to write.
+    Reading,
+    /// `expect="none"`: there is something to write, and nothing judges it.
+    Unjudged,
+}
+
+/// One step's hands-on result.
+#[derive(Clone, Debug)]
+pub struct HandsOnVerdict {
+    pub seq: usize,
+    pub id: StepId,
+    pub kind: HandsOnKind,
+    /// The files the reader writes.
+    pub yours: Vec<String>,
+    /// The verdict on the hands-on tree; `Skipped` when nothing ran.
+    pub verdict: Verdict,
+}
+
+/// `verify --hands-on` for one repo.
+#[derive(Clone, Debug)]
+pub struct HandsOnReport {
+    pub repo: String,
+    pub steps: Vec<HandsOnVerdict>,
+}
+
+impl Verifier<'_> {
+    /// Judge every step's *hands-on* tree — its first parent's tree with only
+    /// the given files laid over it — against the step's claim, and sort the
+    /// steps into [`HandsOnKind`]s. The same trees `bower-follow next
+    /// --hands-on` writes, judged by the same matrix.
+    ///
+    /// # Errors
+    ///
+    /// As [`Verifier::run`].
+    pub fn run_hands_on(
+        &self,
+        plan: &RepoPlan,
+        only: Option<&str>,
+        from: Option<&str>,
+    ) -> Result<HandsOnReport, VerifyError> {
+        let spec = self.config.given_for(&plan.repo.0);
+        let mut attempts = plan.clone();
+        for (slot, step) in attempts.steps.iter_mut().zip(&plan.steps) {
+            let parent = step
+                .parents
+                .first()
+                .and_then(|seq| plan.steps.iter().find(|s| s.seq == *seq));
+            *slot = HandsOn::attempt(step, parent, &spec).unwrap_or_else(|| {
+                // Nothing to attempt: run nothing. The step stays in the plan
+                // so a strict exercise's roles still bind its answer.
+                let mut idle = step.clone();
+                idle.expect = Expect::Skip;
+                idle.outputs.clear();
+                idle.repls.clear();
+                idle
+            });
+        }
+        let report = self.run(&attempts, only, from)?;
+        let steps = report
+            .verdicts
+            .into_iter()
+            .filter_map(|v| {
+                let step = plan.steps.iter().find(|s| s.id == v.id)?;
+                let split = HandsOn::classify(step, &spec);
+                let kind = if !split.mixed.is_empty() {
+                    HandsOnKind::Mixed(split.mixed.clone())
+                } else if split.is_reading() {
+                    HandsOnKind::Reading
+                } else {
+                    match v.verdict {
+                        Verdict::Upheld => HandsOnKind::Trivial,
+                        Verdict::Broken { .. } => HandsOnKind::Exercise,
+                        Verdict::Skipped => HandsOnKind::Unjudged,
+                    }
+                };
+                Some(HandsOnVerdict {
+                    seq: v.seq,
+                    id: v.id,
+                    kind,
+                    yours: split.yours,
+                    verdict: v.verdict,
+                })
+            })
+            .collect();
+        Ok(HandsOnReport {
+            repo: report.repo,
+            steps,
         })
     }
 }

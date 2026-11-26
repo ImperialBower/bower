@@ -62,7 +62,8 @@ fn follow__next_walks_the_main_line_landing_on_each_steps_tree() {
         .collect();
     let (_tmp, repo) = Fx::clone_at(None);
     for tag in &main[1..] {
-        let text = Fx::ok(&Fx::follow(&repo, &["next", "--no-check"]));
+        // `--reveal`: chapter 9's last exercise keeps its answer hidden.
+        let text = Fx::ok(&Fx::follow(&repo, &["next", "--no-check", "--reveal"]));
         assert!(text.contains(&format!("· {tag} ·")), "{text}");
         assert_eq!(
             Fx::ok(&Fx::follow(&repo, &["diff"])),
@@ -97,6 +98,65 @@ fn follow__next_refuses_to_overwrite_a_reader_change() {
         Fx::ok(&Fx::follow(&repo, &["diff"])),
         "your tree matches step-011-test-that-fails\n"
     );
+}
+
+/// Exit criterion 3, without a compiler: from the exercise, `--hands-on`
+/// writes nothing — the answer is all the reader's — and attempts it.
+#[test]
+fn follow__hands_on_from_the_exercise_writes_nothing() {
+    let (_tmp, repo) = Fx::clone_at(Some("test-that-fails"));
+    let text = Fx::ok(&Fx::follow(&repo, &["next", "--hands-on", "--no-check"]));
+    assert!(
+        text.contains("given:   nothing\nyours:   src/lib.rs\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("mode      hands-on, writing test-that-passes"),
+        "{text}"
+    );
+    assert_eq!(
+        Fx::git(&repo, &["status", "--porcelain"]),
+        "",
+        "nothing was written"
+    );
+}
+
+/// An answer the book keeps hidden is neither printed nor written without
+/// `--reveal` (Decision 8).
+#[test]
+fn follow__hidden_solution_needs_reveal() {
+    let (_tmp, repo) = Fx::clone_at(Some("yell"));
+    let out = Fx::follow(&repo, &["next", "--no-check"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("keeps hidden"));
+    assert!(out.stdout.is_empty(), "no diff of the answer");
+    assert_eq!(Fx::git(&repo, &["status", "--porcelain"]), "");
+}
+
+/// The slow lane: the whole exercise loop with the book's real `cargo`.
+/// Exit criteria 1 and 3.
+#[test]
+#[ignore = "runs cargo on the sample book; `make slow`"]
+fn follow__the_exercise_loop_with_real_cargo() {
+    let (_tmp, repo) = Fx::clone_at(Some("test-that-fails"));
+    let out = Fx::follow(&repo, &["check"]);
+    assert_eq!(out.status.code(), Some(1), "the exercise is open");
+    assert!(String::from_utf8_lossy(&out.stdout).contains("step-012-test-that-passes claims pass"));
+
+    let text = Fx::ok(&Fx::follow(&repo, &["next", "--hands-on"]));
+    assert!(text.contains("yours:   src/lib.rs"), "{text}");
+    assert_eq!(Fx::follow(&repo, &["check"]).status.code(), Some(1));
+
+    // The reader writes the answer (here: the book's own `greet`).
+    let answer = Fx::git(&repo, &["show", "step-012-test-that-passes:src/lib.rs"]);
+    std::fs::write(repo.join("src").join("lib.rs"), format!("{answer}\n")).unwrap();
+    assert_eq!(Fx::follow(&repo, &["check"]).status.code(), Some(0));
+    let text = Fx::ok(&Fx::follow(&repo, &["next"]));
+    assert!(
+        text.starts_with("accepted: your tree upholds step-012-test-that-passes"),
+        "{text}"
+    );
+    assert!(Fx::ok(&Fx::follow(&repo, &["where"])).contains("step-012-test-that-passes"));
 }
 
 /// EPIC-14 2d: a book whose commands are shell scripts its own steps write,

@@ -76,12 +76,14 @@ minimal: ## assert the CLI builds without the preprocessor feature
 plan: ## regenerate the sample book's lock, so an edited chapter never leaves a stale anchor behind
 	cargo run -q -p bower -- --book books/hello-playbook plan
 
-slow: ## the #[ignore]d lanes: the 25-step verify sweep and a real mdbook build
+slow: ## the #[ignore]d lanes: the verify sweep, a real mdbook build, and the hands-on and follow loops
 	cargo test -p bower --test verification -- --ignored
 	cargo build -p bower --all-features
 	PATH="$(CURDIR)/target/debug:$$PATH" cargo test -p bower --test preprocessor -- --ignored
 	PATH="$(CURDIR)/target/debug:$$PATH" cargo test -p bower --test publish -- --ignored
 	cargo test -p bower --lib -- --ignored
+	cargo test -p bower --test hands_on -- --ignored
+	cargo test -p bower-follow --test follow -- --ignored
 
 # The book's GitHub repo, read from the `github =` key of its bower.toml, so
 # each ship-*-execute target ends with a link to what it just pushed.

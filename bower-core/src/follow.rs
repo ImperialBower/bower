@@ -93,6 +93,30 @@ impl HandsOn {
         out
     }
 
+    /// `step` as a hands-on reader meets it: its tree is `parent`'s with only
+    /// the given files laid over it, and it records nothing (its outputs and
+    /// REPL cells belong to the book's tree). `None` when there is nothing
+    /// to attempt: a reading step, or a mixed one (requirement 6). The first
+    /// step's parent is the empty tree.
+    #[must_use]
+    pub fn attempt(
+        step: &PlannedStep,
+        parent: Option<&PlannedStep>,
+        spec: &HandsOnSpec,
+    ) -> Option<PlannedStep> {
+        let split = Self::classify(step, spec);
+        if split.is_reading() || !split.mixed.is_empty() {
+            return None;
+        }
+        let empty = BTreeMap::new();
+        let prev = parent.map_or(&empty, |p| &p.tree.0);
+        let mut attempt = step.clone();
+        attempt.tree = crate::tree::TreeState(Self::tree(prev, &step.tree.0, &split.given));
+        attempt.outputs.clear();
+        attempt.repls.clear();
+        Some(attempt)
+    }
+
     /// Whether there is anything for a hands-on reader to write.
     #[must_use]
     pub fn is_reading(&self) -> bool {
@@ -695,6 +719,26 @@ mod follow_tests {
         let init = HandsOn::classify(&plan.steps[0], &spec);
         assert_eq!(init.given, vec!["Cargo.toml"]);
         assert_eq!(init.yours, vec!["src/lib.rs"]);
+    }
+
+    #[test]
+    fn attempt__is_the_parents_tree_plus_the_given_files() {
+        let plan = Fx::plan();
+        let spec = Fx::spec();
+        // test-that-passes: everything is the reader's, so its tree is the
+        // exercise's, untouched.
+        let passes = HandsOn::attempt(&plan.steps[2], Some(&plan.steps[1]), &spec).unwrap();
+        assert_eq!(passes.tree, plan.steps[1].tree);
+        assert!(passes.outputs.is_empty() && passes.repls.is_empty());
+        // init: Cargo.toml is laid down over nothing; lib.rs is the reader's.
+        let init = HandsOn::attempt(&plan.steps[0], None, &spec).unwrap();
+        assert_eq!(
+            init.tree.0.keys().collect::<Vec<_>>(),
+            [&"Cargo.toml".to_string()]
+        );
+        // Reading (all given) and mixed steps have nothing to attempt.
+        assert!(HandsOn::attempt(&plan.steps[1], Some(&plan.steps[0]), &spec).is_none());
+        assert!(HandsOn::attempt(&plan.steps[3], Some(&plan.steps[2]), &spec).is_none());
     }
 
     #[test]

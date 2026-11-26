@@ -371,16 +371,19 @@ impl BookConfig {
             verify: cfg
                 .and_then(|c| c.verify.clone())
                 .unwrap_or_else(|| DEFAULT_VERIFY.to_string()),
-            given: cfg.map_or_else(
-                || {
-                    RepoConfig::hands_on_spec(
-                        DEFAULT_GIVEN.iter().map(ToString::to_string).collect(),
-                    )
-                },
-                |c| c.given.clone(),
-            ),
+            given: self.given_for(repo),
             scaffolding,
         }
+    }
+
+    /// What a hands-on reader of `repo` is handed: `[repos.X.follow] given`,
+    /// else [`DEFAULT_GIVEN`].
+    #[must_use]
+    pub fn given_for(&self, repo: &str) -> HandsOnSpec {
+        self.repos.get(repo).map_or_else(
+            || RepoConfig::hands_on_spec(DEFAULT_GIVEN.iter().map(ToString::to_string).collect()),
+            |c| c.given.clone(),
+        )
     }
 
     /// The narrow projection the kernel accepts: repo names plus the two

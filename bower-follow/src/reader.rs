@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use bower_core::branch::Line;
+use bower_core::directive::Reveal;
 use bower_core::follow::{MANIFEST_PATH, Manifest, ManifestStep, Marker};
 use bower_core::verdict::{Role, Verdict, Which};
 
@@ -35,6 +36,17 @@ impl Report {
     fn ok(text: String) -> Report {
         Report { text, code: 0 }
     }
+}
+
+/// Why `check` judges the step it does (Decision 7).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Aim {
+    /// A plain step: its own claim, on its own tree.
+    Position,
+    /// An exercise: its answer's claim, on the reader's attempt.
+    Exercise,
+    /// After `next --hands-on`: the step being written.
+    HandsOn,
 }
 
 impl<G: Git, R: Runner> Follow<G, R> {
@@ -71,7 +83,18 @@ impl<G: Git, R: Runner> Follow<G, R> {
                 .map(Report::ok),
             Verb::Where => self.here().map(Report::ok),
             Verb::Diff { stat } => self.diff(*stat).map(Report::ok),
-            Verb::Next { force, no_check } => self.next(*force, *no_check),
+            Verb::Next {
+                force,
+                no_check,
+                reveal,
+                hands_on: false,
+            } => self.next(*force, *no_check, *reveal),
+            Verb::Next {
+                force,
+                no_check,
+                hands_on: true,
+                ..
+            } => self.next_hands_on(*force, *no_check),
             Verb::Check => self.check(),
             Verb::Help | Verb::Version => Err(FollowError::Usage(
                 "help and version need no repository".to_string(),
@@ -137,85 +160,211 @@ impl<G: Git, R: Runner> Follow<G, R> {
         Self::describe(&manifest, &state)
     }
 
-    /// `diff`: the working tree against the book's tree for the target step —
-    /// the step being attempted, else the position.
+    /// `diff`: the working tree against the book's tree for the step being
+    /// attempted, else the position. An answer the book keeps hidden is never
+    /// the other side: the diff is then against where the reader started.
     ///
     /// # Errors
     ///
     /// As [`Follow::here`], or a failing `git diff`.
     pub fn diff(&self, stat: bool) -> Result<String, FollowError> {
         let (manifest, state) = self.position()?;
-        let target = state.attempting.as_deref().unwrap_or(&state.at);
-        let step = Self::step(&manifest, target)?;
-        let mut out = self.git.diff(&step.tag, stat, &Self::NOT_DIFFED)?;
-        if out.is_empty() {
-            let _ = writeln!(out, "your tree matches {}", step.tag);
+        let at = Self::step(&manifest, &state.at)?;
+        let mut out = String::new();
+        let target = match &state.attempting {
+            Some(a) if Self::is_hidden(&manifest, a) => {
+                let _ = writeln!(
+                    out,
+                    "the book keeps {a}'s answer hidden, so this is your work since {}",
+                    at.tag
+                );
+                at
+            }
+            Some(a) => Self::step(&manifest, a)?,
+            None => at,
+        };
+        let diff = self.git.diff(&target.tag, stat, &Self::NOT_DIFFED)?;
+        if diff.is_empty() {
+            let _ = writeln!(out, "your tree matches {}", target.tag);
         }
+        out.push_str(&diff);
         Ok(out)
     }
 
-    /// `check`: the book's own verification against the reader's tree, for
-    /// the target step's claim — one [`Verdict::judge`], the function
-    /// `bower verify` uses (requirement 4). Exit 1 when the claim does not
-    /// hold. On the book's own tree a failure can only mean the reader's
-    /// toolchain differs from the book's (Decision 3), and `check` says so.
+    /// `check`: the book's own verification against the reader's tree — one
+    /// [`Verdict::judge`], the function `bower verify` uses (requirement 4).
+    /// It judges the step being attempted: after `next --hands-on`, that
+    /// step; on an exercise, its answer, since judging the exercise's own
+    /// `test_fail` would call a reader who did nothing correct; otherwise the
+    /// position. Exit 1 when the claim does not hold. On the book's own tree a
+    /// failure can only mean the reader's toolchain differs (Decision 3).
     ///
     /// # Errors
     ///
     /// As [`Follow::here`], or a command that cannot be started.
     pub fn check(&self) -> Result<Report, FollowError> {
         let (manifest, state) = self.position()?;
-        let target = state.attempting.as_deref().unwrap_or(&state.at);
-        let step = Self::step(&manifest, target)?;
-        let top = self.git.top()?;
-        let role = Self::role(&manifest, &step.id);
-        let header = &manifest.header;
-        let verdict = Verdict::judge(step.expect, role.as_ref(), |which| {
-            let command = match which {
-                Which::Check => &header.check,
-                Which::Verify => &header.verify,
-            };
-            self.runner.run(command, &top)
-        })?;
-        let canonical = self.is_canonical(&step.tag)?;
-        Ok(Self::verdict_report(step, &verdict, canonical))
+        let (target, aim) = Self::aim(&manifest, &state)?;
+        let verdict = self.judge(&manifest, target)?;
+        let canonical = aim == Aim::Position && self.is_canonical(&target.tag)?;
+        Ok(Self::verdict_report(target, aim, &verdict, canonical))
     }
 
-    /// `next`: show the next step's diff, write the files it changes, move the
-    /// position, and run `check` unless `no_check`. A file the reader changed —
-    /// neither the step before's nor the next step's — is refused by name
-    /// unless `force` (requirement 2).
+    /// `next`. While the reader is attempting a step — after `next
+    /// --hands-on`, or on an exercise they have started — a tree that passes
+    /// `check` is *accepted*: the position moves to the attempted step and the
+    /// reader's files stay. A failing attempt is not taken over unless
+    /// `force`. Otherwise: show the next step's diff, write the files it
+    /// changes, move the position, and run `check` unless `no_check`. A file
+    /// the reader changed is refused by name unless `force` (requirement 2),
+    /// and an answer the book keeps hidden needs `reveal` (Decision 8).
     ///
     /// # Errors
     ///
-    /// As [`Follow::here`]; [`FollowError::AtTheEnd`] at the last step of a
-    /// line; [`FollowError::WouldOverwrite`]; a file that cannot be written.
-    pub fn next(&self, force: bool, no_check: bool) -> Result<Report, FollowError> {
+    /// As [`Follow::here`]; [`FollowError::AtTheEnd`]; [`FollowError::Hidden`];
+    /// [`FollowError::WouldOverwrite`]; a file that cannot be written.
+    pub fn next(&self, force: bool, no_check: bool, reveal: bool) -> Result<Report, FollowError> {
         let (manifest, state) = self.position()?;
         let at = Self::step(&manifest, &state.at)?;
-        let Some(next) = manifest.next_after(&at.id) else {
-            return Err(FollowError::AtTheEnd {
-                tag: at.tag.clone(),
-                branch: match &at.line {
-                    Line::Main => None,
-                    Line::Branch(b) => Some(b.clone()),
-                },
-            });
+        let (target, aim) = Self::aim(&manifest, &state)?;
+        // An exercise nobody has touched is read past, not judged.
+        let started = match aim {
+            Aim::Position => false,
+            Aim::HandsOn => true,
+            Aim::Exercise => !self.is_canonical(&at.tag)?,
         };
-        let changes = Change::between(&self.git.tree(&at.tag)?, &self.git.tree(&next.tag)?);
-        let worktree = Worktree::at(self.git.top()?);
-        let mut mine = Vec::new();
-        for c in &changes {
-            if worktree.changed_by_reader(c)? {
-                mine.push(c.path.clone());
+        if started && !no_check {
+            let verdict = self.judge(&manifest, target)?;
+            if verdict == Verdict::Upheld {
+                return self.accept(&manifest, state, target);
+            }
+            if !force {
+                let mut report = Self::verdict_report(target, aim, &verdict, false);
+                report.text.push_str(
+                    "`next` accepts your tree once it holds; `next --force` takes the book's \
+                     version instead\n",
+                );
+                return Ok(report);
             }
         }
+        self.advance(&manifest, state, at, force, no_check, reveal)
+    }
+
+    /// `next --hands-on`: write only the next step's *given* files and leave
+    /// the rest to the reader, then run `check` once. A green result there is
+    /// the *trivial* case — the step proves nothing — and `follow` says so
+    /// and leaves the reader reading. A mixed step is refused by name; a step
+    /// with nothing of the reader's is followed as reading.
+    ///
+    /// # Errors
+    ///
+    /// As [`Follow::next`]; [`FollowError::Mixed`];
+    /// [`FollowError::AlreadyAttempting`].
+    pub fn next_hands_on(&self, force: bool, no_check: bool) -> Result<Report, FollowError> {
+        let (manifest, state) = self.position()?;
+        if let Some(a) = &state.attempting {
+            return Err(FollowError::AlreadyAttempting(a.clone()));
+        }
+        let at = Self::step(&manifest, &state.at)?;
+        let next = Self::next_of(&manifest, at)?;
+        let split = &next.hands_on;
+        if !split.mixed.is_empty() {
+            return Err(FollowError::Mixed {
+                tag: next.tag.clone(),
+                files: split.mixed.clone(),
+            });
+        }
+        if split.is_reading() {
+            let mut report = self.advance(&manifest, state, at, force, no_check, false)?;
+            report.text.insert_str(
+                0,
+                &format!(
+                    "nothing in {} is yours to write, so it is followed as reading\n",
+                    next.tag
+                ),
+            );
+            return Ok(report);
+        }
+
+        let changes: Vec<Change> =
+            Change::between(&self.git.tree(&at.tag)?, &self.git.tree(&next.tag)?)
+                .into_iter()
+                .filter(|c| split.given.contains(&c.path))
+                .collect();
+        let worktree = Worktree::at(self.git.top()?);
+        let mine = Self::readers_changes(&worktree, &changes)?;
+        if !mine.is_empty() && !force {
+            return Err(FollowError::WouldOverwrite(mine));
+        }
+        let given: Vec<String> = changes.iter().map(|c| c.path.clone()).collect();
+        let mut text = if given.is_empty() {
+            String::new()
+        } else {
+            self.git.diff_between(&at.tag, &next.tag, false, &given)?
+        };
+        for c in &changes {
+            worktree.apply(c)?;
+        }
+        let mut state = State {
+            attempting: Some(next.id.clone()),
+            ..state
+        };
+        state.save(&self.git)?;
+        let _ = writeln!(
+            text,
+            "given:   {}",
+            if given.is_empty() {
+                "nothing".to_string()
+            } else {
+                given.join(", ")
+            }
+        );
+        let _ = writeln!(text, "yours:   {}", split.yours.join(", "));
+        if !no_check && self.judge(&manifest, next)? == Verdict::Upheld {
+            state.attempting = None;
+            state.save(&self.git)?;
+            let _ = writeln!(
+                text,
+                "trivial: {} already holds with only the given files laid down, so it has \
+                 nothing for you to prove; `bower-follow next` follows it as reading",
+                next.tag
+            );
+            return Ok(Report::ok(text));
+        }
+        text.push_str(&Self::describe(&manifest, &state)?);
+        let _ = writeln!(
+            text,
+            "write your part, then `bower-follow check`; `next` accepts your tree once it holds"
+        );
+        Ok(Report::ok(text))
+    }
+
+    /// Move to the next step on the line, writing the book's files.
+    fn advance(
+        &self,
+        manifest: &Manifest,
+        state: State,
+        at: &ManifestStep,
+        force: bool,
+        no_check: bool,
+        reveal: bool,
+    ) -> Result<Report, FollowError> {
+        let next = Self::next_of(manifest, at)?;
+        let hidden = Self::is_hidden(manifest, &next.id);
+        if hidden && !reveal {
+            return Err(FollowError::Hidden {
+                tag: next.tag.clone(),
+            });
+        }
+        let changes = Change::between(&self.git.tree(&at.tag)?, &self.git.tree(&next.tag)?);
+        let worktree = Worktree::at(self.git.top()?);
+        let mine = Self::readers_changes(&worktree, &changes)?;
         if !mine.is_empty() && !force {
             return Err(FollowError::WouldOverwrite(mine));
         }
 
-        let mut text = self.git.diff_between(&at.tag, &next.tag, true)?;
-        text.push_str(&self.git.diff_between(&at.tag, &next.tag, false)?);
+        let mut text = self.git.diff_between(&at.tag, &next.tag, true, &[])?;
+        text.push_str(&self.git.diff_between(&at.tag, &next.tag, false, &[])?);
         for c in &changes {
             worktree.apply(c)?;
         }
@@ -231,7 +380,7 @@ impl<G: Git, R: Runner> Follow<G, R> {
                 let _ = writeln!(text, "  {p}");
             }
         }
-        text.push_str(&Self::describe(&manifest, &state)?);
+        text.push_str(&Self::describe(manifest, &state)?);
         if no_check {
             return Ok(Report::ok(text));
         }
@@ -240,6 +389,97 @@ impl<G: Git, R: Runner> Follow<G, R> {
         Ok(Report {
             text,
             code: check.code,
+        })
+    }
+
+    /// A green attempt becomes the position, and the reader's files stay.
+    fn accept(
+        &self,
+        manifest: &Manifest,
+        state: State,
+        target: &ManifestStep,
+    ) -> Result<Report, FollowError> {
+        let state = State {
+            at: target.id.clone(),
+            attempting: None,
+            ..state
+        };
+        state.save(&self.git)?;
+        let mut text = format!(
+            "accepted: your tree upholds {} ({}), so you are now at it, with your own \
+             version of it; `bower-follow diff` shows how yours differs from the book's\n",
+            target.tag, target.expect
+        );
+        text.push_str(&Self::describe(manifest, &state)?);
+        Ok(Report::ok(text))
+    }
+
+    /// The step `check` judges, and why.
+    fn aim<'m>(
+        manifest: &'m Manifest,
+        state: &State,
+    ) -> Result<(&'m ManifestStep, Aim), FollowError> {
+        if let Some(a) = &state.attempting {
+            return Ok((Self::step(manifest, a)?, Aim::HandsOn));
+        }
+        let at = Self::step(manifest, &state.at)?;
+        match &at.exercise {
+            Some(x) => Ok((Self::step(manifest, &x.answer)?, Aim::Exercise)),
+            None => Ok((at, Aim::Position)),
+        }
+    }
+
+    /// The next step on `at`'s line, or why there is none.
+    fn next_of<'m>(
+        manifest: &'m Manifest,
+        at: &ManifestStep,
+    ) -> Result<&'m ManifestStep, FollowError> {
+        manifest
+            .next_after(&at.id)
+            .ok_or_else(|| FollowError::AtTheEnd {
+                tag: at.tag.clone(),
+                branch: match &at.line {
+                    Line::Main => None,
+                    Line::Branch(b) => Some(b.clone()),
+                },
+            })
+    }
+
+    /// Whether `id` answers an exercise the book keeps hidden (EPIC-13
+    /// `reveal="never"`).
+    fn is_hidden(manifest: &Manifest, id: &str) -> bool {
+        manifest.steps.iter().any(|s| {
+            s.exercise
+                .as_ref()
+                .is_some_and(|x| x.reveal == Reveal::Never && x.answer == id)
+        })
+    }
+
+    /// The paths in `changes` whose working copy the reader changed.
+    fn readers_changes(
+        worktree: &Worktree,
+        changes: &[Change],
+    ) -> Result<Vec<String>, FollowError> {
+        let mut mine = Vec::new();
+        for c in changes {
+            if worktree.changed_by_reader(c)? {
+                mine.push(c.path.clone());
+            }
+        }
+        Ok(mine)
+    }
+
+    /// The step's claim against the working tree, with the manifest's commands.
+    fn judge(&self, manifest: &Manifest, step: &ManifestStep) -> Result<Verdict, FollowError> {
+        let top = self.git.top()?;
+        let role = Self::role(manifest, &step.id);
+        let header = &manifest.header;
+        Verdict::judge(step.expect, role.as_ref(), |which| {
+            let command = match which {
+                Which::Check => &header.check,
+                Which::Verify => &header.verify,
+            };
+            self.runner.run(command, &top)
         })
     }
 
@@ -263,10 +503,14 @@ impl<G: Git, R: Runner> Follow<G, R> {
         Ok(self.git.diff(tag, true, &Self::NOT_DIFFED)?.is_empty())
     }
 
-    fn verdict_report(step: &ManifestStep, verdict: &Verdict, canonical: bool) -> Report {
+    fn verdict_report(step: &ManifestStep, aim: Aim, verdict: &Verdict, canonical: bool) -> Report {
         match verdict {
-            Verdict::Upheld => Report::ok(format!(
+            Verdict::Upheld if aim == Aim::Position => Report::ok(format!(
                 "ok: {} claims {}, and on your tree it holds\n",
+                step.tag, step.expect
+            )),
+            Verdict::Upheld => Report::ok(format!(
+                "ok: your tree upholds {} ({}); `bower-follow next` accepts it as yours\n",
                 step.tag, step.expect
             )),
             Verdict::Skipped => Report::ok(format!(
@@ -280,18 +524,17 @@ impl<G: Git, R: Runner> Follow<G, R> {
                     "not yet: {} claims {}, but {happened} (`{command}`)\n",
                     step.tag, step.expect
                 );
-                if canonical {
-                    let _ = writeln!(
-                        text,
+                let why = match (aim, canonical) {
+                    (Aim::Position, true) => {
                         "your tree is the book's own tree for this step, so your toolchain \
                          differs from the one the book was verified with"
-                    );
-                } else {
-                    let _ = writeln!(
-                        text,
+                    }
+                    (Aim::Position, false) => {
                         "`bower-follow diff` shows how your tree differs from the book's"
-                    );
-                }
+                    }
+                    _ => "that is the exercise: make it hold, then `bower-follow check` again",
+                };
+                let _ = writeln!(text, "{why}");
                 Report { text, code: 1 }
             }
         }
@@ -385,9 +628,10 @@ impl<G: Git, R: Runner> Follow<G, R> {
                 x.task, x.answer
             );
         }
-        let mode = match &state.attempting {
-            Some(a) => format!("hands-on, writing {a}"),
-            None => "reading".to_string(),
+        let mode = match (&state.attempting, &step.exercise) {
+            (Some(a), _) => format!("hands-on, writing {a}"),
+            (None, Some(x)) => format!("exercise, `check` judges {}", x.answer),
+            (None, None) => "reading".to_string(),
         };
         let _ = writeln!(out, "  mode      {mode}");
         Ok(out)
@@ -433,13 +677,27 @@ verify "cargo test"
 "#;
 
         fn bower_repo(dir: &Path) -> FakeGit {
+            Self::bower_repo_with(dir, Self::MANIFEST)
+        }
+
+        /// The repo with its manifest edited: `(from, to)` replacements.
+        fn bower_repo_edited(dir: &Path, edits: &[(&str, &str)]) -> FakeGit {
+            let mut text = Self::MANIFEST.to_string();
+            for (from, to) in edits {
+                assert!(text.contains(from), "{from}");
+                text = text.replacen(from, to, 1);
+            }
+            Self::bower_repo_with(dir, &text)
+        }
+
+        fn bower_repo_with(dir: &Path, manifest: &str) -> FakeGit {
             FakeGit::with_git_dir(dir)
                 .file(
                     "main",
                     "STEPS.md",
                     &format!("# Steps\n\n{}\n", Marker::line("hp")),
                 )
-                .file("main", MANIFEST_PATH, Self::MANIFEST)
+                .file("main", MANIFEST_PATH, manifest)
                 .file("step-001-init", "src/lib.rs", "v1")
                 .file("step-001-init", "old.txt", "old")
                 .file("step-002-fails", "src/lib.rs", "v2")
@@ -558,7 +816,7 @@ verify "cargo test"
         assert!(text.contains("expect    test_fail"));
         assert!(text.contains("src/ch02-tests.md (the book has no site)"));
         assert!(text.contains("exercise  Make it pass (the answer is step passes)"));
-        assert!(text.contains("mode      reading"));
+        assert!(text.contains("mode      exercise, `check` judges passes"));
 
         let tmp = tempfile::tempdir().unwrap();
         let f = Fx::started(tmp.path(), None);
@@ -677,12 +935,12 @@ verify "cargo test"
     #[test]
     fn follow__check_reads_a_strict_exercises_named_tests() {
         let tmp = tempfile::tempdir().unwrap();
-        let mut f = Fx::started(tmp.path(), Some("fails"));
-        // The exercise's verify fails, but prints no libtest lines: the plain
-        // matrix would uphold it, the named-tests verdict does not.
-        f.runner = FakeRunner::with(&[("cargo test", false)]);
+        let f = Fx::started(tmp.path(), Some("fails"));
+        // At the exercise, `check` judges the answer, a strict solution: its
+        // verify passes but names no test, so the named-tests verdict refuses.
         let r = f.check().unwrap();
         assert_eq!(r.code, 1, "{}", r.text);
+        assert!(r.text.contains("step-003-passes claims pass"), "{}", r.text);
         assert!(r.text.contains("no test results"), "{}", r.text);
     }
 
@@ -691,7 +949,7 @@ verify "cargo test"
         let tmp = tempfile::tempdir().unwrap();
         let f = Fx::started(tmp.path(), None);
         f.git.check_out("step-001-init");
-        let r = f.next(false, true).unwrap();
+        let r = f.next(false, true, false).unwrap();
         assert_eq!(r.code, 0);
         assert!(
             r.text.contains("step 2 of 3 · step-002-fails"),
@@ -706,7 +964,7 @@ verify "cargo test"
         assert_eq!(State::load(&f.git).unwrap().unwrap().at, "fails");
         assert!(f.runner.ran.borrow().is_empty(), "--no-check runs nothing");
 
-        f.next(false, false).unwrap();
+        f.next(false, false, false).unwrap();
         assert_eq!(
             std::fs::read_to_string(tmp.path().join("src/new.rs")).unwrap(),
             "new"
@@ -720,7 +978,7 @@ verify "cargo test"
         let f = Fx::started(tmp.path(), None);
         f.git.check_out("step-001-init");
         std::fs::write(tmp.path().join("src/lib.rs"), "mine").unwrap();
-        let err = f.next(false, true).unwrap_err();
+        let err = f.next(false, true, false).unwrap_err();
         assert!(
             matches!(&err, FollowError::WouldOverwrite(p) if p == &["src/lib.rs"]),
             "{err}"
@@ -742,7 +1000,7 @@ verify "cargo test"
         let f = Fx::started(tmp.path(), None);
         f.git.check_out("step-001-init");
         std::fs::write(tmp.path().join("src/lib.rs"), "mine").unwrap();
-        let r = f.next(true, true).unwrap();
+        let r = f.next(true, true, false).unwrap();
         assert!(
             r.text
                 .contains("overwrote your changes to:\n  src/lib.rs\n"),
@@ -759,11 +1017,209 @@ verify "cargo test"
     fn follow__next_at_the_last_step_says_so() {
         let tmp = tempfile::tempdir().unwrap();
         let f = Fx::started(tmp.path(), Some("passes"));
-        let err = f.next(false, true).unwrap_err();
+        let err = f.next(false, true, false).unwrap_err();
         assert!(
             err.to_string()
                 .contains("step-003-passes is the book's last step"),
             "{err}"
         );
+    }
+
+    #[test]
+    fn follow__check_on_an_exercise_judges_the_answer_not_the_exercise() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut f = Fx::started(tmp.path(), Some("fails"));
+        f.runner = FakeRunner::with(&[("cargo test", false)]);
+        let r = f.check().unwrap();
+        assert_eq!(
+            r.code, 1,
+            "the exercise's own test_fail holding is not an answer"
+        );
+        assert!(
+            r.text
+                .contains("step-003-passes claims pass, but its tests failed"),
+            "{}",
+            r.text
+        );
+        assert!(r.text.contains("that is the exercise"), "{}", r.text);
+        assert!(
+            f.here()
+                .unwrap()
+                .contains("exercise, `check` judges passes")
+        );
+    }
+
+    #[test]
+    fn follow__green_attempt_is_accepted_and_diff_shows_the_readers_version() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut git = Fx::bower_repo_edited(tmp.path(), &[(" test=t_greets", "")]);
+        git.diff = " src/lib.rs | 1 +\n".into(); // the reader has started
+        let f = Fx::follow(git);
+        f.start(None, None, Some("fails"), false).unwrap();
+        f.git.check_out("step-002-fails");
+        std::fs::write(tmp.path().join("src/lib.rs"), "mine").unwrap();
+        let r = f.next(false, false, false).unwrap();
+        assert_eq!(r.code, 0, "{}", r.text);
+        assert!(
+            r.text
+                .starts_with("accepted: your tree upholds step-003-passes"),
+            "{}",
+            r.text
+        );
+        assert_eq!(
+            std::fs::read_to_string(tmp.path().join("src/lib.rs")).unwrap(),
+            "mine"
+        );
+        assert_eq!(State::load(&f.git).unwrap().unwrap().at, "passes");
+        f.diff(false).unwrap();
+        assert!(
+            f.git
+                .calls
+                .borrow()
+                .iter()
+                .any(|c| c.starts_with("diff step-003-passes"))
+        );
+    }
+
+    #[test]
+    fn follow__red_attempt_needs_force_to_take_the_books_answer() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut git = Fx::bower_repo(tmp.path());
+        git.diff = " src/lib.rs | 1 +\n".into();
+        let mut f = Fx::follow(git);
+        f.start(None, None, Some("fails"), false).unwrap();
+        f.git.check_out("step-002-fails");
+        f.runner = FakeRunner::with(&[("cargo test", false)]);
+        let r = f.next(false, false, false).unwrap();
+        assert_eq!(r.code, 1);
+        assert!(
+            r.text.contains("`next --force` takes the book's"),
+            "{}",
+            r.text
+        );
+        assert_eq!(State::load(&f.git).unwrap().unwrap().at, "fails");
+        f.next(true, true, false).unwrap();
+        assert_eq!(State::load(&f.git).unwrap().unwrap().at, "passes");
+    }
+
+    #[test]
+    fn follow__an_untouched_exercise_is_read_past() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut f = Fx::started(tmp.path(), Some("fails"));
+        f.git.check_out("step-002-fails");
+        f.runner = FakeRunner::with(&[("cargo test", false)]);
+        f.next(false, false, false).unwrap();
+        assert_eq!(State::load(&f.git).unwrap().unwrap().at, "passes");
+        assert_eq!(
+            std::fs::read_to_string(tmp.path().join("src/lib.rs")).unwrap(),
+            "v3"
+        );
+    }
+
+    #[test]
+    fn follow__hidden_solution_needs_reveal() {
+        let tmp = tempfile::tempdir().unwrap();
+        let git = Fx::bower_repo_edited(tmp.path(), &[("reveal=fold", "reveal=never")]);
+        let f = Fx::follow(git);
+        f.start(None, None, Some("fails"), false).unwrap();
+        f.git.check_out("step-002-fails");
+        let err = f.next(false, true, false).unwrap_err();
+        assert!(
+            matches!(&err, FollowError::Hidden { tag } if tag == "step-003-passes"),
+            "{err}"
+        );
+        assert!(
+            !f.git
+                .calls
+                .borrow()
+                .iter()
+                .any(|c| c.starts_with("diff_between"))
+        );
+        f.next(false, true, true).unwrap();
+        assert_eq!(State::load(&f.git).unwrap().unwrap().at, "passes");
+    }
+
+    #[test]
+    fn follow__hands_on_writes_only_the_given_files_and_attempts_the_step() {
+        let tmp = tempfile::tempdir().unwrap();
+        let git = Fx::bower_repo_edited(
+            tmp.path(),
+            &[(
+                "yours=src/lib.rs msg=\"fix: passes\"",
+                "given=src/new.rs yours=src/lib.rs msg=\"fix: passes\"",
+            )],
+        );
+        let mut f = Fx::follow(git);
+        f.start(None, None, Some("fails"), false).unwrap();
+        f.git.check_out("step-002-fails");
+        f.runner = FakeRunner::with(&[("cargo test", false)]);
+        let r = f.next_hands_on(false, false).unwrap();
+        assert!(r.text.contains("given:   src/new.rs"), "{}", r.text);
+        assert!(r.text.contains("yours:   src/lib.rs"), "{}", r.text);
+        assert_eq!(
+            std::fs::read_to_string(tmp.path().join("src/new.rs")).unwrap(),
+            "new"
+        );
+        assert_eq!(
+            std::fs::read_to_string(tmp.path().join("src/lib.rs")).unwrap(),
+            "v2"
+        );
+        let state = State::load(&f.git).unwrap().unwrap();
+        assert_eq!(state.attempting.as_deref(), Some("passes"));
+        assert!(f.here().unwrap().contains("hands-on, writing passes"));
+        assert!(matches!(
+            f.next_hands_on(false, false).unwrap_err(),
+            FollowError::AlreadyAttempting(_)
+        ));
+    }
+
+    #[test]
+    fn follow__hands_on_reports_a_trivial_step() {
+        let tmp = tempfile::tempdir().unwrap();
+        let f = Fx::follow(Fx::bower_repo_edited(tmp.path(), &[(" test=t_greets", "")]));
+        f.start(None, None, Some("fails"), false).unwrap();
+        f.git.check_out("step-002-fails");
+        let r = f.next_hands_on(false, false).unwrap();
+        assert!(
+            r.text.contains("trivial: step-003-passes already holds"),
+            "{}",
+            r.text
+        );
+        let state = State::load(&f.git).unwrap().unwrap();
+        assert_eq!((state.at.as_str(), state.attempting), ("fails", None));
+    }
+
+    #[test]
+    fn follow__hands_on_on_a_mixed_step_is_refused_by_name() {
+        let tmp = tempfile::tempdir().unwrap();
+        let git = Fx::bower_repo_edited(
+            tmp.path(),
+            &[("yours=src/lib.rs msg=\"fix", "mixed=src/lib.rs msg=\"fix")],
+        );
+        let f = Fx::follow(git);
+        f.start(None, None, Some("fails"), false).unwrap();
+        let err = f.next_hands_on(false, false).unwrap_err();
+        assert!(
+            matches!(&err, FollowError::Mixed { files, .. } if files == &["src/lib.rs"]),
+            "{err}"
+        );
+        assert!(
+            err.to_string()
+                .contains("step-003-passes cannot be followed hands-on")
+        );
+    }
+
+    #[test]
+    fn follow__hands_on_onto_a_reading_step_follows_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let f = Fx::started(tmp.path(), None);
+        f.git.check_out("step-001-init");
+        let r = f.next_hands_on(false, true).unwrap();
+        assert!(
+            r.text.starts_with("nothing in step-002-fails is yours"),
+            "{}",
+            r.text
+        );
+        assert_eq!(State::load(&f.git).unwrap().unwrap().at, "fails");
     }
 }
