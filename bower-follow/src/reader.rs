@@ -610,7 +610,6 @@ impl<G: Git, R: Runner> Follow<G, R> {
         Self::describe(&manifest, &state)
     }
 
-    /// The manifest and the saved position, checked against each other.
     /// The manifest and the saved position, checked against each other. A
     /// missing state file is recovered when `HEAD`'s tree is some step's
     /// (Decision 9), and a stale clone is noted, never fetched (Decision 12).

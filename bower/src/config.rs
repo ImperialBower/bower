@@ -330,10 +330,11 @@ impl BookConfig {
                             show_region_markers: r
                                 .show_region_markers
                                 .unwrap_or(r.keep_region_markers),
-                            given: RepoConfig::hands_on_spec(r.follow.map_or_else(
-                                || DEFAULT_GIVEN.iter().map(ToString::to_string).collect(),
-                                |f| f.given,
-                            )),
+                            given: RepoConfig::hands_on_spec(
+                                r.follow.and_then(|f| f.given).unwrap_or_else(|| {
+                                    DEFAULT_GIVEN.iter().map(ToString::to_string).collect()
+                                }),
+                            ),
                             links: LinkTemplates {
                                 blob: r.links.blob,
                                 tree: r.links.tree,
@@ -456,8 +457,9 @@ struct WireRepo {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WireFollow {
-    #[serde(default)]
-    given: Vec<String>,
+    /// `None` when the table has no `given` line, so the default applies;
+    /// `given = []` is an explicit "hand the reader nothing".
+    given: Option<Vec<String>>,
 }
 
 #[derive(Default, Deserialize)]
@@ -560,6 +562,23 @@ mod config_tests {
 
         let typo = format!("{MINIMAL}[repos.r.follow]\ngiven = []\nyours = []\n");
         assert!(BookConfig::parse(&typo).is_err(), "deny_unknown_fields");
+    }
+
+    #[test]
+    fn config__follow_table_without_given_keeps_the_default() {
+        let bare = format!("{MINIMAL}[repos.r]\n[repos.r.follow]\n");
+        let cfg = BookConfig::parse(&bare).unwrap();
+        let given = &cfg.repos.get("r").unwrap().given;
+        assert_eq!(
+            given.files,
+            ["Cargo.toml", "Cargo.lock", "tests/", "benches/"]
+        );
+        assert_eq!(given.regions, ["tests"]);
+
+        let none = format!("{MINIMAL}[repos.r]\n[repos.r.follow]\ngiven = []\n");
+        let cfg = BookConfig::parse(&none).unwrap();
+        let given = &cfg.repos.get("r").unwrap().given;
+        assert!(given.files.is_empty() && given.regions.is_empty());
     }
 
     #[test]

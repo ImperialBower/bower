@@ -134,6 +134,12 @@ A step is named by its id (test-that-fails), its tag, or its number (11).";
                 other => return Err(Self::unexpected("next", other)),
             }
         }
+        if hands_on && reveal {
+            return Err(FollowError::Usage(
+                "`--hands-on` writes only the given files, so `--reveal` has nothing to show"
+                    .to_string(),
+            ));
+        }
         Ok(Verb::Next {
             force,
             no_check,
@@ -252,14 +258,18 @@ mod tests {
             }
         );
         assert_eq!(
-            Fx::parse("next --hands-on --reveal").unwrap(),
+            Fx::parse("next --hands-on --force").unwrap(),
             Verb::Next {
-                force: false,
+                force: true,
                 no_check: false,
-                reveal: true,
+                reveal: false,
                 hands_on: true,
             }
         );
+        assert!(matches!(
+            Fx::parse("next --hands-on --reveal"),
+            Err(FollowError::Usage(_))
+        ));
         assert_eq!(Fx::parse("check").unwrap(), Verb::Check { at: None });
         assert_eq!(
             Fx::parse("check --at 11").unwrap(),

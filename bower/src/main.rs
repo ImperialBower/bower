@@ -329,8 +329,6 @@ struct Scratch {
 }
 
 impl Cli {
-    /// Load the book and resolve it through the kernel, reporting either failure in
-    /// the same shape.
     /// `bower follow …`: hand over to `bower-follow`. `BOWER_FOLLOW` names the
     /// binary; else the one beside this `bower`; else the one on `PATH`. On
     /// Unix the process is replaced, so exit codes (0/1/2) pass through.
@@ -367,6 +365,8 @@ impl Cli {
         ExitCode::from(2)
     }
 
+    /// Load the book and resolve it through the kernel, reporting either failure in
+    /// the same shape.
     fn resolve(book_root: &Path, cfg: &BookConfig) -> Option<BookPlan> {
         let book = match BookLoader::new(book_root).load() {
             Ok(b) => b,
