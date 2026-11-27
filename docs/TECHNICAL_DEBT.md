@@ -49,6 +49,11 @@
 > limits from its corrigenda. Older items were not re-read and the deep
 > review was not re-run.
 >
+> 27 November 2026, later, at `e08a62f` (EPIC-14 merged as PR #30): its
+> pre-merge `/code-review` found nine items, all fixed before the merge, so
+> none is recorded here. One of them narrowed the recovery item below. Still
+> no code markers.
+>
 > There are **no `TODO`, `FIXME`, `HACK`, or `XXX` markers anywhere in this
 > codebase**, so nothing here came from a code comment. (The one `TODO` in the
 > repo is book prose — `books/rust4failures/src/prelude/ch00e-the_plan.md:46` —

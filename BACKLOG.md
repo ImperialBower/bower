@@ -160,14 +160,17 @@
 > code, no open issues or PRs; newest tag is still `v0.1.2`. After the merge,
 > the reader track's next is EPIC-15; the media track's EPIC-26 is unblocked.
 
-## In flight
+> 27 November 2026, later, at `e08a62f`: **EPIC-14 merged as PR #30** —
+> moved to § Recently completed; its doc header still says *Built*. Before
+> the merge, a `/code-review` found one defect and eight nits; all nine were
+> fixed test first (`ee75bd9`, `6d1af1d`). The defect: an empty
+> `[repos.X.follow]` table dropped the default given set. CI then failed on
+> a test that commits without a git identity (`0cdea5a`). 1092 tests pass.
+> Still no `TODO`/`FIXME` in code, no open issues or PRs; newest tag is
+> still `v0.1.2` (workspace 0.2.2). Both tracks are now open: EPIC-15 (the
+> scrubber) on the reader track, EPIC-26 (section media) on the media track.
 
-- **[EPIC-14 — `bower follow`](docs/EPIC-14_Follow.md)** on
-  `feat/epic-14-follow`. Built 26 November 2026, all five phases: the
-  `.bower/steps` manifest (`format 1`, seam S4), `Verdict` in the kernel, the
-  `bower-follow` crate (`start`, `where`, `diff`, `next`, `next --hands-on`,
-  `check`, `check --at`), `bower verify --hands-on`, and `bower follow`.
-  Left: commit Phase 4, open the PR, merge. Then flip the Status to Shipped.
+## In flight
 
 - **Migration — *Rust for Failures*** (spec § 11 Phase 5). The book lives in
   `books/rust4failures/`, beside the sample, and publishes both its code and
@@ -238,7 +241,7 @@ Aligned 11 November 2026. There are two tracks, and they meet at editions.
 | 2 | ~~**12**, back matter~~ | — | **Merged 17 November 2026** as PR #24 (`b6d9c2b`). `FileBiography` is ready for EPIC-15; the PDF has step labels, so print links work. |
 | 3 | ~~**13**, exercises~~ | — | **Merged 17 November 2026** as PR #25 (`c6d6e78`). Unblocks 14; its `reveal="never"` binds 15. |
 | 4 | **26**, section media | — | Independent of the reader track; can run beside 2–3. Takes `digest` into the kernel (S1). |
-| 5 | **14**, `bower follow` — built | 13 | Set the `.bower/steps` `format 1` convention; 26 did not get there first (S4). |
+| 5 | ~~**14**, `bower follow`~~ | 13 | **Merged 27 November 2026** as PR #30 (`e08a62f`). Set the `.bower/steps` `format 1` convention, so EPIC-26's media sheet cites a shipped format (S4). |
 | 6 | **27**, media hosting | 26 | Content-addressed keys are what let an edition pin its recordings. |
 | 7 | **16**, editions | 26, 27 | Pins text and media together. Decides S2. |
 | 8 | **15**, the scrubber | 12, 13 | Reuses 12's fold; respects `reveal="never"`. |
@@ -249,7 +252,7 @@ Seams. Each one is the same thing planned twice, or a rule one EPIC breaks for a
 - **S1 — `digest` moves into the kernel twice.** EPIC-16 (Status row "`digest` moved in") and EPIC-26 (Kernel row) both promote `publish.rs`'s FNV-1a `digest`. The first one to ship moves it; the other reuses it. EPIC-26's section digest is also what EPIC-16's errata ask ("what changed since X"), so errata could be reported per section.
 - **S2 — A frozen epub links to a living page.** EPIC-26's epub and PDF "listen" line links to the hosted HTML page. EPIC-16's `TagScope` makes the epub and PDF frozen and the HTML living, so an edition's epub would play whatever was recorded *later*. EPIC-16 has to scope the listen link too, either to an edition URL or to EPIC-27's never-overwritten key.
 - **S3 — Page scripts have two conventions.** EPIC-15 still says it writes "the project's first JavaScript" and plans `bower/assets/scrubber.js`. Since then `repl.js` has shipped as `bower/src/repl.js` + `include_str!` (`bower/src/repl.rs:31`), and EPIC-26's `media.js` copies that. EPIC-15 should copy it too.
-- **S4 — One line format, four files.** These four are all small line-oriented text files: `.bower/steps` (EPIC-14), the media sheet (EPIC-26, which cites 14's `format 1` header), `EditionManifest` (EPIC-16) and `media.lock` (EPIC-27). The first to ship sets the shared header/parse convention. In this order that is EPIC-26, citing an unbuilt EPIC-14.
+- **S4 — One line format, four files.** *Resolved by EPIC-14: `.bower/steps` shipped first and set the `format 1` header and parse convention (`bower_core::follow::Manifest`).* The other three follow it: the media sheet (EPIC-26), `EditionManifest` (EPIC-16) and `media.lock` (EPIC-27).
 - **S5 — Generated blocks.** *Resolved by EPIC-28 Part A: the seam is
   `Renders::push_generated` (EPIC-28 corrigendum 2).* These go through the same seam, `render::chapter` (`bower/src/render.rs:24`, reached by the preprocessor): `home=` (EPIC-28), `index=` (EPIC-12), EPIC-16's errata chapter and EPIC-26's proposed media index (a fourth EPIC-12 index). EPIC-12 assumes it builds that seam. With 28A first, it reuses it instead.
 
@@ -472,6 +475,16 @@ repository. See `bower-spec.md` § 12.
 
 ## Recently completed
 
+- **[EPIC-14 — `bower follow`](docs/EPIC-14_Follow.md)** (built 26
+  November 2026, merged as PR #30, `e08a62f`) — a reader's CLI for a
+  generated repo. Every repo's final tree carries `.bower/steps`, and the
+  verification matrix moved into `bower-core` (`Verdict`), so `bower verify`
+  and the reader judge alike. `bower-follow` (`start`, `where`, `diff`,
+  `next`, `next --hands-on`, `check`, `check --at`) depends on `bower-core`
+  alone and has no network code; `bower follow` hands over to it.
+  `bower verify --hands-on` reports which steps are real exercises (on the
+  sample book: 7 exercises, 20 trivial, 5 reading). Seven open questions
+  stay open; five decided limits are in the debt doc.
 - **[EPIC-13 — strict exercises](docs/EPIC-13_Exercises.md)** (built 17
   November 2026, merged as PR #25, `c6d6e78`) — `tests=` names the tests a `test_fail`
   exercise hands the reader. Verify upholds the step only if exactly those
@@ -610,12 +623,12 @@ repository. See `bower-spec.md` § 12.
 
 | Signal | State |
 |---|---|
-| Tests | 1087 passing, 0 failing, 18 ignored (`cargo test --workspace`, 27 November 2026, EPIC-14 working tree) |
-| Slow lanes | 18 `#[ignore]`d; `make slow` last recorded green 16 November 2026 — not re-run in this refresh |
+| Tests | 1092 passing, 0 failing, 18 ignored (`cargo test --workspace`, 27 November 2026, also with no global git identity) |
+| Slow lanes | 18 `#[ignore]`d; `make slow` green 27 November 2026, before the review fixes |
 | Clippy | 0 warnings, pedantic, `--all-features` |
 | Kernel purity | `cargo tree -p bower-core -e normal` prints one line |
 | Code markers | none in code. One prose `TODO` in *Rust for Failures* (`prelude/ch00e-the_plan.md:46`) |
-| Stale EPIC headers | EPIC-13 still says *uncommitted* (and its Actions say "Commit and open the PR"); it merged as PR #25 (`c6d6e78`). EPIC-11, 19, 22 and 25 corrected 11 November 2026 |
+| Stale EPIC headers | EPIC-13 still says *uncommitted* (and its Actions say "Commit and open the PR"); it merged as PR #25 (`c6d6e78`). EPIC-14 says *Built* and its Actions say "Merge"; it merged as PR #30 (`e08a62f`). EPIC-11, 19, 22 and 25 corrected 11 November 2026 |
 | Free functions | none outside `fn main`, tests and eight `#[deprecated]` wrappers (16 November 2026) |
 | Open GitHub issues | none |
 | `make ayce` | green: clean, fmt, build, test, lint, security-scan, docs |
