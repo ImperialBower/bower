@@ -456,6 +456,19 @@ bower verify [--repo R] [--step S | --from S] [--jobs N]
 bower push   [--repo R]        # force-push-with-lease + tags
 bower status                   # book ⇄ lock ⇄ local repo drift report
 bower publish [--target T]     # render outputs: html | epub | pdf (§ 13)
+bower verify --hands-on        # which steps are real exercises for a hands-on reader
+bower follow <args>            # execs bower-follow; needs no bower.toml
+```
+
+The reader's CLI is its own binary, built from `bower-core` alone, and reads
+only what the generated repository carries (`.bower/steps`, EPIC-14):
+
+```
+bower-follow start [<url> [<dir>]] [--from S] [--restart]  # branch `follow` at S
+bower-follow where                       # step, chapter, book URL, exercise
+bower-follow diff  [--stat]              # your tree vs the step's tag
+bower-follow next  [--force] [--no-check] [--reveal] [--hands-on]
+bower-follow check [--at S]              # the book's verifier on your tree: 0 / 1 / 2
 ```
 
 ---

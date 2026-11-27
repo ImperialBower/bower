@@ -209,11 +209,7 @@ impl Fx {
         }
         let name = Replayer::book_name(&Self::book_root(), &p.repo.0);
         let scaffold = Replayer::scaffolding(cfg, &Self::book_root(), &p.repo.0).unwrap();
-        Materialize::write_files(
-            &dir,
-            &Replayer::final_blobs(p, &name, cfg.site.as_deref(), &scaffold),
-        )
-        .unwrap();
+        Materialize::write_files(&dir, &Replayer::final_blobs(p, &name, cfg, &scaffold)).unwrap();
         dir
     }
 

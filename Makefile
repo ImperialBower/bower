@@ -1,4 +1,4 @@
-.PHONY: open bowery-fetch bowery-check bowery-browser bowery-e2e hello-browser hello-e2e default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity minimal plan slow book epub pdf figures figures-check serve-hello ship-hello ship-hello-execute branch-report-hello failures-book failures-epub failures-pdf serve-failures failures-plan failures-record failures ship-failures ship-failures-execute branch-report-failures hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute branch-report-hell
+.PHONY: open bowery-fetch bowery-check bowery-browser bowery-e2e hello-browser hello-e2e default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity follow-light minimal plan slow book epub pdf figures figures-check serve-hello ship-hello ship-hello-execute branch-report-hello failures-book failures-epub failures-pdf serve-failures failures-plan failures-record failures ship-failures ship-failures-execute branch-report-failures hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute branch-report-hell
 default: help
 
 help:  ## self-documenting: every target has a '## comment' printed here
@@ -31,6 +31,7 @@ test: ## run all tests
 lint: ## static analysis at the pedantic end
 	cargo clippy --workspace --all-targets --all-features -- -D warnings
 	@$(MAKE) --no-print-directory purity
+	@$(MAKE) --no-print-directory follow-light
 
 security-scan: ## dependency vulnerability scan
 	./bin/security-scan
@@ -60,18 +61,29 @@ purity: ## assert bower-core still has zero dependencies
 	fi; \
 	echo "purity: bower-core has no dependencies"
 
+follow-light: ## assert bower-follow depends on bower-core and nothing else
+	@deps=$$(cargo tree -p bower-follow -e normal --prefix none | sed 's/ v.*//' | sort -u | tr '\n' ' '); \
+	if [ "$$deps" != "bower-core bower-follow " ]; then \
+		echo "bower-follow is no longer light: it depends on more than bower-core"; \
+		cargo tree -p bower-follow -e normal; \
+		exit 1; \
+	fi; \
+	echo "follow-light: bower-follow depends on bower-core alone"
+
 minimal: ## assert the CLI builds without the preprocessor feature
 	cargo build -p bower --no-default-features
 
 plan: ## regenerate the sample book's lock, so an edited chapter never leaves a stale anchor behind
 	cargo run -q -p bower -- --book books/hello-playbook plan
 
-slow: ## the #[ignore]d lanes: the 25-step verify sweep and a real mdbook build
+slow: ## the #[ignore]d lanes: the verify sweep, a real mdbook build, and the hands-on and follow loops
 	cargo test -p bower --test verification -- --ignored
 	cargo build -p bower --all-features
 	PATH="$(CURDIR)/target/debug:$$PATH" cargo test -p bower --test preprocessor -- --ignored
 	PATH="$(CURDIR)/target/debug:$$PATH" cargo test -p bower --test publish -- --ignored
 	cargo test -p bower --lib -- --ignored
+	cargo test -p bower --test hands_on -- --ignored
+	cargo test -p bower-follow --test follow -- --ignored
 
 # The book's GitHub repo, read from the `github =` key of its bower.toml, so
 # each ship-*-execute target ends with a link to what it just pushed.

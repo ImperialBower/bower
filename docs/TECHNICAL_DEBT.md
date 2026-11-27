@@ -44,6 +44,11 @@
 > new since § From the Aikido scan, 21 November 2026; older items were not
 > re-read and the deep review was not re-run.
 >
+> Re-checked 27 November 2026 at `20b44de` plus EPIC-14 Phase 4 in the
+> working tree: still no code markers. Added § From EPIC-14, five decided
+> limits from its corrigenda. Older items were not re-read and the deep
+> review was not re-run.
+>
 > There are **no `TODO`, `FIXME`, `HACK`, or `XXX` markers anywhere in this
 > codebase**, so nothing here came from a code comment. (The one `TODO` in the
 > repo is book prose — `books/rust4failures/src/prelude/ch00e-the_plan.md:46` —
@@ -465,6 +470,32 @@ not followed. Looking at the same code turned up this item.
   fails if the path exists), and remove it on every exit path, not only on
   success. Today an early `?` leaves the staging copy behind.
 
+### From EPIC-14 (`bower follow`), 26 November 2026
+
+Decided limits, from the EPIC's corrigenda (Phase 2 items 2 and 4, Phase 3
+item 1, Phase 4 items 2–3) and open question 1
+([`EPIC-14_Follow.md`](EPIC-14_Follow.md) § Corrigenda).
+
+- [ ] **A *mixed* step is refused by `next --hands-on`.** A step that writes
+  a given region and a held-back region of one file cannot be split from two
+  tags. Lifting it needs the kernel to ship a hands-on tree per step (a ref
+  namespace or blobs in the manifest) — open question 1. Until then it is an
+  authoring rule.
+- [ ] **`bower-follow check` has no timeout.** `ProcessRunner` leaves
+  interruption to the reader, unlike `bower verify`'s per-command
+  `timeout`. In a fork's CI (`check --at`) a hung step runs until the job's
+  own limit.
+- [ ] **`ProcessRunner` splits commands on whitespace** and starts them
+  without a shell, the rule `bower verify` already has, so a `check`/`verify`
+  command with a quoted argument cannot be written for either.
+- [ ] **Recovery without the state file finds where the reader *started*.**
+  `next` never commits, so `HEAD` stays at the start step; a reader who
+  loses `.git/bower-follow` is placed back there, not where they were.
+  Narrowed 27 November 2026: on a dirty tree the note no longer claims that
+  is where they are; it points at `diff` and `start --restart --from`.
+- [ ] **Staleness is checked on main-line steps only.** A rebuilt book whose
+  branch tags moved is not reported stale to a reader on that branch.
+
 ## 🤖 Automated review findings
 
 <!-- Promote good ones up to "Tracked debt", delete the rest. -->
@@ -572,7 +603,9 @@ was not shown to occur.
   `ERROR`; a link to `/` reads the machine into memory; a FIFO hangs. Only
   the toolchain files are needed. Suggested: `entry.file_type()`, never
   follow; read only the pin files. *Confirmed.*
-- [ ] 🤖 **The site push stages in a predictable directory and leaks it.**
+- [x] 🤖 ~~**The site push stages in a predictable directory and leaks it.**~~
+  Closed 25 November 2026 by PR #28 (`4d4fe3a`, `ForgeCli::stage_site`): the
+  same defect as § From the Aikido scan's staging item. Was:
   `temp_dir()/bower-site-<pid>` (`bower/src/forge.rs:842`): on a shared
   `/tmp`, a pre-created `.git/config` or hook runs under `git commit`.
   Every early return before 893 skips the cleanup. `fresh_work_dir`

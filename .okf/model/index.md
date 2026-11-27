@@ -27,6 +27,7 @@ no renderers.
 * [Back matter](back-matter.md) - `index=` places a generated failure, step, or file index; the rows are a pure fold over the plan.
 * [Play cell](play-cell.md) - a live Python cell bound to a step, for the notebook target.
 * [Branch](branch.md) - a line of history the fold keeps a tree for, forked from main and merged back with a real two-parent commit.
+* [The step manifest](manifest.md) - `.bower/steps`: per step its tag, claim, line, URL, exercise, and the given/yours/mixed split a hands-on reader meets.
 * [Pull request](pull-request.md) - a plan value first, a forge artifact second: a branch's declared PR, deterministic in the repo whether or not a forge is involved.
 
 # When it goes wrong

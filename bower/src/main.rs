@@ -30,7 +30,9 @@ use bower::push::{PushPlan, ReleasePush, SitePush};
 use bower::replay::Replayer;
 use bower::status::{LockDrift, RepoDrift, SiteDrift, StatusReport};
 use bower::tables::Tables;
-use bower::verify::{OutputResult, OutputVerdict, Verdict, Verifier, VerifyReport};
+use bower::verify::{
+    HandsOnKind, HandsOnReport, OutputResult, OutputVerdict, Verdict, Verifier, VerifyReport,
+};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -49,6 +51,15 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
+    /// Run `bower-follow`, the reader's CLI, with these arguments. Needs no
+    /// `bower.toml`: it works inside a generated repository (EPIC-14).
+    #[command(disable_help_flag = true)]
+    Follow {
+        /// Passed to `bower-follow` unchanged: `start`, `where`, `diff`,
+        /// `next`, `check`, `help`.
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Resolve the book into a plan, print it, and write `bower.lock`.
     Plan {
         /// Limit the run to one target repository.
@@ -140,6 +151,13 @@ enum Command {
         /// four.
         #[arg(long, value_parser = clap::value_parser!(u16).range(1..))]
         jobs: Option<u16>,
+
+        /// Judge each step as a hands-on reader meets it: its parent's tree
+        /// with only the given files laid down (`[repos.X.follow] given`).
+        /// Reports which steps are real exercises, which are trivial, mixed
+        /// or reading. Reports only; never fails on a trivial step.
+        #[arg(long, conflicts_with = "record")]
+        hands_on: bool,
     },
     /// Replay the plan into a local git repository, one commit per step.
     Build {
@@ -184,6 +202,12 @@ enum Command {
 fn main() -> ExitCode {
     let cli = Cli::parse();
 
+    // Before the config: a reader runs this in a generated repo, where there
+    // is no `bower.toml` to load (EPIC-14 4c).
+    if let Command::Follow { args } = &cli.command {
+        return Cli::run_follow(args);
+    }
+
     let cfg = match BookConfig::load(&cli.book) {
         Ok(cfg) => cfg,
         Err(e) => {
@@ -193,6 +217,7 @@ fn main() -> ExitCode {
     };
 
     match cli.command {
+        Command::Follow { args } => Cli::run_follow(&args),
         Command::Plan { repo } => Cli::run_plan(&cli.book, &cfg, repo.as_deref()),
         Command::Build { repo, out } => Cli::run_build(&cli.book, &cfg, repo.as_deref(), &out),
         Command::Status { repo, out, site } => {
@@ -218,11 +243,22 @@ fn main() -> ExitCode {
             work,
             record,
             jobs,
+            hands_on,
         } => {
             let scratch = Scratch {
                 work: work.unwrap_or_else(|| bower::verify::Verifier::default_work_dir(&cli.book)),
                 jobs: jobs.map_or_else(bower::verify::Verifier::default_jobs, usize::from),
             };
+            if hands_on {
+                return Cli::run_verify_hands_on(
+                    &cli.book,
+                    &cfg,
+                    repo.as_deref(),
+                    step.as_deref(),
+                    from.as_deref(),
+                    &scratch,
+                );
+            }
             Cli::run_verify(
                 &cli.book,
                 &cfg,
@@ -293,6 +329,42 @@ struct Scratch {
 }
 
 impl Cli {
+    /// `bower follow …`: hand over to `bower-follow`. `BOWER_FOLLOW` names the
+    /// binary; else the one beside this `bower`; else the one on `PATH`. On
+    /// Unix the process is replaced, so exit codes (0/1/2) pass through.
+    fn run_follow(args: &[String]) -> ExitCode {
+        let name = format!("bower-follow{}", std::env::consts::EXE_SUFFIX);
+        let program = std::env::var_os("BOWER_FOLLOW")
+            .map(PathBuf::from)
+            .or_else(|| {
+                let beside = std::env::current_exe().ok()?.parent()?.join(&name);
+                beside.is_file().then_some(beside)
+            })
+            .unwrap_or_else(|| PathBuf::from(&name));
+        let mut cmd = std::process::Command::new(&program);
+        cmd.args(args);
+        #[cfg(unix)]
+        let err = std::os::unix::process::CommandExt::exec(&mut cmd);
+        #[cfg(not(unix))]
+        let err = match cmd.status() {
+            Ok(status) => {
+                return ExitCode::from(
+                    status
+                        .code()
+                        .and_then(|c| u8::try_from(c).ok())
+                        .unwrap_or(2),
+                );
+            }
+            Err(e) => e,
+        };
+        eprintln!(
+            "bower: cannot run {} ({err}); install it with \
+             `cargo install --git https://github.com/ImperialBower/bower bower-follow`",
+            program.display()
+        );
+        ExitCode::from(2)
+    }
+
     /// Load the book and resolve it through the kernel, reporting either failure in
     /// the same shape.
     fn resolve(book_root: &Path, cfg: &BookConfig) -> Option<BookPlan> {
@@ -621,6 +693,83 @@ impl Cli {
         ExitCode::FAILURE
     }
 
+    /// `bower verify --hands-on`: every step's hands-on tree against its claim,
+    /// sorted into exercise / trivial / mixed / reading (EPIC-14 3d). Exits 0
+    /// whatever it finds (open question 2); only a verifier fault fails.
+    fn run_verify_hands_on(
+        book_root: &Path,
+        cfg: &BookConfig,
+        only_repo: Option<&str>,
+        step: Option<&str>,
+        from: Option<&str>,
+        scratch: &Scratch,
+    ) -> ExitCode {
+        let Some(resolved) = Self::resolve(book_root, cfg) else {
+            return ExitCode::FAILURE;
+        };
+        let named_step = step.or(from);
+        let mut ran_any = false;
+        for repo in resolved
+            .repos
+            .iter()
+            .filter(|r| only_repo.is_none_or(|want| want == r.repo.0))
+        {
+            if let Some(id) = named_step
+                && !repo.steps.iter().any(|s| s.id.0 == id)
+            {
+                continue;
+            }
+            ran_any = true;
+            let verifier = Verifier {
+                config: cfg,
+                book_root,
+                work_dir: &scratch.work,
+                jobs: scratch.jobs,
+            };
+            match verifier.run_hands_on(repo, step, from) {
+                Ok(report) => Self::print_hands_on(&report),
+                Err(e) => {
+                    eprintln!("bower: {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
+        if !ran_any {
+            match named_step {
+                Some(id) => eprintln!("bower: no step named `{id}` in any repo"),
+                None => eprintln!("bower: no repo matched"),
+            }
+            return ExitCode::FAILURE;
+        }
+        ExitCode::SUCCESS
+    }
+
+    fn print_hands_on(report: &HandsOnReport) {
+        println!("{} — {} step(s), hands-on", report.repo, report.steps.len());
+        let mut counts = [0_usize; 5];
+        for s in &report.steps {
+            let (i, word, note) = match &s.kind {
+                HandsOnKind::Exercise => (0, "exercise", format!("yours: {}", s.yours.join(", "))),
+                HandsOnKind::Trivial => (
+                    1,
+                    "trivial ",
+                    "the claim holds before you write anything".to_string(),
+                ),
+                HandsOnKind::Mixed(files) => {
+                    (2, "mixed   ", format!("refused: {}", files.join(", ")))
+                }
+                HandsOnKind::Reading => (3, "reading ", String::new()),
+                HandsOnKind::Unjudged => (4, "unjudged", "expect=none".to_string()),
+            };
+            counts[i] += 1;
+            println!("  {word} {:03} {:<28} {note}", s.seq, s.id.0);
+        }
+        println!(
+            "\n{} exercise(s), {} trivial, {} mixed, {} reading, {} unjudged",
+            counts[0], counts[1], counts[2], counts[3], counts[4]
+        );
+    }
+
     /// One row per step, and under it one row per output block.
     fn print_rows(report: &VerifyReport) {
         println!("{} — {} step(s)", report.repo, report.verdicts.len());
@@ -882,7 +1031,7 @@ impl Cli {
                     return ExitCode::FAILURE;
                 }
             };
-            let expected = Replayer::final_blobs(repo, &name, cfg.site.as_deref(), &scaffold);
+            let expected = Replayer::final_blobs(repo, &name, cfg, &scaffold);
 
             let repo_state = match StatusReport::repo_drift(&dir, repo, &expected) {
                 Ok(r) => r,

@@ -4,6 +4,76 @@
 
 ### Added
 
+- `.bower/steps` (EPIC-14 Phase 0): every generated repo's final tree carries
+  a machine-readable twin of `STEPS.md` — the repo's `check` and `verify`
+  commands, its hands-on patterns, and per step its tag, `expect`, line,
+  chapter, book URL, which files a hands-on reader is given or writes, and
+  its exercise. The final commit's SHA changes once; no earlier SHA moves.
+  `bower status` reports a stale manifest like a stale `STEPS.md`.
+- `[repos.X.follow] given = ["tests/", "region:tests", …]` in `bower.toml`:
+  what a hands-on reader is handed. Defaults to `Cargo.toml`, `Cargo.lock`,
+  `tests/`, `benches/` and the region `tests`.
+- `bower-core`: `PlannedStep::touches` (each block's file and whether it
+  wrote the whole file, a region, or its end); the `follow` module
+  (`Manifest`, `RepoHeader`, `HandsOn`, `HandsOnSpec`); the `verdict` module
+  (below). `Touch` and `TouchKind` join the prelude.
+- `bower-follow` (EPIC-14 Phase 1), a new crate and binary for readers of a
+  generated repo. `start [<url> [<dir>]] [--from <step>] [--restart]` clones
+  if given a URL, refuses a repo `bower` did not write, a dirty tree, or an
+  existing `follow` branch, then branches `follow` at the step (default: the
+  first). `where` prints the step, its chapter and book URL, its exercise,
+  and the mode. `diff [--stat]` compares the working tree with the step's
+  tag, leaving out `STEPS.md` and `.bower/steps` and naming untracked files.
+  The position is `.git/bower-follow`, never committed. It shells out to
+  `git` and depends on `bower-core` alone; `make follow-light`, part of
+  `make lint`, asserts that.
+- `bower-follow next` and `check` (EPIC-14 Phase 2). `check` runs the
+  manifest's `check`/`verify` in the reader's tree through the kernel's
+  `Verdict::judge` — the function `bower verify` uses — including a strict
+  exercise's named tests, and exits 0 when the step's claim holds, 1 when it
+  does not, 2 when `follow` cannot run. A failure on the book's own tree is
+  reported as a toolchain difference. `next [--force] [--no-check]` prints
+  the next step's diff, writes the files it changes (exec bit kept, removed
+  files removed), refuses by name any file the reader changed unless
+  `--force`, moves the position, and runs `check`. `diff` now shows files the
+  reader's index has never seen, using a throwaway index; the reader's own
+  index is never touched.
+- Hands-on and exercises in `bower-follow` (EPIC-14 Phase 3). On an
+  exercise step `check` judges the *answer* step (Decision 7), so an
+  untouched exercise exits 1. `next` accepts a tree that passes as the
+  reader's answer: the position moves and their files stay. A failing
+  attempt is taken over only with `--force`. `next --hands-on` writes only
+  the next step's given files (`[repos.X.follow] given`), sets the attempt,
+  and says when a step is *trivial* (its claim holds before the reader
+  writes anything); a step mixing given and held-back writes in one file is
+  refused by name. An answer kept hidden with `reveal="never"` is neither
+  printed nor written without `next --reveal`, and `diff` never shows it.
+- `bower verify --hands-on`: judges each step on the tree a hands-on reader
+  starts from and reports it as an exercise, trivial, mixed, reading, or
+  unjudged (`expect="none"`). Reports only; it never fails on what it finds.
+  `make slow` runs it on the sample book, and the exercise loop with real
+  cargo.
+- EPIC-14 Phase 4, which completes it:
+  - `bower-follow check --at <step>` judges a step with no `start` and no
+    state file: what a fork's CI runs.
+  - A stale clone — a main-line tag that is not an ancestor of `main`, as a
+    rebuilt book leaves it — is reported with the `git fetch --tags --force`
+    to run; `bower-follow` fetches nothing. A lost state file is recovered
+    from `HEAD`'s tree when a `follow` branch exists.
+  - `next` on an EPIC-09 branch walks that branch and stops at its head.
+  - `bower follow <args>` execs `bower-follow` (beside `bower`, on `PATH`, or
+    `BOWER_FOLLOW`), dispatched before `bower.toml` is read, so it works in a
+    generated repository.
+  - Every generated `STEPS.md` ends with a "Follow along" section. This
+    changes the final commit's tree (already changed once by `.bower/steps`);
+    no earlier SHA moves.
+- `bower-core`: `HandsOn::attempt` (a step with its tree replaced by the
+  hands-on tree). `bower`: `BookConfig::given_for`,
+  `Verifier::run_hands_on`, `HandsOnReport`, `HandsOnVerdict`, `HandsOnKind`.
+- `bower-core`: `follow::Marker`, the `STEPS.md` marker sentence and its
+  inverse. `Trailers::marker_line` and `Trailers::book_named_in` now
+  delegate to it; their signatures are unchanged.
+
 - Strict exercises (EPIC-13). Three keys beside `exercise=`:
   - `tests="a,b"` names the tests the reader turns green, on a `test_fail`
     step. `bower verify` upholds the step only when exactly those tests fail,
@@ -65,6 +135,17 @@
   unchanged.
 
 ### Breaking
+
+- The spec § 6 matrix moved into the kernel as `bower_core::verdict`
+  (EPIC-14 Decision 4), so `bower verify`, the exercise box and
+  `bower-follow` share one definition. `Outcome`, `Verdict`, `TestResult`
+  and `Role` keep their `bower::verify` paths as re-exports, and `Which` joins
+  them. `Verifier::verdict_for` is now `Verdict::of`, and
+  `Verifier::named_tests_verdict` is now `Verdict::named_tests`; `Verdict::judge`
+  runs the matrix with a caller-supplied runner.
+- `bower::replay::Replayer::final_blobs(plan, book_name, config, scaffolding)`
+  takes the `BookConfig` in place of the site, because `.bower/steps` needs
+  the repo's commands.
 
 - `bower::trailers::Trailers::commit_message(step, plan, book_name, site)`
   takes the step's `RepoPlan` in place of the repo name, which it now reads

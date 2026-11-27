@@ -12,30 +12,167 @@
   and `follow check` share one definition.
 - **Proves it:** `bower-follow start --from test-that-fails && bower-follow
   check` exits 1, and `cargo tree -p bower-follow` lists only two crates.
-- **Status:** Planned, filed 10 September 2026, nothing started.
+- **Status:** Built — all five phases, 26 November 2026. Open questions remain open.
 
 ---
 
 ## Actions
 
-*Checked 17 November 2026 at `b6d9c2b`.*
+*Checked 26 November 2026, on `feat/epic-14-follow`.*
 
-Fifth in the build order ([`BACKLOG.md`](../BACKLOG.md) § Order and seams).
-**Blocked on EPIC-13**, which is in progress.
+EPIC-13 has merged and EPIC-26 has not shipped, so this EPIC set the
+`format 1` convention (seam S4). All five phases are built.
 
-1. **Wait for EPIC-13 to merge.**
-2. **Check whether EPIC-26 has shipped.** If it has, `.bower/steps` follows
-   the media sheet's `format 1` header and parse rules and does not define its
-   own (seam S4, § Alignment).
-3. **Phase 0 (items 0a–0g).** `Touch` on `PlannedStep`; the verification
-   matrix moved to `bower-core/src/verdict.rs`; `.bower/steps` written into
-   the final tree. The last commit's SHA changes once.
-4. **Phases 1–4.** The `bower-follow` crate with `start`, `where` and `diff`;
-   `next` and `check`; hands-on; lines, staleness and docs.
+1. **Merge `feat/epic-14-follow`.**
+2. **Decide the open questions** when a book needs them: 1 (region-granular
+   hands-on) and 2 (gate trivial steps) have evidence now — the sample book
+   has 20 trivial steps; 3 has a lean in code (`check --at`).
 
 Open questions: seven, none decided. Question 4 waits for EPIC-16 to name the
-edition ref. Questions 2 and 5 have a lean.
+edition ref. Questions 2 and 5 have a lean, which the build follows.
 
+---
+
+## Corrigenda — Phase 0, 26 November 2026
+
+Where the build met code that moved since this EPIC was grounded:
+
+1. **`Touch` already existed.** EPIC-09 shipped `step::Touch { file, kind:
+   TouchKind }` (`Whole`, `Region`, `Append`); `PlannedStep::touches` reuses
+   it rather than adding an `op`.
+2. **`Outcome` carries `timed_out` and `output`**, not `stderr`, since
+   verify's timeout and EPIC-11. The kernel's matrix keeps that shape. House
+   rule (no free functions): `verdict_for` is `Verdict::of`,
+   `named_tests_verdict` is `Verdict::named_tests`, `judge` is
+   `Verdict::judge(expect, role, run)` and also reads a strict exercise's
+   named tests, `reader_command`'s choice is `Which::for_reader`.
+   `TestResult` and `Role` moved with them.
+3. **The manifest module is `bower_core::follow`**, with `Manifest::of`,
+   `Manifest::text` and `Manifest::parse` in place of `manifest_text` and
+   `parse_manifest`. `HandsOn::classify` and `HandsOn::tree` landed here, not
+   in Phase 3, because the manifest records each step's given/yours/mixed
+   split. `HandsOn::tree` is generic over the file body, so the reader's git
+   blobs and the kernel's `TreeState` share it.
+4. **Format details.** Hands-on patterns are one `given-file`/`given-region`
+   line each; a step's files are repeated `given=`/`yours=`/`mixed=` keys; its
+   subject is `msg=`; an exercise's named tests are repeated `test=` keys. A
+   value is bare when it is one plain token and `{:?}`-quoted otherwise.
+5. **The default given set lives in `bower`** (`config::DEFAULT_GIVEN`), not
+   the kernel: `Cargo.toml` is a Rust policy, and the kernel stays neutral.
+6. **Seam S4.** EPIC-26 has not shipped, so `.bower/steps` sets the shared
+   `format 1` convention.
+7. **`final_blobs` takes the `BookConfig`**, not the site.
+
+## Corrigenda — Phase 1, 26 November 2026
+
+1. **The marker moved into the kernel.** `book_named_in` lived in
+   `bower::trailers`, which `bower-follow` cannot depend on. It is now
+   `bower_core::follow::Marker::{line, book_in}`; the `Trailers` functions
+   delegate, unchanged.
+2. **The `Git` trait is wider.** `start` and `diff` also need `dirty`,
+   `untracked`, `branch_exists` and `diff`. `switch_new` takes `force` for
+   `--restart`, and `clone_into` returns a `Git` bound to the clone.
+3. **Integration tests replay through `bower`'s library**, a
+   dev-dependency, not the `bower` binary: a crate's tests can only find its
+   own binaries. Dev-dependencies are not in `cargo tree -e normal`. Each
+   test clones the replayed repo through `bower-follow start <url>`, so the
+   repo under test has a reader's packed refs.
+4. **`start <url> [<dir>]`.** The clone directory is optional, defaulting to
+   the name `git clone` would pick.
+5. **"step k of n" counts along the step's own line** (Decision 11), not by
+   global `seq`.
+6. **`diff` names untracked files.** `git diff` cannot show them, and
+   `follow` may not touch the index (requirement 3).
+7. **The state file is `key value` lines** (`repo`, `at`, `attempting`); ids
+   and repo names are slugs. It is refused when it names another repo.
+8. **Every refusal exits 2** — `follow` itself could not run. Exit 1 is kept
+   for `check`'s "the claim does not hold" (Phase 2).
+
+## Corrigenda — Phase 2, 26 November 2026
+
+1. **`diff` uses a throwaway index.** `git diff <tag>` only compares paths
+   the reader's index knows, so a file `next` wrote showed as *deleted*.
+   `diff` now reads the tag into a temporary `GIT_INDEX_FILE`, marks every
+   untracked, unignored file intent-to-add (which writes no object), and
+   diffs there. New files appear in the diff; the reader's index is never
+   touched; the separate "untracked" list and `Git::untracked` are gone.
+2. **A `Runner` seam beside `Git`.** `ProcessRunner` splits on whitespace
+   like `bower verify`, merges stdout and stderr into one pipe, and copies
+   it to stderr as it arrives, so the reader watches cargo work. It has no
+   timeout: the reader can interrupt. A command that cannot start exits 2.
+3. **`check` reads a strict exercise's named tests** already (Decision 7's
+   second half). Which step it judges is still the position (or the
+   attempt); judging `Exercise::answer` from an exercise step is 3c. Until
+   then `start --from test-that-fails && check` exits 0, the exercise's own
+   `test_fail` holding — exit criterion 1 lands with 3c.
+4. **`next` refuses at a line's end** with exit 2, naming the last step or
+   the branch head. Reader-changed means neither the step before's file nor
+   the next step's, bytes and (on Unix) exec bit; a deleted file counts.
+5. **The matrix book (2d) drives `check` with `sh check.sh`/`sh verify.sh`**,
+   scripts its own steps rewrite, rather than `true`/`false`: one book then
+   reaches all eight rows — every claim upheld and broken, and `none`.
+6. **`next --reveal`** waits for Phase 3 with the rest of `reveal="never"`.
+
+## Corrigenda — Phase 3, 26 November 2026
+
+1. **An exercise is attempted without `--hands-on`.** On a step carrying an
+   exercise, `check` judges `Exercise::answer` (Decision 7), and `next`
+   treats the reader as attempting it: a passing tree is *accepted* (the
+   position moves to the answer, the reader's files stay), a failing one is
+   refused unless `--force` takes the book's. An exercise whose tree is still
+   the book's is read past, so a reader who only reads is never stopped.
+   Exit criterion 2 holds for every step except an exercise, where `check`
+   deliberately judges the answer, not the step.
+2. **The trivial case leaves the reader reading.** `next --hands-on` that
+   finds the claim already holding writes the given files, clears the
+   attempt, and says `next` follows the step as reading — accepting a tree
+   without the step's own changes would leave the reader off the book's line.
+   A step with nothing of the reader's is followed as reading at once.
+3. **`next --hands-on` exits 0** when it sets up an attempt whose check
+   fails: that failure is the point, not an error.
+4. **`diff` never shows a hidden answer.** While attempting a
+   `reveal="never"` answer it diffs against where the reader started, and
+   says so. After acceptance `diff` shows the book's answer — the reader
+   asked.
+5. **`bower verify --hands-on` has five results, not four.** `expect="none"`
+   with something to write is *unjudged*: nothing runs. Each step's hands-on
+   tree is its first parent's plus its given files (`HandsOn::attempt`);
+   steps with nothing to attempt stay in the plan as `none`, so a strict
+   exercise's roles still bind its answer. On the sample book: 7 exercises,
+   20 trivial, 5 reading — most configuration steps (`Makefile`, `rustfmt`)
+   pass `cargo test` before they are written. That is the authoring signal
+   open question 2 is about; it still does not gate.
+6. **`3a`'s properties are testkit properties 18 and 19**: classification
+   partitions a step's files, and the hands-on tree is bounded by its two
+   steps.
+
+
+## Corrigenda — Phase 4, 26 November 2026
+
+1. **4a needed no manifest change.** `line=` was in the manifest from Phase 0
+   and `Manifest::next_after` already walked one line. Phase 4 adds the
+   branch-head test on the sample book's `feat/greet-many`.
+2. **Recovery needs a `follow` branch.** A fresh clone's `HEAD` is the last
+   step's tree; recovering there would place a reader who never started.
+   Because `next` never commits, `HEAD` stays at the start step, so recovery
+   finds where the reader *started* unless they committed their walk.
+3. **Staleness is checked on main-line steps only** — a branch tag is off
+   `main` by design — and a missing tag counts as stale. It is a note ahead
+   of any verb's output, not a refusal.
+4. **"Follow along" lives in `STEPS.md`, not the template README.** The
+   template is in the scaffolding commit, so editing it moves every SHA of
+   the repo; `STEPS.md` is final-tree only, already changed once by
+   `.bower/steps`, and every book gets the section with no template edit.
+   § Compatibility's "`STEPS.md` byte for byte" no longer holds; the final
+   commit is the only one that changes. Spec § 16.3's devenv path has no
+   README section in the template to sit beside.
+5. **Open question 3's lean is in code:** `check --at <step>`, no state file.
+   The fork workflow is documented in `.okf/commands/follow.md`.
+6. **`bower follow` looks for `BOWER_FOLLOW`, then beside `bower`, then
+   `PATH`**, and execs on Unix so exit codes pass through. Its `--help` goes
+   to `bower-follow`, not clap.
+7. **4e's `.okf` model** is `.okf/model/manifest.md`, with
+   `.okf/commands/follow.md` for the verbs.
 ---
 
 ## Context
@@ -120,18 +257,18 @@ or step tree. The final tree gains one file.
 
 | Component | Status |
 |---|---|
-| Kernel: `Touch` per planned step (file, region, op) | **Planned** |
-| Kernel: the verification matrix promoted (`Outcome`, `Verdict`, `judge`, `reader_command`) | **Planned** |
-| Kernel: `.bower/steps` writer and parser, round-trip | **Planned** |
-| Kernel: hands-on classification and `hands_on_tree` | **Planned** |
-| Replay: `[repos.X.follow]` config, `.bower/steps` in the final tree, `status` coverage | **Planned** |
-| `bower verify --hands-on`: which steps are real exercises | **Planned** |
-| `bower-follow` crate: git adapter, state file, dependency-light gate | **Planned** |
-| `follow start` / `where` / `diff` | **Planned** |
-| `follow next` / `check` (canonical) | **Planned** |
-| `follow next --hands-on`, attempts, authored exercises | **Planned** |
-| Lines (EPIC-09), stale tags, `bower follow` dispatch | **Planned** |
-| Sample golden, README, spec § 7 / § 16.3 | **Planned** |
+| Kernel: `Touch` per planned step (file, region, op) | **Built** (Phase 0) |
+| Kernel: the verification matrix promoted (`Outcome`, `Verdict`, `judge`, `reader_command`) | **Built** (Phase 0) |
+| Kernel: `.bower/steps` writer and parser, round-trip | **Built** (Phase 0) |
+| Kernel: hands-on classification and `hands_on_tree` | **Built** (Phases 0, 3) |
+| Replay: `[repos.X.follow]` config, `.bower/steps` in the final tree, `status` coverage | **Built** (Phase 0) |
+| `bower verify --hands-on`: which steps are real exercises | **Built** (Phase 3) |
+| `bower-follow` crate: git adapter, state file, dependency-light gate | **Built** (Phase 1) |
+| `follow start` / `where` / `diff` | **Built** (Phase 1) |
+| `follow next` / `check` (canonical) | **Built** (Phase 2) |
+| `follow next --hands-on`, attempts, authored exercises | **Built** (Phase 3) |
+| Lines (EPIC-09), stale tags, `bower follow` dispatch | **Built** (Phase 4) |
+| Sample golden, README, spec § 7 / § 16.3 | **Built** (Phase 4) |
 
 ---
 
@@ -463,68 +600,68 @@ trait Git {                               // the only side-effect seam; FakeGit 
 
 ### Phase 0 — The metadata the repo lacks
 
-- [ ] **0a.** `Touch` on `PlannedStep`, filled in `plan()` (`plan.rs:167`);
+- [x] **0a.** `Touch` on `PlannedStep`, filled in `plan()` (`plan.rs:167`);
   `lock_text` is unchanged. Test: `plan__touches_name_file_region_and_op`.
-- [ ] **0b.** Move `Outcome`, `Verdict`, `verdict_for`, `reader_command` into
+- [x] **0b.** Move `Outcome`, `Verdict`, `verdict_for`, `reader_command` into
   `bower-core/src/verdict.rs`; add `judge`; re-export from `bower::verify`
   and `bower::render`. Every `matrix__*` test moves with its function.
-- [ ] **0c.** `bower-core/src/follow.rs`: `RepoHeader`, `manifest_text`,
+- [x] **0c.** `bower-core/src/follow.rs`: `RepoHeader`, `manifest_text`,
   `parse_manifest`, `ManifestError` (line-located). `book_url` moves in.
-- [ ] **0d.** `[repos.X.follow] given` in `config.rs`; defaults beside
+- [x] **0d.** `[repos.X.follow] given` in `config.rs`; defaults beside
   `DEFAULT_CHECK`; `config__follow_given_defaults_and_region_entries`.
-- [ ] **0e.** `final_blobs` writes `.bower/steps`; `STEPS.md` unchanged.
+- [x] **0e.** `final_blobs` writes `.bower/steps`; `STEPS.md` unchanged.
   Update the determinism golden (`bower/tests/determinism.rs`) and
   `HELLO_PLAYBOOK_FINAL_PATHS` (`bower-testkit/src/fixtures.rs`), since the
   last commit's SHA changes once.
-- [ ] **0f.** Testkit: `parse_manifest(manifest_text(p)) ≅ p` over `arb_book`
+- [x] **0f.** Testkit: `parse_manifest(manifest_text(p)) ≅ p` over `arb_book`
   (`bower-testkit/src/generators.rs:52`); a subject with `|` round-trips.
-- [ ] **0g.** `make purity` green: `bower-core` still has no dependencies.
+- [x] **0g.** `make purity` green: `bower-core` still has no dependencies.
 
 ### Phase 1 — `bower-follow`: the crate, `start`, `where`, `diff`
 
-- [ ] **1a.** New workspace member `bower-follow` (`Cargo.toml:3`); `Git`
+- [x] **1a.** New workspace member `bower-follow` (`Cargo.toml:3`); `Git`
   trait, `ShellGit`, `FakeGit`; the state file.
-- [ ] **1b.** A `make follow-light` target, folded into `lint` like `purity`,
+- [x] **1b.** A `make follow-light` target, folded into `lint` like `purity`,
   that asserts `cargo tree -p bower-follow -e normal` names only
   `bower-core`.
-- [ ] **1c.** `start` (marker check, dirty-tree refusal, `follow` branch,
+- [x] **1c.** `start` (marker check, dirty-tree refusal, `follow` branch,
   `--from`, `--restart`), `where`, `diff`.
-- [ ] **1d.** Integration tests that build the sample book with the real
+- [x] **1d.** Integration tests that build the sample book with the real
   `bower` binary into a temp dir, as `determinism.rs` does, then drive
   `bower-follow` against it.
 
 ### Phase 2 — `next` and `check`, canonical
 
-- [ ] **2a.** `check` through `judge` with a process runner; exit codes 0/1/2.
-- [ ] **2b.** `next`: diff, file-level write that keeps the exec bit,
+- [x] **2a.** `check` through `judge` with a process runner; exit codes 0/1/2.
+- [x] **2b.** `next`: diff, file-level write that keeps the exec bit,
   refusal list, `--force`, `--no-check`.
-- [ ] **2c.** `follow__canonical_tree_equals_the_verified_tree` for every
+- [x] **2c.** `follow__canonical_tree_equals_the_verified_tree` for every
   step of the sample book (Decision 3).
-- [ ] **2d.** A test book with `check = "true"`/`verify = "false"` drives
+- [x] **2d.** A test book with `check = "true"`/`verify = "false"` drives
   every row of the matrix through `check` without cargo.
 
 ### Phase 3 — Hands-on and exercises
 
-- [ ] **3a.** `classify` and `hands_on_tree` in the kernel; properties: an
+- [x] **3a.** `classify` and `hands_on_tree` in the kernel; properties: an
   all-given split gives the next tree; an empty given set gives the previous tree.
-- [ ] **3b.** `next --hands-on`, `attempting`, the trivial-case message, and
+- [x] **3b.** `next --hands-on`, `attempting`, the trivial-case message, and
   accept-on-green.
-- [ ] **3c.** `check` targets `Exercise::answer` on an exercise step
+- [x] **3c.** `check` targets `Exercise::answer` on an exercise step
   (Decision 7), built on whatever binding EPIC-13 ships.
-- [ ] **3d.** `bower verify --hands-on` with its four-way report; the slow
+- [x] **3d.** `bower verify --hands-on` with its four-way report; the slow
   lane runs it on the sample book.
 
 ### Phase 4 — Lines, staleness, book, docs
 
-- [ ] **4a.** `line=` in the manifest; `next` follows the line; a branch
+- [x] **4a.** `line=` in the manifest; `next` follows the line; a branch
   head ends the walk (EPIC-09 Decision 5).
-- [ ] **4b.** Stale-clone detection (Decision 12) and a recovered position
+- [x] **4b.** Stale-clone detection (Decision 12) and a recovered position
   when the state file is gone.
-- [ ] **4c.** `bower follow …` handled as an external subcommand that execs
+- [x] **4c.** `bower follow …` handled as an external subcommand that execs
   `bower-follow`, dispatched **before** `BookConfig::load` (`main.rs:145`).
-- [ ] **4d.** Template README: a "Follow along" section beside the devenv
+- [x] **4d.** Template README: a "Follow along" section beside the devenv
   path (spec § 16.3); a documented fork workflow running `follow check`.
-- [ ] **4e.** Spec § 7 CLI surface; `.okf` model for the manifest;
+- [x] **4e.** Spec § 7 CLI surface; `.okf` model for the manifest;
   `BACKLOG.md` narrows the reader's-answer gap; flip the Status rows.
 
 ---
@@ -601,10 +738,11 @@ reader's tree accepted.
 
 ## Compatibility
 
-- **Preserves** every tag, trailer, and step tree; `STEPS.md` byte for byte;
+- **Preserves** every tag, trailer, and step tree; `STEPS.md`'s table;
   every `bower` subcommand's behaviour; the push gate.
 - **Changes** the final commit of every generated repo once, since it gains
-  `.bower/steps`. Every earlier SHA is untouched.
+  `.bower/steps` and `STEPS.md` gains a "Follow along" section (Corrigenda,
+  Phase 4). Every earlier SHA is untouched.
 - **Adds** one config table, one kernel module and one moved one, one
   `verify` flag, one crate with one binary, and one make target.
 - **Breaks** nothing in kernel purity: `cargo tree -p bower-core -e normal`

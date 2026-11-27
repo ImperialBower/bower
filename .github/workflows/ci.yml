@@ -68,7 +68,8 @@ jobs:
       - run: rustup show active-toolchain
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # `make lint` is clippy at the pedantic end plus `make purity`, the
-      # assertion that bower-core still has zero dependencies.
+      # assertion that bower-core still has zero dependencies, and
+      # `make follow-light`, that bower-follow depends on bower-core alone.
       - run: make lint
 
   docs:

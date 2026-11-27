@@ -9,7 +9,7 @@ timestamp: '2026-11-07T00:00:00Z'
 # Usage
 
 ```
-bower --book <DIR> verify [--repo <NAME>] [--step <ID> | --from <ID>] [--work <DIR>] [--record] [--jobs <N>]
+bower --book <DIR> verify [--repo <NAME>] [--step <ID> | --from <ID>] [--work <DIR>] [--record | --hands-on] [--jobs <N>]
 ```
 
 `--step` and `--from` conflict. A step id no repo holds is an error
@@ -97,6 +97,17 @@ The test suite has the same problem one level up. Every test in
 first, because `hello-playbook` pins `toolchain = "1.95.0"` and two unguarded
 tests racing on a fresh rustup turned the slow lane red (9ff8292). See
 [CI lanes](/operations/ci-lanes.md).
+
+# --hands-on
+
+Judges each step on the tree a hands-on reader starts from — its first
+parent's tree with only the given files laid over it (see
+[the step manifest](/model/manifest.md)) — and reports one row per step:
+**exercise** (the claim does not hold yet), **trivial** (it already holds),
+**mixed** (refused hands-on), **reading** (nothing is the reader's), or
+**unjudged** (`expect="none"`). It reports and exits 0 whatever it finds; it
+cannot be combined with `--record`. On the sample book: 7 exercises, 20
+trivial, 5 reading.
 
 # --record
 

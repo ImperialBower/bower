@@ -109,6 +109,7 @@ fn final_worktree_is_the_kernels_tree_plus_scaffolding_and_steps_md() {
     // generated index back into the book, and the scaffolding the template
     // contributes at step 0 and every step thereafter.
     expected.insert("STEPS.md".to_string());
+    expected.insert(".bower/steps".to_string());
     expected.insert("PULLS.md".to_string());
     for scaffold in [
         ".gitignore",
@@ -124,6 +125,28 @@ fn final_worktree_is_the_kernels_tree_plus_scaffolding_and_steps_md() {
     }
 
     assert_eq!(Fx::worktree_files(&dir), expected);
+}
+
+#[test]
+fn replay__final_tree_carries_the_manifest() {
+    let dir = Fx::scratch("manifest");
+    Fx::build(&dir);
+
+    let text = std::fs::read_to_string(dir.join(".bower/steps")).unwrap();
+    let m = bower_core::follow::Manifest::parse(&text).unwrap();
+    assert_eq!(m.header.book, "hello-playbook");
+    assert_eq!(m.header.check, "cargo check");
+    assert!(m.header.scaffolding, "the sample book has a template");
+    // Every step tag the repo carries is a manifest row, in order.
+    let tags: Vec<&str> = m.steps.iter().map(|s| s.tag.as_str()).collect();
+    for tag in HELLO_PLAYBOOK_TAGS
+        .iter()
+        .filter(|t| t.starts_with("step-"))
+    {
+        assert!(tags.contains(tag), "{tag} missing from the manifest");
+    }
+    let fails = m.find("test-that-fails").unwrap();
+    assert_eq!(fails.exercise.as_ref().unwrap().answer, "test-that-passes");
 }
 
 #[test]

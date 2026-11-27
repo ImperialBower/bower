@@ -8,6 +8,7 @@
 
 use std::fmt::Write as _;
 
+use bower_core::follow::{Manifest, Marker};
 use bower_core::prelude::{BranchSummary, Line, PlannedStep, PullRequest, RepoPlan, StepId};
 
 /// The tool version, stamped into every commit so a repository says what built
@@ -110,7 +111,7 @@ impl Trailers {
     /// stops recognizing repositories it wrote itself.
     #[must_use]
     pub fn marker_line(book_name: &str) -> String {
-        format!("This repository is generated from the book *{book_name}*. Do not open")
+        Marker::line(book_name)
     }
 
     /// The book named by a `STEPS.md`, if it carries the marker at all.
@@ -120,9 +121,7 @@ impl Trailers {
     /// overwrite.
     #[must_use]
     pub fn book_named_in(steps_md: &str) -> Option<&str> {
-        let after = steps_md.split("generated from the book *").nth(1)?;
-        let name = after.split('*').next()?;
-        (!name.is_empty()).then_some(name)
+        Marker::book_in(steps_md)
     }
 
     /// The repository's own table of contents back into the book.
@@ -172,7 +171,38 @@ impl Trailers {
                 step.expect
             );
         }
+        out.push_str(&Self::follow_along(plan));
         out
+    }
+
+    /// `STEPS.md`'s closing section: how to walk this repository with
+    /// `bower-follow` (EPIC-14 4d). In `STEPS.md`, not the template's README,
+    /// because `STEPS.md` is in the final tree only: the section moves no
+    /// earlier commit, and every book gets it without a template edit.
+    fn follow_along(plan: &RepoPlan) -> String {
+        // Start at the first exercise, where `follow` has the most to offer.
+        let from = plan
+            .steps
+            .iter()
+            .find(|s| s.exercise.is_some())
+            .or_else(|| plan.steps.first())
+            .map_or("1", |s| s.id.0.as_str());
+        format!(
+            "\n## Follow along\n\n\
+             `bower-follow` walks this repository one step at a time, on a branch of\n\
+             your own, and runs the same checks that verified the book:\n\n\
+             ```sh\n\
+             cargo install --git https://github.com/ImperialBower/bower bower-follow\n\
+             bower-follow start --from {from}  # a branch `follow` at that step\n\
+             bower-follow where  # the step, its chapter, its link\n\
+             bower-follow check  # the book's own verification, on your tree\n\
+             bower-follow next   # the next step's diff and files\n\
+             bower-follow next --hands-on  # only its tests and build files: you write the rest\n\
+             ```\n\n\
+             On an exercise, `check` judges your answer and `next` accepts a tree\n\
+             that passes. In a fork's CI, `bower-follow check --at <step>` judges a\n\
+             step with no `start`. Nothing here leaves your machine.\n",
+        )
     }
 
     /// The pull requests the book declares, as a file in the repository (EPIC-09
@@ -224,21 +254,11 @@ impl Trailers {
         Some(out)
     }
 
-    /// The rendered book's URL for a chapter anchor, when the book declares a site.
-    /// Absent site means no link at all, rather than a plausible-looking broken one.
+    /// The rendered book's URL for a chapter anchor: the kernel's rule
+    /// ([`Manifest::book_url`]), so the trailer, `STEPS.md` and `.bower/steps`
+    /// cannot disagree (EPIC-14).
     fn book_url(site: Option<&str>, chapter: &str, anchor: &str) -> Option<String> {
-        let site = site?.trim_end_matches('/');
-        Some(format!("{site}/{}#{anchor}", Self::html_name(chapter)))
-    }
-
-    /// `src/ch03-lints-and-format.md` → `ch03-lints-and-format.html`, matching what
-    /// mdBook emits.
-    fn html_name(chapter: &str) -> String {
-        let name = chapter.strip_prefix("src/").unwrap_or(chapter);
-        match name.strip_suffix(".md") {
-            Some(stem) => format!("{stem}.html"),
-            None => name.to_string(),
-        }
+        Manifest::book_url(site, chapter, anchor)
     }
 }
 
@@ -318,14 +338,6 @@ mod trailer_tests {
         assert!(
             md.contains("| 003 | `step-003-lib-doc` | pass | ch01: document the crate |"),
             "a main row is unchanged: {md}"
-        );
-    }
-
-    #[test]
-    fn html_name__matches_what_mdbook_emits() {
-        assert_eq!(
-            Trailers::html_name("src/ch03-lints-and-format.md"),
-            "ch03-lints-and-format.html"
         );
     }
 
@@ -440,6 +452,23 @@ mod trailer_tests {
         // marker it cannot recognize.
         let line = Trailers::marker_line("hello-playbook");
         assert_eq!(Trailers::book_named_in(&line), Some("hello-playbook"));
+    }
+
+    #[test]
+    fn steps_md__ends_by_telling_a_reader_how_to_follow_along() {
+        let plan = Fx::sample_plan();
+        let md = Trailers::steps_md(&plan, "hello-playbook", None);
+        let section = md.split("\n## Follow along\n").nth(1).unwrap();
+        assert!(section.contains("bower-follow start --from "), "{section}");
+        assert!(
+            section.contains("bower-follow check --at <step>"),
+            "{section}"
+        );
+        let empty = RepoPlan {
+            steps: Vec::new(),
+            ..plan
+        };
+        assert!(Trailers::steps_md(&empty, "b", None).contains("start --from 1"));
     }
 
     #[test]
