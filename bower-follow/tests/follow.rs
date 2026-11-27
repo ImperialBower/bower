@@ -538,9 +538,15 @@ impl Fx {
         String::from_utf8_lossy(&out.stdout).into_owned()
     }
 
+    /// Pins an identity: a CI runner has no global `user.name`, and a test
+    /// that writes a commit (`commit-tree`) must not depend on the machine's.
     fn git(dir: &Path, args: &[&str]) -> String {
         let out = Command::new("git")
             .args(args)
+            .env("GIT_AUTHOR_NAME", "bower-follow tests")
+            .env("GIT_AUTHOR_EMAIL", "tests@bower.invalid")
+            .env("GIT_COMMITTER_NAME", "bower-follow tests")
+            .env("GIT_COMMITTER_EMAIL", "tests@bower.invalid")
             .current_dir(dir)
             .output()
             .unwrap();
