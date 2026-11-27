@@ -12,7 +12,7 @@
   and `follow check` share one definition.
 - **Proves it:** `bower-follow start --from test-that-fails && bower-follow
   check` exits 1, and `cargo tree -p bower-follow` lists only two crates.
-- **Status:** In progress — Phases 0–3 built 26 November 2026.
+- **Status:** Built — all five phases, 26 November 2026. Open questions remain open.
 
 ---
 
@@ -21,9 +21,12 @@
 *Checked 26 November 2026, on `feat/epic-14-follow`.*
 
 EPIC-13 has merged and EPIC-26 has not shipped, so this EPIC set the
-`format 1` convention (seam S4). Phases 0–3 are built.
+`format 1` convention (seam S4). All five phases are built.
 
-1. **Phase 4.** Lines, stale clones, `bower follow` dispatch, README and spec.
+1. **Merge `feat/epic-14-follow`.**
+2. **Decide the open questions** when a book needs them: 1 (region-granular
+   hands-on) and 2 (gate trivial steps) have evidence now — the sample book
+   has 20 trivial steps; 3 has a lean in code (`check --at`).
 
 Open questions: seven, none decided. Question 4 waits for EPIC-16 to name the
 edition ref. Questions 2 and 5 have a lean, which the build follows.
@@ -143,6 +146,33 @@ Where the build met code that moved since this EPIC was grounded:
    partitions a step's files, and the hands-on tree is bounded by its two
    steps.
 
+
+## Corrigenda — Phase 4, 26 November 2026
+
+1. **4a needed no manifest change.** `line=` was in the manifest from Phase 0
+   and `Manifest::next_after` already walked one line. Phase 4 adds the
+   branch-head test on the sample book's `feat/greet-many`.
+2. **Recovery needs a `follow` branch.** A fresh clone's `HEAD` is the last
+   step's tree; recovering there would place a reader who never started.
+   Because `next` never commits, `HEAD` stays at the start step, so recovery
+   finds where the reader *started* unless they committed their walk.
+3. **Staleness is checked on main-line steps only** — a branch tag is off
+   `main` by design — and a missing tag counts as stale. It is a note ahead
+   of any verb's output, not a refusal.
+4. **"Follow along" lives in `STEPS.md`, not the template README.** The
+   template is in the scaffolding commit, so editing it moves every SHA of
+   the repo; `STEPS.md` is final-tree only, already changed once by
+   `.bower/steps`, and every book gets the section with no template edit.
+   § Compatibility's "`STEPS.md` byte for byte" no longer holds; the final
+   commit is the only one that changes. Spec § 16.3's devenv path has no
+   README section in the template to sit beside.
+5. **Open question 3's lean is in code:** `check --at <step>`, no state file.
+   The fork workflow is documented in `.okf/commands/follow.md`.
+6. **`bower follow` looks for `BOWER_FOLLOW`, then beside `bower`, then
+   `PATH`**, and execs on Unix so exit codes pass through. Its `--help` goes
+   to `bower-follow`, not clap.
+7. **4e's `.okf` model** is `.okf/model/manifest.md`, with
+   `.okf/commands/follow.md` for the verbs.
 ---
 
 ## Context
@@ -237,8 +267,8 @@ or step tree. The final tree gains one file.
 | `follow start` / `where` / `diff` | **Built** (Phase 1) |
 | `follow next` / `check` (canonical) | **Built** (Phase 2) |
 | `follow next --hands-on`, attempts, authored exercises | **Built** (Phase 3) |
-| Lines (EPIC-09), stale tags, `bower follow` dispatch | **Planned** |
-| Sample golden, README, spec § 7 / § 16.3 | **Planned** |
+| Lines (EPIC-09), stale tags, `bower follow` dispatch | **Built** (Phase 4) |
+| Sample golden, README, spec § 7 / § 16.3 | **Built** (Phase 4) |
 
 ---
 
@@ -623,15 +653,15 @@ trait Git {                               // the only side-effect seam; FakeGit 
 
 ### Phase 4 — Lines, staleness, book, docs
 
-- [ ] **4a.** `line=` in the manifest; `next` follows the line; a branch
+- [x] **4a.** `line=` in the manifest; `next` follows the line; a branch
   head ends the walk (EPIC-09 Decision 5).
-- [ ] **4b.** Stale-clone detection (Decision 12) and a recovered position
+- [x] **4b.** Stale-clone detection (Decision 12) and a recovered position
   when the state file is gone.
-- [ ] **4c.** `bower follow …` handled as an external subcommand that execs
+- [x] **4c.** `bower follow …` handled as an external subcommand that execs
   `bower-follow`, dispatched **before** `BookConfig::load` (`main.rs:145`).
-- [ ] **4d.** Template README: a "Follow along" section beside the devenv
+- [x] **4d.** Template README: a "Follow along" section beside the devenv
   path (spec § 16.3); a documented fork workflow running `follow check`.
-- [ ] **4e.** Spec § 7 CLI surface; `.okf` model for the manifest;
+- [x] **4e.** Spec § 7 CLI surface; `.okf` model for the manifest;
   `BACKLOG.md` narrows the reader's-answer gap; flip the Status rows.
 
 ---
@@ -708,10 +738,11 @@ reader's tree accepted.
 
 ## Compatibility
 
-- **Preserves** every tag, trailer, and step tree; `STEPS.md` byte for byte;
+- **Preserves** every tag, trailer, and step tree; `STEPS.md`'s table;
   every `bower` subcommand's behaviour; the push gate.
 - **Changes** the final commit of every generated repo once, since it gains
-  `.bower/steps`. Every earlier SHA is untouched.
+  `.bower/steps` and `STEPS.md` gains a "Follow along" section (Corrigenda,
+  Phase 4). Every earlier SHA is untouched.
 - **Adds** one config table, one kernel module and one moved one, one
   `verify` flag, one crate with one binary, and one make target.
 - **Breaks** nothing in kernel purity: `cargo tree -p bower-core -e normal`

@@ -2,7 +2,8 @@
 
 One global flag, `--book <DIR>` (default `.`), names the book root holding
 `bower.toml`. Config is loaded before dispatch, so a bad `bower.toml` fails every
-subcommand identically. An unmatched `--repo` prints `bower: no repo matched`
+subcommand identically — except `bower follow`, which runs inside a generated
+repository and is dispatched first. An unmatched `--repo` prints `bower: no repo matched`
 and exits non-zero in every command — empty output plus exit 0 reads as success.
 
 # The loop
@@ -20,6 +21,10 @@ and exits non-zero in every command — empty output plus exit 0 reads as succes
 # After shipping
 
 * [bower branch-report](branch-report.md) - fetch every branch and tag on the published remote and check each against the book's own commands. Read-only.
+
+# For readers
+
+* [bower-follow](follow.md) - walk a generated repository step by step and judge your own tree with the book's checks; `bower follow` execs it.
 
 # Not yet built
 

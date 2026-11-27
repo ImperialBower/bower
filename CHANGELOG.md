@@ -53,6 +53,20 @@
   unjudged (`expect="none"`). Reports only; it never fails on what it finds.
   `make slow` runs it on the sample book, and the exercise loop with real
   cargo.
+- EPIC-14 Phase 4, which completes it:
+  - `bower-follow check --at <step>` judges a step with no `start` and no
+    state file: what a fork's CI runs.
+  - A stale clone — a main-line tag that is not an ancestor of `main`, as a
+    rebuilt book leaves it — is reported with the `git fetch --tags --force`
+    to run; `bower-follow` fetches nothing. A lost state file is recovered
+    from `HEAD`'s tree when a `follow` branch exists.
+  - `next` on an EPIC-09 branch walks that branch and stops at its head.
+  - `bower follow <args>` execs `bower-follow` (beside `bower`, on `PATH`, or
+    `BOWER_FOLLOW`), dispatched before `bower.toml` is read, so it works in a
+    generated repository.
+  - Every generated `STEPS.md` ends with a "Follow along" section. This
+    changes the final commit's tree (already changed once by `.bower/steps`);
+    no earlier SHA moves.
 - `bower-core`: `HandsOn::attempt` (a step with its tree replaced by the
   hands-on tree). `bower`: `BookConfig::given_for`,
   `Verifier::run_hands_on`, `HandsOnReport`, `HandsOnVerdict`, `HandsOnKind`.

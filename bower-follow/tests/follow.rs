@@ -159,6 +159,83 @@ fn follow__the_exercise_loop_with_real_cargo() {
     assert!(Fx::ok(&Fx::follow(&repo, &["where"])).contains("step-012-test-that-passes"));
 }
 
+/// EPIC-09 lines (Decision 11): `next` walks the branch's own steps and
+/// stops at its head; it never wanders back onto main.
+#[test]
+fn follow__next_stops_at_a_branch_head() {
+    let (_tmp, repo) = Fx::clone_at(Some("greet-many"));
+    let text = Fx::ok(&Fx::follow(&repo, &["where"]));
+    assert!(text.contains("line      feat/greet-many"), "{text}");
+    assert!(
+        !text.starts_with("warning"),
+        "a branch tag is not stale: {text}"
+    );
+    let text = Fx::ok(&Fx::follow(&repo, &["next", "--no-check"]));
+    assert!(text.contains("step-023-greet-many-test"), "{text}");
+    let out = Fx::follow(&repo, &["next", "--no-check"]);
+    assert_eq!(out.status.code(), Some(2));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("the head of branch `feat/greet-many`"),
+        "{err}"
+    );
+}
+
+/// Decision 9: the state file lives in `.git`; lose it, and `HEAD`'s tree
+/// says where the reader is.
+#[test]
+fn follow__a_lost_state_file_is_recovered_from_head() {
+    let (_tmp, repo) = Fx::clone_at(Some("test-that-fails"));
+    std::fs::remove_file(repo.join(".git").join("bower-follow")).unwrap();
+    let text = Fx::ok(&Fx::follow(&repo, &["where"]));
+    assert!(
+        text.starts_with("note: the state file was gone; HEAD is step-011-test-that-fails"),
+        "{text}"
+    );
+    assert!(repo.join(".git").join("bower-follow").exists());
+}
+
+/// Decision 12: a tag the clone holds that is not on its main is stale.
+#[test]
+fn follow__stale_tags_are_detected_not_fetched() {
+    let (_tmp, repo) = Fx::clone_at(Some("test-that-fails"));
+    // As a rebuilt-and-fetched book leaves it: main moved, the tag did not.
+    // Re-tagging a commit off main stands in for the rebuild.
+    let orphan = Fx::git(
+        &repo,
+        &[
+            "commit-tree",
+            "-m",
+            "old build",
+            "step-011-test-that-fails^{tree}",
+        ],
+    );
+    Fx::git(&repo, &["tag", "-f", "step-011-test-that-fails", &orphan]);
+    let text = Fx::ok(&Fx::follow(&repo, &["where"]));
+    assert!(text.contains("git fetch --tags --force"), "{text}");
+}
+
+/// Open question 3's lean: a fork's CI names its step and needs no `start`.
+#[test]
+fn follow__check_at_runs_without_start() {
+    let tmp = tempfile::tempdir().unwrap();
+    let book = tmp.path().join("book");
+    let built = tmp.path().join("built");
+    Fx::matrix_book(&book);
+    Fx::replay(&book, &built);
+    Fx::git(
+        tmp.path(),
+        &["clone", "--quiet", built.to_str().unwrap(), "m"],
+    );
+    let repo = tmp.path().join("m");
+    assert_eq!(
+        Fx::follow(&repo, &["check", "--at", "pass-holds"])
+            .status
+            .code(),
+        Some(0)
+    );
+}
+
 /// EPIC-14 2d: a book whose commands are shell scripts its own steps write,
 /// so every row of the § 6 matrix reaches `check` with no compiler. Each
 /// `next` runs `check` and exits with its code.

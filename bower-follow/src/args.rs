@@ -26,8 +26,8 @@ pub enum Verb {
         reveal: bool,
         hands_on: bool,
     },
-    /// `check`
-    Check,
+    /// `check [--at <step>]`
+    Check { at: Option<String> },
     /// `help`, `-h`, `--help`, or no verb.
     Help,
     /// `version`, `-V`, `--version`.
@@ -54,8 +54,11 @@ usage:
   bower-follow next --hands-on
                       write only the next step's given files (its tests and
                       build files); you write the rest
-  bower-follow check  the book's own verification, against your tree:
-                      exit 0 when the step's claim holds, 1 when it does not
+  bower-follow check [--at <step>]
+                      the book's own verification, against your tree:
+                      exit 0 when the step's claim holds, 1 when it does not.
+                      --at judges as if at that step, with no `start` — for
+                      a fork's CI
 
 A step is named by its id (test-that-fails), its tag, or its number (11).";
 
@@ -79,7 +82,7 @@ A step is named by its id (test-that-fails), its tag, or its number (11).";
             "version" | "-V" | "--version" => Self::none(&verb, &rest, Verb::Version),
             "where" => Self::none(&verb, &rest, Verb::Where),
             "diff" => Self::diff(&rest),
-            "check" => Self::none(&verb, &rest, Verb::Check),
+            "check" => Self::check(&rest),
             "next" => Self::next(&rest),
             "start" => Self::start(rest),
             other => Err(FollowError::Usage(format!("unknown command `{other}`"))),
@@ -104,6 +107,20 @@ A step is named by its id (test-that-fails), its tag, or its number (11).";
             }
         }
         Ok(Verb::Diff { stat })
+    }
+
+    fn check(rest: &[String]) -> Result<Verb, FollowError> {
+        match rest {
+            [] => Ok(Verb::Check { at: None }),
+            [flag, step] if flag == "--at" => Ok(Verb::Check {
+                at: Some(step.clone()),
+            }),
+            [flag] if flag.starts_with("--at=") => Ok(Verb::Check {
+                at: Some(flag["--at=".len()..].to_string()),
+            }),
+            [flag] if flag == "--at" => Err(FollowError::Usage("`--at` needs a step".to_string())),
+            [other, ..] => Err(Self::unexpected("check", other)),
+        }
     }
 
     fn next(rest: &[String]) -> Result<Verb, FollowError> {
@@ -243,8 +260,15 @@ mod tests {
                 hands_on: true,
             }
         );
-        assert_eq!(Fx::parse("check").unwrap(), Verb::Check);
+        assert_eq!(Fx::parse("check").unwrap(), Verb::Check { at: None });
+        assert_eq!(
+            Fx::parse("check --at 11").unwrap(),
+            Verb::Check {
+                at: Some("11".into())
+            }
+        );
         assert!(Fx::parse("check now").is_err());
+        assert!(Fx::parse("check --at").is_err());
         assert!(Fx::parse("next --hard").is_err());
     }
 }

@@ -2,6 +2,7 @@
 //! tree (Decision 1), so it works at any checkout, and each returns the text
 //! the reader sees.
 
+use std::cell::RefCell;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -21,6 +22,9 @@ use crate::worktree::{Change, Worktree};
 pub struct Follow<G: Git, R: Runner> {
     pub git: G,
     pub runner: R,
+    /// Warnings gathered on the way — a stale clone, a recovered position —
+    /// printed ahead of the verb's own text.
+    notes: RefCell<Vec<String>>,
 }
 
 /// What a verb printed, and the exit code it asks for: 0, or 1 when `check`
@@ -62,7 +66,11 @@ impl<G: Git, R: Runner> Follow<G, R> {
 
     #[must_use]
     pub fn new(git: G, runner: R) -> Follow<G, R> {
-        Follow { git, runner }
+        Follow {
+            git,
+            runner,
+            notes: RefCell::new(Vec::new()),
+        }
     }
 
     /// Run a verb that touches the repository. `help` and `version` are the
@@ -72,6 +80,15 @@ impl<G: Git, R: Runner> Follow<G, R> {
     ///
     /// Whatever the verb refuses or fails at.
     pub fn run(&self, verb: &Verb) -> Result<Report, FollowError> {
+        let mut report = self.dispatch(verb)?;
+        let notes = self.notes.take();
+        if !notes.is_empty() {
+            report.text.insert_str(0, &(notes.join("\n") + "\n"));
+        }
+        Ok(report)
+    }
+
+    fn dispatch(&self, verb: &Verb) -> Result<Report, FollowError> {
         match verb {
             Verb::Start {
                 url,
@@ -95,7 +112,8 @@ impl<G: Git, R: Runner> Follow<G, R> {
                 hands_on: true,
                 ..
             } => self.next_hands_on(*force, *no_check),
-            Verb::Check => self.check(),
+            Verb::Check { at: None } => self.check(),
+            Verb::Check { at: Some(step) } => self.check_at(step),
             Verb::Help | Verb::Version => Err(FollowError::Usage(
                 "help and version need no repository".to_string(),
             )),
@@ -204,8 +222,31 @@ impl<G: Git, R: Runner> Follow<G, R> {
     /// As [`Follow::here`], or a command that cannot be started.
     pub fn check(&self) -> Result<Report, FollowError> {
         let (manifest, state) = self.position()?;
-        let (target, aim) = Self::aim(&manifest, &state)?;
-        let verdict = self.judge(&manifest, target)?;
+        self.check_from(&manifest, &state)
+    }
+
+    /// `check --at <step>`: judge as if the reader were at `step`, with no
+    /// `start` and no state file — what a fork's CI runs (open question 3).
+    ///
+    /// # Errors
+    ///
+    /// As [`Follow::check`]; [`FollowError::UnknownStep`].
+    pub fn check_at(&self, name: &str) -> Result<Report, FollowError> {
+        let manifest = self.manifest()?;
+        let step = manifest
+            .find(name)
+            .ok_or_else(|| FollowError::UnknownStep(name.to_string()))?;
+        let state = State {
+            repo: manifest.header.repo.clone(),
+            at: step.id.clone(),
+            attempting: None,
+        };
+        self.check_from(&manifest, &state)
+    }
+
+    fn check_from(&self, manifest: &Manifest, state: &State) -> Result<Report, FollowError> {
+        let (target, aim) = Self::aim(manifest, state)?;
+        let verdict = self.judge(manifest, target)?;
         let canonical = aim == Aim::Position && self.is_canonical(&target.tag)?;
         Ok(Self::verdict_report(target, aim, &verdict, canonical))
     }
@@ -570,9 +611,15 @@ impl<G: Git, R: Runner> Follow<G, R> {
     }
 
     /// The manifest and the saved position, checked against each other.
+    /// The manifest and the saved position, checked against each other. A
+    /// missing state file is recovered when `HEAD`'s tree is some step's
+    /// (Decision 9), and a stale clone is noted, never fetched (Decision 12).
     fn position(&self) -> Result<(Manifest, State), FollowError> {
         let manifest = self.manifest()?;
-        let state = State::load(&self.git)?.ok_or(FollowError::NotFollowing)?;
+        let state = match State::load(&self.git)? {
+            Some(state) => state,
+            None => self.recover(&manifest)?,
+        };
         if state.repo != manifest.header.repo {
             return Err(FollowError::State(format!(
                 "the state file follows `{}`, but this repository is `{}`; \
@@ -580,7 +627,58 @@ impl<G: Git, R: Runner> Follow<G, R> {
                 state.repo, manifest.header.repo
             )));
         }
+        self.note_if_stale(Self::step(&manifest, &state.at)?)?;
         Ok((manifest, state))
+    }
+
+    /// The position, from `HEAD`'s tree, when the state file is gone. Saved,
+    /// so the next command needs no recovery. Only where `start` has been: a
+    /// fresh clone's `HEAD` is the last step's tree, and that reader has not
+    /// started.
+    fn recover(&self, manifest: &Manifest) -> Result<State, FollowError> {
+        if !self.git.branch_exists(Self::BRANCH)? {
+            return Err(FollowError::NotFollowing);
+        }
+        let head = self.git.tree_id("HEAD")?.ok_or(FollowError::NotFollowing)?;
+        for step in &manifest.steps {
+            if self.git.tree_id(&step.tag)?.as_deref() == Some(head.as_str()) {
+                let state = State {
+                    repo: manifest.header.repo.clone(),
+                    at: step.id.clone(),
+                    attempting: None,
+                };
+                state.save(&self.git)?;
+                self.notes.borrow_mut().push(format!(
+                    "note: the state file was gone; HEAD is {}, so that is where you are",
+                    step.tag
+                ));
+                return Ok(state);
+            }
+        }
+        Err(FollowError::NotFollowing)
+    }
+
+    /// A main-line tag that is not an ancestor of `main` means the book was
+    /// rebuilt after the clone: `git fetch` never moves an existing tag. The
+    /// reader is told what to run; `follow` has no network code.
+    fn note_if_stale(&self, step: &ManifestStep) -> Result<(), FollowError> {
+        if step.line != Line::Main {
+            return Ok(()); // a branch tag is not on main by design
+        }
+        let current = match self.git.is_ancestor(&step.tag, Self::MAIN) {
+            Ok(yes) => yes,
+            Err(FollowError::Git { .. }) => false, // the tag itself is missing
+            Err(e) => return Err(e),
+        };
+        if !current {
+            self.notes.borrow_mut().push(format!(
+                "warning: {} is not on this clone's main, so the book was rebuilt after \
+                 you cloned and your tags are stale. Run `git fetch --tags --force` \
+                 (bower-follow never fetches)",
+                step.tag
+            ));
+        }
+        Ok(())
     }
 
     fn step<'m>(manifest: &'m Manifest, id: &str) -> Result<&'m ManifestStep, FollowError> {
@@ -1221,5 +1319,69 @@ verify "cargo test"
             r.text
         );
         assert_eq!(State::load(&f.git).unwrap().unwrap().at, "fails");
+    }
+
+    #[test]
+    fn follow__stale_tags_are_detected_not_fetched() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut git = Fx::bower_repo(tmp.path());
+        git.stale = true;
+        let f = Fx::follow(git);
+        f.start(None, None, None, false).unwrap();
+        let text = f.run(&Verb::Where).unwrap().text;
+        assert!(
+            text.starts_with("warning: step-001-init is not on this clone's main"),
+            "{text}"
+        );
+        assert!(text.contains("git fetch --tags --force"), "{text}");
+        assert!(text.contains("step 1 of 3"), "where still answers: {text}");
+        assert!(!f.git.calls.borrow().iter().any(|c| c.contains("fetch")));
+    }
+
+    #[test]
+    fn follow__a_lost_state_file_is_recovered_from_head() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut git = Fx::bower_repo(tmp.path());
+        git.branches.borrow_mut().insert("follow".into());
+        git.tree_ids = [
+            ("HEAD".to_string(), "t2".to_string()),
+            ("step-001-init".to_string(), "t1".to_string()),
+            ("step-002-fails".to_string(), "t2".to_string()),
+        ]
+        .into();
+        let f = Fx::follow(git);
+        let text = f.run(&Verb::Where).unwrap().text;
+        assert!(
+            text.starts_with("note: the state file was gone; HEAD is step-002-fails"),
+            "{text}"
+        );
+        assert_eq!(State::load(&f.git).unwrap().unwrap().at, "fails", "saved");
+    }
+
+    #[test]
+    fn follow__no_state_and_no_matching_head_is_not_following() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut git = Fx::bower_repo(tmp.path());
+        git.branches.borrow_mut().insert("follow".into());
+        git.tree_ids = [("HEAD".to_string(), "elsewhere".to_string())].into();
+        assert!(matches!(
+            Fx::follow(git).here().unwrap_err(),
+            FollowError::NotFollowing
+        ));
+    }
+
+    #[test]
+    fn follow__check_at_needs_no_start() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut f = Fx::follow(Fx::bower_repo(tmp.path()));
+        f.runner = FakeRunner::with(&[("cargo test", false)]);
+        let r = f.check_at("1").unwrap();
+        assert_eq!(r.code, 1, "{}", r.text);
+        assert!(r.text.contains("step-001-init claims pass"), "{}", r.text);
+        assert!(State::load(&f.git).unwrap().is_none(), "nothing saved");
+        assert!(matches!(
+            f.check_at("nope"),
+            Err(FollowError::UnknownStep(_))
+        ));
     }
 }

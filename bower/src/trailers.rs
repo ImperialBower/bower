@@ -171,7 +171,38 @@ impl Trailers {
                 step.expect
             );
         }
+        out.push_str(&Self::follow_along(plan));
         out
+    }
+
+    /// `STEPS.md`'s closing section: how to walk this repository with
+    /// `bower-follow` (EPIC-14 4d). In `STEPS.md`, not the template's README,
+    /// because `STEPS.md` is in the final tree only: the section moves no
+    /// earlier commit, and every book gets it without a template edit.
+    fn follow_along(plan: &RepoPlan) -> String {
+        // Start at the first exercise, where `follow` has the most to offer.
+        let from = plan
+            .steps
+            .iter()
+            .find(|s| s.exercise.is_some())
+            .or_else(|| plan.steps.first())
+            .map_or("1", |s| s.id.0.as_str());
+        format!(
+            "\n## Follow along\n\n\
+             `bower-follow` walks this repository one step at a time, on a branch of\n\
+             your own, and runs the same checks that verified the book:\n\n\
+             ```sh\n\
+             cargo install --git https://github.com/ImperialBower/bower bower-follow\n\
+             bower-follow start --from {from}  # a branch `follow` at that step\n\
+             bower-follow where  # the step, its chapter, its link\n\
+             bower-follow check  # the book's own verification, on your tree\n\
+             bower-follow next   # the next step's diff and files\n\
+             bower-follow next --hands-on  # only its tests and build files: you write the rest\n\
+             ```\n\n\
+             On an exercise, `check` judges your answer and `next` accepts a tree\n\
+             that passes. In a fork's CI, `bower-follow check --at <step>` judges a\n\
+             step with no `start`. Nothing here leaves your machine.\n",
+        )
     }
 
     /// The pull requests the book declares, as a file in the repository (EPIC-09
@@ -421,6 +452,23 @@ mod trailer_tests {
         // marker it cannot recognize.
         let line = Trailers::marker_line("hello-playbook");
         assert_eq!(Trailers::book_named_in(&line), Some("hello-playbook"));
+    }
+
+    #[test]
+    fn steps_md__ends_by_telling_a_reader_how_to_follow_along() {
+        let plan = Fx::sample_plan();
+        let md = Trailers::steps_md(&plan, "hello-playbook", None);
+        let section = md.split("\n## Follow along\n").nth(1).unwrap();
+        assert!(section.contains("bower-follow start --from "), "{section}");
+        assert!(
+            section.contains("bower-follow check --at <step>"),
+            "{section}"
+        );
+        let empty = RepoPlan {
+            steps: Vec::new(),
+            ..plan
+        };
+        assert!(Trailers::steps_md(&empty, "b", None).contains("start --from 1"));
     }
 
     #[test]

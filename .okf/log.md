@@ -1,5 +1,13 @@
 # Update Log
 
+## 2026-11-26
+
+EPIC-14, `bower-follow`.
+
+* **Creation**: [The step manifest](/model/manifest.md) — `.bower/steps`, its `format 1` line shape, and the hands-on split.
+* **Creation**: [bower-follow](/commands/follow.md) — the six verbs, attempts and acceptance, recovery and staleness, and a fork's CI with `check --at`.
+* **Update**: [the command surface](/commands/index.md) — `bower follow` is dispatched before the config is loaded.
+
 ## 2026-11-16
 
 EPIC-12, generated back matter.

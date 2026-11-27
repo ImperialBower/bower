@@ -149,7 +149,25 @@
 > in code, no open issues or PRs; newest tag is still `v0.1.2`. Next on the
 > reader track is EPIC-14; EPIC-26 can start beside it.
 
+> 27 November 2026, at `20b44de` on `feat/epic-14-follow`: **EPIC-14
+> (`bower follow`) is built**, all five phases. Phases 0–3 are committed
+> (`7c99a44`, `c9c356c`, `5157e28`, `20b44de`); Phase 4 (`check --at`,
+> stale-clone notes, `bower follow`, "Follow along" in `STEPS.md`) is in the
+> working tree, uncommitted. No PR yet. Moved to § In flight. Five decided
+> limits from its corrigenda are in the debt doc (§ From EPIC-14). Its seven
+> open questions stay open; 1 and 2 now have evidence (the sample book has
+> 20 trivial hands-on steps). 1087 tests pass. Still no `TODO`/`FIXME` in
+> code, no open issues or PRs; newest tag is still `v0.1.2`. After the merge,
+> the reader track's next is EPIC-15; the media track's EPIC-26 is unblocked.
+
 ## In flight
+
+- **[EPIC-14 — `bower follow`](docs/EPIC-14_Follow.md)** on
+  `feat/epic-14-follow`. Built 26 November 2026, all five phases: the
+  `.bower/steps` manifest (`format 1`, seam S4), `Verdict` in the kernel, the
+  `bower-follow` crate (`start`, `where`, `diff`, `next`, `next --hands-on`,
+  `check`, `check --at`), `bower verify --hands-on`, and `bower follow`.
+  Left: commit Phase 4, open the PR, merge. Then flip the Status to Shipped.
 
 - **Migration — *Rust for Failures*** (spec § 11 Phase 5). The book lives in
   `books/rust4failures/`, beside the sample, and publishes both its code and
@@ -202,7 +220,6 @@
 | **Media hosting** | [`docs/EPIC-27_Media_Hosting.md`](docs/EPIC-27_Media_Hosting.md) | After EPIC-26. A `MediaHost` beside `Forge`, content-addressed keys, `media.lock`, `[media]` in `bower.toml`; `bower push` uploads first and `status` reports `MediaDrift`. Tested end to end against a directory store. Keeps audio out of `gh-pages`. |
 | **The imprint (EPIC-28 Part B)** | [`docs/EPIC-28_Book_Home.md`](docs/EPIC-28_Book_Home.md) | Spec § 13 M4. Part A (the home page) shipped 11 November 2026. Part B — `imprint.toml`, a catalog fold, `bower imprint build/status/push` — puts all three books under one root, after EPIC-27. Sets each book's `MdBookRenderer::site_path` to its path under the imprint (corrigendum 5). |
 | **`--target ipynb`** | spec § 15 | The fourth publishing target. Needs play cells, which nothing renders yet. A Python proof of concept at `docs/spikes/bower-jupyter/bower-ipynb-poc/` renders one chapter to a notebook and verifies it headless, against the `pkcore.py` wheel, not a book-grown `bindings/` crate. It exercises the three play-cell plan errors and `expect="raises"` (open question 8). |
-| **`bower follow`** | [`docs/EPIC-14_Follow.md`](docs/EPIC-14_Follow.md) | Idea A5. A light `bower-follow` binary for readers: `start`, `next`, `next --hands-on`, `check`, `diff`, `where`. Built on EPIC-13. A generated repo cannot rebuild its own verification today, so Phase 0 writes a machine-readable `.bower/steps` file into the final tree. Five phases; seven open questions. **In progress:** Phases 0–3 built 26 November 2026 (`.bower/steps`; the crate with `start`, `where`, `diff`, `next`, `next --hands-on`, `check`; `bower verify --hands-on`). |
 | **The scrubber** | [`docs/EPIC-15_Scrubber.md`](docs/EPIC-15_Scrubber.md) | Idea A3. About 11 KB of JSON per repo, and a widget under 16 KB with no dependencies, in the HTML book only. It is the project's first JavaScript. The reverse line map the idea assumed does not exist, so the kernel gains a line diff. Shares EPIC-12's file history. Eight phases; six open questions. |
 | **Editions** | [`docs/EPIC-16_Editions.md`](docs/EPIC-16_Editions.md) | Spec § 13 M2 with ideas B1, B3, B4 and C4. `bower edition cut` writes one file that is both the pin and the verification receipt. Adds `edition-<id>/…` step tags that never move, and releases that only ever gain files. Owns `[book] version`. Found that today's `--clobber` and `push --force --tags` would overwrite a frozen edition. B4's toolchain board and B1's DOIs are deferred. Six phases; eight open questions. |
 | **Sage (spike)** | [`docs/EPIC-23_SPIKE_Sage.md`](docs/EPIC-23_SPIKE_Sage.md) | Filed 25 October 2026, nothing built. Seven ways to put SageMath in a book, from hand-typed formulas to an editable cell, scored on one card in an "Appendix: the arithmetic" of `hello-playbook`. A ```` ```sage ```` fence is plain content to the kernel, as ```` ```bowery ```` is; a default-on `sage` module in `bower` runs a chapter's cells and judges ```` ```sage-out ```` with `output="run"`'s `[...]` elision. Target: the hand-typed numbers in `docs/2_Probabilities_1_Table.md`. |
@@ -221,7 +238,7 @@ Aligned 11 November 2026. There are two tracks, and they meet at editions.
 | 2 | ~~**12**, back matter~~ | — | **Merged 17 November 2026** as PR #24 (`b6d9c2b`). `FileBiography` is ready for EPIC-15; the PDF has step labels, so print links work. |
 | 3 | ~~**13**, exercises~~ | — | **Merged 17 November 2026** as PR #25 (`c6d6e78`). Unblocks 14; its `reveal="never"` binds 15. |
 | 4 | **26**, section media | — | Independent of the reader track; can run beside 2–3. Takes `digest` into the kernel (S1). |
-| 5 | **14**, `bower follow` | 13 | Sets the `.bower/steps` format, unless 26 got there first (S4). |
+| 5 | **14**, `bower follow` — built | 13 | Set the `.bower/steps` `format 1` convention; 26 did not get there first (S4). |
 | 6 | **27**, media hosting | 26 | Content-addressed keys are what let an edition pin its recordings. |
 | 7 | **16**, editions | 26, 27 | Pins text and media together. Decides S2. |
 | 8 | **15**, the scrubber | 12, 13 | Reuses 12's fold; respects `reveal="never"`. |
@@ -251,7 +268,7 @@ Planned. Each EPIC records where the idea met shipped code and changed shape:
 |---|---|---|
 | 1 | **A1** captured diagnostics | [EPIC-11](docs/EPIC-11_Diagnostics.md) — shipped |
 | 2 | **A9** generated back matter | [EPIC-12](docs/EPIC-12_Back_Matter.md) — built |
-| 3 | **A4 + A5** exercises and `bower follow` | [EPIC-13](docs/EPIC-13_Exercises.md) — built; [EPIC-14](docs/EPIC-14_Follow.md) |
+| 3 | **A4 + A5** exercises and `bower follow` | [EPIC-13](docs/EPIC-13_Exercises.md) — built; [EPIC-14](docs/EPIC-14_Follow.md) — built |
 | 4 | **A3** the scrubber | [EPIC-15](docs/EPIC-15_Scrubber.md) |
 | 5 | **A6** verified alternate branches | [EPIC-09](docs/EPIC-09_Branches.md) |
 | 6–7 | **B1 + B3 + B4 + C4** permalinks, errata, toolchain board, receipt | [EPIC-16](docs/EPIC-16_Editions.md). B1's DOIs and B4's board are deferred inside it. |
@@ -330,10 +347,11 @@ Carried from the EPIC corrigenda. Detail and file references in
 - [x] ~~The site staging directory is `temp_dir()/bower-site-<pid>`.~~ Fixed 25 November 2026: a random `0700` `TempDir`, removed on every exit (`ForgeCli::stage_site`). Was: On a shared `/tmp`, another local user can create it first and read or add to what `bower push` publishes. Use a random `0700` directory and clean it up on failure too ([`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md) § From the Aikido scan, 21 November 2026)
 - [x] ~~The REPL control's browser side has no scripted check.~~ Fixed 25 November 2026: `make hello-e2e` (`books/hello-playbook/e2e/`), run by `slow.yml`, drives ch08's and ch09's prompts (EPIC-25 corrigendum 11)
 - [ ] 🤖 Eight `#[deprecated]` kernel wrappers (`plan`, `lock_text`, `drift`, `error_codes`, `normalize`, `rewrite`, `tidy`, `show_marker`) left by the free-function sweep must go at the next release. ~~~380 module-level free functions~~ — cleared 16 November 2026 (`b6f2118`, `253710d`)
-- [ ] Exercises have no place for a *reader's* answer — a per-exercise link to a Discussion or similar (exercises spec § 2). Checking one is EPIC-14's `follow check` (EPIC-13 Decision 10); a place to discuss one waits on `bower-ideas.md` Part F Q8
+- [ ] Exercises have no place to *discuss* a reader's answer — a per-exercise link to a Discussion or similar (exercises spec § 2). Narrowed 26 November 2026: *judging* one is built — `bower-follow check` on the reader's machine, and `check --at <step>` in their fork's CI (EPIC-14). A place to discuss one waits on `bower-ideas.md` Part F Q8
 - [x] ~~Exercises cannot carry a hidden solution the book does not print~~ — closed 17 November 2026 by EPIC-13's `solution=` and `reveal="never"`
 - [ ] Nothing reports whether a *published artifact* is current — `status` covers the lock, the repo, and the site, but not the PDF or epub
 - [ ] An SVG epub cover is legal but unevenly supported; no reader has been tested
+- [ ] EPIC-14 left five decided limits ([`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md) § From EPIC-14): a mixed step is refused by `next --hands-on` (open question 1), `bower-follow check` has no timeout (matters for `check --at` in CI), commands split on whitespace, recovery without the state file lands at the start step, and staleness is checked on main-line steps only
 - [ ] 🤖 Two notes on the verify worker pool: Ctrl-C no longer reaches a running step (the price of the timeout's process group), and old work directories keep a stale `target/`
 - [ ] 🤖 Twenty-seven items from the 11 November 2026 deep review ([`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md) § Deep review, 11 November 2026); two closed the same day (`--record` over a drifted REPL transcript, and `op="copy"`/`hand:` symlinks). Worst open: the site fingerprint ignores `bower.toml`; REPL replies are judged with `[...]` elision, which EPIC-25 rules out
 - [ ] 🤖 Nine open findings from the 15 September 2026 deep review ([`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md) § Automated review findings). The timeout finding closed 18 September; `verify --record` rewriting chapters in place closed 10 November (staged, then renamed)
@@ -592,12 +610,12 @@ repository. See `bower-spec.md` § 12.
 
 | Signal | State |
 |---|---|
-| Tests | 950 passing, 0 failing, 16 ignored (`cargo test --workspace`, 16 November 2026) |
-| Slow lanes | 16 `#[ignore]`d; `make slow` green 16 November 2026 |
+| Tests | 1087 passing, 0 failing, 18 ignored (`cargo test --workspace`, 27 November 2026, EPIC-14 working tree) |
+| Slow lanes | 18 `#[ignore]`d; `make slow` last recorded green 16 November 2026 — not re-run in this refresh |
 | Clippy | 0 warnings, pedantic, `--all-features` |
 | Kernel purity | `cargo tree -p bower-core -e normal` prints one line |
 | Code markers | none in code. One prose `TODO` in *Rust for Failures* (`prelude/ch00e-the_plan.md:46`) |
-| Stale EPIC headers | EPIC-13 says *uncommitted*; it merged as PR #25 (`c6d6e78`). EPIC-11, 19, 22 and 25 corrected 11 November 2026 |
+| Stale EPIC headers | EPIC-13 still says *uncommitted* (and its Actions say "Commit and open the PR"); it merged as PR #25 (`c6d6e78`). EPIC-11, 19, 22 and 25 corrected 11 November 2026 |
 | Free functions | none outside `fn main`, tests and eight `#[deprecated]` wrappers (16 November 2026) |
 | Open GitHub issues | none |
 | `make ayce` | green: clean, fmt, build, test, lint, security-scan, docs |

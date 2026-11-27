@@ -51,6 +51,15 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
+    /// Run `bower-follow`, the reader's CLI, with these arguments. Needs no
+    /// `bower.toml`: it works inside a generated repository (EPIC-14).
+    #[command(disable_help_flag = true)]
+    Follow {
+        /// Passed to `bower-follow` unchanged: `start`, `where`, `diff`,
+        /// `next`, `check`, `help`.
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Resolve the book into a plan, print it, and write `bower.lock`.
     Plan {
         /// Limit the run to one target repository.
@@ -193,6 +202,12 @@ enum Command {
 fn main() -> ExitCode {
     let cli = Cli::parse();
 
+    // Before the config: a reader runs this in a generated repo, where there
+    // is no `bower.toml` to load (EPIC-14 4c).
+    if let Command::Follow { args } = &cli.command {
+        return Cli::run_follow(args);
+    }
+
     let cfg = match BookConfig::load(&cli.book) {
         Ok(cfg) => cfg,
         Err(e) => {
@@ -202,6 +217,7 @@ fn main() -> ExitCode {
     };
 
     match cli.command {
+        Command::Follow { args } => Cli::run_follow(&args),
         Command::Plan { repo } => Cli::run_plan(&cli.book, &cfg, repo.as_deref()),
         Command::Build { repo, out } => Cli::run_build(&cli.book, &cfg, repo.as_deref(), &out),
         Command::Status { repo, out, site } => {
@@ -315,6 +331,42 @@ struct Scratch {
 impl Cli {
     /// Load the book and resolve it through the kernel, reporting either failure in
     /// the same shape.
+    /// `bower follow …`: hand over to `bower-follow`. `BOWER_FOLLOW` names the
+    /// binary; else the one beside this `bower`; else the one on `PATH`. On
+    /// Unix the process is replaced, so exit codes (0/1/2) pass through.
+    fn run_follow(args: &[String]) -> ExitCode {
+        let name = format!("bower-follow{}", std::env::consts::EXE_SUFFIX);
+        let program = std::env::var_os("BOWER_FOLLOW")
+            .map(PathBuf::from)
+            .or_else(|| {
+                let beside = std::env::current_exe().ok()?.parent()?.join(&name);
+                beside.is_file().then_some(beside)
+            })
+            .unwrap_or_else(|| PathBuf::from(&name));
+        let mut cmd = std::process::Command::new(&program);
+        cmd.args(args);
+        #[cfg(unix)]
+        let err = std::os::unix::process::CommandExt::exec(&mut cmd);
+        #[cfg(not(unix))]
+        let err = match cmd.status() {
+            Ok(status) => {
+                return ExitCode::from(
+                    status
+                        .code()
+                        .and_then(|c| u8::try_from(c).ok())
+                        .unwrap_or(2),
+                );
+            }
+            Err(e) => e,
+        };
+        eprintln!(
+            "bower: cannot run {} ({err}); install it with \
+             `cargo install --git https://github.com/ImperialBower/bower bower-follow`",
+            program.display()
+        );
+        ExitCode::from(2)
+    }
+
     fn resolve(book_root: &Path, cfg: &BookConfig) -> Option<BookPlan> {
         let book = match BookLoader::new(book_root).load() {
             Ok(b) => b,

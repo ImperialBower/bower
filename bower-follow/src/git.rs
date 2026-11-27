@@ -32,6 +32,13 @@ pub trait Git {
     /// When `git` fails, including for an unknown `rev`.
     fn tree(&self, rev: &str) -> Result<Tree, FollowError>;
 
+    /// The tree id `rev` names, or `None` when there is no such rev.
+    ///
+    /// # Errors
+    ///
+    /// When `git` cannot run.
+    fn tree_id(&self, rev: &str) -> Result<Option<String>, FollowError>;
+
     /// Whether `ancestor` is reachable from `rev`.
     ///
     /// # Errors
@@ -244,6 +251,15 @@ impl Git for ShellGit {
         Ok(tree)
     }
 
+    fn tree_id(&self, rev: &str) -> Result<Option<String>, FollowError> {
+        let spec = format!("{rev}^{{tree}}");
+        let out = self.output(&["rev-parse", "--verify", "--quiet", &spec])?;
+        Ok(out
+            .status
+            .success()
+            .then(|| Self::text(out.stdout).trim().to_string()))
+    }
+
     fn is_ancestor(&self, ancestor: &str, rev: &str) -> Result<bool, FollowError> {
         self.ask(&["merge-base", "--is-ancestor", ancestor, rev])
     }
@@ -347,6 +363,10 @@ pub(crate) mod fake {
         /// `(rev, path)` → bytes.
         pub files: BTreeMap<(String, String), Vec<u8>>,
         pub dirty: Vec<String>,
+        /// rev → tree id, for `tree_id`.
+        pub tree_ids: BTreeMap<String, String>,
+        /// `is_ancestor` answers no: the clone's tags are stale.
+        pub stale: bool,
         /// What `diff` answers: empty means the tree is canonical.
         pub diff: String,
         pub branches: RefCell<BTreeSet<String>>,
@@ -406,9 +426,14 @@ pub(crate) mod fake {
                 .collect())
         }
 
+        fn tree_id(&self, rev: &str) -> Result<Option<String>, FollowError> {
+            self.call(format!("tree_id {rev}"));
+            Ok(self.tree_ids.get(rev).cloned())
+        }
+
         fn is_ancestor(&self, ancestor: &str, rev: &str) -> Result<bool, FollowError> {
             self.call(format!("is_ancestor {ancestor} {rev}"));
-            Ok(true)
+            Ok(!self.stale)
         }
 
         fn git_dir(&self) -> Result<PathBuf, FollowError> {
