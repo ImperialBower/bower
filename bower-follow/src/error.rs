@@ -85,7 +85,7 @@ impl fmt::Display for FollowError {
                 write!(
                     f,
                     "the next step changes files you changed; keep your copies somewhere, \
-                     or pass --force to overwrite them:"
+                     or pass --force to replace each whole file with the book's:"
                 )?;
                 for file in files {
                     write!(f, "\n  {file}")?;

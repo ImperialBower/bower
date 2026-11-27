@@ -491,6 +491,8 @@ item 1, Phase 4 items 2–3) and open question 1
 - [ ] **Recovery without the state file finds where the reader *started*.**
   `next` never commits, so `HEAD` stays at the start step; a reader who
   loses `.git/bower-follow` is placed back there, not where they were.
+  Narrowed 27 November 2026: on a dirty tree the note no longer claims that
+  is where they are; it points at `diff` and `start --restart --from`.
 - [ ] **Staleness is checked on main-line steps only.** A rebuilt book whose
   branch tags moved is not reported stale to a reader on that branch.
 

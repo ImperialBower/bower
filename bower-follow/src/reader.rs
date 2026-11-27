@@ -351,6 +351,19 @@ impl<G: Git, R: Runner> Follow<G, R> {
             ..state
         };
         state.save(&self.git)?;
+        if !mine.is_empty() {
+            // Hands-on is file-granular (open question 1): a given region
+            // brings its whole file, so code of the reader's outside that
+            // region went too.
+            let _ = writeln!(
+                text,
+                "overwrote your changes to (the whole file, including any code of yours \
+                 outside its given regions):"
+            );
+            for p in &mine {
+                let _ = writeln!(text, "  {p}");
+            }
+        }
         let _ = writeln!(
             text,
             "given:   {}",
@@ -425,7 +438,9 @@ impl<G: Git, R: Runner> Follow<G, R> {
         if no_check {
             return Ok(Report::ok(text));
         }
-        let check = self.check()?;
+        // Not `self.check()`: that reads the position again and would repeat
+        // `position`'s stale-clone warning.
+        let check = self.check_from(manifest, &state)?;
         text.push_str(&check.text);
         Ok(Report {
             text,
@@ -647,10 +662,24 @@ impl<G: Git, R: Runner> Follow<G, R> {
                     attempting: None,
                 };
                 state.save(&self.git)?;
-                self.notes.borrow_mut().push(format!(
-                    "note: the state file was gone; HEAD is {}, so that is where you are",
-                    step.tag
-                ));
+                // `next` never commits, so `HEAD` is where the reader started.
+                // A clean tree is that step's; a dirty one may be further on.
+                let note = if self.git.dirty()?.is_empty() {
+                    format!(
+                        "note: the state file was gone; HEAD is {}, so that is where you are",
+                        step.tag
+                    )
+                } else {
+                    format!(
+                        "note: the state file was gone; HEAD is {}, the step you started from, \
+                         so you are placed there. Your tree has changes, so you may have moved \
+                         past it: `bower-follow diff` shows how far. To be placed elsewhere, \
+                         commit or stash your work, then `bower-follow start --restart --from \
+                         <step>`",
+                        step.tag
+                    )
+                };
+                self.notes.borrow_mut().push(note);
                 return Ok(state);
             }
         }
@@ -1271,6 +1300,29 @@ verify "cargo test"
     }
 
     #[test]
+    fn follow__hands_on_force_names_the_whole_files_it_replaced() {
+        let tmp = tempfile::tempdir().unwrap();
+        let git = Fx::bower_repo_edited(
+            tmp.path(),
+            &[(
+                "yours=src/lib.rs msg=\"fix: passes\"",
+                "given=src/new.rs yours=src/lib.rs msg=\"fix: passes\"",
+            )],
+        );
+        let mut f = Fx::follow(git);
+        f.start(None, None, Some("fails"), false).unwrap();
+        f.git.check_out("step-002-fails");
+        std::fs::write(tmp.path().join("src/new.rs"), "mine").unwrap();
+        f.runner = FakeRunner::with(&[("cargo test", false)]);
+        let err = f.next_hands_on(false, true).unwrap_err();
+        assert!(err.to_string().contains("whole file"), "{err}");
+        let r = f.next_hands_on(true, true).unwrap();
+        assert!(r.text.contains("overwrote your changes to"), "{}", r.text);
+        assert!(r.text.contains("  src/new.rs"), "{}", r.text);
+        assert!(r.text.contains("whole file"), "{}", r.text);
+    }
+
+    #[test]
     fn follow__hands_on_reports_a_trivial_step() {
         let tmp = tempfile::tempdir().unwrap();
         let f = Fx::follow(Fx::bower_repo_edited(tmp.path(), &[(" test=t_greets", "")]));
@@ -1335,6 +1387,49 @@ verify "cargo test"
         assert!(text.contains("git fetch --tags --force"), "{text}");
         assert!(text.contains("step 1 of 3"), "where still answers: {text}");
         assert!(!f.git.calls.borrow().iter().any(|c| c.contains("fetch")));
+    }
+
+    #[test]
+    fn follow__next_on_a_stale_clone_warns_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut git = Fx::bower_repo(tmp.path());
+        git.stale = true;
+        let f = Fx::follow(git);
+        f.start(None, None, None, false).unwrap();
+        f.git.check_out("step-001-init");
+        let text = f
+            .run(&Verb::Next {
+                force: false,
+                no_check: false,
+                reveal: false,
+                hands_on: false,
+            })
+            .unwrap()
+            .text;
+        assert_eq!(text.matches("warning:").count(), 1, "{text}");
+    }
+
+    #[test]
+    fn follow__a_lost_state_file_with_a_dirty_tree_is_not_claimed_as_the_position() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut git = Fx::bower_repo(tmp.path());
+        git.branches.borrow_mut().insert("follow".into());
+        git.dirty = vec!["src/lib.rs".into()];
+        git.tree_ids = [
+            ("HEAD".to_string(), "t1".to_string()),
+            ("step-001-init".to_string(), "t1".to_string()),
+        ]
+        .into();
+        let f = Fx::follow(git);
+        let text = f.run(&Verb::Where).unwrap().text;
+        assert!(
+            text.starts_with(
+                "note: the state file was gone; HEAD is step-001-init, the step you started from"
+            ),
+            "{text}"
+        );
+        assert!(!text.contains("so that is where you are"), "{text}");
+        assert!(text.contains("start --restart --from"), "{text}");
     }
 
     #[test]

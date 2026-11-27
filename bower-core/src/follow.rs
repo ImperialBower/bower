@@ -421,7 +421,8 @@ impl Manifest {
                 continue;
             }
             let (head, rest) = line.split_once(' ').unwrap_or((line, ""));
-            if head.len() == 3 && head.bytes().all(|b| b.is_ascii_digit()) {
+            // `{:03}` pads to three digits; a 1000th step writes four.
+            if head.len() >= 3 && head.bytes().all(|b| b.is_ascii_digit()) {
                 if format.is_none() {
                     return Err(err(n, "a step before the `format` line".into()));
                 }
@@ -777,6 +778,15 @@ mod follow_tests {
         let m = Manifest::of(&Fx::plan(), &Fx::header());
         let text = m.text();
         assert_eq!(Manifest::parse(&text).unwrap(), m, "{text}");
+    }
+
+    #[test]
+    fn manifest__a_four_digit_step_number_parses() {
+        let text = Manifest::of(&Fx::plan(), &Fx::header()).text();
+        let line = text.lines().find(|l| l.starts_with("001 ")).unwrap();
+        let big = text.replace(line, &line.replacen("001 ", "1000 ", 1));
+        let m = Manifest::parse(&big).unwrap();
+        assert_eq!(m.steps[0].seq, 1000, "{big}");
     }
 
     #[test]
