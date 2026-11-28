@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Check that the installed mdBook toolchain can render one book, before the
+# render starts. The book's own files say what it needs:
+#
+#   - every book needs `mdbook` on PATH;
+#   - a theme/index.hbs that uses the `{{fa ...}}` icon helper needs mdBook
+#     0.5 or later. 0.4 does not have that helper, and its failure, "Helper not
+#     found fa", only shows up after every chapter has been preprocessed;
+#   - a book.toml with `[preprocessor.katex]` needs `mdbook-katex` built for
+#     the installed mdBook: 0.10 for mdBook 0.5, 0.9 for mdBook 0.4. A
+#     mismatched pair warns on every page and can break the build.
+#
+# Usage: bin/check-book-tools <book-dir>
+set -uo pipefail
+
+book=${1:?usage: bin/check-book-tools <book-dir>}
+toml=$book/book.toml
+theme=$book/theme/index.hbs
+[ -f "$toml" ] || { echo "check-book-tools: no $toml" >&2; exit 2; }
+
+fail=0
+problem() {
+	printf '  PROBLEM  %s\n' "$1"
+	printf '           fix: %s\n' "$2"
+	fail=1
+}
+
+# "mdbook v0.4.52" / "mdbook-katex 0.10.1" -> "0.4" / "0.10"
+minor_of() { sed -E -n 's/.*v?([0-9]+\.[0-9]+)\.[0-9]+.*/\1/p' | head -n 1; }
+
+if ! command -v mdbook >/dev/null; then
+	problem "mdbook is not on PATH" "cargo install mdbook --locked"
+	mdbook_minor=
+else
+	mdbook_minor=$(mdbook --version 2>/dev/null | minor_of)
+fi
+
+if [ -n "$mdbook_minor" ] && [ -f "$theme" ] && grep -q '{{fa ' "$theme"; then
+	case $mdbook_minor in
+	0.[0-4])
+		problem "$theme needs mdBook 0.5+ (the {{fa}} helper); mdbook is $mdbook_minor" \
+			"cargo install mdbook --version '^0.5' --locked"
+		mdbook_minor=0.5 # judge the katex pairing against the mdBook this book needs
+		;;
+	esac
+fi
+[ "$fail" -eq 0 ] && [ -n "$mdbook_minor" ] &&
+	printf '  ok       %-13s %s\n' mdbook "$(mdbook --version 2>/dev/null)"
+
+if grep -q '^\[preprocessor\.katex\]' "$toml"; then
+	case $mdbook_minor in
+	0.4) want=0.9 ;;
+	*) want=0.10 ;;
+	esac
+	if ! command -v mdbook-katex >/dev/null; then
+		problem "$toml uses [preprocessor.katex] but mdbook-katex is not on PATH" \
+			"cargo install mdbook-katex --version '^$want' --locked"
+	else
+		have=$(mdbook-katex --version 2>/dev/null | minor_of)
+		if [ "$have" != "$want" ]; then
+			problem "mdbook-katex is $have; mdBook $mdbook_minor needs mdbook-katex $want" \
+				"cargo install mdbook-katex --version '^$want' --locked"
+		else
+			printf '  ok       %-13s %s\n' mdbook-katex "$(mdbook-katex --version 2>/dev/null)"
+		fi
+	fi
+fi
+
+if [ "$fail" -ne 0 ]; then
+	echo "check-book-tools: $book cannot be rendered with the tools installed"
+	exit 1
+fi

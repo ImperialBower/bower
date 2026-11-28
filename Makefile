@@ -93,6 +93,7 @@ HELLO     := books/hello-playbook
 HELLO_OUT := target/hello-playbook
 
 book: ## render the sample book as HTML
+	./bin/check-book-tools books/hello-playbook
 	cargo build -p bower --all-features
 	PATH="$(CURDIR)/target/debug:$$PATH" cargo run -q -p bower -- \
 		--book books/hello-playbook publish --target html -o books/hello-playbook/book
@@ -174,6 +175,7 @@ R4F     := books/rust4failures
 R4F_OUT := target/rust4failures
 
 failures-book: ## render Rust for Failures as HTML
+	./bin/check-book-tools $(R4F)
 	cargo build -p bower --all-features
 	PATH="$(CURDIR)/target/debug:$$PATH" cargo run -q -p bower -- \
 		--book $(R4F) publish --target html -o $(R4F)/book
@@ -270,6 +272,7 @@ hell-record: ## replay Hell in a Cell and rewrite every recorded compiler output
 	$(HELL_BOWER) verify --record
 
 hell-book: ## render Hell in a Cell as HTML
+	./bin/check-book-tools $(HELL)
 	cargo build -p bower --all-features
 	PATH="$(CURDIR)/target/debug:$$PATH" cargo run -q -p bower -- \
 		--book $(HELL) publish --target html -o $(HELL)/book

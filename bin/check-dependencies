@@ -17,6 +17,7 @@ required=(
 # Not needed by `make ayce`, so a warning rather than a failure.
 optional=(
 	"mdbook|cargo install mdbook|make book, and the #[ignore]d lanes in make slow"
+	"mdbook-katex|cargo install mdbook-katex --version '^0.10' --locked|make failures-book: the math in Rust for Failures (bin/check-book-tools checks the version pairing)"
 	"gh|brew install gh|make ship-hello, make ship-failures"
 	"node|asdf install nodejs 24.14.1|make figures, make figures-check, make serve-hello, make serve-failures, make hello-e2e"
 	"mmdc|npm install -g @mermaid-js/mermaid-cli|make figures: the M5 Mermaid figures"
