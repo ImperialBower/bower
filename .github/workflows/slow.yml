@@ -46,6 +46,8 @@ jobs:
       TYPST_FONT_PATHS: /usr/local/share/fonts/libertinus
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: rustup show active-toolchain
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
@@ -79,11 +81,26 @@ jobs:
       # is — this lane exists to notice a tool moving under the book. It is
       # installed before the font check below, so that check asks the tool
       # that will actually use the fonts.
+      #
+      # Unpinned is not unchecked: the latest tag is resolved first, and the
+      # archive is held to the sha256 GitHub publishes for that release asset
+      # before anything is unpacked. A mangled or swapped download fails here
+      # rather than running as `typst` with the job's token in reach.
       - name: install typst
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          curl -fsSL https://github.com/typst/typst/releases/latest/download/typst-x86_64-unknown-linux-musl.tar.xz \
-            | sudo tar -xJf - --strip-components=1 -C /usr/local/bin \
-                typst-x86_64-unknown-linux-musl/typst
+          set -euo pipefail
+          asset=typst-x86_64-unknown-linux-musl.tar.xz
+          tag=$(gh release view --repo typst/typst --json tagName -q .tagName)
+          digest=$(gh release view "$tag" --repo typst/typst --json assets \
+            -q ".assets[] | select(.name == \"$asset\") | .digest")
+          [ "${digest%%:*}" = sha256 ] || { echo "no sha256 digest for $asset in $tag" >&2; exit 1; }
+          curl -fsSL -o "/tmp/$asset" \
+            "https://github.com/typst/typst/releases/download/$tag/$asset"
+          echo "${digest#sha256:}  /tmp/$asset" | sha256sum -c -
+          sudo tar -xJf "/tmp/$asset" --strip-components=1 -C /usr/local/bin \
+            typst-x86_64-unknown-linux-musl/typst
           typst --version
 
       # pandoc is pinned, for the same reason the fonts below are: it is a
@@ -99,10 +116,15 @@ jobs:
       # `publish::PANDOC_TYPST_HELPERS` defines the helpers the older writer
       # assumes, so a reader on a distro pandoc still gets a PDF.
       - name: install pandoc, pinned
+        # The checksum is the one GitHub publishes for the 3.11 release asset;
+        # it changes only when the pin above does.
         run: |
+          set -euo pipefail
           sudo apt-get update
           curl -fsSL -o /tmp/pandoc.deb \
             https://github.com/jgm/pandoc/releases/download/3.11/pandoc-3.11-1-amd64.deb
+          echo "89d4c9d97818c62a97157f0072844e4602c6cee795bf84abd1aee7273abcda99  /tmp/pandoc.deb" \
+            | sha256sum -c -
           sudo apt-get install --no-install-recommends -y /tmp/pandoc.deb
           pandoc --version | head -1
 
@@ -117,10 +139,16 @@ jobs:
         # is that test failing for a reason that has nothing to do with this
         # repository. DejaVu Sans Mono is embedded in typst itself; it is
         # installed here anyway, so pandoc and the epub see the same face.
+        #
+        # The v7.051 release predates GitHub's asset digests, so the sha256
+        # below was computed from the asset itself; it changes only with the pin.
         run: |
+          set -euo pipefail
           sudo apt-get install --no-install-recommends -y fonts-dejavu unzip
           curl -fsSL -o /tmp/libertinus.zip \
             https://github.com/alerque/libertinus/releases/download/v7.051/Libertinus-7.051.zip
+          echo "4d9be29b5cb380c35af8ba967abcc752ad1e07be1f738a9789c33e0dd7478c92  /tmp/libertinus.zip" \
+            | sha256sum -c -
           sudo mkdir -p /usr/local/share/fonts/libertinus
           sudo unzip -qj /tmp/libertinus.zip 'Libertinus-7.051/static/OTF/*.otf' \
             -d /usr/local/share/fonts/libertinus
