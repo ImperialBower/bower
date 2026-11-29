@@ -166,14 +166,26 @@ impl Cover {
 
     /// Write it where a renderer can point an external tool at it.
     ///
+    /// Written to a fresh, exclusively created file beside `path` and renamed
+    /// over it. A rename replaces a symlink planted at `path` instead of
+    /// writing through it, so the fixed names this is called with
+    /// (`.cover.svg`, `.typst/cover.svg`) cannot be used to overwrite another
+    /// file (Aikido 1156678490).
+    ///
     /// # Errors
     ///
     /// [`PublishError::Read`] if the file cannot be written.
     pub fn write(&self, path: &Path) -> Result<(), PublishError> {
-        std::fs::write(path, &self.0).map_err(|source| PublishError::Read {
+        let fail = |source| PublishError::Read {
             path: path.to_path_buf(),
             source,
-        })
+        };
+        let dir = path.parent().filter(|d| !d.as_os_str().is_empty());
+        let mut tmp =
+            tempfile::NamedTempFile::new_in(dir.unwrap_or_else(|| Path::new("."))).map_err(fail)?;
+        std::io::Write::write_all(&mut tmp, self.0.as_bytes()).map_err(fail)?;
+        tmp.persist(path).map_err(|e| fail(e.error))?;
+        Ok(())
     }
 }
 
@@ -1676,6 +1688,28 @@ mod publish_tests {
         }
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn cover_write__replaces_a_planted_symlink_instead_of_writing_through_it() {
+        // Aikido 1156678490: `.cover.svg` is a fixed name, so a link planted
+        // there used to be written through, over whatever it pointed at.
+        let dir = tempfile::tempdir().unwrap();
+        let victim = dir.path().join("victim");
+        std::fs::write(&victim, "keep me").unwrap();
+        let path = dir.path().join(".cover.svg");
+        std::os::unix::fs::symlink(&victim, &path).unwrap();
+
+        Cover("<svg/>".to_string()).write(&path).unwrap();
+
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "keep me");
+        assert!(
+            !std::fs::symlink_metadata(&path)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "<svg/>");
+    }
     #[test]
     fn site_path__a_project_site_is_served_under_its_path() {
         assert_eq!(

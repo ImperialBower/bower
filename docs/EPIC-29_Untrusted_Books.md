@@ -12,23 +12,28 @@
   and one terminal-safe display.
 - **Proves it:** a regression test per finding, each one written to fail
   first, plus the hostile-book fixture in Phase 6 that `make test` builds.
-- **Status:** Planned; decisions made 28 November 2026. Three findings were
+- **Status:** In progress. Phase 1 merged (`bd286e0`, PR #31); Phase 2
+  implemented, not yet committed (29 November 2026). Three findings were
   fixed ahead of it at `630d24e`.
 
 ---
 
 ## Actions
 
-*Checked 28 November 2026 at `630d24e`.*
+*Checked 29 November 2026 at `bd286e0`.*
 
-No code has started. All three decisions are made (Phase 0).
+Phase 1 is merged. Phase 2 is in the working tree, uncommitted.
 
-1. **Merge Phase 1** (on `aikido`, uncommitted on 28 November 2026). Tick
-   items 1a–1j when it merges. How it differs from the design is under
-   [§ Phase 1 as built](#phase-1-as-built).
-2. **Phases 2–4** do not depend on each other and can ship in any order.
+1. **Commit Phase 2.** How it differs from the design is under
+   [§ Phase 2 as built](#phase-2-as-built).
+2. **Phases 3 and 4** do not depend on each other and can ship in either
+   order.
 3. **Phase 5** builds the runner seam and the opt-in flag. The sandbox
    itself is [EPIC-30](EPIC-30_Sandbox_Runner.md).
+4. **Aikido:** pentest findings do not close on a rescan. Once a phase is
+   on `main`, resolve its findings by hand in Aikido, citing the commit. As
+   of 29 November 2026 none has been resolved, including the three fixed at
+   `630d24e` and the eleven in Phase 1.
 
 ---
 
@@ -108,8 +113,8 @@ applies the same move to every other boundary.
 |---|---|
 | `.git` refused, repo names plain, `reveal="never"` prose hidden | **Complete** (`630d24e`) |
 | Phase 0: decisions Q1–Q3 | **Complete** (28 November 2026) |
-| Phase 1: `BookPath` resolver and `BookTree` walker | Implemented on `aikido`, not merged (28 November 2026) |
-| Phase 2: `Scratch`, private per-run directories | Planned |
+| Phase 1: `BookPath` resolver and `BookTree` walker | **Complete** (`bd286e0`, PR #31) |
+| Phase 2: `Scratch`, private per-run directories | Implemented, uncommitted (29 November 2026) |
 | Phase 3: `ChildEnv` and push isolation | Planned |
 | Phase 4: `Shown`, terminal-safe display | Planned |
 | Phase 5: `Runner` seam; remote-ref execution is opt-in | Planned |
@@ -401,30 +406,30 @@ All three were decided on 28 November 2026.
 
 ### Phase 1 — `BookPath` and `BookTree`
 
-- [ ] **1a.** `BookPath::resolve` and `read`, with `BookFile::read` delegating
+- [x] **1a.** `BookPath::resolve` and `read`, with `BookFile::read` delegating
   to them (`materialize.rs:33`). Tests: a link inside the book is refused
   (the existing test that says it is followed is inverted), a link out of the
   book is refused, a symlinked parent directory is refused, and a file
   swapped for a link between `resolve` and `read` is refused.
-- [ ] **1b.** `BookTree::files`. Tests: a file link, a directory link and a
+- [x] **1b.** `BookTree::files`. Tests: a file link, a directory link and a
   link cycle are each an error naming the link, and a dotfile is skipped
   only with `skip_dot` set.
-- [ ] **1c.** `read_dir_recursive` uses `BookTree` (`materialize.rs:77`).
+- [x] **1c.** `read_dir_recursive` uses `BookTree` (`materialize.rs:77`).
   Test: a `branch-report` tree containing a cycle returns an error instead of
   hanging (1156678506).
-- [ ] **1d.** `Publish::collect_assets_into` uses `BookTree`
+- [x] **1d.** `Publish::collect_assets_into` uses `BookTree`
   (`publish.rs:1315`) (1156678533, 1156678541).
-- [ ] **1e.** `PushPlan::collect_assets` resolves `assets` with `BookPath`
+- [x] **1e.** `PushPlan::collect_assets` resolves `assets` with `BookPath`
   and lists it with `BookTree` (`push.rs:702`) (1156678526).
-- [ ] **1f.** The repo template read resolves with `BookPath`
+- [x] **1f.** The repo template read resolves with `BookPath`
   (`replay.rs:359`) (1156678544).
-- [ ] **1g.** Cover artwork and `template.typ` are read through `BookPath`
+- [x] **1g.** Cover artwork and `template.typ` are read through `BookPath`
   (`publish.rs:798`, `main.rs:1288`) (1156678512, 1156678515).
-- [ ] **1h.** The chapter read at `loader.rs:205` uses `BookPath`
+- [x] **1h.** The chapter read at `loader.rs:205` uses `BookPath`
   (1156678525). `suggest` uses `BookTree` (`loader.rs:229`) (1156678507).
-- [ ] **1i.** `verify --record` resolves each chapter's parent with
+- [x] **1i.** `verify --record` resolves each chapter's parent with
   `BookPath` before staging (`record.rs:98`) (1156678486).
-- [ ] **1j.** `cargo test --workspace` and `make lint docs` are green.
+- [x] **1j.** `cargo test --workspace` and `make lint docs` are green.
 
 ### Phase 1 as built
 
@@ -464,20 +469,58 @@ Tests: 14 in `materialize.rs`, 2 in `loader.rs`, 1 each in `publish.rs`
 
 ### Phase 2 — `Scratch`
 
-- [ ] **2a.** `Scratch`, lifted from `ForgeCli::stage_site`
+All six implemented on 29 November 2026; see
+[§ Phase 2 as built](#phase-2-as-built).
+
+- [x] **2a.** `Scratch`, lifted from `ForgeCli::stage_site`
   (`forge.rs:1223`), which then uses it.
-- [ ] **2b.** `Verifier::default_work_dir` returns a `Scratch`, and the cargo
+- [x] **2b.** `Verifier::default_work_dir` returns a `Scratch`, and the cargo
   target cache moves to the per-user cache directory (`verify.rs:615`)
   (1156678504, 1156678546, 1156678491).
-- [ ] **2c.** `bin/check-branches` uses `mktemp -d` unless
+- [x] **2c.** `bin/check-branches` uses `mktemp -d` unless
   `CHECK_BRANCHES_DIR` is set (`bin/check-branches:59-60`) (1156678549).
-- [ ] **2d.** `.cover.svg` and `cover.svg` are written inside the run's
+- [x] **2d.** `.cover.svg` and `cover.svg` are written inside the run's
   `Scratch`, or with `create_new` (`publish.rs:427,680`) (1156678490).
-- [ ] **2e.** The record staging file is created with `create_new(true)` and
+- [x] **2e.** The record staging file is created with `create_new(true)` and
   mode `0600`, and its final mode is set before the rename (`record.rs:142`)
   (1156678497).
-- [ ] **2f.** `--help` for `--work` (verify, branch-report) says that an
+- [x] **2f.** `--help` for `--work` (verify, branch-report) says that an
   explicit directory is the caller's to secure (1156678500).
+
+### Phase 2 as built
+
+Recorded 29 November 2026, before commit. Where the code differs from the
+design above:
+
+1. **`Scratch` and `UserCache` live in `bower/src/scratch.rs`,** not in
+   `verify.rs`. `ForgeCli::stage_site` and `examples/decon_repl.rs` (named
+   in 1156678504) use `Scratch` too.
+2. **`Verifier` gains `cache_dir`** for the `target-N` directories, so the
+   trees and the cargo cache can live apart. `default_work_dir` is gone;
+   `main.rs` (`Cli::with_verify_work`) makes a `Scratch` for the trees and
+   asks `UserCache` for `verify/<book>`. An explicit `--work` holds both, as
+   before.
+3. **The cache owner check needs no `libc`.** `UserCache` compares a
+   directory's uid with that of an anonymous `tempfile::tempfile()`. If the
+   cache is unusable, `verify` warns and builds cold in the scratch.
+4. **The REPL build moved too.** `Repl::modules_for` built under
+   `default_work_dir(book)/repl`, the same predictable path; it now uses
+   `UserCache::dir(["repl", <book>])`.
+5. **A defaulted scratch is kept after a failure,** with its path printed,
+   as `branch-report` already does; `bin/check-branches` does the same.
+6. **The cover is written to a `NamedTempFile` and renamed over the target**
+   (2d), not with `create_new`, because `.cover.svg` is expected to exist
+   from the previous run. A rename replaces a planted link.
+7. **`--help` only, for an explicit `--work`** (2f), as Scope says.
+   `branch-report`'s existing ownership check on `scratch_bare` is
+   unchanged.
+
+Tests: 6 in `scratch.rs`, `cover_write__replaces_a_planted_symlink_instead_of_writing_through_it`
+in `publish.rs`, and `record__staging_file_is_never_world_readable` and
+`record__refuses_a_link_at_the_staging_name_and_leaves_it` in `record.rs`.
+The three were each seen failing on the old code. The two
+`default_work_dir__*` tests in `verify.rs` went with the function;
+`book_key__two_books_two_keys` keeps the second one's claim.
 
 ### Phase 3 — Child processes
 

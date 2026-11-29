@@ -222,8 +222,14 @@ const MAX_DEFAULT_JOBS: usize = 4;
 pub struct Verifier<'a> {
     pub config: &'a BookConfig,
     pub book_root: &'a Path,
-    /// Scratch directory: one `tree-NNN` per step and one `target-N` per worker.
+    /// Scratch directory: one `tree-NNN` per step.
     pub work_dir: &'a Path,
+    /// Where each worker's `target-N` cargo directory lives. Kept apart from
+    /// `work_dir` so that a fresh per-run scratch directory (EPIC-29 Phase 2)
+    /// does not cost a cold build every run: by default it is the per-user
+    /// [`crate::scratch::UserCache`], and with an explicit `--work` it is that
+    /// directory, as before.
+    pub cache_dir: &'a Path,
     /// How many steps run at once; [`Verifier::default_jobs`] unless `--jobs` says.
     pub jobs: usize,
 }
@@ -295,11 +301,13 @@ impl Verifier<'_> {
         let mut verdicts = Vec::with_capacity(steps.len());
         let mut unpinned_step = None;
         // In document order, so the first error reported is the first step's.
-        for (step, run) in
-            steps
-                .iter()
-                .zip(Self::run_steps(&bench, &steps, self.work_dir, self.jobs)?)
-        {
+        for (step, run) in steps.iter().zip(Self::run_steps(
+            &bench,
+            &steps,
+            self.work_dir,
+            self.cache_dir,
+            self.jobs,
+        )?) {
             let StepRun {
                 verdict,
                 outputs,
@@ -601,28 +609,6 @@ impl Program {
 const POLL: Duration = Duration::from_millis(20);
 
 impl Verifier<'_> {
-    /// Where `bower verify` writes its scratch trees when `--work` is not given.
-    ///
-    /// Under the system temp directory rather than the book's `target/`, because
-    /// most books that teach Rust *are* cargo workspaces, and a scratch package
-    /// written inside one is a package cargo refuses to build. The old default,
-    /// `target/bower-verify`, reported all twenty of the sample book's true claims
-    /// as false for exactly that reason — and no test caught it, because every test
-    /// passes `--work` explicitly.
-    ///
-    /// Keyed by the book's directory name so two books do not share, and thrash,
-    /// one cargo cache.
-    #[must_use]
-    pub fn default_work_dir(book_root: &Path) -> PathBuf {
-        let name = book_root
-            .canonicalize()
-            .ok()
-            .as_deref()
-            .and_then(|p| p.file_name().map(std::ffi::OsStr::to_os_string))
-            .unwrap_or_else(|| "book".into());
-        std::env::temp_dir().join("bower-verify").join(name)
-    }
-
     /// Judge one recorded output against what its command printed. Pure, so the
     /// whole table is tested without a compiler.
     #[must_use]
@@ -927,6 +913,7 @@ impl Verifier<'_> {
         bench: &Bench,
         steps: &[&PlannedStep],
         work_dir: &Path,
+        cache_dir: &Path,
         jobs: usize,
     ) -> Result<Vec<StepRun>, VerifyError> {
         let work = Mutex::new(steps.iter().enumerate());
@@ -940,7 +927,7 @@ impl Verifier<'_> {
                 let tx = tx.clone();
                 let work = &work;
                 let failed = &failed;
-                let target_dir = work_dir.join(format!("target-{worker}"));
+                let target_dir = cache_dir.join(format!("target-{worker}"));
                 scope.spawn(move || {
                     while !failed.load(Ordering::Relaxed) {
                         // Its own statement, so the guard drops here: in a
@@ -1243,35 +1230,6 @@ mod verify_tests {
             "error[E0308]: mismatched types"
         ));
         assert!(!Verifier::nested_workspace(""));
-    }
-
-    #[test]
-    fn default_work_dir__is_not_inside_the_book() {
-        // The regression, stated directly. The old default was
-        // `target/bower-verify`, relative to the current directory — which put
-        // the scratch package inside whatever workspace the book lives in.
-        let book = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let work = Verifier::default_work_dir(&book);
-        let root = book.canonicalize().unwrap();
-        assert!(
-            !work.starts_with(&root),
-            "{} is inside {}",
-            work.display(),
-            root.display()
-        );
-    }
-
-    #[test]
-    fn default_work_dir__gives_two_books_two_directories() {
-        // One shared cache across books would thrash: every switch would be a
-        // cold build.
-        let a = Verifier::default_work_dir(Path::new(env!("CARGO_MANIFEST_DIR")));
-        let b = Verifier::default_work_dir(
-            &Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("..")
-                .join("bower-core"),
-        );
-        assert_ne!(a, b);
     }
 
     #[test]
@@ -1613,7 +1571,7 @@ mod verify_tests {
         let planned = Fx::steps(2);
         let refs: Vec<&PlannedStep> = planned.iter().collect();
 
-        let runs = Verifier::run_steps(&bench, &refs, &work, 2).unwrap();
+        let runs = Verifier::run_steps(&bench, &refs, &work, &work, 2).unwrap();
 
         assert_eq!(runs.len(), 2);
         let order = std::fs::read_to_string(&log).unwrap();
@@ -1633,7 +1591,7 @@ mod verify_tests {
         let planned = Fx::steps(2);
         let refs: Vec<&PlannedStep> = planned.iter().collect();
 
-        Verifier::run_steps(&bench, &refs, &work, 1).unwrap();
+        Verifier::run_steps(&bench, &refs, &work, &work, 1).unwrap();
 
         let order = std::fs::read_to_string(&log).unwrap();
         assert_eq!(order, "start\nend\nstart\nend\n");
@@ -1650,7 +1608,7 @@ mod verify_tests {
         let planned = Fx::steps(3);
         let refs: Vec<&PlannedStep> = planned.iter().collect();
 
-        let result = Verifier::run_steps(&bench, &refs, &work, 1);
+        let result = Verifier::run_steps(&bench, &refs, &work, &work, 1);
 
         assert!(matches!(result, Err(VerifyError::EmptyCommand)));
         let first = work.join(format!("tree-{:03}", planned[0].seq));
