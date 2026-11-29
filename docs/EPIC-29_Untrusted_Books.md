@@ -12,8 +12,8 @@
   and one terminal-safe display.
 - **Proves it:** a regression test per finding, each one written to fail
   first, plus the hostile-book fixture in Phase 6 that `make test` builds.
-- **Status:** Planned. Three findings fixed ahead of it at `630d24e`, 28
-  November 2026.
+- **Status:** Planned; decisions made 28 November 2026. Three findings were
+  fixed ahead of it at `630d24e`.
 
 ---
 
@@ -21,20 +21,14 @@
 
 *Checked 28 November 2026 at `630d24e`.*
 
-Nothing has started. Decide the three open questions first. Each one changes
-the work items that follow it.
+No code has started. All three decisions are made (Phase 0).
 
-1. **Decide Q1, symlinks.** Should a book symlink that resolves inside the book
-   still be followed, as `BookFile::read` does today
-   (`bower/src/materialize.rs:22-27`)? Or should every symlink be refused?
-2. **Decide Q2, remote refs.** Should `branch-report` and
-   `bin/check-branches` run code from a fetched ref only behind an explicit
-   flag, or only inside a sandbox? See Phase 5.
-3. **Decide Q3, the child environment.** Which variables does a book's
-   `check` / `verify` command keep? See Phase 3, item 3a.
-4. **Then Phase 1 (items 1a–1j)**, the largest group (11 findings).
-5. Phases 2–4 do not depend on each other and can ship in any order after
-   Phase 1.
+1. **Phase 1 (items 1a–1j)**, the largest group (11 findings). Every symlink
+   in a book is refused (Q1).
+2. **Phases 2–4** do not depend on each other and can ship in any order
+   after Phase 1.
+3. **Phase 5** builds the runner seam and the opt-in flag. The sandbox
+   itself is EPIC-30, which has not been written yet.
 
 ---
 
@@ -99,9 +93,10 @@ applies the same move to every other boundary.
   `check-m7.mjs`).
 - **The dependency advisories** (`rand` 0.9 and `heapless` 0.8). They wait
   on `pkcore`, `bowery`, `proptest` and `gix` upstream.
-- **A real OS sandbox** for running book code. Phase 5 decides whether
-  bower runs a fetched ref at all; building a container runner is a separate
-  EPIC, if Q2 asks for one.
+- **The sandbox runner.** Phase 5 adds the `Runner` seam and a host runner.
+  The sandbox that plugs into it is EPIC-30, because it is bigger than the
+  rest of Phase 5: it needs a tool on macOS, the toolchain inside, a cache per
+  trust domain, and recorded output that does not drift (see Q2).
 - **Windows.** Every no-follow primitive here is the Unix one. Windows keeps
   today's lexical checks.
 
@@ -112,12 +107,12 @@ applies the same move to every other boundary.
 | Component | Status |
 |---|---|
 | `.git` refused, repo names plain, `reveal="never"` prose hidden | **Complete** (`630d24e`) |
-| Phase 0: decisions Q1–Q3 | Planned |
+| Phase 0: decisions Q1–Q3 | **Complete** (28 November 2026) |
 | Phase 1: `BookPath` resolver and `BookTree` walker | Planned |
 | Phase 2: `Scratch`, private per-run directories | Planned |
 | Phase 3: `ChildEnv` and push isolation | Planned |
 | Phase 4: `Shown`, terminal-safe display | Planned |
-| Phase 5: remote-ref execution is opt-in | Planned |
+| Phase 5: `Runner` seam; remote-ref execution is opt-in | Planned |
 | Phase 6: hostile-book fixture, publication digest | Planned |
 
 ---
@@ -138,10 +133,11 @@ applies the same move to every other boundary.
 
 ## Scope
 
-- A path a book names is resolved against the canonical book root. If the
+- A path a book names is resolved against the book root. If any component
+  is a symlink, bower refuses the path, wherever the link points (Q1). If the
   result is outside the root, bower refuses it, whatever the path's spelling.
-- A directory walk never follows a symlink to a directory. A symlinked file
-  is read only if Q1 allows it and it resolves inside the root.
+- A directory walk never follows a symlink. A symlink it meets is an error
+  that names the link.
 - A scratch directory bower creates is new for each run, has a random name
   and mode `0700`, and is created in one step that fails if the path exists.
 - A caller-supplied `--work` is the caller's directory. bower does not make
@@ -216,31 +212,40 @@ pub struct BookPath {
 }
 
 impl BookPath {
-    /// `check_path`'s spelling rules, then canonical containment under
-    /// `root`. A missing path is `NotFound`, not a refusal.
+    /// `check_path`'s spelling rules, then `symlink_metadata` on each
+    /// component below `root`: a symlink anywhere is refused (Q1). A missing
+    /// path is `NotFound`, not a refusal.
     pub fn resolve(root: &Path, rel: &str) -> std::io::Result<Self>;
     pub fn read(&self) -> std::io::Result<Vec<u8>>;
     pub fn path(&self) -> &Path;
 }
 ```
 
-`BookFile::read` becomes `BookPath::resolve(root, rel)?.read()`, so it keeps
-its tests. On Unix, `read` opens the file with `O_NOFOLLOW` and checks
-`fstat` against the resolved path's metadata (same device and inode). That
-closes the check-then-use race (1156678536) without `openat2`, which only
-exists on Linux. If Q1 says "refuse every symlink", `resolve` refuses before
-canonicalizing, and nothing else changes.
+`BookFile::read` becomes `BookPath::resolve(root, rel)?.read()`. Its doc
+comment (`materialize.rs:22-27`) stops promising that "a link that stays
+inside the book is followed", and the test that pins that behaviour is
+inverted. On Unix, `read` opens the file with `O_NOFOLLOW` and checks
+`fstat` against the device and inode that `resolve` saw. That closes the
+check-then-use race (1156678536) on the last component without `openat2`,
+which only exists on Linux. A directory swapped for a link between `resolve`
+and `read` is the remaining gap; it needs a local attacker who can write
+inside the book, and this EPIC accepts it.
+
+Refusing every link is simpler than following the ones that stay inside the
+book: there is no canonicalization to get right, and no "inside" to define.
+On 28 November 2026, git tracked no symlink in this repo
+(`git ls-files -s`, mode `120000`), so no book here breaks.
 
 ### `BookTree`: one walker
 
 ```rust
-/// A directory walk that never follows a symlink to a directory.
+/// A directory walk that never follows a symlink.
 pub struct BookTree;
 
 impl BookTree {
-    /// Every regular file under `root`, relative to it, sorted. A symlinked
-    /// directory is an error that names it. A symlinked file follows Q1.
-    /// Hidden entries are skipped only when `skip_dot` is set.
+    /// Every regular file under `root`, relative to it, sorted. Any symlink
+    /// is an error that names it (Q1). Hidden entries are skipped only when
+    /// `skip_dot` is set.
     pub fn files(root: &Path, skip_dot: bool) -> std::io::Result<Vec<String>>;
 }
 ```
@@ -280,10 +285,23 @@ and owner-checked before use (`$XDG_CACHE_HOME/bower/<book>`, or
 pub struct ChildEnv;
 
 impl ChildEnv {
-    /// `env_clear()`, then the Q3 allowlist from the parent, then `extra`.
-    pub fn apply(cmd: &mut Command, extra: &[(&str, &str)]);
+    /// Kept from the parent (Q3). `LC_*` matches by prefix.
+    pub const KEEP: &[&str] = &[
+        "PATH", "HOME", "USER", "LANG", "LC_*", "TERM", "TMPDIR",
+        "RUSTUP_HOME", "CARGO_HOME",
+    ];
+
+    /// `env_clear()`, then `KEEP` from the parent, then the repo's
+    /// `[repos.X] env` names from the parent, then `extra`.
+    pub fn apply(cmd: &mut Command, keep_also: &[String], extra: &[(&str, &str)]);
 }
 ```
+
+`[repos.X] env = ["DATABASE_URL"]` lists names, not values. A book says
+which of the operator's variables it needs, and the operator's shell
+supplies them. The book never carries a secret. `CARGO_HOME` stays even
+though it holds registry credentials: without it cargo re-downloads every
+crate, and its tokens matter only to `cargo publish`, which no book runs.
 
 It is used by `Verifier` (`verify.rs:515`) and by `bower-follow`
 (`bower-follow/src/run.rs:47`). It does not go into `bower-core`: the kernel
@@ -314,13 +332,52 @@ Using `{:?}` would also quote the string, which changes every message's
 shape. `Shown` changes only the bytes that matter, so existing message tests
 keep passing on honest input.
 
-### Remote refs
+### `Runner`: where book code runs
 
-Phase 5 turns on Q2. The default proposal: `branch-report` and
-`bin/check-branches` refuse to run anything fetched unless the operator
-passes `--run-fetched-code` (or sets `CHECK_BRANCHES_RUN=1`), and `--help`
-says what that flag means. Without it they still report each ref's
-plan, lock and drift, which needs no execution.
+Q2 was decided on 28 November 2026: a sandbox, built as its own EPIC. This
+EPIC builds the seam the sandbox plugs into, and a stopgap until it exists.
+
+```rust
+/// Runs one book-controlled command against a materialized tree.
+pub trait Runner {
+    fn run(&self, cmd: &BookCommand, tree: &Path, timeout: Duration)
+        -> std::io::Result<RunOutput>;
+}
+
+/// Today's behaviour: a child process on this machine, with `ChildEnv`
+/// and its own process group.
+pub struct HostRunner;
+```
+
+`BookCommand` is the program and its arguments, split as `verify.rs:515`
+already splits them. `RunOutput` is what the verifier already gets back:
+status, combined output, timed-out. The trait is the one seam every place
+that runs book code goes through: `Verifier`, `branch-report` and
+`bower-follow check`. EPIC-30 adds `SandboxRunner`.
+
+Until EPIC-30 ships, `branch-report` and `bin/check-branches` refuse to run
+anything from a fetched ref unless the operator passes `--run-fetched-code`
+(or sets `CHECK_BRANCHES_RUN=1`), and `--help` says what that means. Without
+the flag they still report each ref's plan, lock and drift, which runs
+nothing. Once `SandboxRunner` exists, the flag selects `HostRunner`
+explicitly and the sandbox becomes the default for fetched refs.
+
+What EPIC-30 has to settle, recorded here so it starts from them:
+
+1. **macOS has no usable built-in sandbox.** `sandbox-exec` is deprecated,
+   so it needs Podman, Docker or colima. Linux has bubblewrap or rootless
+   Podman. CI runners are already throwaway VMs.
+2. **The toolchain inside.** Fetch outside the sandbox (`cargo fetch` and
+   `rustup toolchain install` run none of the ref's code), then run `check`
+   and `verify` inside with no network.
+3. **Caches per trust domain.** The `target-*` cache (`verify.rs:942`) must
+   not be shared between refs, or one branch can plant artifacts another
+   then uses.
+4. **Recorded output must not drift.** Mount the tree at its host path, so
+   `verify --record` (EPIC-11) writes the same bytes inside as outside.
+5. **Scope.** `bower verify` on a contributor's PR runs untrusted code too,
+   so the sandbox should become a choice for `verify`, not only for
+   `branch-report`.
 
 ---
 
@@ -328,21 +385,26 @@ plan, lock and drift, which needs no execution.
 
 ### Phase 0 — Decisions
 
-- [ ] **0a.** Q1, symlinks inside the book: follow (today) or refuse. Record
-  the answer in `BookFile`'s doc comment (`materialize.rs:22`).
-- [ ] **0b.** Q2, fetched refs: opt-in flag (proposed), sandbox, or
-  status quo plus a warning.
-- [ ] **0c.** Q3, the child environment allowlist. Proposed: `PATH`, `HOME`,
-  `USER`, `LANG`, `LC_*`, `TERM`, `TMPDIR`, `RUSTUP_HOME`, `CARGO_HOME`,
-  plus what `[repos.X] env` (a new key) names.
+All three were decided on 28 November 2026.
+
+- [x] **0a.** Q1, symlinks in a book: **refused**, every one, wherever it
+  points. Lands in 1a, with `BookFile`'s doc comment (`materialize.rs:22`).
+- [x] **0b.** Q2, fetched refs: **a sandbox**, as EPIC-30. This EPIC builds
+  the `Runner` seam and an opt-in flag as the stopgap (Phase 5).
+- [x] **0c.** Q3, the child environment: **the proposed allowlist** —
+  `PATH`, `HOME`, `USER`, `LANG`, `LC_*`, `TERM`, `TMPDIR`, `RUSTUP_HOME`,
+  `CARGO_HOME`, plus the names `[repos.X] env` (a new key) lists.
 
 ### Phase 1 — `BookPath` and `BookTree`
 
 - [ ] **1a.** `BookPath::resolve` and `read`, with `BookFile::read` delegating
-  to them (`materialize.rs:33`). Tests: inside link, outside link, and a
-  file swapped for a link between resolve and read.
-- [ ] **1b.** `BookTree::files`. Tests: an outside file link, an outside
-  directory link, a link cycle, and a dotfile with `skip_dot` set.
+  to them (`materialize.rs:33`). Tests: a link inside the book is refused
+  (the existing test that says it is followed is inverted), a link out of the
+  book is refused, a symlinked parent directory is refused, and a file
+  swapped for a link between `resolve` and `read` is refused.
+- [ ] **1b.** `BookTree::files`. Tests: a file link, a directory link and a
+  link cycle are each an error naming the link, and a dotfile is skipped
+  only with `skip_dot` set.
 - [ ] **1c.** `read_dir_recursive` uses `BookTree` (`materialize.rs:77`).
   Test: a `branch-report` tree containing a cycle returns an error instead of
   hanging (1156678506).
@@ -380,8 +442,11 @@ plan, lock and drift, which needs no execution.
 ### Phase 3 — Child processes
 
 - [ ] **3a.** `ChildEnv` with the Q3 allowlist, used by `verify.rs:515` and
-  `bower-follow/src/run.rs:47`. Test: a sentinel variable set in the parent is
-  absent from a book command's output (1156678547, 1155714228, 1242969051).
+  `bower-follow/src/run.rs:47`. Tests: a sentinel variable set in the parent
+  is absent from a book command's output, and present once `[repos.X] env`
+  names it (1156678547, 1155714228, 1242969051).
+- [ ] **3a′.** `[repos.X] env` in `bower.toml` (`config.rs`, `WireRepo`):
+  a list of variable names. A name holding `=` or a NUL is a load error.
 - [ ] **3b.** `git push` runs with `--no-verify` and `core.hooksPath=/dev/null`
   (`forge.rs:1428`, `forge.rs:1528`). Test: a `pre-push` hook planted in the
   output repo does not run (1156678535).
@@ -402,14 +467,23 @@ plan, lock and drift, which needs no execution.
   asset and title fields (`loader.rs:59`), and the marker message
   (`push.rs:225`) (1156678498, 1156678519, 1156678484, 1156678488).
 
-### Phase 5 — Remote refs
+### Phase 5 — The `Runner` seam and the stopgap
 
-- [ ] **5a.** Per Q2. Proposed: `branch-report --run-fetched-code`, and
-  `bin/check-branches` refuses `--remote` without `CHECK_BRANCHES_RUN=1`.
-  Without them, the report covers plan, lock and drift only (1156678557,
-  1156678505).
-- [ ] **5b.** `make branch-report-*` targets pass the flag, because their
+- [ ] **5a.** The `Runner` trait and `HostRunner`, carved out of
+  `Verifier`'s spawn code (`verify.rs:510-570`) with `ChildEnv` (3a) and the
+  bounded join (3c) inside. `Verifier`, `branch-report` and `bower-follow
+  check` take a `&dyn Runner`. No behaviour changes; the existing verify
+  tests are the proof.
+- [ ] **5b.** `branch-report --run-fetched-code`. Without it, fetched refs
+  get plan, lock and drift only. Test: without the flag, a ref whose `check`
+  writes a sentinel file leaves no file (1156678557).
+- [ ] **5c.** `bin/check-branches` refuses `--remote` without
+  `CHECK_BRANCHES_RUN=1` (1156678505).
+- [ ] **5d.** `make branch-report-*` targets pass the flag, because their
   remotes are the operator's own.
+- [ ] **5e.** Ignore nothing in Aikido for 1156678557 and 1156678505 until
+  EPIC-30 ships. Snooze them with the reason "stopgap in EPIC-29 Phase 5;
+  sandbox in EPIC-30".
 
 ### Phase 6 — Proof and the publication digest
 
@@ -484,19 +558,21 @@ Each test is written first and seen failing on `main`.
   commit or release changes for a book without links out, control bytes or
   odd names. `make ship-hello` (build, verify, render, then report drift) is
   the proof.
-- **Adds** `BookPath`, `BookTree`, `Scratch`, `ChildEnv`, `Shown`, a
-  `[repos.X] env` key, and a `--run-fetched-code` flag.
-- **Breaks:** a book that links outside itself, if Q1 says to refuse links.
-  A book command that relied on an inherited variable outside the allowlist.
-  `branch-report` against a remote, until the operator passes the flag. All
-  three go in the CHANGELOG under Breaking.
+- **Adds** `BookPath`, `BookTree`, `Scratch`, `ChildEnv`, `Shown`, the
+  `Runner` trait and `HostRunner`, a `[repos.X] env` key, and a
+  `--run-fetched-code` flag.
+- **Breaks:** a book containing any symlink, even one that stays inside it.
+  A book command that relied on an inherited variable outside the allowlist
+  (fix: name it in `[repos.X] env`). `branch-report` against a remote, until
+  the operator passes the flag. All three go in the CHANGELOG under Breaking.
 
 ## Dependencies
 
 - **Built on:** `DEFECT_Path_Traversal.md` (the first boundary guard);
   EPIC-02 (verification and timeouts); EPIC-05 (push); EPIC-22 (branch
   reports).
-- **Blocks:** nothing.
+- **Blocks:** EPIC-30, the sandbox runner (not yet written), which needs
+  the `Runner` seam from Phase 5.
 - **Related:** EPIC-14 (`bower-follow` runs the same book commands).
 
 ## Verification
@@ -515,4 +591,5 @@ Exit criteria:
 2. `make ship-hello` reports no drift: honest books are unaffected.
 3. Aikido, rescanning `main`, lists none of the 32 open findings in
    § Findings. Each one is fixed, or ignored with a reason that names this
-   EPIC's decision.
+   EPIC's decision. The exception is the two remote-ref findings, which stay
+   snoozed until EPIC-30 ships (item 5e).
