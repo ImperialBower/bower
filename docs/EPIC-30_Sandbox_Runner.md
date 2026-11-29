@@ -15,8 +15,8 @@
 - **Proves it:** a hostile-ref fixture whose `check` tries to read a host
   file, print a secret, reach the network and fork-bomb. Each attempt fails,
   and `make slow` runs it on CI.
-- **Status:** Planned; written 28 November 2026. Blocked on EPIC-29 Phase 5a
-  (the `Runner` seam).
+- **Status:** Planned; decisions made 28 November 2026. Blocked on EPIC-29
+  item 5a (the `Runner` seam).
 
 ---
 
@@ -24,16 +24,12 @@
 
 *Checked 28 November 2026 at `630d24e`.*
 
-Nothing has started. EPIC-29 item 5a must land first.
+Nothing has started. All three decisions are made (Phase 0).
 
-1. **Decide Q1, the engine.** Podman first with a Docker fallback
-   (proposed), or Docker only.
-2. **Decide Q2, the image.** Built locally from `sandbox/Containerfile`
-   (proposed), or pulled from a registry bower publishes to.
-3. **Decide Q3, `verify --record` in the sandbox.** Allow it, or refuse it
-   on macOS, where the container is Linux and its compiler output can
-   differ from the host's.
-4. **Then Phase 1 (items 1a–1d)**, the image.
+1. **Wait for EPIC-29 item 5a**, the `Runner` seam.
+2. **Phase 1 (items 1a–1d)**, the image, can start before that: it touches
+   no Rust.
+3. **Then Phases 2–5** in order.
 
 ---
 
@@ -108,7 +104,7 @@ So the fetch pass also runs in the sandbox. It sees a checked
 | Component | Status |
 |---|---|
 | EPIC-29 Phase 5a: `Runner` seam and `HostRunner` | Planned (blocks this EPIC) |
-| Phase 0: decisions Q1–Q3 | Planned |
+| Phase 0: decisions Q1–Q3 (items 0b–0d) | **Complete** (28 November 2026) |
 | Phase 1: the image | Planned |
 | Phase 2: `SandboxRunner`: arguments, run, kill | Planned |
 | Phase 3: the fetch pass and the caches | Planned |
@@ -178,9 +174,11 @@ impl Engine {
 }
 ```
 
-Podman first, because it is rootless by default and needs no daemon, so
-"the user who ran bower" is the most the container can be. Docker works,
-but its daemon runs as root unless the operator has set up rootless mode.
+Podman first (Q1, decided 28 November 2026), because it is rootless by
+default and needs no daemon, so "the user who ran bower" is the most the
+container can be. Docker is the fallback when podman is absent. It works,
+but its daemon runs as root unless the operator has set up rootless mode,
+so bower says so once per run when it falls back to Docker.
 
 ### `SandboxRunner`
 
@@ -325,6 +323,12 @@ The base image is pinned by digest and `rustup-init` by checksum, the way
 `slow.yml` now pins pandoc and Libertinus (`49504f9`). Dependabot's
 `docker` ecosystem bumps the base digest.
 
+The image is built locally (Q2, decided 28 November 2026) with `make
+sandbox-image`, tagged `bower-sandbox:<bower version>`. bower publishes no
+image, so there is no registry to trust or keep credentials for. If the
+tag is missing, the sandbox refuses and names `make sandbox-image`. It
+never pulls an image on its own.
+
 ### macOS
 
 Podman and Docker run a Linux VM on macOS. Three consequences:
@@ -338,8 +342,10 @@ Podman and Docker run a Linux VM on macOS. Three consequences:
   path. That works because nothing on the host reads the target.
 - **The compiler is Linux's.** An honest book's `check` and `verify`
   verdicts match. Recorded output can differ where a message names the
-  platform (a linker error, a path separator). Q3 decides what
-  `verify --record` does.
+  platform (a linker error, a path separator). `verify --record` is allowed
+  (Q3, decided 28 November 2026), with one warning per run before anything
+  is recorded: *"recording inside a Linux container on macOS: output that
+  names the platform may differ from what a reader on macOS sees."*
 
 ---
 
@@ -348,18 +354,19 @@ Podman and Docker run a Linux VM on macOS. Three consequences:
 ### Phase 0 — Decisions and prerequisites
 
 - [ ] **0a.** EPIC-29 item 5a (the `Runner` seam) has landed.
-- [ ] **0b.** Q1, the engine: podman first with a docker fallback
-  (proposed), or docker only.
-- [ ] **0c.** Q2, the image: local build from `sandbox/Containerfile`
-  (proposed), or published to `ghcr.io` and pulled by digest.
-- [ ] **0d.** Q3, `verify --record` with `--runner sandbox` on macOS:
-  allowed with a warning (proposed), or refused.
+- [x] **0b.** Q1, the engine: **podman first**, docker as the fallback,
+  with a one-line notice when bower falls back.
+- [x] **0c.** Q2, the image: **built locally** from `sandbox/Containerfile`
+  by `make sandbox-image`. Never pulled, never published.
+- [x] **0d.** Q3, `verify --record` with `--runner sandbox` on macOS:
+  **allowed, with a warning** (§ macOS).
 
 ### Phase 1 — The image
 
 - [ ] **1a.** `sandbox/Containerfile`, with the base pinned by digest and
   `rustup-init` by checksum.
-- [ ] **1b.** `make sandbox-image` builds it as `bower-sandbox:<version>`.
+- [ ] **1b.** `make sandbox-image` builds it as `bower-sandbox:<version>`
+  with podman, or docker if podman is absent.
 - [ ] **1c.** `bin/check-dependencies` lists `podman` as optional, "for
   `--runner sandbox` and `branch-report`" (`bin/check-dependencies:18`).
 - [ ] **1d.** `.github/dependabot.yml` gains the `docker` ecosystem for
@@ -367,8 +374,10 @@ Podman and Docker run a Linux VM on macOS. Three consequences:
 
 ### Phase 2 — `SandboxRunner`
 
-- [ ] **2a.** `Engine::detect` and `program`. Test: `BOWER_SANDBOX_ENGINE`
-  wins, and an unknown value is an error, not a fallback.
+- [ ] **2a.** `Engine::detect` and `program`. Tests: podman is chosen when
+  both answer, `BOWER_SANDBOX_ENGINE` wins, and an unknown value is an
+  error, not a fallback. A missing `bower-sandbox:<version>` image is an
+  error naming `make sandbox-image`.
 - [ ] **2b.** `SandboxRunner::run_args`. Tests on the pure list: `--network
   none` on `Run` and absent on `Fetch`, caches `:ro` on `Run`, tree and
   target mounted at host paths, no host variable outside the allowlist,
@@ -401,6 +410,9 @@ Podman and Docker run a Linux VM on macOS. Three consequences:
 - [ ] **4b.** `bower branch-report` defaults to the sandbox.
   `--run-fetched-code` (EPIC-29 item 5b) now selects `HostRunner`. With no
   engine and no flag it refuses, naming both ways out.
+- [ ] **4b′.** `verify --record --runner sandbox` on macOS prints the § macOS
+  warning once, before the first recording. Test: the warning is on stderr
+  and the recorded fences are written.
 - [ ] **4c.** `--sandbox-image`. Test: `bower.toml` has no key that sets it
   (the config parser's `deny_unknown_fields` refuses one).
 - [ ] **4d.** `make branch-report-hello` runs sandboxed.
@@ -438,7 +450,10 @@ Podman and Docker run a Linux VM on macOS. Three consequences:
 
 ## Test Plan
 
+- `engine__podman_wins_when_both_answer`
 - `engine__the_env_var_wins_and_an_unknown_one_is_an_error`
+- `sandbox__a_missing_image_names_make_sandbox_image`
+- `record__warns_once_when_recording_in_a_container_on_macos`
 - `run_args__run_pass_has_no_network_and_read_only_caches`
 - `run_args__fetch_pass_has_network_and_no_tree`
 - `run_args__mounts_tree_and_target_at_host_paths`
