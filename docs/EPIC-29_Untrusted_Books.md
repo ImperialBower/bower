@@ -28,7 +28,7 @@ No code has started. All three decisions are made (Phase 0).
 2. **Phases 2–4** do not depend on each other and can ship in any order
    after Phase 1.
 3. **Phase 5** builds the runner seam and the opt-in flag. The sandbox
-   itself is EPIC-30, which has not been written yet.
+   itself is [EPIC-30](EPIC-30_Sandbox_Runner.md).
 
 ---
 
@@ -303,9 +303,12 @@ supplies them. The book never carries a secret. `CARGO_HOME` stays even
 though it holds registry credentials: without it cargo re-downloads every
 crate, and its tokens matter only to `cargo publish`, which no book runs.
 
-It is used by `Verifier` (`verify.rs:515`) and by `bower-follow`
-(`bower-follow/src/run.rs:47`). It does not go into `bower-core`: the kernel
-spawns nothing.
+It is used by `Verifier` (`verify.rs:515`). It does not go into
+`bower-core`, because the kernel spawns nothing, so `bower-follow` cannot use
+it: that crate depends on `bower-core` alone (`bower-follow/Cargo.toml:14`,
+held by `make follow-light`). It does not need to. `bower-follow check` is a
+reader running the commands of a repo they cloned, on their own machine,
+which is the same trust as their typing `cargo test`.
 
 ### Push isolation
 
@@ -352,8 +355,9 @@ pub struct HostRunner;
 `BookCommand` is the program and its arguments, split as `verify.rs:515`
 already splits them. `RunOutput` is what the verifier already gets back:
 status, combined output, timed-out. The trait is the one seam every place
-that runs book code goes through: `Verifier`, `branch-report` and
-`bower-follow check`. EPIC-30 adds `SandboxRunner`.
+that runs book code goes through: `Verifier` and `branch-report`, which is
+all of them inside `bower`. `bower-follow check` stays outside, for
+the reason given under `ChildEnv`. EPIC-30 adds `SandboxRunner`.
 
 Until EPIC-30 ships, `branch-report` and `bin/check-branches` refuse to run
 anything from a fetched ref unless the operator passes `--run-fetched-code`
@@ -441,10 +445,10 @@ All three were decided on 28 November 2026.
 
 ### Phase 3 — Child processes
 
-- [ ] **3a.** `ChildEnv` with the Q3 allowlist, used by `verify.rs:515` and
-  `bower-follow/src/run.rs:47`. Tests: a sentinel variable set in the parent
+- [ ] **3a.** `ChildEnv` with the Q3 allowlist, used by `verify.rs:515`.
+  Tests: a sentinel variable set in the parent
   is absent from a book command's output, and present once `[repos.X] env`
-  names it (1156678547, 1155714228, 1242969051).
+  names it (1156678547, 1155714228).
 - [ ] **3a′.** `[repos.X] env` in `bower.toml` (`config.rs`, `WireRepo`):
   a list of variable names. A name holding `=` or a NUL is a load error.
 - [ ] **3b.** `git push` runs with `--no-verify` and `core.hooksPath=/dev/null`
@@ -455,8 +459,9 @@ All three were decided on 28 November 2026.
   pipe still returns by the timeout plus a grace period (1156678545).
 - [ ] **3d.** `branch-report` limits: refs per remote, extracted bytes and
   files per ref, and one deadline for the whole run (1156678555).
-- [ ] **3e.** Ignore 1155714190 (`tool_present`, a constant name) in Aikido,
-  with this item as the reason.
+- [ ] **3e.** Ignore two SAST findings in Aikido, with this item as the
+  reason: 1155714190 (`tool_present` runs a constant name) and 1242969051
+  (`bower-follow` runs a reader's own clone; see `ChildEnv`).
 
 ### Phase 4 — `Shown`
 
@@ -471,8 +476,8 @@ All three were decided on 28 November 2026.
 
 - [ ] **5a.** The `Runner` trait and `HostRunner`, carved out of
   `Verifier`'s spawn code (`verify.rs:510-570`) with `ChildEnv` (3a) and the
-  bounded join (3c) inside. `Verifier`, `branch-report` and `bower-follow
-  check` take a `&dyn Runner`. No behaviour changes; the existing verify
+  bounded join (3c) inside. `Verifier` and `branch-report` take a
+  `&dyn Runner`. No behaviour changes; the existing verify
   tests are the proof.
 - [ ] **5b.** `branch-report --run-fetched-code`. Without it, fetched refs
   get plan, lock and drift only. Test: without the flag, a ref whose `check`
@@ -535,7 +540,6 @@ Each test is written first and seen failing on `main`.
 | `bower/src/forge.rs` | `Scratch` source; push isolation |
 | `bower/src/branch_report.rs` | limits; fetched-code flag |
 | `bower/src/display.rs` | `Shown` (new) |
-| `bower-follow/src/run.rs` | `ChildEnv` |
 | `bin/check-branches` | `mktemp -d`; run flag |
 | `bower-testkit/` | hostile-book fixture |
 
@@ -571,7 +575,7 @@ Each test is written first and seen failing on `main`.
 - **Built on:** `DEFECT_Path_Traversal.md` (the first boundary guard);
   EPIC-02 (verification and timeouts); EPIC-05 (push); EPIC-22 (branch
   reports).
-- **Blocks:** EPIC-30, the sandbox runner (not yet written), which needs
+- **Blocks:** [EPIC-30](EPIC-30_Sandbox_Runner.md), the sandbox runner, which needs
   the `Runner` seam from Phase 5.
 - **Related:** EPIC-14 (`bower-follow` runs the same book commands).
 
