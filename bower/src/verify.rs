@@ -265,9 +265,10 @@ impl Verifier<'_> {
         // template is broken should fail verification, not be excused from it.
         let scaffolding = match cfg.and_then(|c| c.template.as_ref()) {
             Some(dir) => {
-                let path = self.book_root.join(dir);
-                Materialize::read_dir_recursive(&path)
-                    .map_err(|source| VerifyError::Io { path, source })?
+                Materialize::template(self.book_root, dir).map_err(|source| VerifyError::Io {
+                    path: self.book_root.join(dir),
+                    source,
+                })?
             }
             None => Blobs::new(),
         };

@@ -26,6 +26,7 @@ use bower_core::prelude::RepoPlan;
 
 use crate::config::BookConfig;
 use crate::forge::{Forge, ForgeCli, ForgeError, PagesAction, PagesState, RefPush, RemoteState};
+use crate::materialize::BookPath;
 use crate::replay::{BRANCH, Replayer};
 use crate::schedule::{Move, Schedule};
 use crate::status::{RepoDrift, SiteDrift, StatusError, StatusReport};
@@ -635,8 +636,14 @@ impl PushPlan {
                     .to_string(),
             ),
             (Some(version), Some(rel)) => {
-                let dir = book_root.join(&rel);
-                let assets = Self::collect_assets(&dir);
+                let dir = match Self::assets_dir(book_root, &rel) {
+                    Ok(dir) => dir,
+                    Err(why) => return ReleaseDecision::Blocked(why),
+                };
+                let assets = match Self::collect_assets(&dir) {
+                    Ok(assets) => assets,
+                    Err(e) => return ReleaseDecision::Blocked(e.to_string()),
+                };
                 if assets.is_empty() {
                     return ReleaseDecision::Blocked(format!(
                         "{} holds no `.pdf` or `.epub`; render them there first, \
@@ -698,18 +705,60 @@ impl PushPlan {
     /// Not recursive: the render's own scratch directories (`.typst`, `.chapters`)
     /// live under the same roof, and a release is not the place to find out what
     /// else was in there. Sorted, because two runs must produce the same release.
-    #[must_use]
-    pub fn collect_assets(dir: &Path) -> Vec<PathBuf> {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return Vec::new();
+    /// A missing directory has none.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidInput` for a symbolic link with a release asset's name
+    /// (EPIC-29, Q1): it would upload whatever it points at.
+    pub fn collect_assets(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
+        let entries = match std::fs::read_dir(dir) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(e),
         };
-        let mut out: Vec<PathBuf> = entries
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.is_file() && Self::is_release_asset(p))
-            .collect();
+        let mut out = Vec::new();
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !Self::is_release_asset(&path) {
+                continue;
+            }
+            let kind = entry.file_type()?;
+            if kind.is_symlink() {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    format!(
+                        "{} is a symbolic link; a release uploads files, not links",
+                        path.display()
+                    ),
+                ));
+            }
+            if kind.is_file() {
+                out.push(path);
+            }
+        }
         out.sort();
-        out
+        Ok(out)
+    }
+
+    /// The repo's `assets` directory under `book_root`, through [`BookPath`]:
+    /// refused when it leaves the book or passes through a symbolic link. A
+    /// directory that is not there yet is returned as is, so the caller can
+    /// say there is nothing in it.
+    ///
+    /// # Errors
+    ///
+    /// Why the directory is refused, as a sentence for the plan.
+    pub fn assets_dir(book_root: &Path, rel: &Path) -> Result<PathBuf, String> {
+        let refused = |why: String| format!("`assets = \"{}\"` is refused: {why}", rel.display());
+        let spelled = rel
+            .to_str()
+            .ok_or_else(|| refused("it is not UTF-8".to_string()))?;
+        match BookPath::resolve(book_root, spelled) {
+            Ok(p) => Ok(p.path().to_path_buf()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(book_root.join(rel)),
+            Err(e) => Err(refused(e.to_string())),
+        }
     }
 
     /// Why the repo's `site_branch` cannot be published: it names a branch the
@@ -885,6 +934,7 @@ mod gate_tests {
         std::fs::write(dir.join(".typst").join("deep.pdf"), "x").unwrap();
 
         let names: Vec<String> = PushPlan::collect_assets(&dir)
+            .unwrap()
             .iter()
             .filter_map(|p| p.file_name())
             .map(|n| n.to_string_lossy().into_owned())
@@ -894,11 +944,43 @@ mod gate_tests {
 
     #[test]
     fn collect_assets__a_missing_directory_is_empty_not_a_panic() {
-        assert!(
-            PushPlan::collect_assets(Path::new("/no/such/place")).is_empty(),
-            "{:?}",
-            PushPlan::collect_assets(Path::new("/no/such/place"))
+        assert_eq!(
+            PushPlan::collect_assets(Path::new("/no/such/place")).unwrap(),
+            Vec::<PathBuf>::new()
         );
+    }
+
+    /// EPIC-29 Q1: a release asset is uploaded to a public release, so a link
+    /// named `book.pdf` pointing at a private file would publish it.
+    #[cfg(unix)]
+    #[test]
+    fn collect_assets__a_symlinked_release_asset_is_refused() {
+        let dir = std::env::temp_dir().join("bower-push-assets-link");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let secret = std::env::temp_dir().join("bower-push-assets-secret");
+        std::fs::write(&secret, "private").unwrap();
+        std::fs::write(dir.join("a.pdf"), "x").unwrap();
+        std::os::unix::fs::symlink(&secret, dir.join("b.epub")).unwrap();
+
+        let err = PushPlan::collect_assets(&dir).unwrap_err();
+        assert!(err.to_string().contains("symbolic link"), "{err}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn plan_release__a_symlinked_assets_directory_is_blocked() {
+        let root = std::env::temp_dir().join("bower-push-assets-dirlink");
+        let _ = std::fs::remove_dir_all(&root);
+        let elsewhere = root.join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        std::fs::write(elsewhere.join("book.pdf"), "private").unwrap();
+        let book = root.join("book");
+        std::fs::create_dir_all(&book).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, book.join("published")).unwrap();
+
+        let dir = PushPlan::assets_dir(&book, Path::new("published")).unwrap_err();
+        assert!(dir.contains("symbolic link"), "{dir}");
     }
 
     #[test]

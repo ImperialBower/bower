@@ -1189,6 +1189,20 @@ impl Cli {
         }
     }
 
+    /// The book's `template.typ`, `None` when it has none, or `Err` (said on
+    /// stderr) when it is refused. Through `BookPath`, so a link is refused,
+    /// not followed (EPIC-29, Q1). Typst reads it later, by path.
+    fn typst_template(book_root: &Path) -> Result<Option<PathBuf>, ()> {
+        match bower::materialize::BookPath::resolve(book_root, "template.typ") {
+            Ok(t) => Ok(Some(t.path().to_path_buf())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => {
+                eprintln!("bower: template.typ: {e}");
+                Err(())
+            }
+        }
+    }
+
     fn run_publish(book_root: &Path, cfg: &BookConfig, target: Target, out: &Path) -> ExitCode {
         let book = match BookLoader::new(book_root).load() {
             Ok(b) => b,
@@ -1256,6 +1270,9 @@ impl Cli {
 
         // Every renderer is checked before anything is written, so a missing
         // binary costs nothing and says how to fix itself.
+        let Ok(template) = Self::typst_template(book_root) else {
+            return ExitCode::FAILURE;
+        };
         let renderer: Box<dyn Renderer> = match target {
             Target::Epub => Box::new(PandocRenderer),
             Target::Html => Box::new(MdBookRenderer {
@@ -1284,10 +1301,7 @@ impl Cli {
                 // One epoch, every artifact: the value that already pins commit
                 // times pins the PDF's too.
                 epoch: cfg.epoch.unix_timestamp(),
-                template: {
-                    let t = book_root.join("template.typ");
-                    t.exists().then_some(t)
-                },
+                template,
             }),
         };
         if let Err(e) = renderer.preflight() {

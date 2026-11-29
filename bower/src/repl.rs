@@ -154,7 +154,7 @@ impl Repl {
             }
             Materialize::check_path(name).map_err(|e| e.to_string())?;
             let scaffolding = match &cfg.template {
-                Some(dir) => Materialize::read_dir_recursive(&book_root.join(dir))
+                Some(dir) => Materialize::template(book_root, dir)
                     .map_err(|e| format!("cannot read {}: {e}", dir.display()))?,
                 None => Blobs::new(),
             };

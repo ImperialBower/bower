@@ -4,6 +4,10 @@
 
 ### Added
 
+- `bower::materialize::BookPath` (`resolve`, `read`, `read_listed`,
+  `path`), `BookTree::files`, and `Materialize::template`, the one read of a
+  repo's `template` directory that `build`, `verify` and the REPL build share.
+  `BookLoader::refuse_links`.
 - `.bower/steps` (EPIC-14 Phase 0): every generated repo's final tree carries
   a machine-readable twin of `STEPS.md` — the repo's `check` and `verify`
   commands, its hands-on patterns, and per step its tag, `expect`, line,
@@ -136,6 +140,12 @@
 
 ### Breaking
 
+- A book containing a symbolic link under `src/` or `theme/`, or one on any
+  path bower reads from the book, no longer loads. This includes a link that
+  stays inside the book, which `BookFile::read` used to follow.
+  `LoadError::Link` is new. `PushPlan::collect_assets` now returns
+  `io::Result`. `LoadError::UnsafeAsset`'s message no longer says the file is
+  outside the book, since a refused link may be inside it.
 - `bower-core`: `PlannedStep` has a new public field, `block_locs`: the
   directive location of every block in the step, prose blocks included. Code
   that builds a `PlannedStep` with a struct literal must set it.
@@ -209,6 +219,17 @@
   `Mechanism::all()` returns 12 values instead of 11.
 
 ### Fixed
+
+- A book may not contain a symbolic link (EPIC-29 Phase 1, decision Q1).
+  bower refuses one wherever it points, including inside the book, on every
+  route a book's files take: chapters, `op="copy"` sources, `src/` and
+  `theme/` (which mdBook copies into the site), the repo `template`, release
+  `assets`, the cover and its artwork, `template.typ`, and the chapters
+  `verify --record` rewrites. Before this, a link could publish or commit a
+  file from outside the book, and a link cycle could hang `branch-report`.
+  Found by an Aikido pentest (11 findings). Two new types carry it:
+  `BookPath`, one resolver for a path a book names, and `BookTree`, one
+  directory walk that never follows a link.
 
 - A book can no longer write into `.git`. `Materialize::check_path` refuses
   any `.git` component, in any case, so a `file=".git/hooks/pre-commit"`

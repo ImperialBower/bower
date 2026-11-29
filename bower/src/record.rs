@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use bower_core::prelude::Recorded;
 
-use crate::materialize::Materialize;
+use crate::materialize::BookPath;
 use crate::verify::{OutputResult, VerifyReport};
 
 /// One fence to rewrite.
@@ -94,12 +94,17 @@ impl ChapterWriter {
     ///
     /// An unsafe path (`InvalidInput`), or a failed write or rename.
     pub fn write(book_root: &Path, changed: &BTreeMap<String, String>) -> std::io::Result<()> {
-        for path in changed.keys() {
-            Materialize::check_path(path)?;
+        // Every path resolved before anything is written: `BookPath` keeps
+        // `check_path`'s rules and refuses a symlink anywhere in the path
+        // (EPIC-29, Q1), so a linked `src/` subdirectory cannot aim the
+        // rename at a file outside the book.
+        let mut dests = Vec::with_capacity(changed.len());
+        for (path, text) in changed {
+            dests.push((BookPath::resolve(book_root, path)?, text));
         }
         let mut staged = Vec::with_capacity(changed.len());
-        for (path, text) in changed {
-            match StagedChapter::stage(&book_root.join(path), text) {
+        for (dest, text) in dests {
+            match StagedChapter::stage(dest.path(), text) {
                 Ok(s) => staged.push(s),
                 Err(e) => {
                     staged.iter().for_each(StagedChapter::discard);
@@ -296,6 +301,32 @@ mod record_tests {
         let err = ChapterWriter::write(&dir, &changed).unwrap_err();
         assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
         assert!(!dir.parent().unwrap().join("ESCAPED.md").exists());
+    }
+
+    /// EPIC-29 Q1: `src/linked` is a link out of the book, so writing
+    /// `src/linked/a.md` would rewrite a file the book does not own.
+    #[cfg(unix)]
+    #[test]
+    fn chapter_writer__refuses_a_chapter_under_a_symlinked_parent() {
+        let dir = ScratchBook::with_a("bower-record-link-parent");
+        let elsewhere = std::env::temp_dir().join("bower-record-link-elsewhere");
+        let _ = std::fs::remove_dir_all(&elsewhere);
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        std::fs::write(elsewhere.join("a.md"), "theirs\n").unwrap();
+        std::os::unix::fs::symlink(&elsewhere, dir.join("src/linked")).unwrap();
+        let changed = BTreeMap::from([("src/linked/a.md".to_string(), "ours\n".to_string())]);
+
+        let err = ChapterWriter::write(&dir, &changed).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
+        assert_eq!(
+            std::fs::read_to_string(elsewhere.join("a.md")).unwrap(),
+            "theirs\n"
+        );
+        assert_eq!(
+            ScratchBook::entries(&elsewhere),
+            ["a.md"],
+            "no temp file left there"
+        );
     }
 
     /// Scratch books on disk for the `ChapterWriter` tests.

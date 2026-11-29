@@ -23,10 +23,10 @@
 
 No code has started. All three decisions are made (Phase 0).
 
-1. **Phase 1 (items 1a–1j)**, the largest group (11 findings). Every symlink
-   in a book is refused (Q1).
-2. **Phases 2–4** do not depend on each other and can ship in any order
-   after Phase 1.
+1. **Merge Phase 1** (on `aikido`, uncommitted on 28 November 2026). Tick
+   items 1a–1j when it merges. How it differs from the design is under
+   [§ Phase 1 as built](#phase-1-as-built).
+2. **Phases 2–4** do not depend on each other and can ship in any order.
 3. **Phase 5** builds the runner seam and the opt-in flag. The sandbox
    itself is [EPIC-30](EPIC-30_Sandbox_Runner.md).
 
@@ -108,7 +108,7 @@ applies the same move to every other boundary.
 |---|---|
 | `.git` refused, repo names plain, `reveal="never"` prose hidden | **Complete** (`630d24e`) |
 | Phase 0: decisions Q1–Q3 | **Complete** (28 November 2026) |
-| Phase 1: `BookPath` resolver and `BookTree` walker | Planned |
+| Phase 1: `BookPath` resolver and `BookTree` walker | Implemented on `aikido`, not merged (28 November 2026) |
 | Phase 2: `Scratch`, private per-run directories | Planned |
 | Phase 3: `ChildEnv` and push isolation | Planned |
 | Phase 4: `Shown`, terminal-safe display | Planned |
@@ -425,6 +425,42 @@ All three were decided on 28 November 2026.
 - [ ] **1i.** `verify --record` resolves each chapter's parent with
   `BookPath` before staging (`record.rs:98`) (1156678486).
 - [ ] **1j.** `cargo test --workspace` and `make lint docs` are green.
+
+### Phase 1 as built
+
+Recorded 28 November 2026, before merge. Where the code differs from the
+design above:
+
+1. **One check covers the preprocessor too.** `BookLoader::refuse_links`
+   walks `src/` and `theme/` with `BookTree` and refuses any link
+   (`LoadError::Link`). `load` runs it first, and `with_assets` runs it too,
+   because the mdBook preprocessor calls `with_assets`, not `load`
+   (`bower/src/mdbook_bower.rs:97`). This was not in the design, and it is
+   what stops mdBook copying a linked file into the HTML site.
+2. **`BookPath::read` compares device and inode** instead of opening with
+   `O_NOFOLLOW`. It needs only `std`, and catches a file swapped for a link
+   after `resolve`. `BookPath::read_listed` does the same for a path a walk
+   listed.
+3. **The publish asset walk records a link instead of skipping it.**
+   `collect_assets_into` stopped following links (`DirEntry::file_type`), and
+   lists a link as an asset, so `AssetSource::read` and `copy_assets` refuse
+   it by name. `copy_assets` now reads and writes instead of `fs::copy`,
+   which follows links.
+4. **Release assets stay top-level only.** `PushPlan::collect_assets` keeps
+   its own `read_dir`, now refusing a link with a release asset's name.
+   `PushPlan::assets_dir` resolves `assets` through `BookPath`.
+5. **One template read.** `Materialize::template` replaces the three copies
+   in `replay.rs`, `verify.rs` and `repl.rs`.
+6. **`read_dir_recursive` refuses links everywhere it is used,** including
+   `bower status`'s read of the output repo and `branch-report`'s fetched
+   tree, which are not book directories. Neither ever holds a link that
+   bower wrote.
+
+Tests: 14 in `materialize.rs`, 2 in `loader.rs`, 1 each in `publish.rs`
+(assets, cover), `push.rs` (2) and `record.rs`, and 3 CLI tests in
+`bower/tests/traversal.rs`. Two existing tests were inverted or reworded:
+`loader__refuses_a_copy_src_symlinked_inside_the_book` and
+`find__a_hand_symlinked_out_of_the_book_is_refused`.
 
 ### Phase 2 — `Scratch`
 

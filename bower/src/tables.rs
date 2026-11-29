@@ -648,7 +648,7 @@ mod tables_tests {
         std::os::unix::fs::symlink(&outside, root.join("src/hands/the_hand.yaml")).unwrap();
         let problems = Tables::find([("src/prelude/why.md", THE_HAND)], &root).unwrap_err();
         let shown = problems[0].to_string();
-        assert!(shown.contains("leaves the book"), "{shown}");
+        assert!(shown.contains("symbolic link"), "{shown}");
     }
 
     #[test]
