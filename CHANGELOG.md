@@ -136,6 +136,11 @@
 
 ### Breaking
 
+- `bower-core`: `PlannedStep` has a new public field, `block_locs`: the
+  directive location of every block in the step, prose blocks included. Code
+  that builds a `PlannedStep` with a struct literal must set it.
+- `bower.toml`: a repo name outside `[A-Za-z0-9][A-Za-z0-9._-]*` is now a
+  load error (`ConfigError::RepoName`).
 - The spec § 6 matrix moved into the kernel as `bower_core::verdict`
   (EPIC-14 Decision 4), so `bower verify`, the exercise box and
   `bower-follow` share one definition. `Outcome`, `Verdict`, `TestResult`
@@ -204,6 +209,19 @@
   `Mechanism::all()` returns 12 values instead of 11.
 
 ### Fixed
+
+- A book can no longer write into `.git`. `Materialize::check_path` refuses
+  any `.git` component, in any case, so a `file=".git/hooks/pre-commit"`
+  block is not installed as a live, executable hook in the repo `bower build`
+  writes after `gix::init`. Found by an Aikido pentest.
+- A `[repos.<name>]` key must be a plain directory name: a letter or digit,
+  then letters, digits, `-`, `_` or `.`. A multi-repo `bower build` wipes
+  `out/<name>` before replaying into it, so `[repos."../../x"]` or an
+  absolute name deleted a directory outside `out`. `build`, `status` and
+  `push` check again where they make the path. Found by an Aikido pentest.
+- `reveal="never"` hides every block bound to the hidden answer, including
+  `op="none"`, `"delete"` and `"copy"` blocks. Those print no display, so
+  their fences used to reach every target. Found by an Aikido pentest.
 
 - `bower push` stages the rendered site in a directory with a random name,
   created with mode `0700` in one step, and removes it on every exit,

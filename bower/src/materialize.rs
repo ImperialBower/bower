@@ -111,6 +111,12 @@ impl Materialize {
     /// Windows separators and drive prefixes are refused too, because a `..\` is a
     /// `..` on the platform that matters and a book should not carry either.
     ///
+    /// A `.git` component is refused as well, in any case (`.GIT` *is* `.git` on
+    /// macOS). It stays inside the directory, but `replay` writes the worktree
+    /// after `gix::init`, so `.git/hooks/pre-commit` would land as a live,
+    /// executable hook and `.git/config` would rewrite the repository. Git itself
+    /// refuses to track such a path, so no honest book has one.
+    ///
     /// The kernel is unchanged by this: it keeps producing whatever the book says.
     /// Refusing to *act* on it is the I/O layer's job, and this is the I/O layer.
     ///
@@ -141,6 +147,9 @@ impl Materialize {
         }
         if path.split('/').any(|c| c == "..") {
             return bad("climbs above the repository root");
+        }
+        if path.split('/').any(|c| c.eq_ignore_ascii_case(".git")) {
+            return bad("writes into a `.git` directory");
         }
         Ok(())
     }
@@ -292,6 +301,51 @@ mod materialize_tests {
                 "{bad} must be refused"
             );
         }
+    }
+
+    #[test]
+    fn check_path__rejects_the_git_directory() {
+        // `replay` writes the worktree into a directory `gix::init` has already
+        // made, so `.git/hooks/pre-commit` would land as a live, executable
+        // hook. Case-folded too: on macOS `.GIT` *is* `.git`.
+        for bad in [
+            ".git",
+            ".git/HEAD",
+            ".git/config",
+            ".git/index",
+            ".git/hooks/pre-commit",
+            ".GIT/hooks/pre-commit",
+            "vendor/.git/config",
+        ] {
+            assert!(
+                Materialize::check_path(bad).is_err(),
+                "{bad} must be refused"
+            );
+        }
+        for ok in [".gitignore", ".github/x", ".gitattributes", "a.git/b"] {
+            assert!(
+                Materialize::check_path(ok).is_ok(),
+                "{ok} should be allowed"
+            );
+        }
+    }
+
+    #[test]
+    fn write_files__refuses_the_git_directory() {
+        let dir = Fx::scratch("githook");
+        std::fs::create_dir_all(dir.join(".git/hooks")).unwrap();
+        let mut blobs = Blobs::new();
+        blobs.insert(
+            ".git/hooks/pre-commit".to_string(),
+            (b"#!/bin/sh\necho pwned\n".to_vec(), true),
+        );
+
+        let err = Materialize::write_files(&dir, &blobs).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
+        assert!(
+            !dir.join(".git/hooks/pre-commit").exists(),
+            "the hook was written despite the refusal"
+        );
     }
 
     #[test]

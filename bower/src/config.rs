@@ -183,6 +183,10 @@ pub enum ConfigError {
         value: String,
         reason: String,
     },
+    /// A `[repos.<name>]` key that is not one plain path component.
+    RepoName {
+        name: String,
+    },
 }
 
 impl fmt::Display for ConfigError {
@@ -197,6 +201,11 @@ impl fmt::Display for ConfigError {
             Self::Epoch { value, reason } => {
                 write!(f, "book epoch `{value}` is not a valid instant: {reason}")
             }
+            Self::RepoName { name } => write!(
+                f,
+                "repo name {name:?} must start with a letter or digit and hold only \
+                 letters, digits, `-`, `_` and `.`"
+            ),
         }
     }
 }
@@ -238,6 +247,30 @@ impl BookConfig {
         })
     }
 
+    /// Whether `name` can safely become one directory under a build's output
+    /// root: a letter or digit, then letters, digits, `-`, `_` or `.`.
+    ///
+    /// A multi-repo build replays each repo into `out.join(name)` after a
+    /// `remove_dir_all` of it, and a book is untrusted input. An allowlist
+    /// rules out every shape that leaves `out` (`..`, `/…`, `a/b`, `a\b`, `C:`)
+    /// along with `.`, `.git` and a leading `-` that a later `git` argument
+    /// could read as a flag, without a list of what to refuse.
+    #[must_use]
+    pub fn is_plain_repo_name(name: &str) -> bool {
+        let mut chars = name.chars();
+        chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
+            && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    }
+
+    /// `wire`, once every `[repos.<name>]` key is a
+    /// [plain repo name](Self::is_plain_repo_name).
+    fn checked(wire: Wire) -> Result<Wire, ConfigError> {
+        match wire.repos.keys().find(|n| !Self::is_plain_repo_name(n)) {
+            Some(name) => Err(ConfigError::RepoName { name: name.clone() }),
+            None => Ok(wire),
+        }
+    }
+
     /// Parse configuration text. Split out from [`Self::load`] so the rules can
     /// be tested without touching a filesystem.
     ///
@@ -245,10 +278,10 @@ impl BookConfig {
     ///
     /// As [`Self::load`], minus the read failure.
     pub fn parse(text: &str) -> Result<Self, ConfigError> {
-        let wire: Wire = toml::from_str(text).map_err(|source| ConfigError::Parse {
+        let wire = Self::checked(toml::from_str(text).map_err(|source| ConfigError::Parse {
             path: PathBuf::from("bower.toml"),
             source,
-        })?;
+        })?)?;
 
         let raw = wire.book.epoch.to_string();
         let epoch = OffsetDateTime::parse(&raw, &Rfc3339).map_err(|e| ConfigError::Epoch {
@@ -647,6 +680,42 @@ mod config_tests {
         let links = &cfg.repos.get("r").unwrap().links;
         assert_eq!(links.check.as_deref(), Some("make check"));
         assert_eq!(links.verify.as_deref(), Some("make test"));
+    }
+
+    #[test]
+    fn config__a_repo_name_that_is_not_one_plain_path_component_is_an_error() {
+        // A multi-repo build replays each repo into `out.join(name)`, after a
+        // `remove_dir_all` of it: `..` or an absolute name would wipe a
+        // directory outside `out`.
+        for bad in [
+            "\"..\"",
+            "\".\"",
+            "\"../../victim\"",
+            "\"/tmp/victim\"",
+            "\"a/b\"",
+            "\"a\\\\b\"",
+            "\"C:x\"",
+            "\".git\"",
+            "\"\"",
+            "\"-flag\"",
+        ] {
+            let text = format!("{MINIMAL}[repos.{bad}]\n");
+            let err = BookConfig::parse(&text).unwrap_err();
+            assert!(
+                matches!(err, ConfigError::RepoName { .. }),
+                "{bad}: expected a repo-name error, got {err:?}"
+            );
+        }
+        for ok in [
+            "failers",
+            "hello-playbook",
+            "rust4failures",
+            "\"a_b.c\"",
+            "X",
+        ] {
+            let text = format!("{MINIMAL}[repos.{ok}]\n");
+            assert!(BookConfig::parse(&text).is_ok(), "{ok} should be allowed");
+        }
     }
 
     #[test]

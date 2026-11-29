@@ -747,8 +747,8 @@ impl Renders {
     }
 
     /// Every directive line of a step no page shows: the answer to an
-    /// exercise with `reveal="never"` (EPIC-13). Its blocks, outputs and
-    /// transcripts are consumed; its anchor stays.
+    /// exercise with `reveal="never"` (EPIC-13). All its blocks (prose ones
+    /// too), outputs and transcripts are consumed; its anchor stays.
     fn hidden_by_line(plan: &BookPlan, chapter_path: &str) -> BTreeSet<usize> {
         let mut out = BTreeSet::new();
         for repo in &plan.repos {
@@ -759,10 +759,13 @@ impl Renders {
                 let Some(answer) = repo.steps.iter().find(|s| s.id == x.answer) else {
                     continue;
                 };
+                // `block_locs` as well as `displays`: a prose or delete block
+                // bound to the answer prints no display, and would otherwise
+                // be rendered like any other directive.
                 let locs = answer
-                    .displays
+                    .block_locs
                     .iter()
-                    .map(|d| &d.loc)
+                    .chain(answer.displays.iter().map(|d| &d.loc))
                     .chain(answer.outputs.iter().map(|o| &o.loc))
                     .chain(answer.repls.iter().map(|r| &r.loc))
                     .chain(std::iter::once(&answer.anchor));
@@ -2743,6 +2746,32 @@ mod render_tests {
             "{epub}"
         );
         assert!(!html.contains("the next step") && !epub.contains("the next step"));
+    }
+
+    #[test]
+    fn render__hidden_solution_leaves_no_prose_block_on_any_target() {
+        // An `op="none"` block joins the hidden step by its id, but prints no
+        // display: the hidden set was built from displays, so its fence leaked.
+        let ch = STRICT_CH.replace(
+            "After the hidden step.\n",
+            concat!(
+                "<!-- bower repo=\"r\" step=\"halve-done\" op=\"none\" -->\n",
+                "```text\nSECRET_PROSE\n```\n\n",
+                "After the hidden step.\n",
+            ),
+        );
+        let plan = Fx::tiny_plan(&ch);
+        for target in [Target::Html, Target::Epub, Target::Pdf] {
+            let out = Renders::default().chapter(
+                &ch,
+                "src/ch01.md",
+                &plan,
+                &Fx::exercise_links(),
+                target,
+            );
+            assert!(!out.contains("SECRET_PROSE"), "{target:?}: {out}");
+            assert!(out.contains("After the hidden step."), "{target:?}: {out}");
+        }
     }
 
     #[test]
