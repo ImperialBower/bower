@@ -464,6 +464,25 @@ impl Cli {
         Ok(recs.len())
     }
 
+    /// Where `repo`'s output goes: `out` itself when it is the only repo, else
+    /// `out/<repo>`.
+    ///
+    /// `build` wipes this directory before replaying into it. [`BookConfig`]
+    /// already refuses a repo name that is not one plain path component; this
+    /// refuses again here, where the path is made, so no other route to a
+    /// `RepoName` can aim the wipe outside `out`.
+    fn repo_dir(out: &Path, single: bool, repo: &str) -> Option<PathBuf> {
+        if single {
+            return Some(out.to_path_buf());
+        }
+        if BookConfig::is_plain_repo_name(repo) {
+            Some(out.join(repo))
+        } else {
+            eprintln!("bower: refusing repo name {repo:?}: it is not one plain directory name");
+            None
+        }
+    }
+
     fn run_build(book_root: &Path, cfg: &BookConfig, only: Option<&str>, out: &Path) -> ExitCode {
         let Some(resolved) = Self::resolve(book_root, cfg) else {
             return ExitCode::FAILURE;
@@ -487,10 +506,8 @@ impl Cli {
         let single = selected.len() == 1;
 
         for repo in selected {
-            let dir = if single {
-                out.to_path_buf()
-            } else {
-                out.join(&repo.repo.0)
+            let Some(dir) = Self::repo_dir(out, single, &repo.repo.0) else {
+                return ExitCode::FAILURE;
             };
             let replayer = Replayer {
                 config: cfg,
@@ -1018,10 +1035,8 @@ impl Cli {
         }
 
         for repo in selected {
-            let dir = if single {
-                out.to_path_buf()
-            } else {
-                out.join(&repo.repo.0)
+            let Some(dir) = Self::repo_dir(out, single, &repo.repo.0) else {
+                return ExitCode::FAILURE;
             };
             let name = Replayer::book_name(book_root, &repo.repo.0);
             let scaffold = match Replayer::scaffolding(cfg, book_root, &repo.repo.0) {
@@ -1141,10 +1156,8 @@ impl Cli {
         let mut blocked = false;
 
         for repo in selected {
-            let dir = if single {
-                out.to_path_buf()
-            } else {
-                out.join(&repo.repo.0)
+            let Some(dir) = Self::repo_dir(out, single, &repo.repo.0) else {
+                return ExitCode::FAILURE;
             };
 
             let plan = match PushPlan::plan_push(
@@ -1173,6 +1186,20 @@ impl Cli {
             ExitCode::FAILURE
         } else {
             ExitCode::SUCCESS
+        }
+    }
+
+    /// The book's `template.typ`, `None` when it has none, or `Err` (said on
+    /// stderr) when it is refused. Through `BookPath`, so a link is refused,
+    /// not followed (EPIC-29, Q1). Typst reads it later, by path.
+    fn typst_template(book_root: &Path) -> Result<Option<PathBuf>, ()> {
+        match bower::materialize::BookPath::resolve(book_root, "template.typ") {
+            Ok(t) => Ok(Some(t.path().to_path_buf())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => {
+                eprintln!("bower: template.typ: {e}");
+                Err(())
+            }
         }
     }
 
@@ -1243,6 +1270,9 @@ impl Cli {
 
         // Every renderer is checked before anything is written, so a missing
         // binary costs nothing and says how to fix itself.
+        let Ok(template) = Self::typst_template(book_root) else {
+            return ExitCode::FAILURE;
+        };
         let renderer: Box<dyn Renderer> = match target {
             Target::Epub => Box::new(PandocRenderer),
             Target::Html => Box::new(MdBookRenderer {
@@ -1271,10 +1301,7 @@ impl Cli {
                 // One epoch, every artifact: the value that already pins commit
                 // times pins the PDF's too.
                 epoch: cfg.epoch.unix_timestamp(),
-                template: {
-                    let t = book_root.join("template.typ");
-                    t.exists().then_some(t)
-                },
+                template,
             }),
         };
         if let Err(e) = renderer.preflight() {

@@ -16,6 +16,7 @@ use bower_core::prelude::{BookPlan, BookSource};
 use serde::Deserialize;
 
 use crate::config::LinkTemplates;
+use crate::materialize::BookPath;
 use crate::render::Renders;
 
 /// What is being produced.
@@ -253,7 +254,7 @@ impl AssetSource {
     /// [`PublishError::Read`] if the file cannot be read.
     pub fn read(&self) -> Result<Vec<u8>, PublishError> {
         match self {
-            Self::File(path) => std::fs::read(path).map_err(|source| PublishError::Read {
+            Self::File(path) => BookPath::read_listed(path).map_err(|source| PublishError::Read {
                 path: path.clone(),
                 source,
             }),
@@ -783,25 +784,22 @@ impl Publish {
     ///
     /// [`PublishError::Read`] if a file that exists cannot be read.
     pub fn load_cover(book_root: &Path) -> Result<Option<Cover>, PublishError> {
-        let title = book_root.join("cover.svg");
-        if !title.exists() {
+        let Some(title) = Self::book_file(book_root, "cover.svg")? else {
             return Ok(None);
-        }
-        let text = std::fs::read_to_string(&title).map_err(|source| PublishError::Read {
-            path: title.clone(),
-            source,
+        };
+        let text = String::from_utf8(title).map_err(|e| PublishError::Read {
+            path: book_root.join("cover.svg"),
+            source: std::io::Error::other(e),
         })?;
 
         // First match wins, in a fixed order: two artwork files would otherwise
         // make the cover depend on directory iteration order, and this project
         // does not have artifacts that depend on that.
         for name in ["cover.png", "cover.jpg", "cover.jpeg"] {
-            let art = book_root.join(name);
-            if let Some(mime) = Self::art_mime(&art).filter(|_| art.exists()) {
-                let bytes = std::fs::read(&art).map_err(|source| PublishError::Read {
-                    path: art.clone(),
-                    source,
-                })?;
+            let Some(mime) = Self::art_mime(Path::new(name)) else {
+                continue;
+            };
+            if let Some(bytes) = Self::book_file(book_root, name)? {
                 return Ok(Some(Cover(Self::compose_cover(
                     &text,
                     Some((&bytes, mime)),
@@ -809,6 +807,20 @@ impl Publish {
             }
         }
         Ok(Some(Cover(Self::compose_cover(&text, None))))
+    }
+
+    /// The bytes of `name` beside `book.toml`, through [`BookPath`]: `None`
+    /// when it is not there, refused when it is a symbolic link (EPIC-29, Q1).
+    fn book_file(book_root: &Path, name: &str) -> Result<Option<Vec<u8>>, PublishError> {
+        let read = BookPath::resolve(book_root, name).and_then(|p| p.read());
+        match read {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(source) => Err(PublishError::Read {
+                path: book_root.join(name),
+                source,
+            }),
+        }
     }
 
     /// The MIME type of an artwork file, by extension.
@@ -1312,6 +1324,10 @@ impl Publish {
     /// A directory that cannot be read is skipped rather than fatal: a book whose
     /// `src/` has no extra files at all is the normal case, and an unreadable
     /// subdirectory is not a reason to refuse to render the prose.
+    ///
+    /// A symbolic link is not followed (EPIC-29, Q1). It is recorded like a
+    /// file, so [`AssetSource::read`] and [`Publish::copy_assets`] refuse it by
+    /// name, rather than the walk dropping it without a word.
     fn collect_assets_into(src: &Path, dir: &Path, out: &mut Vec<RenderAsset>) {
         let Ok(entries) = std::fs::read_dir(dir) else {
             return;
@@ -1326,7 +1342,8 @@ impl Publish {
             {
                 continue;
             }
-            if path.is_dir() {
+            // `file_type` does not follow a link; `Path::is_dir` would.
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
                 Self::collect_assets_into(src, &path, out);
             } else if !path
                 .extension()
@@ -1368,9 +1385,12 @@ impl Publish {
                 })?;
             }
             match &asset.from {
-                AssetSource::File(from) => {
-                    std::fs::copy(from, &dest).map_err(|source| PublishError::Read {
-                        path: from.clone(),
+                AssetSource::File(_) => {
+                    // Read without following a link, then written: `fs::copy`
+                    // follows one.
+                    let bytes = asset.from.read()?;
+                    std::fs::write(&dest, bytes).map_err(|source| PublishError::Read {
+                        path: dest.clone(),
                         source,
                     })?;
                 }
@@ -1762,6 +1782,34 @@ mod publish_tests {
             "sorted, no markdown"
         );
         assert_eq!(found[0].from, src.join("images").join("a.jpg").into());
+    }
+
+    /// EPIC-29 Q1. The walk does not follow a link, so a linked directory's
+    /// contents are never listed; the link itself is listed, so reading or
+    /// copying it fails, naming it, rather than dropping it silently.
+    #[cfg(unix)]
+    #[test]
+    fn book_assets__a_symlink_is_refused_on_read_and_copy() {
+        let root = std::env::temp_dir().join("bower-book-assets-link");
+        let _ = std::fs::remove_dir_all(&root);
+        let src = root.join("src");
+        std::fs::create_dir_all(&src).unwrap();
+        let outside = std::env::temp_dir().join("bower-book-assets-secret");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("key"), b"secret").unwrap();
+        std::os::unix::fs::symlink(outside.join("key"), src.join("a.png")).unwrap();
+        std::os::unix::fs::symlink(&outside, src.join("dir")).unwrap();
+
+        let found = Publish::book_assets(&root);
+        let rels: Vec<&str> = found.iter().map(|a| a.rel.as_str()).collect();
+        assert_eq!(rels, ["a.png", "dir"], "links listed, not walked");
+
+        let err = Publish::read_assets(&found).unwrap_err();
+        assert!(err.to_string().contains("symbolic link"), "{err}");
+        let dest = root.join("dest");
+        let err = Publish::copy_assets(&dest, &found).unwrap_err();
+        assert!(err.to_string().contains("symbolic link"), "{err}");
+        assert!(!dest.join("a.png").exists());
     }
 
     #[test]
@@ -2280,6 +2328,29 @@ mod publish_tests {
             Fx::sample_root().join("cover.png").exists(),
             "art appears exactly when the file does"
         );
+    }
+
+    /// EPIC-29 Q1: the artwork is embedded in the epub and the PDF, so a link
+    /// to a private image would ship it.
+    #[cfg(unix)]
+    #[test]
+    fn load_cover__a_symlinked_cover_or_artwork_is_refused() {
+        let outside = std::env::temp_dir().join("bower-cover-link-secret.png");
+        std::fs::write(&outside, b"\x89PNG private").unwrap();
+        for (case, link) in [
+            ("bower-cover-link-art", "cover.png"),
+            ("bower-cover-link-svg", "cover.svg"),
+        ] {
+            let dir = std::env::temp_dir().join(case);
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            if link != "cover.svg" {
+                std::fs::write(dir.join("cover.svg"), "<svg/>").unwrap();
+            }
+            std::os::unix::fs::symlink(&outside, dir.join(link)).unwrap();
+            let err = Publish::load_cover(&dir).unwrap_err();
+            assert!(err.to_string().contains("symbolic link"), "{case}: {err}");
+        }
     }
 
     #[test]

@@ -356,7 +356,7 @@ impl Replayer<'_> {
         else {
             return Ok(Blobs::new());
         };
-        Materialize::read_dir_recursive(&book_root.join(dir))
+        Materialize::template(book_root, dir)
     }
 
     /// The files a replay leaves in the working tree: the scaffolding, the last

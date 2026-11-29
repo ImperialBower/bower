@@ -47,6 +47,10 @@ pub enum LoadError {
     /// the same reason as [`LoadError::UnsafeLink`], and more so: what it
     /// names would be committed to a public repository.
     UnsafeAsset { src: String, reason: String },
+    /// A symbolic link under `src/` or `theme/` (EPIC-29, Q1). mdBook copies
+    /// both into the site and follows links, so a link there would publish
+    /// whatever it points at. Refused wherever it points.
+    Link { reason: String },
     /// A part title with no chapter under it — almost always a heading left
     /// behind after a chapter moved. mdBook would draw a bare label; Bower
     /// refuses it, so the epub and the PDF never get a part page with
@@ -78,11 +82,9 @@ impl fmt::Display for LoadError {
                 write!(f, "SUMMARY.md links outside the book: `{link}` — {reason}")
             }
             Self::UnsafeAsset { src, reason } => {
-                write!(
-                    f,
-                    "an op=\"copy\" src names a file outside the book: `{src}` — {reason}"
-                )
+                write!(f, "an op=\"copy\" src is refused: `{src}` — {reason}")
             }
+            Self::Link { reason } => write!(f, "{reason}"),
             Self::EmptyPart { title } => write!(
                 f,
                 "SUMMARY.md: part `{title}` has no chapter under it; link one, or remove the title"
@@ -110,6 +112,7 @@ impl BookLoader {
     /// the summary links no chapters, or if a part title has no chapter
     /// under it.
     pub fn load(&self) -> Result<BookSource, LoadError> {
+        self.refuse_links()?;
         let summary_path = self.root.join("src").join("SUMMARY.md");
         let summary_text = Self::read(&summary_path)?;
 
@@ -138,15 +141,30 @@ impl BookLoader {
                     reason: e.to_string(),
                 }
             })?;
-            let on_disk = self.root.join("src").join(&link);
-            if !on_disk.exists() {
-                return Err(LoadError::MissingChapter {
-                    line: Self::line_of(&summary_text, &link),
-                    suggestion: Self::suggest(&self.root.join("src"), &link),
-                    link,
-                });
-            }
-            let text = Self::read(&on_disk)?;
+            let rel = format!("src/{link}");
+            let on_disk = match crate::materialize::BookPath::resolve(&self.root, &rel) {
+                Ok(p) => p,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    return Err(LoadError::MissingChapter {
+                        line: Self::line_of(&summary_text, &link),
+                        suggestion: Self::suggest(&self.root.join("src"), &link),
+                        link,
+                    });
+                }
+                Err(e) => {
+                    return Err(LoadError::UnsafeLink {
+                        link,
+                        reason: e.to_string(),
+                    });
+                }
+            };
+            let text = on_disk
+                .read()
+                .and_then(|b| String::from_utf8(b).map_err(std::io::Error::other))
+                .map_err(|source| LoadError::Read {
+                    path: on_disk.path().to_path_buf(),
+                    source,
+                })?;
             chapters.push(Chapter::new(&format!("src/{link}"), &text));
         }
 
@@ -156,7 +174,32 @@ impl BookLoader {
         let book = BookSource::from_chapters(chapters)
             .with_parts(marks)
             .map_err(LoadError::Parts)?;
-        self.with_assets(book)
+        self.attach_assets(book)
+    }
+
+    /// Refuse a book with a symbolic link anywhere under `src/` or `theme/`
+    /// (EPIC-29, Q1): mdBook copies both into the site and follows links.
+    /// Elsewhere in the book is not walked: `e2e/node_modules/.bin` is all
+    /// links, and nothing there is published. A missing `theme/` is fine.
+    ///
+    /// # Errors
+    ///
+    /// [`LoadError::Link`] for the first link found, or [`LoadError::Read`].
+    pub fn refuse_links(&self) -> Result<(), LoadError> {
+        for dir in ["src", "theme"] {
+            let path = self.root.join(dir);
+            match crate::materialize::BookTree::files(&path, false) {
+                Ok(_) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) if e.kind() == std::io::ErrorKind::InvalidInput => {
+                    return Err(LoadError::Link {
+                        reason: e.to_string(),
+                    });
+                }
+                Err(source) => return Err(LoadError::Read { path, source }),
+            }
+        }
+        Ok(())
     }
 
     /// The same book with every file its `op="copy"` directives name read
@@ -173,7 +216,14 @@ impl BookLoader {
     /// [`LoadError::UnsafeAsset`] for a `src` that leaves the book, by its
     /// spelling or through a symlink, and
     /// [`LoadError::Read`] for a file that is there but cannot be read.
-    pub fn with_assets(&self, mut book: BookSource) -> Result<BookSource, LoadError> {
+    pub fn with_assets(&self, book: BookSource) -> Result<BookSource, LoadError> {
+        self.refuse_links()?;
+        self.attach_assets(book)
+    }
+
+    /// [`Self::with_assets`] after its link check, for `load`, which has
+    /// already made it.
+    fn attach_assets(&self, mut book: BookSource) -> Result<BookSource, LoadError> {
         for src in book.copy_sources() {
             crate::materialize::Materialize::check_path(&src).map_err(|e| {
                 LoadError::UnsafeAsset {
@@ -227,9 +277,7 @@ impl BookLoader {
     /// - a file has the link's *filename* in another directory — a page moved
     ///   and its link not updated. Two such files is a guess, so neither wins.
     fn suggest(src: &Path, link: &str) -> Option<String> {
-        let mut files = Vec::new();
-        Self::markdown_under(src, src, &mut files);
-        files.sort();
+        let files = Self::markdown_under(src);
 
         let prefixed = files
             .iter()
@@ -249,23 +297,16 @@ impl BookLoader {
         }
     }
 
-    /// Every `.md` file under `dir`, as a `/`-separated path relative to `src`.
-    /// Unreadable directories are skipped: this only feeds a suggestion.
-    fn markdown_under(src: &Path, dir: &Path, out: &mut Vec<String>) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                Self::markdown_under(src, &path, out);
-            } else if let Ok(rel) = path.strip_prefix(src)
-                && let Some(rel) = rel.to_str()
-                && Summary::is_markdown(rel)
-            {
-                out.push(rel.replace('\\', "/"));
-            }
-        }
+    /// Every `.md` file under `src`, as a `/`-separated path relative to it,
+    /// walked with [`crate::materialize::BookTree`], so a link is never
+    /// followed. A tree that cannot be walked gives no files: this only feeds
+    /// a suggestion.
+    fn markdown_under(src: &Path) -> Vec<String> {
+        crate::materialize::BookTree::files(src, false)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|rel| Summary::is_markdown(rel))
+            .collect()
     }
 }
 
@@ -607,6 +648,49 @@ mod loader_tests {
         }
     }
 
+    /// EPIC-29 Q1: mdBook copies every file under `src/` and `theme/` into the
+    /// site, following links, so a link there would publish what it points at.
+    #[cfg(unix)]
+    #[test]
+    fn loader__refuses_a_symlink_anywhere_under_src_or_theme() {
+        let outside = std::env::temp_dir().join("bower-loader-link-secret.txt");
+        std::fs::write(&outside, b"not the book's\n").unwrap();
+        for (case, link) in [
+            ("bower-loader-link-src", "src/images/a.png"),
+            ("bower-loader-link-theme", "theme/head.hbs"),
+            ("bower-loader-link-dir", "src/shared"),
+        ] {
+            let dir = CopyBook::at(case, "code/lib.rs", &[("code/lib.rs", b"x\n")]);
+            let at = dir.join(link);
+            std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+            std::os::unix::fs::symlink(&outside, &at).unwrap();
+
+            let err = BookLoader::new(&dir).load().unwrap_err();
+            assert!(matches!(err, LoadError::Link { .. }), "{case}: {err:?}");
+            assert!(err.to_string().contains(link), "{case}: {err}");
+
+            // The preprocessor's route: mdBook hands over the chapters, and
+            // `with_assets` reads the rest.
+            let book = BookSource::from_chapters(vec![Chapter::new("src/ch.md", "")]);
+            let err = BookLoader::new(&dir).with_assets(book).unwrap_err();
+            assert!(matches!(err, LoadError::Link { .. }), "{case}: {err:?}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn loader__a_symlink_outside_src_and_theme_is_not_its_business() {
+        // `node_modules/.bin` is all links, and a book's e2e tests carry one.
+        let dir = CopyBook::at(
+            "bower-loader-link-e2e",
+            "code/lib.rs",
+            &[("code/lib.rs", b"x\n")],
+        );
+        std::fs::create_dir_all(dir.join("e2e/node_modules/.bin")).unwrap();
+        std::os::unix::fs::symlink("../x", dir.join("e2e/node_modules/.bin/x")).unwrap();
+        assert!(BookLoader::new(&dir).load().is_ok());
+    }
+
     #[test]
     fn loader__reads_each_copy_src_into_assets() {
         let dir = CopyBook::at(
@@ -654,10 +738,10 @@ mod loader_tests {
         assert!(err.to_string().contains("code/lib.rs"), "{err}");
     }
 
-    /// A link that stays inside the book is the author's own business.
+    /// A link that stays inside the book is refused too (EPIC-29, Q1).
     #[cfg(unix)]
     #[test]
-    fn loader__reads_a_copy_src_symlinked_inside_the_book() {
+    fn loader__refuses_a_copy_src_symlinked_inside_the_book() {
         let dir = CopyBook::at(
             "bower-loader-copy-symlink-in",
             "code/lib.rs",
@@ -665,11 +749,8 @@ mod loader_tests {
         );
         std::fs::create_dir_all(dir.join("code")).unwrap();
         std::os::unix::fs::symlink("../shared/lib.rs", dir.join("code/lib.rs")).unwrap();
-        let book = BookLoader::new(&dir).load().unwrap();
-        assert_eq!(
-            book.assets.get("code/lib.rs").map(Vec::as_slice),
-            Some(&b"pub struct Session;\n"[..])
-        );
+        let err = BookLoader::new(&dir).load().unwrap_err();
+        assert!(matches!(err, LoadError::UnsafeAsset { .. }), "{err:?}");
     }
 
     #[test]

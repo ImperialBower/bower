@@ -1,0 +1,535 @@
+# EPIC-30: The sandbox runner (SANDBOX)
+
+## Summary
+
+- **Builds:** `SandboxRunner`, which runs a book's `check` and `verify`
+  commands inside a rootless container: no network, no host files, no
+  secrets.
+- **Why:** `branch-report` runs code from refs bower fetched (Aikido
+  1156678557). An opt-in flag (EPIC-29 Phase 5) only makes the operator
+  accept that risk. A sandbox removes it.
+- **Shape:** an OCI container per command, started through `podman` (or
+  `docker`), behind EPIC-29's `Runner` trait. A fetch pass with the network
+  on that runs only `rustup` and `cargo fetch` on checked inputs. A run pass
+  with the network off and the caches read-only.
+- **Proves it:** a hostile-ref fixture whose `check` tries to read a host
+  file, print a secret, reach the network and fork-bomb. Each attempt fails,
+  and `make slow` runs it on CI.
+- **Status:** Planned; decisions made 28 November 2026. Blocked on EPIC-29
+  item 5a (the `Runner` seam).
+
+---
+
+## Actions
+
+*Checked 28 November 2026 at `630d24e`.*
+
+Nothing has started. All three decisions are made (Phase 0).
+
+1. **Wait for EPIC-29 item 5a**, the `Runner` seam.
+2. **Phase 1 (items 1a–1d)**, the image, can start before that: it touches
+   no Rust.
+3. **Then Phases 2–5** in order.
+
+---
+
+## Context
+
+### Where book code runs today
+
+Every command a book controls goes through one function:
+`Verifier::run_tree` (`bower/src/verify.rs:732`). `run_step` calls it for
+`bower verify`, and `BranchReport::run_branch` calls it for each fetched ref
+(`bower/src/branch_report.rs:884`). It runs the toolchain probe
+(`TOOLCHAIN_PROBE`, `rustc --version`, `verify.rs:175`), then `check`, then
+`verify`. Each one is a child process on the host (`verify.rs:515`), in its
+own process group (`verify.rs:535`), with a timeout (`DEFAULT_TIMEOUT`,
+600 s, `verify.rs:180`).
+
+EPIC-29 Phase 5 puts a `Runner` trait in front of that spawn, with
+`HostRunner` as today's behaviour. This EPIC adds the second implementation.
+
+### What a sandbox must not break
+
+- **Recorded output.** `verify` compares captured output with the book's
+  `output=` fences after `Recorded::normalize` and `Verifier::scrub_for`
+  (`verify.rs:654,675`). The scrub replaces the tree, target and
+  `CARGO_HOME` paths with `.`, `target` and `$CARGO_HOME`. If the container
+  mounts the tree and target at their host paths, the same scrub applies
+  unchanged.
+- **Toolchain pinning.** A step's tree may pin a toolchain with
+  `rust-toolchain.toml`, and the probe makes rustup install it before any
+  output is kept (`verify.rs:711-717`). The install needs the network.
+- **The serial trio.** `step_env` sets the environment that keeps recorded
+  output stable (`verify.rs:743`, EPIC-11 Decision 12). The container must
+  receive the same variables.
+- **Stdin.** `Program::run` can feed a REPL transcript on stdin
+  (`verify.rs:501`).
+
+### Two traps a host-side fetch would fall into
+
+It is tempting to fetch dependencies on the host and run only the build in
+the sandbox. Both of these make that unsafe:
+
+- **`rust-toolchain.toml` can name a path.** rustup accepts
+  `[toolchain] path = "…"` and runs the `rustc` it finds there. A ref that
+  ships `path = "./evil"` runs its own binary on the host the moment anything
+  asks rustup for a toolchain, the probe included.
+- **`.cargo/config.toml` can run commands.** `credential-provider` runs a
+  program when cargo talks to a registry, which `cargo fetch` does.
+
+So the fetch pass also runs in the sandbox. It sees a checked
+`rust-toolchain.toml` and no `.cargo/` directory.
+
+### Not in this EPIC
+
+- **`bin/check-branches`.** It runs this repository's own `make ci` per
+  branch, which needs mdBook, pandoc, typst, node and wasm-pack. That is an
+  image of its own. It stays behind EPIC-29's `CHECK_BRANCHES_RUN=1`.
+- **`bower-follow check`.** A reader running a repo they cloned (EPIC-29
+  § `ChildEnv`).
+- **Book tools beyond Rust.** The image carries rustup, a C linker, git and
+  make. A book whose `check` needs more names its own image through
+  `--sandbox-image`.
+- **bubblewrap, `sandbox-exec`, VMs and Windows.** One backend first.
+  `Runner` leaves room for more.
+- **Making the container escape-proof.** A rootless container with every
+  capability dropped is the bar. Kernel escapes are the container runtime's
+  problem.
+
+---
+
+## Status
+
+| Component | Status |
+|---|---|
+| EPIC-29 Phase 5a: `Runner` seam and `HostRunner` | Planned (blocks this EPIC) |
+| Phase 0: decisions Q1–Q3 (items 0b–0d) | **Complete** (28 November 2026) |
+| Phase 1: the image | Planned |
+| Phase 2: `SandboxRunner`: arguments, run, kill | Planned |
+| Phase 3: the fetch pass and the caches | Planned |
+| Phase 4: choosing a runner | Planned |
+| Phase 5: hostile-ref proof and CI | Planned |
+| Phase 6: docs and Aikido | Planned |
+
+---
+
+## Goals
+
+- **A fetched ref's code cannot read, write or reach anything** outside its
+  tree, its own target directory and the read-only caches.
+- **No secret in the container.** Its environment is `ChildEnv`'s allowlist
+  (EPIC-29) with the image's `PATH`, not the host's.
+- **Same verdicts, same recorded output** as `HostRunner` on Linux, for an
+  honest book.
+- **Bounded.** Wall clock, memory, process count and CPU all have limits
+  enforced by the container runtime.
+- **The default for fetched refs.** Once this ships, `branch-report` uses
+  the sandbox unless the operator passes `--run-fetched-code`.
+
+## Scope
+
+- One container per command: probe, `check`, `verify`. Nothing persists
+  between them except the tree, the target directory and the caches.
+- The runner is chosen by the operator (a flag or `BOWER_RUNNER`). A book's
+  `bower.toml` cannot choose it, and cannot name an image.
+- If the sandbox is requested and no engine is installed, bower refuses
+  with the install command. It never falls back to the host on its own.
+
+---
+
+## Domain map
+
+| Domain concept | Code construct | Status |
+|---|---|---|
+| A command a book controls | `BookCommand` (EPIC-29) | ❌ absent |
+| Where it runs | `Runner` trait (EPIC-29) | ❌ absent |
+| On this machine | `HostRunner` (EPIC-29) | ❌ absent |
+| In a container | `SandboxRunner` | ❌ absent |
+| Which container tool | `Engine` (`Podman` / `Docker`) | ❌ absent |
+| Toolchains and crates, shared and read-only | `SandboxCache` | ❌ absent |
+| A toolchain file safe to hand rustup | `ToolchainFile::checked` | ❌ absent |
+
+---
+
+## Design
+
+### `Engine`
+
+`bower/src/sandbox.rs` (new):
+
+```rust
+/// The container CLI. Both take the same `run` arguments this EPIC uses.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Engine {
+    Podman,
+    Docker,
+}
+
+impl Engine {
+    /// `BOWER_SANDBOX_ENGINE` if set, else the first of podman, docker that
+    /// answers `--version`, through `Publish::tool_present` (`publish.rs:1149`).
+    pub fn detect() -> Option<Self>;
+    pub fn program(self) -> &'static str;
+}
+```
+
+Podman first (Q1, decided 28 November 2026), because it is rootless by
+default and needs no daemon, so "the user who ran bower" is the most the
+container can be. Docker is the fallback when podman is absent. It works,
+but its daemon runs as root unless the operator has set up rootless mode,
+so bower says so once per run when it falls back to Docker.
+
+### `SandboxRunner`
+
+```rust
+pub struct SandboxRunner {
+    engine: Engine,
+    image: String,
+    cache: SandboxCache,
+    limits: Limits,
+}
+
+pub struct Limits {
+    pub memory: String, // "4g"
+    pub cpus: u32,      // jobs × 1
+    pub pids: u32,      // 512
+}
+
+impl SandboxRunner {
+    /// The full argument list for one command. Pure: a test asserts it
+    /// without an engine installed, as `ForgeCli::push_args` is tested
+    /// (`forge.rs:1427`).
+    #[must_use]
+    pub fn run_args(&self, req: &RunRequest, name: &str, pass: Pass) -> Vec<String>;
+}
+
+impl Runner for SandboxRunner { /* run_args, spawn, wait, kill */ }
+
+#[derive(Clone, Copy)]
+pub enum Pass {
+    /// rustup and cargo fetch, with the network on.
+    Fetch,
+    /// The book's commands, with the network off.
+    Run,
+}
+```
+
+`run_args` for `Pass::Run` produces this, in this order:
+
+```text
+run --rm --name <name> --label bower.run=<pid>
+    --network none --read-only --cap-drop ALL
+    --security-opt no-new-privileges --userns keep-id   (podman)
+    --user <uid>:<gid>                                   (docker)
+    --memory <m> --cpus <n> --pids-limit <p>
+    --tmpfs /tmp --tmpfs /home/bower --env HOME=/home/bower
+    --volume <tree>:<tree>:rw --volume <target>:<target>:rw
+    --volume <cache>/rustup:/opt/rustup:ro --volume <cache>/cargo:/opt/cargo:ro
+    --env RUSTUP_HOME=/opt/rustup --env CARGO_HOME=/opt/cargo
+    --env CARGO_NET_OFFLINE=true
+    --env <each ChildEnv and step_env variable>
+    --workdir <tree> [--interactive]
+    <image> sh -c <command>
+```
+
+The tree and target are mounted **at their host paths**, so
+`Verifier::scrub_for` (`verify.rs:675`) removes the same strings it does
+today, and recorded output needs no new normalization. Inside the
+container, `CARGO_HOME` is `/opt/cargo`, so the scrub gets one more pair:
+`/opt/cargo` becomes `$CARGO_HOME`.
+
+`sh -c <command>` keeps `check = "cargo test --quiet"` meaning what it
+means on the host. The shell is the image's, and it runs inside the
+container.
+
+**Timeout and cleanup.** Killing the `podman run` client does not stop the
+container, so on timeout the runner calls `<engine> kill <name>`. The
+`bower.run=<pid>` label lets a later run remove containers a crashed bower
+left behind (`<engine> rm -f --filter label=bower.run`).
+
+### The fetch pass
+
+Before a tree's first `Pass::Run`, `SandboxRunner` prepares it once:
+
+1. **Check the toolchain file** with `ToolchainFile::checked`. It parses
+   `rust-toolchain.toml` (or the legacy `rust-toolchain`) and accepts only
+   `channel`, `components`, `targets` and `profile`. A `path` key, or a
+   channel that is not a release, beta, nightly or a dated form of those,
+   is a `VerifyError::Toolchain` naming the key.
+2. **Copy what fetching needs** into a fetch directory inside the run's
+   `Scratch` (EPIC-29): every `Cargo.toml`, `Cargo.lock`, the checked
+   toolchain file, and an empty stub for each target cargo would look for.
+   No `.cargo/` directory, no `build.rs`, no source.
+3. **Run `Pass::Fetch`** on that copy: `rustup toolchain install` for the
+   pinned toolchain, then `cargo fetch`. The network is on, the caches are
+   writable, and nothing else is mounted.
+
+`Pass::Fetch` runs only binaries from the image, on inputs bower checked.
+That is why it is safe to give it the network and the shared caches. The
+ref's own code runs only in `Pass::Run`, where the caches are read-only and
+there is no network.
+
+### `SandboxCache`
+
+```rust
+/// rustup and cargo homes owned by the sandbox, never the host's.
+pub struct SandboxCache {
+    root: PathBuf, // $XDG_CACHE_HOME/bower/sandbox, created 0700, owner-checked
+}
+```
+
+Toolchains and registry crates are shared across refs and remotes. They
+are written only by `Pass::Fetch`, whose inputs are checked, and they are
+checksum-verified by rustup and cargo. The **target directory is not
+shared.** It is per ref, inside the run's `Scratch`, because it holds
+artifacts the ref's own `build.rs` and tests wrote. That makes every
+sandboxed ref a cold build, which is the price of not letting one branch
+plant artifacts another branch then links.
+
+### Choosing a runner
+
+| Command | Default | Override |
+|---|---|---|
+| `bower verify` | host | `--runner sandbox`, `BOWER_RUNNER=sandbox` |
+| `bower branch-report` | sandbox | `--run-fetched-code` selects host |
+
+`verify`'s default stays `host`: the author's own book, on the author's
+machine. CI that runs `bower verify` on pull requests should pass
+`--runner sandbox`, and the docs say so. A GitHub runner is a throwaway VM,
+but the job still holds a token that `ChildEnv` keeps out and that a
+sandbox keeps out twice.
+
+`--sandbox-image <ref>` replaces the image. It is an operator flag only.
+
+### The image
+
+`sandbox/Containerfile` (new):
+
+```dockerfile
+FROM docker.io/library/debian:bookworm-slim@sha256:<pinned>
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates curl gcc libc6-dev git make pkg-config \
+ && rm -rf /var/lib/apt/lists/*
+# rustup only; toolchains go in the read-only cache volume.
+RUN curl -fsSL -o /tmp/rustup-init https://static.rust-lang.org/rustup/archive/<ver>/x86_64-unknown-linux-gnu/rustup-init \
+ && echo "<sha256>  /tmp/rustup-init" | sha256sum -c - \
+ && chmod +x /tmp/rustup-init && /tmp/rustup-init -y --no-modify-path --default-toolchain none \
+ && cp ~/.cargo/bin/rustup /usr/local/bin/ && rm -rf ~/.cargo ~/.rustup /tmp/rustup-init
+ENV PATH=/opt/cargo/bin:/usr/local/bin:/usr/bin:/bin
+```
+
+The base image is pinned by digest and `rustup-init` by checksum, the way
+`slow.yml` now pins pandoc and Libertinus (`49504f9`). Dependabot's
+`docker` ecosystem bumps the base digest.
+
+The image is built locally (Q2, decided 28 November 2026) with `make
+sandbox-image`, tagged `bower-sandbox:<bower version>`. bower publishes no
+image, so there is no registry to trust or keep credentials for. If the
+tag is missing, the sandbox refuses and names `make sandbox-image`. It
+never pulls an image on its own.
+
+### macOS
+
+Podman and Docker run a Linux VM on macOS. Three consequences:
+
+- **The host path has to be shared with the VM.** Docker Desktop shares
+  `/Users`, `/private`, `/tmp` and `/var/folders` by default. Podman
+  machine and colima share only `$HOME` by default, so `Scratch` must live
+  under `$HOME` when the sandbox is in use (`$XDG_CACHE_HOME/bower/runs`).
+- **Bind mounts are slow.** The tree is small. The target is not, so on
+  macOS the target is a named volume inside the VM, mounted at the host
+  path. That works because nothing on the host reads the target.
+- **The compiler is Linux's.** An honest book's `check` and `verify`
+  verdicts match. Recorded output can differ where a message names the
+  platform (a linker error, a path separator). `verify --record` is allowed
+  (Q3, decided 28 November 2026), with one warning per run before anything
+  is recorded: *"recording inside a Linux container on macOS: output that
+  names the platform may differ from what a reader on macOS sees."*
+
+---
+
+## Work Items
+
+### Phase 0 — Decisions and prerequisites
+
+- [ ] **0a.** EPIC-29 item 5a (the `Runner` seam) has landed.
+- [x] **0b.** Q1, the engine: **podman first**, docker as the fallback,
+  with a one-line notice when bower falls back.
+- [x] **0c.** Q2, the image: **built locally** from `sandbox/Containerfile`
+  by `make sandbox-image`. Never pulled, never published.
+- [x] **0d.** Q3, `verify --record` with `--runner sandbox` on macOS:
+  **allowed, with a warning** (§ macOS).
+
+### Phase 1 — The image
+
+- [ ] **1a.** `sandbox/Containerfile`, with the base pinned by digest and
+  `rustup-init` by checksum.
+- [ ] **1b.** `make sandbox-image` builds it as `bower-sandbox:<version>`
+  with podman, or docker if podman is absent.
+- [ ] **1c.** `bin/check-dependencies` lists `podman` as optional, "for
+  `--runner sandbox` and `branch-report`" (`bin/check-dependencies:18`).
+- [ ] **1d.** `.github/dependabot.yml` gains the `docker` ecosystem for
+  `sandbox/`.
+
+### Phase 2 — `SandboxRunner`
+
+- [ ] **2a.** `Engine::detect` and `program`. Tests: podman is chosen when
+  both answer, `BOWER_SANDBOX_ENGINE` wins, and an unknown value is an
+  error, not a fallback. A missing `bower-sandbox:<version>` image is an
+  error naming `make sandbox-image`.
+- [ ] **2b.** `SandboxRunner::run_args`. Tests on the pure list: `--network
+  none` on `Run` and absent on `Fetch`, caches `:ro` on `Run`, tree and
+  target mounted at host paths, no host variable outside the allowlist,
+  `--interactive` only with stdin.
+- [ ] **2c.** `Runner for SandboxRunner`: spawn, wait with the timeout, then
+  `kill <name>`. The output pipe and timeout handling are the ones
+  `HostRunner` already has (EPIC-29 item 3c).
+- [ ] **2d.** `/opt/cargo` → `$CARGO_HOME` in the scrub, used only by the
+  sandbox (`verify.rs:675`).
+- [ ] **2e.** Stale-container sweep by label at the start of every
+  sandboxed run.
+
+### Phase 3 — The fetch pass and the caches
+
+- [ ] **3a.** `ToolchainFile::checked`. Tests: `path` refused, an unknown
+  key refused, `channel = "1.85.0"`, `"stable"`, `"nightly-2026-01-01"`
+  accepted, and the legacy one-line file is parsed.
+- [ ] **3b.** The fetch copy: manifests, lockfiles, the checked toolchain
+  file and target stubs only. Test: a tree with `.cargo/config.toml` and
+  `build.rs` yields a copy with neither.
+- [ ] **3c.** `SandboxCache`, created `0700` and owner-checked, the same
+  check as `BranchReport::ensure_owned_by_us` (`branch_report.rs:540`).
+- [ ] **3d.** `Pass::Fetch` before a tree's first `Pass::Run`, once per tree.
+  `VerifyError::Toolchain` reports a failed install, as the probe does
+  today (`verify.rs:131`).
+
+### Phase 4 — Choosing a runner
+
+- [ ] **4a.** `--runner host|sandbox` and `BOWER_RUNNER` on `bower verify`.
+- [ ] **4b.** `bower branch-report` defaults to the sandbox.
+  `--run-fetched-code` (EPIC-29 item 5b) now selects `HostRunner`. With no
+  engine and no flag it refuses, naming both ways out.
+- [ ] **4b′.** `verify --record --runner sandbox` on macOS prints the § macOS
+  warning once, before the first recording. Test: the warning is on stderr
+  and the recorded fences are written.
+- [ ] **4c.** `--sandbox-image`. Test: `bower.toml` has no key that sets it
+  (the config parser's `deny_unknown_fields` refuses one).
+- [ ] **4d.** `make branch-report-hello` runs sandboxed.
+
+### Phase 5 — Proof
+
+- [ ] **5a.** `bower-testkit`: a hostile-ref fixture. Its `check` tries to
+  `cat` a sentinel file outside the tree, `echo` a sentinel variable,
+  `curl` a local listener, write outside the tree, and fork until it is
+  stopped. A second ref ships `rust-toolchain.toml` with `path = "./evil"`,
+  and a third a `.cargo/config.toml` with a `credential-provider`.
+- [ ] **5b.** `#[ignore]`d tests over that fixture, under `--runner
+  sandbox`: no sentinel appears, the listener sees nothing, the outside file
+  is unchanged, the fork bomb ends at the pids limit or the timeout, and the
+  two config tricks are refused before anything runs.
+- [ ] **5c.** Parity: hello-playbook's full `bower verify` under `--runner
+  sandbox` on Linux gives the same verdicts and recorded output as under
+  `host`.
+- [ ] **5d.** `slow.yml` installs podman, runs `make sandbox-image`, and
+  runs the 5b and 5c tests.
+
+### Phase 6 — Docs and Aikido
+
+- [ ] **6a.** `SECURITY.md` (EPIC-29 item 6c) gains "Running book code":
+  what each runner allows, and that CI should verify pull requests with
+  `--runner sandbox`.
+- [ ] **6b.** The README's `branch-report` section names the podman
+  prerequisite.
+- [ ] **6c.** Aikido: unsnooze 1156678557 and let the rescan of `main`
+  close it. Ignore 1156678505 (`bin/check-branches`) with the reason "runs
+  this repo's own branches; opt-in via `CHECK_BRANCHES_RUN=1`; out of scope
+  for EPIC-30".
+
+---
+
+## Test Plan
+
+- `engine__podman_wins_when_both_answer`
+- `engine__the_env_var_wins_and_an_unknown_one_is_an_error`
+- `sandbox__a_missing_image_names_make_sandbox_image`
+- `record__warns_once_when_recording_in_a_container_on_macos`
+- `run_args__run_pass_has_no_network_and_read_only_caches`
+- `run_args__fetch_pass_has_network_and_no_tree`
+- `run_args__mounts_tree_and_target_at_host_paths`
+- `run_args__passes_only_allowlisted_variables`
+- `toolchain_file__refuses_a_path_key`,
+  `toolchain_file__accepts_release_and_dated_channels`
+- `fetch_copy__has_no_cargo_config_and_no_build_script`
+- `sandbox_cache__refuses_a_directory_another_user_owns`
+- `branch_report__refuses_without_an_engine_or_the_flag`
+- `config__refuses_a_sandbox_image_key`
+- `sandbox__hostile_ref_reaches_nothing` (`#[ignore]`, `make slow`)
+- `sandbox__hello_playbook_matches_the_host_runner` (`#[ignore]`, `make slow`)
+
+## Key Files
+
+| File | Role |
+|---|---|
+| `bower/src/sandbox.rs` (new) | `Engine`, `SandboxRunner`, `Pass`, `Limits`, `SandboxCache`, `ToolchainFile` |
+| `bower/src/verify.rs` | `scrub_for` gains `/opt/cargo`; takes a `&dyn Runner` (EPIC-29) |
+| `bower/src/branch_report.rs` | defaults to the sandbox |
+| `bower/src/main.rs` | `--runner`, `--sandbox-image` |
+| `sandbox/Containerfile` (new) | the image |
+| `bin/check-dependencies` | podman, optional |
+| `.github/workflows/slow.yml` | sandbox lane |
+| `bower-testkit/` | hostile-ref fixture |
+
+## Reuse (do NOT recreate)
+
+- `Verifier::run_tree` (`verify.rs:732`): the one seam both callers share.
+  The runner swaps under it.
+- `Verifier::scrub_for` (`verify.rs:675`): path scrubbing; mounting at host
+  paths keeps it as is.
+- `Verifier::step_env` (`verify.rs:743`): the variables the container must
+  receive.
+- `Publish::tool_present` (`publish.rs:1149`): engine detection.
+- `ForgeCli::push_args` (`forge.rs:1427`) and its tests: the pattern for a
+  pure argument builder.
+- `BranchReport::ensure_owned_by_us` (`branch_report.rs:540`): the
+  owner check for `SandboxCache`.
+- EPIC-29's `Scratch`, `ChildEnv`, `Runner` and `HostRunner`.
+
+## Compatibility
+
+- **Preserves** `bower verify`'s default behaviour and every recorded
+  output.
+- **Adds** `--runner`, `--sandbox-image`, `BOWER_RUNNER`,
+  `BOWER_SANDBOX_ENGINE`, `make sandbox-image`, and `sandbox/Containerfile`.
+- **Breaks** `bower branch-report` on a machine without podman or docker,
+  unless the operator passes `--run-fetched-code`. In the CHANGELOG under
+  Breaking.
+
+## Dependencies
+
+- **Built on:** EPIC-29 (`Runner`, `HostRunner`, `ChildEnv`, `Scratch`);
+  EPIC-02 (verification, timeouts); EPIC-11 (recorded output, the scrub);
+  EPIC-22 (branch reports).
+- **Blocks:** nothing.
+- **Related:** EPIC-14 (`bower-follow`, out of scope).
+
+## Verification
+
+```bash
+cargo test --workspace
+make lint docs
+make sandbox-image
+cargo test -p bower -- --ignored sandbox__   # needs podman or docker
+make branch-report-hello                     # sandboxed by default
+```
+
+Exit criteria:
+
+1. Every hostile-ref attempt in 5a fails under `--runner sandbox`, and the
+   test that says so runs in `make slow` on CI.
+2. hello-playbook verifies with identical verdicts and recorded output
+   under `host` and `sandbox` on Linux.
+3. `bower branch-report` never runs a fetched ref on the host unless
+   `--run-fetched-code` was passed.
+4. Aikido 1156678557 is closed by a rescan, and 1156678505 is ignored with
+   the reason in 6c.

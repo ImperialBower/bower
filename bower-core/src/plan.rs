@@ -79,6 +79,12 @@ pub struct PlannedStep {
     /// writes and commits.
     pub tree: TreeState,
     pub displays: Vec<BlockDisplay>,
+    /// Where every block of this step opens, in document order: its
+    /// directive's location. Unlike [`Self::displays`] this counts the blocks
+    /// that print nothing — `op="none"`, `"delete"` and `"copy"` — so a
+    /// renderer told to hide the step (`reveal="never"`, EPIC-13) can find
+    /// all of it.
+    pub block_locs: Vec<Location>,
     /// Live notebook cells bound to this step (§ 15), in document order.
     pub play_cells: Vec<PlayCell>,
     /// The "your turn" point on this step, if the book declares one.
@@ -456,6 +462,7 @@ impl BookPlan {
                     touches: s.blocks.iter().flat_map(Step::touches).collect(),
                     tree: materialized,
                     displays,
+                    block_locs: s.blocks.iter().map(|b| b.loc.clone()).collect(),
                     play_cells: Vec::new(),
                     exercise: None,
                     solves: None,
