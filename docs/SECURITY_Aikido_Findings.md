@@ -1,0 +1,274 @@
+# Aikido findings: what was found and what was done
+
+This is a ledger of every issue Aikido filed against `bower`
+([repository 3867811](https://app.aikido.dev/repositories/3867811)) in its
+scan of `main` on 28 November 2026. For each issue it records what was
+wrong, what fixed it, and where the fix landed.
+
+- **Threat model:** a book is untrusted input
+  (`docs/DEFECT_Path_Traversal.md` § Threat model). People clone books to
+  contribute to them, and CI runs `bower verify` on pull requests.
+- **Plan for the remaining work:**
+  [EPIC-29](EPIC-29_Untrusted_Books.md) (hardening against untrusted books)
+  and [EPIC-30](EPIC-30_Sandbox_Runner.md) (a sandbox for fetched code).
+- **Keeping it current:** when a fix merges, move its rows to **Fixed**,
+  name the PR, and add a section under [§ Fixes by PR](#fixes-by-pr).
+
+## Status
+
+*As of 30 November 2026, `main` at `5f81e92` (PR #32 merged).*
+
+| Outcome | Count |
+|---|---|
+| **Fixed**, merged to `main` | 26 |
+| **Documented**, `--help` only, by design | 1 |
+| **Dismissed** in Aikido as a false positive | 8 |
+| **Open**, planned in EPIC-29 Phases 3–6 | 14 |
+| **Blocked upstream** (dependency advisories) | 3 |
+| **Total** | 52 |
+
+An issue closes in Aikido on its next scan of `main` after its fix merges.
+This ledger records the fix, not Aikido's state.
+
+| PR | Merged | Commits | Findings |
+|---|---|---|---|
+| [#31](https://github.com/ImperialBower/bower/pull/31) | 29 November 2026 | `49504f9`, `630d24e`, `444c507` | 20 fixed |
+| [#32](https://github.com/ImperialBower/bower/pull/32) | 30 November 2026 | `6686215` | 6 fixed, 1 documented |
+
+---
+
+## Ledger
+
+Every issue, by ID. Links go to the issue in Aikido.
+
+### Fixed
+
+| Aikido ID | Type | Sev | Finding | Fix | PR |
+|---|---|---|---|---|---|
+| [1155699671](https://app.aikido.dev/issues/single/1155699671?groupId=179505) | CI | — | Download without an integrity check | sha256 check | #31 |
+| [1155699711](https://app.aikido.dev/issues/single/1155699711?groupId=179505) | CI | — | Download without an integrity check (`slow.yml:102`) | sha256 check | #31 |
+| [1155699736](https://app.aikido.dev/issues/single/1155699736?groupId=179505) | CI | — | Download without an integrity check | sha256 check | #31 |
+| [1155699612](https://app.aikido.dev/issues/single/1155699612?groupId=179505) | CI | — | `checkout` persists credentials (`figures.yml:49`) | `persist-credentials: false` | #31 |
+| [1155699634](https://app.aikido.dev/issues/single/1155699634?groupId=179505) | CI | — | `checkout` persists credentials | `persist-credentials: false` | #31 |
+| [1212291028](https://app.aikido.dev/issues/single/1212291028?groupId=179505) | CI | — | `checkout` persists credentials (`ci.yml:88`) | `persist-credentials: false` | #31 |
+| [1156678556](https://app.aikido.dev/issues/single/1156678556?groupId=179505) | pentest | 72 | Book installs `.git/hooks` | `.git` paths refused | #31 |
+| [1156678516](https://app.aikido.dev/issues/single/1156678516?groupId=179505) | pentest | 72 | Repo name deletes outside `out` | Plain repo names only | #31 |
+| [1156678493](https://app.aikido.dev/issues/single/1156678493?groupId=179505) | pentest | 52 | `reveal="never"` leaks prose | Every block hidden | #31 |
+| [1156678526](https://app.aikido.dev/issues/single/1156678526?groupId=179505) | pentest | 72 | Release assets escape the book | `BookPath` | #31 |
+| [1156678533](https://app.aikido.dev/issues/single/1156678533?groupId=179505) | pentest | 71 | Symlinked assets published | `BookTree`, links refused | #31 |
+| [1156678544](https://app.aikido.dev/issues/single/1156678544?groupId=179505) | pentest | 68 | Repo `template` paths escape | `Materialize::template` | #31 |
+| [1156678541](https://app.aikido.dev/issues/single/1156678541?groupId=179505) | pentest | 68 | Site walkers follow symlinks | `refuse_links`, `BookTree` | #31 |
+| [1156678486](https://app.aikido.dev/issues/single/1156678486?groupId=179505) | pentest | 67 | `verify --record` writes through a symlinked parent | `BookPath` | #31 |
+| [1156678512](https://app.aikido.dev/issues/single/1156678512?groupId=179505) | pentest | 62 | Symlinked cover artwork | `BookPath` | #31 |
+| [1156678525](https://app.aikido.dev/issues/single/1156678525?groupId=179505) | pentest | 58 | Chapter read follows symlinks | `BookPath` | #31 |
+| [1156678536](https://app.aikido.dev/issues/single/1156678536?groupId=179505) | pentest | 55 | `BookFile::read` check-then-use race | Device and inode check | #31 |
+| [1156678506](https://app.aikido.dev/issues/single/1156678506?groupId=179505) | pentest | 51 | Symlink cycle hangs `branch-report` | `BookTree` | #31 |
+| [1156678515](https://app.aikido.dev/issues/single/1156678515?groupId=179505) | pentest | 45 | Symlinked `template.typ` | `BookPath` | #31 |
+| [1156678507](https://app.aikido.dev/issues/single/1156678507?groupId=179505) | pentest | 43 | Chapter suggestions walk symlinks | `BookTree` | #31 |
+| [1156678504](https://app.aikido.dev/issues/single/1156678504?groupId=179505) | pentest | 72 | Predictable verifier workspace | `Scratch` | #32 |
+| [1156678490](https://app.aikido.dev/issues/single/1156678490?groupId=179505) | pentest | 62 | Cover output paths overwritable | Write, then rename | #32 |
+| [1156678546](https://app.aikido.dev/issues/single/1156678546?groupId=179505) | pentest | 58 | Default scratch path redirectable | `Scratch`, `UserCache` | #32 |
+| [1156678549](https://app.aikido.dev/issues/single/1156678549?groupId=179505) | pentest | 52 | `check-branches` predictable scratch | `mktemp -d` | #32 |
+| [1156678491](https://app.aikido.dev/issues/single/1156678491?groupId=179505) | pentest | 46 | Scratch readable by other users | `0700` directories | #32 |
+| [1156678497](https://app.aikido.dev/issues/single/1156678497?groupId=179505) | pentest | 43 | Staging file readable before chmod | `create_new`, `0600` | #32 |
+
+### Documented
+
+| Aikido ID | Type | Sev | Finding | What was done | PR |
+|---|---|---|---|---|---|
+| [1156678500](https://app.aikido.dev/issues/single/1156678500?groupId=179505) | pentest | 62 | Shared `--work` redirects cleanup | `--help` says an explicit `--work` is the caller's to secure | #32 |
+
+### Dismissed in Aikido
+
+Each was ignored on 28 November 2026. The reason below is the one recorded
+on the issue.
+
+| Aikido ID | Type | Finding | Reason |
+|---|---|---|---|
+| [1155714040](https://app.aikido.dev/issues/single/1155714040?groupId=179505) | SAST | Path traversal, `forge.rs:1243` | `ForgeCli::copy_tree` walks bower's own rendered site, not user input. Each entry is one `read_dir` name, and it refuses links via `DirEntry::file_type`. |
+| [1155713922](https://app.aikido.dev/issues/single/1155713922?groupId=179505) | SAST | Unescaped `{{{ content }}}`, `index.hbs` | mdBook's own theme. The value is the chapter HTML mdBook renders, which is HTML by design, on a static site. |
+| [1155713962](https://app.aikido.dev/issues/single/1155713962?groupId=179505) | SAST | Unescaped `{{{live_reload_endpoint}}}`, `index.hbs` | A constant mdBook sets only under `mdbook serve`. |
+| [1155714001](https://app.aikido.dev/issues/single/1155714001?groupId=179505) | SAST | Unescaped `{{{fragment_map}}}`, `index.hbs` | A JSON redirect map mdBook generates from `book.toml` at build time. |
+| [1155713778](https://app.aikido.dev/issues/single/1155713778?groupId=179505) | SAST | SSRF, `pk_figures.js` | wasm-bindgen glue fetching its own `.wasm` in the reader's browser. There is no server to forge requests from. |
+| [1155713876](https://app.aikido.dev/issues/single/1155713876?groupId=179505) | SAST | SSRF, `bowery_wasm.js` | The same: wasm-bindgen glue on a static site. |
+| [1155713818](https://app.aikido.dev/issues/single/1155713818?groupId=179505) | SAST | SSRF, `figures.js` | Runs in the reader's browser and fetches the book's own SVG figures. No server-side request. |
+| [1155713734](https://app.aikido.dev/issues/single/1155713734?groupId=179505) | SAST | File inclusion, `check-m7.mjs` | A dev/CI check script that reads SVGs by names hard-coded in the script. It is never deployed. |
+
+### Open
+
+These are planned in EPIC-29; the work items name each ID.
+
+| Aikido ID | Type | Sev | Finding | Plan |
+|---|---|---|---|---|
+| [1156678547](https://app.aikido.dev/issues/single/1156678547?groupId=179505) | pentest | 65 | Book commands inherit the environment | Phase 3, `ChildEnv` |
+| [1156678535](https://app.aikido.dev/issues/single/1156678535?groupId=179505) | pentest | 72 | Output repo's hooks run on push | Phase 3, `--no-verify`, no hooks path |
+| [1156678545](https://app.aikido.dev/issues/single/1156678545?groupId=179505) | pentest | 38 | Escaped child blocks past the timeout | Phase 3, bounded join |
+| [1156678555](https://app.aikido.dev/issues/single/1156678555?groupId=179505) | pentest | 32 | `branch-report` has no resource limits | Phase 3, limits and a deadline |
+| [1155714228](https://app.aikido.dev/issues/single/1155714228?groupId=179505) | SAST | 70 | `Command` from a string, `verify.rs:515` | Phase 3, `ChildEnv` |
+| [1155714190](https://app.aikido.dev/issues/single/1155714190?groupId=179505) | SAST | 70 | `Command` from a string, `publish.rs:1150` | Phase 3, ignore: constant tool name |
+| [1242969051](https://app.aikido.dev/issues/single/1242969051?groupId=179505) | SAST | 70 | `Command` from a string, `bower-follow/src/run.rs:47` | Phase 3, ignore: the reader's own clone |
+| [1156678498](https://app.aikido.dev/issues/single/1156678498?groupId=179505) | pentest | 32 | Control bytes in `bower status` | Phase 4, `Shown` |
+| [1156678519](https://app.aikido.dev/issues/single/1156678519?groupId=179505) | pentest | 30 | Control bytes in PR titles | Phase 4, `Shown` |
+| [1156678484](https://app.aikido.dev/issues/single/1156678484?groupId=179505) | pentest | 28 | Control bytes in `SUMMARY` links | Phase 4, `Shown` |
+| [1156678488](https://app.aikido.dev/issues/single/1156678488?groupId=179505) | pentest | 27 | Control bytes in remote marker text | Phase 4, `Shown` |
+| [1156678557](https://app.aikido.dev/issues/single/1156678557?groupId=179505) | pentest | 80 | `branch-report` runs fetched code | Phase 5, opt-in flag; sandbox in EPIC-30 |
+| [1156678505](https://app.aikido.dev/issues/single/1156678505?groupId=179505) | pentest | 73 | `check-branches` runs fetched code | Phase 5, opt-in flag; sandbox in EPIC-30 |
+| [1156678481](https://app.aikido.dev/issues/single/1156678481?groupId=179505) | pentest | 52 | Site published after a marker-only check | Phase 6, publication digest |
+
+### Blocked upstream
+
+These dependency advisories are for transitive dependencies. bower cannot
+bump them itself.
+
+| Aikido ID | Advisory | Comes in through |
+|---|---|---|
+| [1155693397](https://app.aikido.dev/issues/single/1155693397?groupId=179505) | AIKIDO-2026-875754, `rand` 0.9 | `pkcore`, `bowery`, `proptest` |
+| [1155693448](https://app.aikido.dev/issues/single/1155693448?groupId=179505) | AIKIDO-2026-875754, `rand` 0.9 | `pkcore`, `bowery`, `proptest` |
+| [1155692379](https://app.aikido.dev/issues/single/1155692379?groupId=179505) | AIKIDO-2025-10808, `heapless` 0.8 | `gix` → `gix-hash` → `faster-hex` |
+
+---
+
+## Fixes by PR
+
+### PR #31: CI, book-controlled paths, symbolic links
+
+#### CI supply chain (`49504f9`)
+
+**Downloads run without an integrity check:**
+1155699671, 1155699711, 1155699736.
+
+- **Defect:** `slow.yml` downloaded typst, pandoc and the Libertinus fonts
+  with `curl` and used them unchecked. A compromised release or mirror would
+  run inside CI.
+- **Fix:**
+  - **typst:** CI resolves the latest tag with `gh release view`, then
+    checks the archive against the sha256 GitHub publishes for that release
+    asset. It fails if there is no digest.
+  - **pandoc 3.11 and Libertinus 7.051:** pinned to a known sha256. The
+    Libertinus release predates GitHub's asset digests.
+  - The changed steps run under `set -euo pipefail`.
+
+**`actions/checkout` persists credentials:**
+1155699612, 1155699634, 1212291028.
+
+- **Defect:** by default, `actions/checkout` writes the job token into
+  `.git/config`. Any later step could read it, including a book command or a
+  build script.
+- **Fix:** `persist-credentials: false` on all 7 checkouts in `ci.yml`,
+  `figures.yml` and `slow.yml`.
+
+#### Book-controlled paths and prose (`630d24e`)
+
+**A book can install git hooks in the generated repository** (1156678556)
+
+- **Defect:** `file=".git/hooks/pre-commit"` passed
+  `Materialize::check_path`. So `bower build` or `bower verify` would write
+  an executable hook that runs on the output repository's next git command.
+- **Fix:** `check_path` refuses any `.git` path component, in any case.
+
+**A repo name can delete outside the output directory** (1156678516)
+
+- **Defect:** `[repos.<name>]` became a directory under `-o` without a
+  check. A name such as `..`, or one containing `/`, reached the
+  clean-and-rebuild step.
+- **Fix:** `BookConfig::checked` accepts only plain names
+  (`[A-Za-z0-9][A-Za-z0-9._-]*`); any other name is `ConfigError::RepoName`
+  at load. `Cli::repo_dir` is the one place that builds the path.
+
+**`reveal="never"` leaks prose** (1156678493)
+
+- **Defect:** only the first block of a never-revealed answer was hidden.
+  Later blocks reached the rendered book.
+- **Fix:** `PlannedStep::block_locs` records every block, and `render.rs`
+  hides all of them.
+
+#### Symbolic links in a book (`444c507`, EPIC-29 Phase 1)
+
+**Rule:** a book may not contain a symbolic link, wherever it points
+(EPIC-29 decision Q1). Three pieces enforce it, the first two in
+`bower/src/materialize.rs`:
+
+- **`BookPath::resolve`** checks the path lexically, then runs
+  `symlink_metadata` on every component and refuses any link.
+  `BookPath::read` compares the file's device and inode with what `resolve`
+  saw, so a file swapped for a link in between is refused.
+- **`BookTree::files`** walks with `DirEntry::file_type`, which never
+  follows a link, and refuses any link it finds. A link cycle can no longer
+  loop forever.
+- **`BookLoader::refuse_links`** walks `src/` and `theme/` on every load,
+  the mdBook preprocessor's included. This is what stops mdBook copying a
+  linked file into the HTML site.
+
+| Finding | Defect | Fix |
+|---|---|---|
+| 1156678526 | `bower push` release assets: `assets` was joined to the book root unchecked, and `is_file()` follows links. A `.pdf` or `.epub` link uploaded any readable file. | `PushPlan::assets_dir` resolves through `BookPath`; `collect_assets` refuses a link with a release-asset name. Either one blocks the plan. |
+| 1156678533 | `publish` copied linked assets out of the book. | `collect_assets_into` does not recurse through links. It lists them so that `AssetSource::read` and `copy_assets` refuse them. `copy_assets` reads and writes instead of using `fs::copy`, which follows links. |
+| 1156678544 | The repo `template` directory was read without confinement. | `Materialize::template` replaces three copies (replay, verify, repl) and uses `BookTree` and `BookPath`. |
+| 1156678541 | Site walkers followed links into files outside the site. | `refuse_links` checks before mdBook runs; the publish walk uses `BookTree`. |
+| 1156678486 | `verify --record` wrote through a symlinked chapter parent. | `ChapterWriter::write` resolves each path through `BookPath` before staging. |
+| 1156678512 | Linked cover artwork was read and embedded. | `load_cover` reads through `BookPath`. |
+| 1156678525 | A `SUMMARY.md` chapter link was followed out of the book. | Chapters are read through `BookPath`. |
+| 1156678536 | `BookFile::read` canonicalized and then read, so a swap in between bypassed the check. | It delegates to `BookPath`, whose device and inode check catches the swap. |
+| 1156678506 | A link cycle in a fetched branch hung `branch-report`. | `read_dir_recursive` uses `BookTree`, which returns an error instead. |
+| 1156678515 | A linked `template.typ` bypassed confinement. | `run_publish` reads it through `BookPath` before any target runs. |
+| 1156678507 | Missing-chapter suggestions walked directory links. | The suggestions walk `src/` with `BookTree`. |
+
+**Breaking:**
+
+- A book with any symbolic link under `src/` or `theme/` no longer loads.
+- `bower status` and `branch-report` refuse links in the trees they read.
+
+**Tests:** 23 new tests, each asserting a refusal. Three of them are CLI
+tests in `bower/tests/traversal.rs`.
+
+### PR #32: private scratch (`6686215`, EPIC-29 Phase 2)
+
+**The pattern:** bower wrote to fixed, guessable paths in the shared temp
+directory. Another local user could create that path first, as their own
+directory or as a link, and use it to:
+
+- read the trees under test;
+- tamper with what bower built or published;
+- redirect bower's writes and deletes.
+
+**The new module, `bower/src/scratch.rs`:**
+
+- **`Scratch`** is a per-run directory with a random name and mode `0700`.
+  It is removed on drop unless it is kept.
+- **`UserCache::dir`** returns a per-user cache directory:
+  `$XDG_CACHE_HOME/bower`, `~/Library/Caches/bower` on macOS, or
+  `~/.cache/bower`.
+  - It creates each directory with mode `0700`.
+  - It refuses a directory that is a link, belongs to another user, or is
+    writable by group or others.
+  - If the cache is unusable, `verify` builds cold in the scratch.
+- **Shared use:** `ForgeCli::stage_site`, the HTML REPL build and
+  `examples/decon_repl.rs` use `Scratch` too.
+
+| Finding | Defect | Fix |
+|---|---|---|
+| 1156678504 | `bower verify` without `--work` used `$TMPDIR/bower-verify/<book>`, so another user could read or plant files in the trees under test. | A fresh `Scratch` for each run. It is removed on success; on failure it is kept and its path printed. `Verifier::default_work_dir` is gone. |
+| 1156678546 | A link planted at the default scratch path redirected writes and cleanup. | The name is random and the directory is created exclusively. The cargo cache moved to `UserCache`, which refuses a link. |
+| 1156678491 | Scratch and cargo target directories were created with the default umask, so other users could read them. | `Scratch` and `UserCache` directories are created with mode `0700`. The new `Verifier::cache_dir` keeps the trees and the build cache apart. |
+| 1156678549 | `bin/check-branches` used `$TMPDIR/bower-check-branches`. | `mktemp -d` for each run. It is removed when every branch passes and kept with its logs on failure. `CHECK_BRANCHES_DIR` still names your own directory. |
+| 1156678490 | The cover was written with `fs::write` to the fixed names `.cover.svg` and `cover.svg`, so a planted link was written through. | It is written to a `NamedTempFile` and renamed over the target, which replaces a link instead of following it. |
+| 1156678497 | The `verify --record` staging file was readable until the chapter's mode was applied, and an existing file at that name was followed. | It is opened with `create_new(true)` and mode `0600`. bower refuses anything already at that name and leaves it alone. |
+| 1156678500 | A `--work` directory that others can write to lets them redirect bower's cleanup. | Documentation only, by design: `--help` says an explicit `--work` is the caller's to secure. The default case is covered by `Scratch`. |
+
+**Breaking (library API):**
+
+- `Verifier` has a new `cache_dir` field.
+- `Verifier::default_work_dir` is removed.
+- A defaulted `bower verify` no longer reuses the previous run's trees.
+  Cargo output stays warm in the cache.
+
+**Tests:** 9 new tests.
+
+- 6 in `scratch.rs`.
+- 1 in `publish.rs`:
+  `cover_write__replaces_a_planted_symlink_instead_of_writing_through_it`.
+- 2 in `record.rs`: `record__staging_file_is_never_world_readable` and
+  `record__refuses_a_link_at_the_staging_name_and_leaves_it`.
+
+The three regression tests outside `scratch.rs` were each seen failing on
+the old code.
