@@ -54,6 +54,18 @@
 > none is recorded here. One of them narrowed the recovery item below. Still
 > no code markers.
 >
+> Re-checked 30 November 2026 at `d542f9d`, after EPIC-29 Phases 1–2 (PRs
+> #31, #32). Added § From EPIC-29: four decided limits from its corrigenda
+> and scope. The Aikido scan itself is tracked in
+> [`SECURITY_Aikido_Findings.md`](SECURITY_Aikido_Findings.md), not here.
+> Two older items now overlap planned EPIC-29 work and say so:
+> - the site commit and the user's global git config (Phase 3b);
+> - the stale `target/` in old work directories (Phase 2 made the whole
+>   directory stale).
+>
+> Still no code markers. Older items were not re-read, and the deep review
+> was not re-run.
+>
 > There are **no `TODO`, `FIXME`, `HACK`, or `XXX` markers anywhere in this
 > codebase**, so nothing here came from a code comment. (The one `TODO` in the
 > repo is book prose — `books/rust4failures/src/prelude/ch00e-the_plan.md:46` —
@@ -501,6 +513,33 @@ item 1, Phase 4 items 2–3) and open question 1
 - [ ] **Staleness is checked on main-line steps only.** A rebuilt book whose
   branch tags moved is not reported stale to a reader on that branch.
 
+### From EPIC-29 (untrusted books), 30 November 2026
+
+Decided limits from EPIC-29's scope and its "Phase 1 as built" and "Phase 2
+as built" sections ([`EPIC-29_Untrusted_Books.md`](EPIC-29_Untrusted_Books.md)).
+These are choices, not oversights. The open Aikido findings are in
+[`SECURITY_Aikido_Findings.md`](SECURITY_Aikido_Findings.md) § Open.
+
+- [ ] **Two guards are Unix only.** `BookPath`'s device and inode
+  comparison and `UserCache`'s owner and mode checks are `cfg(unix)`. On
+  Windows a link is still refused by `symlink_metadata`, but a file swapped
+  between `resolve` and `read` is not caught, and the cache directory is not
+  checked for ownership. EPIC-29 § Not in this EPIC puts Windows out of
+  scope.
+- [ ] **An explicit `--work` is the caller's to secure.** Aikido
+  1156678500 was answered in `--help` only. A `--work` directory that others
+  can write lets them plant a link that bower's cleanup follows. The
+  default, a `Scratch`, is safe.
+- [ ] **`read_dir_recursive` refuses links in trees bower did not author.**
+  It refuses them in `bower status`'s read of the output repo and in
+  `branch-report`'s fetched tree, which are not book directories. Today
+  neither ever holds a link that bower wrote. A book whose generated repo
+  legitimately needs a link (a `node_modules/.bin`, for example) would
+  fail there.
+- [ ] **A symlinked `template.typ` fails every `bower publish`,** not just
+  PDF. The check runs before the per-target code, to keep `run_publish`
+  under clippy's 100-line limit.
+
 ## 🤖 Automated review findings
 
 <!-- Promote good ones up to "Tracked debt", delete the rest. -->
@@ -622,7 +661,9 @@ was not shown to occur.
   staging dir; `commit.gpgsign` and `core.hooksPath` apply to the
   `bower@invalid` commit (`forge.rs:861–879`). Suggested:
   `-c commit.gpgsign=false -c core.hooksPath=/dev/null -c core.excludesFile=`,
-  and count from `git ls-files`. *Confirmed.*
+  and count from `git ls-files`. *Confirmed.* Overlaps EPIC-29 item 3b
+  (30 November 2026), which plans `--no-verify` and `core.hooksPath=/dev/null`
+  for `git push`; do the commit's flags in the same change.
 - [ ] 🤖 **A `run=`/`repl=` command reaches inline HTML raw.** The caption
   `format!("$ {command}")` sits inside `<span><sub>…</sub></span>`
   (`bower/src/render.rs:792`), parsed as inline markdown: `<name>` vanishes,
@@ -957,7 +998,10 @@ for it.
   before 18 September has a `target/` beside the new `target-N`. Nothing
   reads it, and nothing removes it. Harmless beyond disk, and it clears with
   the system temp directory. Suggested: remove it once, the first time a run
-  finds it.
+  finds it. Changed 30 November 2026 by EPIC-29 Phase 2 (PR #32): a
+  defaulted `verify` no longer uses `$TMPDIR/bower-verify/<book>` at all, so
+  that whole directory is now left behind, not just its `target/`.
+  `target-N` lives in the per-user cache.
 - [ ] 🤖 **Ctrl-C no longer reaches a running step.** To make a timeout
   kill the whole command, `run` starts each one in its own process group. A
   terminal sends SIGINT to the foreground group only, so Ctrl-C on `bower

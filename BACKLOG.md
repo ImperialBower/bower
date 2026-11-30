@@ -170,7 +170,44 @@
 > still `v0.1.2` (workspace 0.2.2). Both tracks are now open: EPIC-15 (the
 > scrubber) on the reader track, EPIC-26 (section media) on the media track.
 
+> 30 November 2026, at `d542f9d`: **an Aikido scan (28 November) filed 52
+> issues.** Two EPICs answer them: [EPIC-29 untrusted
+> books](docs/EPIC-29_Untrusted_Books.md), now in progress, and [EPIC-30 the
+> sandbox runner](docs/EPIC-30_Sandbox_Runner.md), planned and blocked on
+> EPIC-29 Phase 5. Both are under § In flight and § Next up.
+>
+> - **PR #31** (`bd286e0`) carried the CI fixes (downloads checked against a
+>   sha256, no persisted checkout credentials), the `.git` path, repo-name
+>   and `reveal="never"` fixes, and Phase 1: a book may not contain a
+>   symbolic link.
+> - **PR #32** (`5f81e92`) carried Phase 2: each run gets a private scratch
+>   directory, and cargo's build output goes to a per-user cache.
+>
+> Of the 52: 26 fixed, 1 documented, 8 dismissed as false positives, 14 open
+> in Phases 3–6, and 3 blocked upstream (`rand`, `heapless`). Every issue and
+> what fixed it is in [`docs/SECURITY_Aikido_Findings.md`](docs/SECURITY_Aikido_Findings.md).
+>
+> Workspace 0.2.3; newest tag still `v0.1.2`. Still no `TODO`/`FIXME` in
+> code, and no open issues or PRs. The security track runs beside the
+> reader track (EPIC-15) and the media track (EPIC-26).
+
 ## In flight
+
+- **[EPIC-29 — untrusted books](docs/EPIC-29_Untrusted_Books.md)**
+  (the Aikido pentest). Phases 0–2 have merged: the decisions, refusing
+  symbolic links (PR #31), and private scratch (PR #32). Its doc header
+  still says Phase 2 is *uncommitted*.
+  - **Phase 3**, child processes: an environment allowlist, `[repos.X] env`,
+    `git push` without the output repo's hooks, a bounded reader join after
+    a kill, and `branch-report` limits.
+  - **Phase 4**, `Shown`: terminal-safe display.
+  - **Phase 5**, the `Runner` seam, and fetched code runs only with
+    `--run-fetched-code`.
+  - **Phase 6**, a hostile-book fixture and a publication digest.
+
+  Phases 3 and 4 are independent. Phase 5 unblocks EPIC-30. The 14 open
+  findings are listed by ID in
+  [`docs/SECURITY_Aikido_Findings.md`](docs/SECURITY_Aikido_Findings.md).
 
 - **Migration — *Rust for Failures*** (spec § 11 Phase 5). The book lives in
   `books/rust4failures/`, beside the sample, and publishes both its code and
@@ -219,6 +256,7 @@
 
 | Work | Source | Note |
 |---|---|---|
+| **The sandbox runner** | [`docs/EPIC-30_Sandbox_Runner.md`](docs/EPIC-30_Sandbox_Runner.md) | Filed 28 November 2026; decisions made, nothing built. Blocked on EPIC-29 item 5a (the `Runner` seam). A `SandboxRunner` runs a book's and a fetched branch's commands in a container: Podman first, Docker as the fallback, from an image built locally with `make sandbox-image` and never pulled. There is a separate fetch pass, a cache for each trust domain, and resource limits. `verify --record` is allowed on macOS with a warning. It closes the two remaining "runs fetched code" findings for good. |
 | **Section media** | [`docs/EPIC-26_Section_Media.md`](docs/EPIC-26_Section_Media.md) | Filed 10 November 2026. A media sheet per chapter binds author-supplied audio/video to a section or step with a start time; HTML gets a play button per heading and one player per page; `bower media` reports narrated, unnarrated and stale-since-recorded sections. Kernel learns `Section`; `digest` moves out of `bower::publish`. No lock, tag or SHA moves. Proven on `hello-playbook` ch01. First of three. |
 | **Media hosting** | [`docs/EPIC-27_Media_Hosting.md`](docs/EPIC-27_Media_Hosting.md) | After EPIC-26. A `MediaHost` beside `Forge`, content-addressed keys, `media.lock`, `[media]` in `bower.toml`; `bower push` uploads first and `status` reports `MediaDrift`. Tested end to end against a directory store. Keeps audio out of `gh-pages`. |
 | **The imprint (EPIC-28 Part B)** | [`docs/EPIC-28_Book_Home.md`](docs/EPIC-28_Book_Home.md) | Spec § 13 M4. Part A (the home page) shipped 11 November 2026. Part B — `imprint.toml`, a catalog fold, `bower imprint build/status/push` — puts all three books under one root, after EPIC-27. Sets each book's `MdBookRenderer::site_path` to its path under the imprint (corrigendum 5). |
@@ -344,6 +382,7 @@ workspace member, so `make ayce` never sees them.
 Carried from the EPIC corrigenda. Detail and file references in
 [`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md).
 
+- [ ] Fourteen Aikido findings are open, planned in EPIC-29 Phases 3–6 ([`docs/SECURITY_Aikido_Findings.md`](docs/SECURITY_Aikido_Findings.md) § Open). The worst two: `branch-report` (80) and `bin/check-branches` (73) run a fetched branch's code with the operator's privileges. Three more wait on upstream crates: `rand` 0.9 through `pkcore`, `bowery` and `proptest`, and `heapless` 0.8 through `gix`
 - [ ] `bower verify` does not run the book's own gate — the defect it found was caught by eye, not by the tool
 - [ ] `GitHubForge` is untested, releases included — every `gh` and `git push` call is the acknowledged last inch. It has now cost two real defects (the lease, and the garbled release refusal); `push_ref_args` and `push_refs_args` (which replaced `push_branch_args` in EPIC-09 slice 2) are the first pieces pulled out into something testable
 - [ ] Play cells (spec § 15) are neither rendered nor verified
@@ -623,12 +662,12 @@ repository. See `bower-spec.md` § 12.
 
 | Signal | State |
 |---|---|
-| Tests | 1092 passing, 0 failing, 18 ignored (`cargo test --workspace`, 27 November 2026, also with no global git identity) |
+| Tests | 1127 passing, 0 failing, 18 ignored (`cargo test --workspace`, 30 November 2026 at `d542f9d`) |
 | Slow lanes | 18 `#[ignore]`d; `make slow` green 27 November 2026, before the review fixes |
 | Clippy | 0 warnings, pedantic, `--all-features` |
 | Kernel purity | `cargo tree -p bower-core -e normal` prints one line |
 | Code markers | none in code. One prose `TODO` in *Rust for Failures* (`prelude/ch00e-the_plan.md:46`) |
-| Stale EPIC headers | EPIC-13 still says *uncommitted* (and its Actions say "Commit and open the PR"); it merged as PR #25 (`c6d6e78`). EPIC-14 says *Built* and its Actions say "Merge"; it merged as PR #30 (`e08a62f`). EPIC-11, 19, 22 and 25 corrected 11 November 2026 |
+| Stale EPIC headers | EPIC-29 says Phase 2 is *uncommitted*, and its Actions say "Commit Phase 2"; it merged as PR #32 (`5f81e92`). EPIC-13 still says *uncommitted* (and its Actions say "Commit and open the PR"); it merged as PR #25 (`c6d6e78`). EPIC-14 says *Built* and its Actions say "Merge"; it merged as PR #30 (`e08a62f`). EPIC-11, 19, 22 and 25 corrected 11 November 2026 |
 | Free functions | none outside `fn main`, tests and eight `#[deprecated]` wrappers (16 November 2026) |
 | Open GitHub issues | none |
 | `make ayce` | green: clean, fmt, build, test, lint, security-scan, docs |
