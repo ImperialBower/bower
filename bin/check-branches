@@ -10,18 +10,24 @@
 # checkout, no worktree, no stash. Uncommitted changes are not what is tested.
 #
 # Every branch lands at the same path and `target/` survives between them, so
-# dependencies compile once rather than once per branch. `tar -m` stamps the
+# dependencies compile once per run rather than once per branch. `tar -m` stamps the
 # files with the extraction time, not the commit time — otherwise an older
 # branch's sources can look older than the last build and cargo skips them.
 #
 # The scratch directory lives outside this repository on purpose: bower's
-# verifier refuses a scratch tree nested inside another cargo workspace.
+# verifier refuses a scratch tree nested inside another cargo workspace. It is
+# a fresh `mktemp -d` directory for each run (owner-only, random name), never a
+# fixed path in the shared temp directory that another local user could create
+# first. It is removed when every branch passes and kept, with its logs, when
+# one fails. CHECK_BRANCHES_DIR names your own directory instead, reused and
+# kept; it is yours to secure.
 set -uo pipefail
 
 usage() {
 	sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'
 	echo
-	echo "  CHECK_BRANCHES_DIR  scratch directory (default: \$TMPDIR/bower-check-branches)"
+	echo "  CHECK_BRANCHES_DIR  scratch directory, reused and kept (default: a fresh"
+	echo "                      private mktemp -d directory, removed if all pass)"
 }
 
 remote=0
@@ -56,11 +62,16 @@ if [ ${#branches[@]} -eq 0 ]; then
 	exit 2
 fi
 
-tmp=${TMPDIR:-/tmp}
-scratch=${CHECK_BRANCHES_DIR:-${tmp%/}/bower-check-branches}
+if [ -n "${CHECK_BRANCHES_DIR:-}" ]; then
+	scratch=$CHECK_BRANCHES_DIR
+	owned=0
+else
+	scratch=$(mktemp -d "${TMPDIR:-/tmp}/bower-check-branches.XXXXXXXX") || exit 2
+	owned=1
+fi
 tree=$scratch/tree
 logs=$scratch/logs
-mkdir -p "$tree" "$logs"
+mkdir -p "$tree" "$logs" || exit 2
 rm -f "$logs"/*.log
 
 passed=()
@@ -109,4 +120,9 @@ for f in "${failed[@]+"${failed[@]}"}"; do
 	echo "  $f"
 done
 
-[ ${#failed[@]} -eq 0 ]
+if [ ${#failed[@]} -eq 0 ]; then
+	[ $owned -eq 1 ] && rm -rf "$scratch"
+	exit 0
+fi
+[ $owned -eq 1 ] && echo "kept the scratch directory for inspection: $scratch"
+exit 1

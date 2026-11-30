@@ -35,8 +35,17 @@ fn main() -> ExitCode {
     let vectors = std::env::args()
         .nth(1)
         .map_or_else(|| root.join("docs/deconstruct/repl/vectors"), PathBuf::from);
-    let scratch = std::env::temp_dir().join("bower-decon-repl");
-    let _ = std::fs::remove_dir_all(&scratch);
+    // A fresh private directory, not a fixed name in the shared temp
+    // directory that another local user could create first (Aikido
+    // 1156678504). Removed when `owned` drops.
+    let owned = match bower::scratch::Scratch::new("bower-decon-repl-") {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("decon_repl: cannot create a scratch directory: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let scratch = owned.path().to_path_buf();
     let jobs: [(&str, Job); 5] = [
         ("session-seam", Decon::session_seam),
         ("transcript-block", Decon::transcript_block),
@@ -469,6 +478,7 @@ impl Decon {
                 config: &cfg,
                 book_root: &work,
                 work_dir: &work,
+                cache_dir: &work,
                 jobs: 1,
             }
             .run(&p.repos[0], None, None)

@@ -26,6 +26,7 @@ pub mod render;
 pub mod repl;
 pub mod replay;
 pub mod schedule;
+pub mod scratch;
 pub mod status;
 /// The `bowery` fence: a checked poker table in a chapter (EPIC-21). Behind
 /// the `tables` feature, which is what links bowery and pkcore; without it

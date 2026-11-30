@@ -100,8 +100,10 @@ impl Repl {
     }
 
     /// The modules a `target` render needs: [`Repl::build`]'s, under the
-    /// book's verify work directory, for HTML; none for paper, which prints
-    /// the transcripts.
+    /// book's directory in the per-user cache ([`crate::scratch::UserCache`]),
+    /// for HTML; none for paper, which prints the transcripts. Not a fixed
+    /// path in the shared temp directory, where another local user could
+    /// plant the modules that get published (Aikido 1156678504).
     ///
     /// # Errors
     ///
@@ -114,7 +116,9 @@ impl Repl {
     ) -> Result<Vec<RenderAsset>, String> {
         match target {
             Target::Html => {
-                let work = crate::verify::Verifier::default_work_dir(book_root).join(Self::DIR);
+                use crate::scratch::UserCache;
+                let work = UserCache::dir(&["repl", &UserCache::book_key(book_root)])
+                    .map_err(|e| format!("cannot use the cache directory: {e}"))?;
                 Self::build(plan, config, book_root, &work)
             }
             Target::Epub | Target::Pdf => Ok(Vec::new()),

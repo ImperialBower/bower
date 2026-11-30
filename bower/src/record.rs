@@ -144,7 +144,15 @@ impl StagedChapter {
             tmp,
             dest: dest.to_path_buf(),
         };
-        let written = std::fs::write(&staged.tmp, text).and_then(|()| {
+        // Created exclusively and owner-only, so a file or link already at the
+        // staging name is refused rather than followed or truncated, and no one
+        // else can read the text before the chapter's own mode is applied
+        // (Aikido 1156678497). That mode is set after the write and before the
+        // rename, so the chapter never has the staging file's.
+        // A file already at the staging name is not ours, so a failure to
+        // create is returned before anything is discarded.
+        let mut file = Self::create_private(&staged.tmp)?;
+        let written = std::io::Write::write_all(&mut file, text.as_bytes()).and_then(|()| {
             match std::fs::metadata(&staged.dest) {
                 Ok(meta) => std::fs::set_permissions(&staged.tmp, meta.permissions()),
                 Err(_) => Ok(()),
@@ -157,6 +165,16 @@ impl StagedChapter {
                 Err(e)
             }
         }
+    }
+
+    /// A new file at `path`, mode `0600` on Unix; an error if anything is
+    /// already there, a dangling link included.
+    fn create_private(path: &Path) -> std::io::Result<std::fs::File> {
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
+        opts.open(path)
     }
 
     fn commit(&self) -> std::io::Result<()> {
@@ -220,6 +238,39 @@ mod record_tests {
         "```text\nerror: old\n```\n",                   // 8-10
     );
 
+    #[cfg(unix)]
+    #[test]
+    fn record__staging_file_is_never_world_readable() {
+        // Aikido 1156678497: the text was written with the umask's mode and
+        // only then narrowed. A new chapter has no mode to copy, so the
+        // staging file keeps its own: owner-only from the start.
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let staged = StagedChapter::stage(&dir.path().join("new.md"), "text").unwrap();
+        let mode = std::fs::metadata(&staged.tmp).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+        staged.discard();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn record__refuses_a_link_at_the_staging_name_and_leaves_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("ch.md");
+        std::fs::write(&dest, "old").unwrap();
+        let victim = dir.path().join("victim");
+        std::fs::write(&victim, "keep me").unwrap();
+        let tmp = dest.with_file_name(format!(".ch.md.{}.bower-record", std::process::id()));
+        std::os::unix::fs::symlink(&victim, &tmp).unwrap();
+
+        assert!(StagedChapter::stage(&dest, "new").is_err());
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "keep me");
+        assert!(
+            std::fs::symlink_metadata(&tmp).is_ok(),
+            "not ours to remove"
+        );
+        assert_eq!(std::fs::read_to_string(&dest).unwrap(), "old");
+    }
     #[test]
     fn record__keeps_a_trim_that_still_matches() {
         let recs = Recording::from_reports(&[Fx::report(vec![(

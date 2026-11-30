@@ -1219,14 +1219,9 @@ impl ForgeCli {
     /// one step that fails if the path exists. A predictable name in a shared
     /// `/tmp` let another local user create it first, then read or add to what
     /// is force-pushed to a public Pages branch. Dropping the returned
-    /// `TempDir` removes it, so an error on any path cleans up too.
-    fn stage_site(from: &Path, under: &Path) -> std::io::Result<tempfile::TempDir> {
-        let mut builder = tempfile::Builder::new();
-        builder.prefix("bower-site-");
-        // `tempfile` leaves a directory's mode to the umask unless told.
-        #[cfg(unix)]
-        builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
-        let staged = builder.tempdir_in(under)?;
+    /// `Scratch` removes it, so an error on any path cleans up too.
+    fn stage_site(from: &Path, under: &Path) -> std::io::Result<crate::scratch::Scratch> {
+        let staged = crate::scratch::Scratch::new_in("bower-site-", under)?;
         Self::copy_tree(from, staged.path())?;
         Ok(staged)
     }

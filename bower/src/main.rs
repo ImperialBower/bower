@@ -133,10 +133,16 @@ enum Command {
         /// Scratch directory for the trees under test and their shared cargo
         /// target directory.
         ///
-        /// Defaults to a per-book directory under the system temp directory.
-        /// Not `target/`: a scratch cargo package written inside the book's own
-        /// workspace is one cargo refuses to build, and every step then fails
-        /// for a reason that has nothing to do with the book.
+        /// Defaults to a fresh, private directory under the system temp
+        /// directory for this run alone, removed when the run succeeds and kept
+        /// (its path printed) when it fails; the cargo targets then live in the
+        /// per-user cache, so a rerun builds warm. Not `target/`: a scratch
+        /// cargo package written inside the book's own workspace is one cargo
+        /// refuses to build.
+        ///
+        /// An explicit directory is yours to secure. bower writes into it and
+        /// deletes trees under it as given, so do not point it at a directory
+        /// other users can write to.
         #[arg(long)]
         work: Option<PathBuf>,
 
@@ -194,6 +200,10 @@ enum Command {
         /// under the system temp directory for this run alone; removed
         /// again once the run succeeds, or kept (and its path printed) if
         /// it fails, so a failing run can still be inspected.
+        ///
+        /// An explicit directory is yours to secure. bower removes and
+        /// recreates trees under it, so a directory another user can write to
+        /// lets them redirect that cleanup.
         #[arg(long)]
         work: Option<PathBuf>,
     },
@@ -245,29 +255,29 @@ fn main() -> ExitCode {
             jobs,
             hands_on,
         } => {
-            let scratch = Scratch {
-                work: work.unwrap_or_else(|| bower::verify::Verifier::default_work_dir(&cli.book)),
-                jobs: jobs.map_or_else(bower::verify::Verifier::default_jobs, usize::from),
-            };
-            if hands_on {
-                return Cli::run_verify_hands_on(
-                    &cli.book,
-                    &cfg,
-                    repo.as_deref(),
-                    step.as_deref(),
-                    from.as_deref(),
-                    &scratch,
-                );
-            }
-            Cli::run_verify(
-                &cli.book,
-                &cfg,
-                repo.as_deref(),
-                step.as_deref(),
-                from.as_deref(),
-                &scratch,
-                record,
-            )
+            let jobs = jobs.map_or_else(bower::verify::Verifier::default_jobs, usize::from);
+            Cli::with_verify_work(&cli.book, work, jobs, |scratch| {
+                if hands_on {
+                    Cli::run_verify_hands_on(
+                        &cli.book,
+                        &cfg,
+                        repo.as_deref(),
+                        step.as_deref(),
+                        from.as_deref(),
+                        scratch,
+                    )
+                } else {
+                    Cli::run_verify(
+                        &cli.book,
+                        &cfg,
+                        repo.as_deref(),
+                        step.as_deref(),
+                        from.as_deref(),
+                        scratch,
+                        record,
+                    )
+                }
+            })
         }
         Command::BranchReport { repo, out, work } => {
             // No `--work`: a fresh, unpredictable directory created directly
@@ -323,12 +333,81 @@ fn main() -> ExitCode {
 }
 
 /// Where `bower verify` works, and how many steps it runs at once.
-struct Scratch {
+struct VerifyWork {
+    /// The trees under test.
     work: PathBuf,
+    /// The workers' cargo target directories.
+    cache: PathBuf,
     jobs: usize,
 }
 
 impl Cli {
+    /// Run `verify` in its directories. An explicit `--work` is the caller's:
+    /// trees and cargo targets both go there, and it is kept, as before.
+    /// Without one, the trees go in a fresh private directory for this run
+    /// alone, removed when it succeeds and kept, and named, when it fails so
+    /// the trees can be inspected (EPIC-29 2b).
+    fn with_verify_work(
+        book: &Path,
+        work: Option<PathBuf>,
+        jobs: usize,
+        run: impl FnOnce(&VerifyWork) -> ExitCode,
+    ) -> ExitCode {
+        let Some(work) = work else {
+            let (scratch, owned) = match Cli::default_verify_work(book, jobs) {
+                Ok(pair) => pair,
+                Err(e) => {
+                    eprintln!("bower: cannot create a scratch directory: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let code = run(&scratch);
+            if code != ExitCode::SUCCESS {
+                eprintln!(
+                    "bower: kept the scratch directory for inspection: {}",
+                    owned.keep().display()
+                );
+            }
+            return code;
+        };
+        run(&VerifyWork {
+            cache: work.clone(),
+            work,
+            jobs,
+        })
+    }
+
+    /// `bower verify`'s directories when `--work` is not given: trees in a
+    /// fresh `0700` directory under the system temp directory, never a path
+    /// another local user could create first (Aikido 1156678504, 1156678546,
+    /// 1156678491); cargo targets in the per-user cache. Not `target/`: a
+    /// scratch cargo package written inside the book's own workspace is one
+    /// cargo refuses to build.
+    ///
+    /// If the cache cannot be used (no `HOME`, or a directory there fails its
+    /// ownership check), the targets go in the scratch directory too: a cold
+    /// build, but never an untrusted one.
+    fn default_verify_work(
+        book: &Path,
+        jobs: usize,
+    ) -> std::io::Result<(VerifyWork, bower::scratch::Scratch)> {
+        use bower::scratch::{Scratch, UserCache};
+        let scratch = Scratch::new("bower-verify-")?;
+        let cache = match UserCache::dir(&["verify", &UserCache::book_key(book)]) {
+            Ok(dir) => dir,
+            Err(e) => {
+                eprintln!("bower: not caching builds between runs: {e}");
+                scratch.path().to_path_buf()
+            }
+        };
+        let work = VerifyWork {
+            work: scratch.path().to_path_buf(),
+            cache,
+            jobs,
+        };
+        Ok((work, scratch))
+    }
+
     /// `bower follow …`: hand over to `bower-follow`. `BOWER_FOLLOW` names the
     /// binary; else the one beside this `bower`; else the one on `PATH`. On
     /// Unix the process is replaced, so exit codes (0/1/2) pass through.
@@ -600,7 +679,7 @@ impl Cli {
         only_repo: Option<&str>,
         step: Option<&str>,
         from: Option<&str>,
-        scratch: &Scratch,
+        scratch: &VerifyWork,
         record: bool,
     ) -> ExitCode {
         let Some(resolved) = Self::resolve(book_root, cfg) else {
@@ -647,6 +726,7 @@ impl Cli {
                 config: cfg,
                 book_root,
                 work_dir: &scratch.work,
+                cache_dir: &scratch.cache,
                 jobs: scratch.jobs,
             };
             let report = match verifier.run(repo, step, from) {
@@ -719,7 +799,7 @@ impl Cli {
         only_repo: Option<&str>,
         step: Option<&str>,
         from: Option<&str>,
-        scratch: &Scratch,
+        scratch: &VerifyWork,
     ) -> ExitCode {
         let Some(resolved) = Self::resolve(book_root, cfg) else {
             return ExitCode::FAILURE;
@@ -741,6 +821,7 @@ impl Cli {
                 config: cfg,
                 book_root,
                 work_dir: &scratch.work,
+                cache_dir: &scratch.cache,
                 jobs: scratch.jobs,
             };
             match verifier.run_hands_on(repo, step, from) {

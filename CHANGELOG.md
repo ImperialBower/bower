@@ -4,6 +4,12 @@
 
 ### Added
 
+- `bower::scratch`: `Scratch`, a per-run directory with a random name, mode
+  `0700`, removed on drop unless kept; and `UserCache::dir`, the per-user
+  cache (`$XDG_CACHE_HOME/bower`, `~/Library/Caches/bower` on macOS, else
+  `~/.cache/bower`), whose directories are created `0700` and refused when
+  one is a link, another user's, or open to group or others. `Verifier`
+  gains `cache_dir`, where the workers' `target-N` directories go.
 - `bower::materialize::BookPath` (`resolve`, `read`, `read_listed`,
   `path`), `BookTree::files`, and `Materialize::template`, the one read of a
   repo's `template` directory that `build`, `verify` and the REPL build share.
@@ -146,6 +152,12 @@
   `LoadError::Link` is new. `PushPlan::collect_assets` now returns
   `io::Result`. `LoadError::UnsafeAsset`'s message no longer says the file is
   outside the book, since a refused link may be inside it.
+- `Verifier` has a new public field, `cache_dir`, for the workers' cargo
+  target directories, which used to go in `work_dir`. Pass the same
+  directory for both to keep the old layout. `Verifier::default_work_dir` is
+  gone: the default is now a fresh `Scratch` plus the per-user cache, which
+  `bower verify` sets up itself. `bower verify` without `--work` no longer
+  reuses the trees of the previous run.
 - `bower-core`: `PlannedStep` has a new public field, `block_locs`: the
   directive location of every block in the step, prose blocks included. Code
   that builds a `PlannedStep` with a struct literal must set it.
@@ -219,6 +231,26 @@
   `Mechanism::all()` returns 12 values instead of 11.
 
 ### Fixed
+
+- bower no longer writes to a fixed path in the shared temp directory
+  (EPIC-29 Phase 2). Another local user could create such a path first, then
+  read the trees under test or redirect what bower wrote, built or published.
+  Found by an Aikido pentest (7 findings).
+  - `bower verify` without `--work` works in a fresh private directory for
+    each run. It used `$TMPDIR/bower-verify/<book>`. The directory is removed
+    when the run succeeds and kept, and named, when it fails. Cargo's target
+    directories move to the per-user cache, so a rerun still builds warm.
+  - The HTML REPL modules are built in the per-user cache, not under
+    `$TMPDIR/bower-verify`.
+  - `bin/check-branches` uses a fresh `mktemp -d` directory, removed when
+    every branch passes. `CHECK_BRANCHES_DIR` still names your own.
+  - The cover SVG that `publish` writes for pandoc and Typst is written to a
+    new file and renamed into place, so a link planted at `.cover.svg`
+    is replaced, not written through.
+  - `verify --record` creates its staging file exclusively, mode `0600`,
+    and refuses one already at that name instead of following it.
+  - `--help` for `--work` (`verify`, `branch-report`) says an explicit
+    directory is the caller's to secure.
 
 - A book may not contain a symbolic link (EPIC-29 Phase 1, decision Q1).
   bower refuses one wherever it points, including inside the book, on every
