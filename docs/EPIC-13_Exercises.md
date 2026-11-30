@@ -10,25 +10,26 @@
   `solves`; `verify` gains a libtest reader and a pure `named_tests_verdict`.
 - **Proves it:** the sample step is upheld only because its one named test
   failed, and a copy with a second failing test is `Broken`.
-- **Status:** Built 17 November 2026, Phases 0–5, uncommitted (see
-  § Corrigenda).
+- **Status:** Shipped: built 17 November 2026 (Phases 0–5), merged as PR
+  #25 (`c6d6e78`). See § Corrigenda.
 
 ---
 
 ## Actions
 
-*Checked 17 November 2026 at `b6d9c2b`, working tree.*
+*Checked 30 November 2026 at `d542f9d`.*
 
 Every phase is built and verified: `make ayce`, `make slow` and `make purity`
 are green, and `bower verify` upholds steps 011, 012, 031 and 032 against a
 real compiler.
 
-1. **Commit and open the PR.** Then flip Status to Shipped with the PR number.
-2. **Push `hello-playbook`.** Step 011 gains trailers, so its SHAs move from
+1. ~~**Commit and open the PR.**~~ Merged as PR #25 (`c6d6e78`).
+2. **Push `hello-playbook`** (not re-checked since the merge). Step 011 gains trailers, so its SHAs move from
    step 011 on (§ Compatibility); `make ship-hello-execute` force-pushes
    behind the marker gate.
-3. **EPIC-14 is unblocked.** `bower follow check` reads the trailers of
-   Decision 8 and runs `Verifier::named_tests_verdict`.
+3. ~~**EPIC-14 is unblocked.**~~ EPIC-14 shipped as PR #30 (`e08a62f`);
+   `bower-follow check` reads the trailers of Decision 8 and judges them
+   with `Verdict::named_tests`.
 
 Open questions 1 and 2 are decided (corrigenda 6 and 7). Questions 3–6 wait
 for a chapter that asks.

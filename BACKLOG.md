@@ -195,8 +195,9 @@
 
 - **[EPIC-29 — untrusted books](docs/EPIC-29_Untrusted_Books.md)**
   (the Aikido pentest). Phases 0–2 have merged: the decisions, refusing
-  symbolic links (PR #31), and private scratch (PR #32). Its doc header
-  still says Phase 2 is *uncommitted*.
+  symbolic links (PR #31), and private scratch (PR #32). None of the fixed
+  pentest findings has been resolved in Aikido yet; they don't close on a
+  rescan.
   - **Phase 3**, child processes: an environment allowlist, `[repos.X] env`,
     `git push` without the output repo's hooks, a bounded reader join after
     a kill, and `branch-report` limits.
@@ -667,7 +668,7 @@ repository. See `bower-spec.md` § 12.
 | Clippy | 0 warnings, pedantic, `--all-features` |
 | Kernel purity | `cargo tree -p bower-core -e normal` prints one line |
 | Code markers | none in code. One prose `TODO` in *Rust for Failures* (`prelude/ch00e-the_plan.md:46`) |
-| Stale EPIC headers | EPIC-29 says Phase 2 is *uncommitted*, and its Actions say "Commit Phase 2"; it merged as PR #32 (`5f81e92`). EPIC-13 still says *uncommitted* (and its Actions say "Commit and open the PR"); it merged as PR #25 (`c6d6e78`). EPIC-14 says *Built* and its Actions say "Merge"; it merged as PR #30 (`e08a62f`). EPIC-11, 19, 22 and 25 corrected 11 November 2026 |
+| Stale EPIC headers | None. EPIC-13, 14 and 29 corrected 30 November 2026. Was: EPIC-13 still says *uncommitted* (and its Actions say "Commit and open the PR"); it merged as PR #25 (`c6d6e78`). EPIC-14 says *Built* and its Actions say "Merge"; it merged as PR #30 (`e08a62f`). EPIC-11, 19, 22 and 25 corrected 11 November 2026 |
 | Free functions | none outside `fn main`, tests and eight `#[deprecated]` wrappers (16 November 2026) |
 | Open GitHub issues | none |
 | `make ayce` | green: clean, fmt, build, test, lint, security-scan, docs |

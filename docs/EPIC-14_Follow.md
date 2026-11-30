@@ -12,18 +12,20 @@
   and `follow check` share one definition.
 - **Proves it:** `bower-follow start --from test-that-fails && bower-follow
   check` exits 1, and `cargo tree -p bower-follow` lists only two crates.
-- **Status:** Built — all five phases, 26 November 2026. Open questions remain open.
+- **Status:** Shipped: built 26 November 2026 (all five phases), merged as
+  PR #30 (`e08a62f`). Open questions remain open.
 
 ---
 
 ## Actions
 
-*Checked 26 November 2026, on `feat/epic-14-follow`.*
+*Checked 30 November 2026 at `d542f9d`.*
 
 EPIC-13 has merged and EPIC-26 has not shipped, so this EPIC set the
-`format 1` convention (seam S4). All five phases are built.
+`format 1` convention (seam S4). All five phases are built and merged.
 
-1. **Merge `feat/epic-14-follow`.**
+1. ~~**Merge `feat/epic-14-follow`.**~~ Merged as PR #30 (`e08a62f`), after
+   a `/code-review` whose nine findings were fixed first.
 2. **Decide the open questions** when a book needs them: 1 (region-granular
    hands-on) and 2 (gate trivial steps) have evidence now — the sample book
    has 20 trivial steps; 3 has a lean in code (`check --at`).

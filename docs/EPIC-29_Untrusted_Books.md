@@ -12,20 +12,22 @@
   and one terminal-safe display.
 - **Proves it:** a regression test per finding, each one written to fail
   first, plus the hostile-book fixture in Phase 6 that `make test` builds.
-- **Status:** In progress. Phase 1 merged (`bd286e0`, PR #31); Phase 2
-  implemented, not yet committed (29 November 2026). Three findings were
-  fixed ahead of it at `630d24e`.
+- **Status:** In progress. Phase 1 merged as PR #31 (`bd286e0`), Phase 2
+  as PR #32 (`5f81e92`). Three findings were fixed ahead of it at
+  `630d24e`. Every finding's state is in
+  [`SECURITY_Aikido_Findings.md`](SECURITY_Aikido_Findings.md).
 
 ---
 
 ## Actions
 
-*Checked 29 November 2026 at `bd286e0`.*
+*Checked 30 November 2026 at `d542f9d`.*
 
-Phase 1 is merged. Phase 2 is in the working tree, uncommitted.
+Phases 1 and 2 are merged. How each differs from the design is under
+[§ Phase 1 as built](#phase-1-as-built) and
+[§ Phase 2 as built](#phase-2-as-built).
 
-1. **Commit Phase 2.** How it differs from the design is under
-   [§ Phase 2 as built](#phase-2-as-built).
+1. ~~**Commit Phase 2.**~~ Merged as PR #32 (`5f81e92`).
 2. **Phases 3 and 4** do not depend on each other and can ship in either
    order.
 3. **Phase 5** builds the runner seam and the opt-in flag. The sandbox
@@ -33,7 +35,8 @@ Phase 1 is merged. Phase 2 is in the working tree, uncommitted.
 4. **Aikido:** pentest findings do not close on a rescan. Once a phase is
    on `main`, resolve its findings by hand in Aikido, citing the commit. As
    of 29 November 2026 none has been resolved, including the three fixed at
-   `630d24e` and the eleven in Phase 1.
+   `630d24e`, the eleven in Phase 1, and the seven in Phase 2. Not
+   re-checked in Aikido since.
 
 ---
 
@@ -114,7 +117,7 @@ applies the same move to every other boundary.
 | `.git` refused, repo names plain, `reveal="never"` prose hidden | **Complete** (`630d24e`) |
 | Phase 0: decisions Q1–Q3 | **Complete** (28 November 2026) |
 | Phase 1: `BookPath` resolver and `BookTree` walker | **Complete** (`bd286e0`, PR #31) |
-| Phase 2: `Scratch`, private per-run directories | Implemented, uncommitted (29 November 2026) |
+| Phase 2: `Scratch`, private per-run directories | **Complete** (`5f81e92`, PR #32) |
 | Phase 3: `ChildEnv` and push isolation | Planned |
 | Phase 4: `Shown`, terminal-safe display | Planned |
 | Phase 5: `Runner` seam; remote-ref execution is opt-in | Planned |

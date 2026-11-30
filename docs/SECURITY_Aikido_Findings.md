@@ -27,8 +27,9 @@ wrong, what fixed it, and where the fix landed.
 | **Blocked upstream** (dependency advisories) | 3 |
 | **Total** | 52 |
 
-An issue closes in Aikido on its next scan of `main` after its fix merges.
-This ledger records the fix, not Aikido's state.
+AI pentest findings do not close on a rescan. Once a fix is on `main`, resolve
+each finding by hand in Aikido, citing the commit (EPIC-29 § Actions). This
+ledger records the fix, not Aikido's state.
 
 | PR | Merged | Commits | Findings |
 |---|---|---|---|
