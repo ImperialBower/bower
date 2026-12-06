@@ -113,10 +113,10 @@ These are planned in EPIC-29; the work items name each ID.
 
 | Aikido ID | Type | Sev | Finding | Plan |
 |---|---|---|---|---|
-| [1156678498](https://app.aikido.dev/issues/single/1156678498?groupId=179505) | pentest | 32 | Control bytes in `bower status` | Phase 4, `Shown` |
-| [1156678519](https://app.aikido.dev/issues/single/1156678519?groupId=179505) | pentest | 30 | Control bytes in PR titles | Phase 4, `Shown` |
-| [1156678484](https://app.aikido.dev/issues/single/1156678484?groupId=179505) | pentest | 28 | Control bytes in `SUMMARY` links | Phase 4, `Shown` |
-| [1156678488](https://app.aikido.dev/issues/single/1156678488?groupId=179505) | pentest | 27 | Control bytes in remote marker text | Phase 4, `Shown` |
+| [1156678498](https://app.aikido.dev/issues/single/1156678498?groupId=179505) | pentest | 32 | Control bytes in `bower status` | Phase 4, `Shown`; built 6 December 2026, not yet merged |
+| [1156678519](https://app.aikido.dev/issues/single/1156678519?groupId=179505) | pentest | 30 | Control bytes in PR titles | Phase 4, `Shown`; built 6 December 2026, not yet merged |
+| [1156678484](https://app.aikido.dev/issues/single/1156678484?groupId=179505) | pentest | 28 | Control bytes in `SUMMARY` links | Phase 4, `Shown`; built 6 December 2026, not yet merged |
+| [1156678488](https://app.aikido.dev/issues/single/1156678488?groupId=179505) | pentest | 27 | Control bytes in remote marker text | Phase 4, `Shown`; built 6 December 2026, not yet merged |
 | [1156678557](https://app.aikido.dev/issues/single/1156678557?groupId=179505) | pentest | 80 | `branch-report` runs fetched code | Phase 5, opt-in flag; sandbox in EPIC-30 |
 | [1156678505](https://app.aikido.dev/issues/single/1156678505?groupId=179505) | pentest | 73 | `check-branches` runs fetched code | Phase 5, opt-in flag; sandbox in EPIC-30 |
 | [1156678481](https://app.aikido.dev/issues/single/1156678481?groupId=179505) | pentest | 52 | Site published after a marker-only check | Phase 6, publication digest |
@@ -127,8 +127,8 @@ Found by later scans of `main`; not part of the 52.
 
 | Aikido ID | Type | Sev | Finding | State |
 |---|---|---|---|---|
-| [1271006222](https://app.aikido.dev/issues/single/1271006222?groupId=179505) | SAST | 90 | Path traversal, `push.rs:715` (`PushPlan::collect_assets`) | Fixed, not yet merged. The flagged `read_dir` itself is safe (`dir` comes from `BookPath`, and the walk refuses links), but the files it listed were uploaded by path after the git push, so a file or directory swapped for a link in between was uploaded through it. `ReleasePush::stage` now copies each asset into a private `Scratch` just before the upload, re-read through `BookPath`. The SAST rule will likely still flag the line; once merged, ignore it citing the fix. |
-| [1321753677](https://app.aikido.dev/issues/single/1321753677?groupId=179505), [1321753683](https://app.aikido.dev/issues/single/1321753683?groupId=179505) | dependency | 25 | AIKIDO-2026-202739, `pin-project-lite` 0.2.17 | Fixed, not yet merged: 0.2.19 in both lock files. Dev-only, through `rstest` → `futures-util`. Should close on a rescan. |
+| [1271006222](https://app.aikido.dev/issues/single/1271006222?groupId=179505) | SAST | 90 | Path traversal, `push.rs:715` (`PushPlan::collect_assets`) | Fixed at `3dd9195`. The flagged `read_dir` itself is safe (`dir` comes from `BookPath`, and the walk refuses links), but the files it listed were uploaded by path after the git push, so a file or directory swapped for a link in between was uploaded through it. `ReleasePush::stage` now copies each asset into a private `Scratch` just before the upload, re-read through `BookPath`. The SAST rule will likely still flag the line; if it does, ignore it citing `3dd9195`. |
+| [1321753677](https://app.aikido.dev/issues/single/1321753677?groupId=179505), [1321753683](https://app.aikido.dev/issues/single/1321753683?groupId=179505) | dependency | 25 | AIKIDO-2026-202739, `pin-project-lite` 0.2.17 | Fixed at `3dd9195`: 0.2.19 in both lock files. Dev-only, through `rstest` → `futures-util`. Should close on a rescan. |
 
 ### Blocked upstream
 

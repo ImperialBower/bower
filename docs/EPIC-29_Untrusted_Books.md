@@ -13,7 +13,8 @@
 - **Proves it:** a regression test per finding, each one written to fail
   first, plus the hostile-book fixture in Phase 6 that `make test` builds.
 - **Status:** In progress. Phase 1 merged as PR #31 (`bd286e0`), Phase 2
-  as PR #32 (`5f81e92`), Phase 3 as PR #34 (`2ad2694`). Three findings were fixed ahead of it at
+  as PR #32 (`5f81e92`), Phase 3 as PR #34 (`2ad2694`). Phase 4 built
+  6 December 2026, not yet committed. Three findings were fixed ahead of it at
   `630d24e`. Every finding's state is in
   [`SECURITY_Aikido_Findings.md`](SECURITY_Aikido_Findings.md).
 
@@ -23,15 +24,18 @@
 
 *Checked 6 December 2026 at `2ad2694`.*
 
-Phases 1–3 are merged. How each differs from the design is under
+Phases 1–3 are merged, and Phase 4 is built in the working tree. How each
+differs from the design is under
 [§ Phase 1 as built](#phase-1-as-built),
-[§ Phase 2 as built](#phase-2-as-built) and
-[§ Phase 3 as built](#phase-3-as-built).
+[§ Phase 2 as built](#phase-2-as-built),
+[§ Phase 3 as built](#phase-3-as-built) and
+[§ Phase 4 as built](#phase-4-as-built).
 
 1. ~~**Commit Phase 2.**~~ Merged as PR #32 (`5f81e92`).
 2. ~~**Commit Phase 3.**~~ Merged as PR #34 (`2ad2694`). Item 3e done in
    Aikido on 6 December 2026.
-3. **Phase 4** is next.
+3. **Commit Phase 4** and open its PR. Then resolve its four findings by
+   hand in Aikido.
 4. **Phase 5** builds the runner seam and the opt-in flag. The sandbox
    itself is [EPIC-30](EPIC-30_Sandbox_Runner.md).
 5. **Aikido:** pentest findings do not close on a rescan. Once a phase is
@@ -124,7 +128,7 @@ applies the same move to every other boundary.
 | Phase 1: `BookPath` resolver and `BookTree` walker | **Complete** (`bd286e0`, PR #31) |
 | Phase 2: `Scratch`, private per-run directories | **Complete** (`5f81e92`, PR #32) |
 | Phase 3: `ChildEnv` and push isolation | **Complete** (`2ad2694`, PR #34) |
-| Phase 4: `Shown`, terminal-safe display | Planned |
+| Phase 4: `Shown`, terminal-safe display | **Built** 6 December 2026, uncommitted |
 | Phase 5: `Runner` seam; remote-ref execution is opt-in | Planned |
 | Phase 6: hostile-book fixture, publication digest | Planned |
 
@@ -597,12 +601,43 @@ Built 6 December 2026, merged as PR #34 (`04cbc81`). `cargo test --workspace` pa
 
 ### Phase 4 — `Shown`
 
-- [ ] **4a.** `Shown` in `bower/src/display.rs`, with tests for LF, CR, ESC,
+- [x] **4a.** `Shown` in `bower/src/display.rs`, with tests for LF, CR, ESC,
   an OSC sequence, and plain text unchanged.
-- [ ] **4b.** Used in `StatusReport::diff`/`list` (`status.rs:458,469`), the
+- [x] **4b.** Used in `StatusReport::diff`/`list` (`status.rs:458,469`), the
   `OpenPr` display (`schedule.rs:139`), `LoadError`'s link, suggestion,
   asset and title fields (`loader.rs:59`), and the marker message
   (`push.rs:225`) (1156678498, 1156678519, 1156678484, 1156678488).
+
+### Phase 4 as built
+
+Built 6 December 2026. `cargo test --workspace` passes 1157 tests, up from
+1148. `make lint docs` is green, and `make ship-hello` reports every claim
+holding and no drift, so honest output is unchanged.
+
+- **What is escaped:** every `char::is_control` character, which is the C0
+  controls, DEL, and the C1 controls U+0080–U+009F. The design named C0,
+  DEL and ESC; C1 is added because some terminals read U+009B as CSI. `\n`,
+  `\r` and `\t` print as those escapes, other ASCII controls as `\xNN`, and
+  C1 as `\u{NN}`. A tab is escaped too: it is harmless to the terminal but
+  can shift a report's columns.
+- **What is not:** a backslash. So `a\nb` typed literally and a real
+  newline print the same. That is ambiguous to read, but it is not a
+  terminal command, and escaping it would change honest text. Unicode
+  bidirectional overrides (U+202E and kin) and line separators (U+2028) are
+  not controls and pass through; recorded as debt.
+- **More sites than the design named,** each one also book- or
+  remote-controlled: `bower status`'s site digests, `Move::Branch`,
+  `EditPr`'s branch, `PrAction::NotOpened`'s reason, and every `LoadError`
+  reason and `PartError` it wraps. `PartError` lives in `bower-core`, which
+  prints nothing, so `LoadError` escapes its text rather than the kernel
+  learning about terminals.
+- **The marker** is escaped where it becomes a message,
+  `PushPlan::marker_verdict`. It is the only place a remote's marker text
+  is printed; Aikido filed 1156678488 against `main.rs`, which prints that
+  message.
+- **Tests:** 5 in `display.rs`, and one per finding in `status.rs`,
+  `schedule.rs`, `loader.rs` and `push.rs`. The four were seen failing with
+  `Shown` printing its text raw.
 
 ### Phase 5 — The `Runner` seam and the stopgap
 

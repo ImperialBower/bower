@@ -13,6 +13,8 @@ use std::path::{Path, PathBuf};
 
 use bower_core::prelude::{BookSource, Chapter, PartError, PartMark};
 
+use crate::display::Shown;
+
 /// Reads an mdBook directory.
 pub struct BookLoader {
     root: PathBuf,
@@ -72,24 +74,39 @@ impl fmt::Display for LoadError {
                 line,
                 suggestion,
             } => {
-                write!(f, "SUMMARY.md:{line} links `{link}`, which is not in src/")?;
+                write!(
+                    f,
+                    "SUMMARY.md:{line} links `{}`, which is not in src/",
+                    Shown(link)
+                )?;
                 match suggestion {
-                    Some(s) => write!(f, "; did you mean `{s}`?"),
+                    Some(s) => write!(f, "; did you mean `{}`?", Shown(s)),
                     None => Ok(()),
                 }
             }
             Self::UnsafeLink { link, reason } => {
-                write!(f, "SUMMARY.md links outside the book: `{link}` — {reason}")
+                write!(
+                    f,
+                    "SUMMARY.md links outside the book: `{}` — {}",
+                    Shown(link),
+                    Shown(reason)
+                )
             }
             Self::UnsafeAsset { src, reason } => {
-                write!(f, "an op=\"copy\" src is refused: `{src}` — {reason}")
+                write!(
+                    f,
+                    "an op=\"copy\" src is refused: `{}` — {}",
+                    Shown(src),
+                    Shown(reason)
+                )
             }
-            Self::Link { reason } => write!(f, "{reason}"),
+            Self::Link { reason } => write!(f, "{}", Shown(reason)),
             Self::EmptyPart { title } => write!(
                 f,
-                "SUMMARY.md: part `{title}` has no chapter under it; link one, or remove the title"
+                "SUMMARY.md: part `{}` has no chapter under it; link one, or remove the title",
+                Shown(title)
             ),
-            Self::Parts(e) => write!(f, "SUMMARY.md: {e}"),
+            Self::Parts(e) => write!(f, "SUMMARY.md: {}", Shown(&e.to_string())),
         }
     }
 }
@@ -418,6 +435,30 @@ mod loader_tests {
         }
     }
 
+    #[test]
+    fn load_error__summary_text_with_controls_is_shown_escaped() {
+        // Aikido 1156678484: SUMMARY.md link text, suggestions and part titles
+        // reached the terminal raw through `LoadError`.
+        let missing = LoadError::MissingChapter {
+            link: "ch01\x1b[31m.md".to_string(),
+            line: 3,
+            suggestion: Some("ch\r01.md".to_string()),
+        };
+        assert_eq!(
+            missing.to_string(),
+            "SUMMARY.md:3 links `ch01\\x1b[31m.md`, which is not in src/; did you mean `ch\\r01.md`?"
+        );
+        let part = LoadError::EmptyPart {
+            title: "Part\x07".to_string(),
+        };
+        assert!(part.to_string().contains("part `Part\\x07`"), "{part}");
+        let unsafe_link = LoadError::UnsafeLink {
+            link: "../\x1b".to_string(),
+            reason: "climbs\nout".to_string(),
+        };
+        assert!(!unsafe_link.to_string().contains('\x1b'), "{unsafe_link}");
+        assert!(!unsafe_link.to_string().contains('\n'), "{unsafe_link}");
+    }
     #[test]
     fn links__empty_summary_yields_nothing() {
         // The precondition for `LoadError::NoChapters`, tested here because

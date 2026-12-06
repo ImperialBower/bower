@@ -262,6 +262,15 @@
 
 ### Fixed
 
+- Text from a book, a fetched branch or a remote no longer reaches the
+  terminal raw (EPIC-29 Phase 4). A control character in a file name, lock
+  line, PR title, `SUMMARY.md` link or remote marker could overwrite,
+  recolour or retitle the operator's terminal. `bower status`, the push
+  plan, load errors and the marker refusal now print control characters as
+  visible escapes (`\n`, `\r`, `\x1b`, `\u{9b}`); everything else is
+  unchanged. New: `bower::display::Shown`. Found by an Aikido pentest (4
+  findings).
+
 - `bower push --execute` uploads a release's `.pdf` and `.epub` from
   private copies made just before the upload, each re-read through
   `BookPath`. The files are listed when the plan is made, before the git

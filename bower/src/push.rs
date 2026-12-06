@@ -25,6 +25,7 @@ use bower_core::branch::BranchSummary;
 use bower_core::prelude::RepoPlan;
 
 use crate::config::BookConfig;
+use crate::display::Shown;
 use crate::forge::{Forge, ForgeCli, ForgeError, PagesAction, PagesState, RefPush, RemoteState};
 use crate::materialize::BookPath;
 use crate::replay::{BRANCH, Replayer};
@@ -264,9 +265,10 @@ impl PushPlan {
             RemoteState::HasContent => match steps_md.and_then(Trailers::book_named_in) {
                 Some(found) if found == book_name => MarkerVerdict::SafeOurs,
                 Some(found) => MarkerVerdict::Refuse(format!(
-                    "{remote} was generated from the book `{found}`, not `{book_name}`. \
+                    "{remote} was generated from the book `{}`, not `{book_name}`. \
                      Two books are configured to publish to one repository; fix the \
-                     `github` key in one of them."
+                     `github` key in one of them.",
+                    Shown(found)
                 )),
                 None => MarkerVerdict::Refuse(format!(
                     "{remote} has commits but no Bower marker in `{marker_file}`, so it \
@@ -950,6 +952,26 @@ mod gate_tests {
     const REMOTE: &str = "ImperialBower/hello-playbook";
     const BOOK: &str = "hello-playbook";
 
+    #[test]
+    fn marker_verdict__a_remote_book_name_with_controls_is_shown_escaped() {
+        // Aikido 1156678488: the book name in a remote's marker is the remote's
+        // text, and the refusal printed it raw.
+        let steps = format!(
+            "# Steps\n\n{}\n",
+            Trailers::marker_line("evil\x1b]0;pwned\x07")
+        );
+        let MarkerVerdict::Refuse(why) = PushPlan::marker_verdict(
+            REMOTE,
+            RemoteState::HasContent,
+            Some(&steps),
+            BOOK,
+            "STEPS.md",
+        ) else {
+            panic!("a marker for another book must refuse");
+        };
+        assert!(!why.contains('\x1b') && !why.contains('\x07'), "{why:?}");
+        assert!(why.contains("evil\\x1b]0;pwned\\x07"), "{why}");
+    }
     #[test]
     fn release_tag__prefixes_a_number_and_leaves_anything_else_alone() {
         assert_eq!(PushPlan::release_tag("0.1.0"), "v0.1.0");

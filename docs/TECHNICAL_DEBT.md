@@ -547,6 +547,15 @@ These are choices, not oversights. The open Aikido findings are in
 - [ ] **`git fetch` is not bounded** (Phase 3 as built). `branch-report`'s
   deadline is checked before each fetch, not during it, so a remote can
   still serve a huge or a slow pack.
+- [ ] **`Shown` escapes controls, not every confusing character**
+  (Phase 4 as built). Unicode bidirectional overrides (U+202E and kin) and
+  line separators (U+2028, U+2029) pass through, so a file name can still
+  be displayed reordered. A literal backslash is not escaped either, so
+  `a\nb` and a real newline print the same. And `Shown` covers the sites
+  the pentest named plus their neighbours; paths printed with `.display()`
+  elsewhere (I/O errors, `verify`'s tree paths) are not routed through it.
+  A command's own captured output, which `verify` prints, is the book's
+  code talking and is printed as it is by design.
 - [ ] **`branch-report`'s limits are constants with no flag.**
   `Limits::DEFAULT`: 200 refs per remote, 50,000 files and 512 MiB per
   tree, 4 hours per run. A larger book cannot raise them.
@@ -558,7 +567,7 @@ These are choices, not oversights. The open Aikido findings are in
 ### Aikido triage, 6 December 2026
 
 - [x] 🤖 **`PushPlan::assets_dir` does not check a missing path.** Fixed
-  6 December 2026, uncommitted, a different way: what is uploaded is
+  6 December 2026 at `3dd9195`, a different way: what is uploaded is
   re-checked instead. `ReleasePush::stage` copies each asset into a private
   `Scratch` just before the upload, re-read through `BookPath`, which also
   closes the wider window between the plan and the upload. Was: When

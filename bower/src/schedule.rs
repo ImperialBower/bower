@@ -12,6 +12,7 @@ use std::fmt::{self, Write as _};
 
 use bower_core::prelude::{PlannedStep, PullRequest, RepoPlan};
 
+use crate::display::Shown;
 use crate::publish::Publish;
 use crate::replay::{BRANCH, Replayer};
 
@@ -90,7 +91,7 @@ impl fmt::Display for PrAction {
                 "merged #{number}, left alone; its head is no longer the branch's"
             ),
             Self::LeftClosed { number } => write!(f, "closed #{number}, left alone"),
-            Self::NotOpened { reason } => write!(f, "not opened — {reason}"),
+            Self::NotOpened { reason } => write!(f, "not opened — {}", Shown(reason)),
         }
     }
 }
@@ -126,7 +127,7 @@ pub enum Move {
 impl fmt::Display for Move {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Branch { name } => write!(f, "branch {name}"),
+            Self::Branch { name } => write!(f, "branch {}", Shown(name)),
             Self::Main {
                 at,
                 stone_for: None,
@@ -136,13 +137,20 @@ impl fmt::Display for Move {
                 stone_for: Some(b),
             } => write!(f, "main → {at} (stepping stone for {b})"),
             Self::DefaultMain => write!(f, "default branch → {MAIN}"),
-            Self::OpenPr { branch, title, .. } => write!(f, "open PR {branch} \"{title}\""),
+            Self::OpenPr { branch, title, .. } => {
+                write!(f, "open PR {} \"{}\"", Shown(branch), Shown(title))
+            }
             Self::EditPr {
                 number,
                 branch,
                 title,
                 ..
-            } => write!(f, "edit PR #{number} {branch} \"{title}\""),
+            } => write!(
+                f,
+                "edit PR #{number} {} \"{}\"",
+                Shown(branch),
+                Shown(title)
+            ),
             Self::Tags => f.write_str("tags"),
         }
     }
@@ -424,6 +432,26 @@ mod schedule_tests {
         }
     }
 
+    #[test]
+    fn move__a_pr_title_with_controls_is_shown_escaped() {
+        // Aikido 1156678519: a book-controlled PR title reached the terminal raw.
+        let open = Move::OpenPr {
+            branch: "try/x".to_string(),
+            title: "Fix\x1b]0;pwned\x07 it".to_string(),
+            body: String::new(),
+        };
+        assert_eq!(
+            open.to_string(),
+            "open PR try/x \"Fix\\x1b]0;pwned\\x07 it\""
+        );
+        let edit = Move::EditPr {
+            number: 7,
+            branch: "try/x".to_string(),
+            title: "a\nb".to_string(),
+            body: String::new(),
+        };
+        assert_eq!(edit.to_string(), "edit PR #7 try/x \"a\\nb\"");
+    }
     #[test]
     fn schedule__a_straight_line_is_main_then_tags() {
         let f = fixtures::Fixture::rank_saga();

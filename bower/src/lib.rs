@@ -16,6 +16,7 @@ pub mod backmatter;
 pub mod branch_report;
 pub mod child_env;
 pub mod config;
+pub mod display;
 pub mod forge;
 pub mod home;
 pub mod loader;

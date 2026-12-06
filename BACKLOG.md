@@ -239,14 +239,16 @@
     Aikido UI (the MCP tools cannot). Item 3e was done on 6 December 2026,
     and the EPIC and ledger mark Phase 3 merged. `git fetch` is still
     unbounded (§ Phase 3 as built).
-  - **Phase 4**, `Shown`: terminal-safe display. **Next**; four findings.
+  - **Phase 4**, `Shown`: terminal-safe display. **Built 6 December 2026,
+    uncommitted.** 1157 tests pass; `make ship-hello` shows no drift. Closes four
+    findings once merged and resolved in Aikido.
   - **Phase 5**, the `Runner` seam, and fetched code runs only with
     `--run-fetched-code`.
   - **Phase 6**, a hostile-book fixture and a publication digest.
 
   Phase 5 unblocks EPIC-30. The two issues Aikido filed after the scan
-  (SAST 1271006222, `pin-project-lite`) are fixed in the working tree,
-  uncommitted: release assets are staged and re-checked before upload, and
+  (SAST 1271006222, `pin-project-lite`) are fixed on `main` at `3dd9195`:
+  release assets are staged and re-checked before upload, and
   `pin-project-lite` is 0.2.19. The planned findings are listed by ID in
   [`docs/SECURITY_Aikido_Findings.md`](docs/SECURITY_Aikido_Findings.md).
 

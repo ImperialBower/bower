@@ -9,6 +9,8 @@
 //! the whole job; the fix is always to re-run `plan` or `build`.
 
 use std::fmt;
+
+use crate::display::Shown;
 use std::path::{Path, PathBuf};
 
 use bower_core::prelude::{BookPlan, RepoPlan};
@@ -197,7 +199,9 @@ impl fmt::Display for StatusReport {
             } => {
                 writeln!(
                     f,
-                    "  site      STALE — rendered from {rendered_from}, book is now {current}"
+                    "  site      STALE — rendered from {}, book is now {}",
+                    Shown(rendered_from),
+                    Shown(current)
                 )?;
                 writeln!(f, "              run `bower publish --target html`")?;
             }
@@ -457,7 +461,7 @@ impl StatusReport {
     /// point. Padding it into a column would push every line off the screen.
     fn diff(f: &mut fmt::Formatter<'_>, mark: char, items: &[String]) -> fmt::Result {
         for item in items.iter().take(SHOWN) {
-            writeln!(f, "              {mark} {item}")?;
+            writeln!(f, "              {mark} {}", Shown(item))?;
         }
         if items.len() > SHOWN {
             writeln!(f, "              {mark} … and {} more", items.len() - SHOWN)?;
@@ -468,7 +472,7 @@ impl StatusReport {
     /// Labelled lines, where the label names the kind of drift.
     fn list(f: &mut fmt::Formatter<'_>, label: &str, items: &[String]) -> fmt::Result {
         for item in items.iter().take(SHOWN) {
-            writeln!(f, "              {label:<12} {item}")?;
+            writeln!(f, "              {label:<12} {}", Shown(item))?;
         }
         if items.len() > SHOWN {
             writeln!(
@@ -850,6 +854,38 @@ mod report_tests {
         }
     }
 
+    #[test]
+    fn status__a_filename_with_esc_is_shown_escaped() {
+        // Aikido 1156678498: a file name or lock line from the book reached the
+        // terminal raw, so ESC or CR in it could rewrite the report.
+        let mut r = Fx::report(
+            LockDrift::Stale {
+                only_in_lock: vec!["old\rFAKE: in sync".to_string()],
+                only_in_book: vec![],
+            },
+            RepoDrift::Stale {
+                missing_tags: vec![],
+                unexpected_tags: vec![],
+                missing_branches: vec![],
+                unexpected_branches: vec![],
+                differing_files: vec!["src/\x1b[2Jlib.rs".to_string()],
+                missing_files: vec![],
+                unexpected_files: vec![],
+            },
+        );
+        r.site = SiteDrift::Stale {
+            rendered_from: "aa\x07".to_string(),
+            current: "bb".to_string(),
+        };
+        let text = r.to_string();
+        assert!(
+            !text.contains('\x1b') && !text.contains('\r') && !text.contains('\x07'),
+            "{text:?}"
+        );
+        assert!(text.contains("src/\\x1b[2Jlib.rs"), "{text}");
+        assert!(text.contains("old\\rFAKE: in sync"), "{text}");
+        assert!(text.contains("aa\\x07"), "{text}");
+    }
     #[test]
     fn report__absent_artifacts_are_not_drift() {
         // The distinction that makes this usable in CI. Without it every
