@@ -206,9 +206,13 @@
   symbolic links (PR #31), and private scratch (PR #32). None of the fixed
   pentest findings has been resolved in Aikido yet; they don't close on a
   rescan.
-  - **Phase 3**, child processes: an environment allowlist, `[repos.X] env`,
-    `git push` without the output repo's hooks, a bounded reader join after
-    a kill, and `branch-report` limits.
+  - **Phase 3**, child processes: **built 6 December 2026, uncommitted.** It
+    adds `ChildEnv` (an environment allowlist), `[repos.X] env`, `git push`
+    with hooks off, a bounded output read, and `branch-report` limits with
+    one deadline for the whole run. 1144 tests pass, and `make slow` and
+    `make ship-hello` are green. What is left is 3e: ignore two SAST
+    findings in Aikido. `git fetch` is still unbounded (§ Phase 3 as
+    built).
   - **Phase 4**, `Shown`: terminal-safe display.
   - **Phase 5**, the `Runner` seam, and fetched code runs only with
     `--run-fetched-code`.

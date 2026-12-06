@@ -212,6 +212,7 @@ impl Repl {
             TOOLCHAIN_PROBE,
             false,
             cfg.timeout.unwrap_or(DEFAULT_TIMEOUT),
+            &cfg.env,
         )
         .map_err(|e| e.to_string())?;
         if !ran.check.success {

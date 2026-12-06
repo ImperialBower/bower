@@ -135,6 +135,14 @@ permissions, and so does whatever it starts. `cargo test` alone runs every
 as `make` runs a `Makefile`, so bower makes no attempt to sandbox it. To check a
 book from someone else, run it in a container or a throwaway VM.
 
+What bower does limit is what a book's command can see. It starts with an
+empty environment plus `PATH`, `HOME`, `USER`, `LANG`, `LC_*`, `TERM`,
+`TMPDIR`, `RUSTUP_HOME` and `CARGO_HOME`. A token or password in your shell
+does not reach it. A book that needs one of your variables names it in
+`bower.toml`, as `env = ["DATABASE_URL"]` under its `[repos.X]`: a name, never
+a value. `bower push` runs `git push` with hooks turned off, so a hook in the
+output repository never runs.
+
 `status` answers the question between the other commands: what here is out of
 date? It compares the book against `bower.lock` and against a previously built
 repository, names the steps, tags, and files that drifted, and exits non-zero if

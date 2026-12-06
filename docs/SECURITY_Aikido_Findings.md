@@ -101,11 +101,11 @@ These are planned in EPIC-29; the work items name each ID.
 
 | Aikido ID | Type | Sev | Finding | Plan |
 |---|---|---|---|---|
-| [1156678547](https://app.aikido.dev/issues/single/1156678547?groupId=179505) | pentest | 65 | Book commands inherit the environment | Phase 3, `ChildEnv` |
-| [1156678535](https://app.aikido.dev/issues/single/1156678535?groupId=179505) | pentest | 72 | Output repo's hooks run on push | Phase 3, `--no-verify`, no hooks path |
-| [1156678545](https://app.aikido.dev/issues/single/1156678545?groupId=179505) | pentest | 38 | Escaped child blocks past the timeout | Phase 3, bounded join |
-| [1156678555](https://app.aikido.dev/issues/single/1156678555?groupId=179505) | pentest | 32 | `branch-report` has no resource limits | Phase 3, limits and a deadline |
-| [1155714228](https://app.aikido.dev/issues/single/1155714228?groupId=179505) | SAST | 70 | `Command` from a string, `verify.rs:515` | Phase 3, `ChildEnv` |
+| [1156678547](https://app.aikido.dev/issues/single/1156678547?groupId=179505) | pentest | 65 | Book commands inherit the environment | Phase 3, built 6 December 2026 (`ChildEnv`); not yet merged |
+| [1156678535](https://app.aikido.dev/issues/single/1156678535?groupId=179505) | pentest | 72 | Output repo's hooks run on push | Phase 3, built 6 December 2026 (Hooks off for `push`); not yet merged |
+| [1156678545](https://app.aikido.dev/issues/single/1156678545?groupId=179505) | pentest | 38 | Escaped child blocks past the timeout | Phase 3, built 6 December 2026 (Bounded output read); not yet merged |
+| [1156678555](https://app.aikido.dev/issues/single/1156678555?groupId=179505) | pentest | 32 | `branch-report` has no resource limits | Phase 3, built 6 December 2026 (`Limits`, one deadline); not yet merged |
+| [1155714228](https://app.aikido.dev/issues/single/1155714228?groupId=179505) | SAST | 70 | `Command` from a string, `verify.rs:515` | Phase 3, built 6 December 2026 (`ChildEnv`); not yet merged |
 | [1155714190](https://app.aikido.dev/issues/single/1155714190?groupId=179505) | SAST | 70 | `Command` from a string, `publish.rs:1150` | Phase 3, ignore: constant tool name |
 | [1242969051](https://app.aikido.dev/issues/single/1242969051?groupId=179505) | SAST | 70 | `Command` from a string, `bower-follow/src/run.rs:47` | Phase 3, ignore: the reader's own clone |
 | [1156678498](https://app.aikido.dev/issues/single/1156678498?groupId=179505) | pentest | 32 | Control bytes in `bower status` | Phase 4, `Shown` |
