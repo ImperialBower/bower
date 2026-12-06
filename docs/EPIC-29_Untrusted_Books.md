@@ -13,7 +13,7 @@
 - **Proves it:** a regression test per finding, each one written to fail
   first, plus the hostile-book fixture in Phase 6 that `make test` builds.
 - **Status:** In progress. Phase 1 merged as PR #31 (`bd286e0`), Phase 2
-  as PR #32 (`5f81e92`). Phase 3 built 6 December 2026, not yet committed. Three findings were fixed ahead of it at
+  as PR #32 (`5f81e92`), Phase 3 as PR #34 (`2ad2694`). Three findings were fixed ahead of it at
   `630d24e`. Every finding's state is in
   [`SECURITY_Aikido_Findings.md`](SECURITY_Aikido_Findings.md).
 
@@ -21,24 +21,27 @@
 
 ## Actions
 
-*Checked 6 December 2026 at `63eee72`.*
+*Checked 6 December 2026 at `2ad2694`.*
 
-Phases 1 and 2 are merged, and Phase 3 is built in the working tree. How
-each differs from the design is under
+Phases 1–3 are merged. How each differs from the design is under
 [§ Phase 1 as built](#phase-1-as-built),
 [§ Phase 2 as built](#phase-2-as-built) and
 [§ Phase 3 as built](#phase-3-as-built).
 
 1. ~~**Commit Phase 2.**~~ Merged as PR #32 (`5f81e92`).
-2. **Commit Phase 3** and open its PR. Then do item 3e in Aikido.
-3. **Phase 4** is next. It does not depend on Phase 3.
+2. ~~**Commit Phase 3.**~~ Merged as PR #34 (`2ad2694`). Item 3e done in
+   Aikido on 6 December 2026.
+3. **Phase 4** is next.
 4. **Phase 5** builds the runner seam and the opt-in flag. The sandbox
    itself is [EPIC-30](EPIC-30_Sandbox_Runner.md).
 5. **Aikido:** pentest findings do not close on a rescan. Once a phase is
    on `main`, resolve its findings by hand in Aikido, citing the commit. As
-   of 29 November 2026 none has been resolved, including the three fixed at
-   `630d24e`, the eleven in Phase 1, and the seven in Phase 2. Not
-   re-checked in Aikido since.
+   of 6 December 2026 the findings fixed at `630d24e` and in Phases 1–2 are
+   resolved. Phase 3's five (1156678547, 1156678535, 1156678545,
+   1156678555, and SAST 1155714228) are not yet: the Aikido MCP tools can
+   ignore or snooze an issue but not resolve it, so this is done in the
+   Aikido UI. SAST 1155714228 may come back on a rescan, since
+   `Command::new` stays; if it does, ignore it citing 3a.
 
 ---
 
@@ -120,7 +123,7 @@ applies the same move to every other boundary.
 | Phase 0: decisions Q1–Q3 | **Complete** (28 November 2026) |
 | Phase 1: `BookPath` resolver and `BookTree` walker | **Complete** (`bd286e0`, PR #31) |
 | Phase 2: `Scratch`, private per-run directories | **Complete** (`5f81e92`, PR #32) |
-| Phase 3: `ChildEnv` and push isolation | **Built** 6 December 2026, uncommitted; 3e (Aikido) open |
+| Phase 3: `ChildEnv` and push isolation | **Complete** (`2ad2694`, PR #34) |
 | Phase 4: `Shown`, terminal-safe display | Planned |
 | Phase 5: `Runner` seam; remote-ref execution is opt-in | Planned |
 | Phase 6: hostile-book fixture, publication digest | Planned |
@@ -543,13 +546,15 @@ The three were each seen failing on the old code. The two
   pipe still returns by the timeout plus a grace period (1156678545).
 - [x] **3d.** `branch-report` limits: refs per remote, extracted bytes and
   files per ref, and one deadline for the whole run (1156678555).
-- [ ] **3e.** Ignore two SAST findings in Aikido, with this item as the
+- [x] **3e.** Ignore two SAST findings in Aikido, with this item as the
   reason: 1155714190 (`tool_present` runs a constant name) and 1242969051
-  (`bower-follow` runs a reader's own clone; see `ChildEnv`).
+  (`bower-follow` runs a reader's own clone; see `ChildEnv`). Ignored on
+  6 December 2026; both callers were re-read first, and `Publish::need`
+  still passes only `pandoc`, `mdbook` and `typst`.
 
 ### Phase 3 as built
 
-Built 6 December 2026. `cargo test --workspace` passes 1144 tests, up from
+Built 6 December 2026, merged as PR #34 (`04cbc81`). `cargo test --workspace` passes 1144 tests, up from
 1127. `make lint docs`, `make slow` and `make ship-hello` are green, and
 `ship-hello` reports no drift.
 

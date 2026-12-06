@@ -199,27 +199,54 @@
 > are still waiting for their release. There are no `TODO`/`FIXME` markers
 > in code, no open issues and no open PRs.
 
+> 6 December 2026, later, at `2ad2694`: **EPIC-29 Phase 3 merged as PR #34**
+> (`04cbc81`). Its EPIC header, Status row and Actions, and the Aikido
+> ledger's § Open rows, said *built, uncommitted* until corrected later the
+> same day. Aikido, re-read the
+> same day, lists 19 open issues on `bower`:
+>
+> - **Resolved by hand:** all 21 Phase 1–2 pentest findings and the three
+>   fixed at `630d24e`. None of them is listed any more.
+> - **Fixed on `main`, still open in Aikido:** the four Phase 3 pentest
+>   findings (1156678547, 1156678535, 1156678545, 1156678555) and SAST
+>   1155714228. They need resolving by hand, citing `04cbc81`.
+> - **Item 3e:** SAST 1155714190 and 1242969051 were ignored later the same
+>   day, with EPIC-29 3e as the reason.
+> - **New, critical, SAST 1271006222:** "path traversal" at
+>   `bower/src/push.rs:715`, the `read_dir` in `PushPlan::collect_assets`.
+>   Very likely a false positive: `dir` comes from `PushPlan::assets_dir`,
+>   which resolves through `BookPath`, and the walk refuses links. But
+>   `assets_dir` falls back to an unchecked `book_root.join(rel)` when the
+>   path is missing (`push.rs:759`) — see the 🤖 note in the debt doc.
+>   Triage before ignoring it.
+> - **New, low:** AIKIDO-2026-202739 in `pin-project-lite` 0.2.17
+>   (1321753677, and 1321753683 in the m6 spike's lock). Dev-only, through
+>   `rstest` → `futures-util`. `cargo update -p pin-project-lite` takes it
+>   to 0.2.19; unlike `rand` and `heapless`, it is not blocked upstream.
+>
+> Workspace 0.2.3; newest tag still `v0.1.2`. No `TODO`/`FIXME` in code, no
+> open issues or PRs.
+
 ## In flight
 
 - **[EPIC-29 — untrusted books](docs/EPIC-29_Untrusted_Books.md)**
-  (the Aikido pentest). Phases 0–2 have merged: the decisions, refusing
-  symbolic links (PR #31), and private scratch (PR #32). None of the fixed
-  pentest findings has been resolved in Aikido yet; they don't close on a
-  rescan.
-  - **Phase 3**, child processes: **built 6 December 2026, uncommitted.** It
-    adds `ChildEnv` (an environment allowlist), `[repos.X] env`, `git push`
-    with hooks off, a bounded output read, and `branch-report` limits with
-    one deadline for the whole run. 1144 tests pass, and `make slow` and
-    `make ship-hello` are green. What is left is 3e: ignore two SAST
-    findings in Aikido. `git fetch` is still unbounded (§ Phase 3 as
-    built).
-  - **Phase 4**, `Shown`: terminal-safe display.
+  (the Aikido pentest). Phases 0–3 have merged: the decisions, refusing
+  symbolic links (PR #31), private scratch (PR #32), and child processes
+  (PR #34, `04cbc81`: `ChildEnv`, `[repos.X] env`, `git push` with hooks
+  off, a bounded output read, `branch-report` limits). The Phase 1–2
+  findings are resolved in Aikido; Phase 3's five are not yet.
+  - **Phase 3 loose end:** resolve its five fixed findings by hand in the
+    Aikido UI (the MCP tools cannot). Item 3e was done on 6 December 2026,
+    and the EPIC and ledger mark Phase 3 merged. `git fetch` is still
+    unbounded (§ Phase 3 as built).
+  - **Phase 4**, `Shown`: terminal-safe display. **Next**; four findings.
   - **Phase 5**, the `Runner` seam, and fetched code runs only with
     `--run-fetched-code`.
   - **Phase 6**, a hostile-book fixture and a publication digest.
 
-  Phases 3 and 4 are independent. Phase 5 unblocks EPIC-30. The 14 open
-  findings are listed by ID in
+  Phase 5 unblocks EPIC-30. Besides these, Aikido has two new issues to
+  triage (SAST 1271006222, `pin-project-lite`; see the 6 December note
+  above). The planned findings are listed by ID in
   [`docs/SECURITY_Aikido_Findings.md`](docs/SECURITY_Aikido_Findings.md).
 
 - **Migration — *Rust for Failures*** (spec § 11 Phase 5). The book lives in

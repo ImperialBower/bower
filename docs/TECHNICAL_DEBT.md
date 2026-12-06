@@ -66,6 +66,11 @@
 > Still no code markers. Older items were not re-read, and the deep review
 > was not re-run.
 >
+> Re-checked 6 December 2026 at `2ad2694`, after EPIC-29 Phase 3 (PR #34).
+> Added two Phase 3 limits to § From EPIC-29, and one 🤖 note under
+> § Aikido triage, 6 December 2026, from a new SAST finding. Still no code
+> markers. Older items were not re-read, and the deep review was not re-run.
+>
 > There are **no `TODO`, `FIXME`, `HACK`, or `XXX` markers anywhere in this
 > codebase**, so nothing here came from a code comment. (The one `TODO` in the
 > repo is book prose — `books/rust4failures/src/prelude/ch00e-the_plan.md:46` —
@@ -539,10 +544,30 @@ These are choices, not oversights. The open Aikido findings are in
 - [ ] **A symlinked `template.typ` fails every `bower publish`,** not just
   PDF. The check runs before the per-target code, to keep `run_publish`
   under clippy's 100-line limit.
+- [ ] **`git fetch` is not bounded** (Phase 3 as built). `branch-report`'s
+  deadline is checked before each fetch, not during it, so a remote can
+  still serve a huge or a slow pack.
+- [ ] **`branch-report`'s limits are constants with no flag.**
+  `Limits::DEFAULT`: 200 refs per remote, 50,000 files and 512 MiB per
+  tree, 4 hours per run. A larger book cannot raise them.
 
 ## 🤖 Automated review findings
 
 <!-- Promote good ones up to "Tracked debt", delete the rest. -->
+
+### Aikido triage, 6 December 2026
+
+- [ ] 🤖 **`PushPlan::assets_dir` does not check a missing path.** When
+  `BookPath::resolve` returns `NotFound`, it returns `book_root.join(rel)`
+  unchecked (`bower/src/push.rs:759`). The spelling rules have already run,
+  so `..` cannot reach it, but a directory created at that path, or a link
+  put there, between the plan and the upload is read without the
+  `BookPath` checks. Aikido flagged the `read_dir` that uses it as a
+  critical path traversal (SAST 1271006222, `push.rs:715`); the finding
+  itself is very likely a false positive. Suggested: return the path
+  `resolve` would have built, and have `collect_assets` re-resolve through
+  `BookPath` before it reads, then ignore 1271006222 citing EPIC-29 1e.
+  (`bower/src/push.rs:752-762`)
 
 ### Deep review, 11 November 2026
 

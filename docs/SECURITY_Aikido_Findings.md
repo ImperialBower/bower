@@ -16,16 +16,19 @@ wrong, what fixed it, and where the fix landed.
 
 ## Status
 
-*As of 30 November 2026, `main` at `5f81e92` (PR #32 merged).*
+*As of 6 December 2026, `main` at `2ad2694` (PR #34 merged).*
 
 | Outcome | Count |
 |---|---|
-| **Fixed**, merged to `main` | 26 |
+| **Fixed**, merged to `main` | 31 |
 | **Documented**, `--help` only, by design | 1 |
-| **Dismissed** in Aikido as a false positive | 8 |
-| **Open**, planned in EPIC-29 Phases 3–6 | 14 |
+| **Dismissed** in Aikido (false positive or by design) | 10 |
+| **Open**, planned in EPIC-29 Phases 4–6 | 7 |
 | **Blocked upstream** (dependency advisories) | 3 |
-| **Total** | 52 |
+| **Total**, from the 28 November scan | 52 |
+
+Two issues filed after the 28 November scan are not counted above; see
+[§ Filed since the scan](#filed-since-the-scan).
 
 AI pentest findings do not close on a rescan. Once a fix is on `main`, resolve
 each finding by hand in Aikido, citing the commit (EPIC-29 § Actions). This
@@ -35,6 +38,7 @@ ledger records the fix, not Aikido's state.
 |---|---|---|---|
 | [#31](https://github.com/ImperialBower/bower/pull/31) | 29 November 2026 | `49504f9`, `630d24e`, `444c507` | 20 fixed |
 | [#32](https://github.com/ImperialBower/bower/pull/32) | 30 November 2026 | `6686215` | 6 fixed, 1 documented |
+| [#34](https://github.com/ImperialBower/bower/pull/34) | 6 December 2026 | `04cbc81` | 5 fixed, 2 dismissed |
 
 ---
 
@@ -72,6 +76,11 @@ Every issue, by ID. Links go to the issue in Aikido.
 | [1156678549](https://app.aikido.dev/issues/single/1156678549?groupId=179505) | pentest | 52 | `check-branches` predictable scratch | `mktemp -d` | #32 |
 | [1156678491](https://app.aikido.dev/issues/single/1156678491?groupId=179505) | pentest | 46 | Scratch readable by other users | `0700` directories | #32 |
 | [1156678497](https://app.aikido.dev/issues/single/1156678497?groupId=179505) | pentest | 43 | Staging file readable before chmod | `create_new`, `0600` | #32 |
+| [1156678535](https://app.aikido.dev/issues/single/1156678535?groupId=179505) | pentest | 72 | Output repo's hooks run on push | Hooks off for `push` | #34 |
+| [1155714228](https://app.aikido.dev/issues/single/1155714228?groupId=179505) | SAST | 70 | `Command` from a string, `verify.rs:515` | `ChildEnv` | #34 |
+| [1156678547](https://app.aikido.dev/issues/single/1156678547?groupId=179505) | pentest | 65 | Book commands inherit the environment | `ChildEnv` | #34 |
+| [1156678545](https://app.aikido.dev/issues/single/1156678545?groupId=179505) | pentest | 38 | Escaped child blocks past the timeout | Bounded output read | #34 |
+| [1156678555](https://app.aikido.dev/issues/single/1156678555?groupId=179505) | pentest | 32 | `branch-report` has no resource limits | `Limits`, one deadline | #34 |
 
 ### Documented
 
@@ -81,8 +90,9 @@ Every issue, by ID. Links go to the issue in Aikido.
 
 ### Dismissed in Aikido
 
-Each was ignored on 28 November 2026. The reason below is the one recorded
-on the issue.
+The first eight were ignored on 28 November 2026, the last two on
+6 December 2026 (EPIC-29 item 3e). The reason below is the one recorded on
+the issue.
 
 | Aikido ID | Type | Finding | Reason |
 |---|---|---|---|
@@ -94,6 +104,8 @@ on the issue.
 | [1155713876](https://app.aikido.dev/issues/single/1155713876?groupId=179505) | SAST | SSRF, `bowery_wasm.js` | The same: wasm-bindgen glue on a static site. |
 | [1155713818](https://app.aikido.dev/issues/single/1155713818?groupId=179505) | SAST | SSRF, `figures.js` | Runs in the reader's browser and fetches the book's own SVG figures. No server-side request. |
 | [1155713734](https://app.aikido.dev/issues/single/1155713734?groupId=179505) | SAST | File inclusion, `check-m7.mjs` | A dev/CI check script that reads SVGs by names hard-coded in the script. It is never deployed. |
+| [1155714190](https://app.aikido.dev/issues/single/1155714190?groupId=179505) | SAST | `Command` from a string, `publish.rs:1150` | False positive. `Publish::tool_present` runs `<tool> --version`, and its only caller, `Publish::need`, passes the constants `pandoc`, `mdbook` and `typst`. |
+| [1242969051](https://app.aikido.dev/issues/single/1242969051?groupId=179505) | SAST | `Command` from a string, `bower-follow/src/run.rs:47` | By design. `bower-follow` runs the commands of a repo the reader cloned, on their own machine: the same trust as typing `cargo test` in it. `bower verify`, which runs other people's books, clears the environment with `ChildEnv`. |
 
 ### Open
 
@@ -101,13 +113,6 @@ These are planned in EPIC-29; the work items name each ID.
 
 | Aikido ID | Type | Sev | Finding | Plan |
 |---|---|---|---|---|
-| [1156678547](https://app.aikido.dev/issues/single/1156678547?groupId=179505) | pentest | 65 | Book commands inherit the environment | Phase 3, built 6 December 2026 (`ChildEnv`); not yet merged |
-| [1156678535](https://app.aikido.dev/issues/single/1156678535?groupId=179505) | pentest | 72 | Output repo's hooks run on push | Phase 3, built 6 December 2026 (Hooks off for `push`); not yet merged |
-| [1156678545](https://app.aikido.dev/issues/single/1156678545?groupId=179505) | pentest | 38 | Escaped child blocks past the timeout | Phase 3, built 6 December 2026 (Bounded output read); not yet merged |
-| [1156678555](https://app.aikido.dev/issues/single/1156678555?groupId=179505) | pentest | 32 | `branch-report` has no resource limits | Phase 3, built 6 December 2026 (`Limits`, one deadline); not yet merged |
-| [1155714228](https://app.aikido.dev/issues/single/1155714228?groupId=179505) | SAST | 70 | `Command` from a string, `verify.rs:515` | Phase 3, built 6 December 2026 (`ChildEnv`); not yet merged |
-| [1155714190](https://app.aikido.dev/issues/single/1155714190?groupId=179505) | SAST | 70 | `Command` from a string, `publish.rs:1150` | Phase 3, ignore: constant tool name |
-| [1242969051](https://app.aikido.dev/issues/single/1242969051?groupId=179505) | SAST | 70 | `Command` from a string, `bower-follow/src/run.rs:47` | Phase 3, ignore: the reader's own clone |
 | [1156678498](https://app.aikido.dev/issues/single/1156678498?groupId=179505) | pentest | 32 | Control bytes in `bower status` | Phase 4, `Shown` |
 | [1156678519](https://app.aikido.dev/issues/single/1156678519?groupId=179505) | pentest | 30 | Control bytes in PR titles | Phase 4, `Shown` |
 | [1156678484](https://app.aikido.dev/issues/single/1156678484?groupId=179505) | pentest | 28 | Control bytes in `SUMMARY` links | Phase 4, `Shown` |
@@ -115,6 +120,15 @@ These are planned in EPIC-29; the work items name each ID.
 | [1156678557](https://app.aikido.dev/issues/single/1156678557?groupId=179505) | pentest | 80 | `branch-report` runs fetched code | Phase 5, opt-in flag; sandbox in EPIC-30 |
 | [1156678505](https://app.aikido.dev/issues/single/1156678505?groupId=179505) | pentest | 73 | `check-branches` runs fetched code | Phase 5, opt-in flag; sandbox in EPIC-30 |
 | [1156678481](https://app.aikido.dev/issues/single/1156678481?groupId=179505) | pentest | 52 | Site published after a marker-only check | Phase 6, publication digest |
+
+### Filed since the scan
+
+Found by later scans of `main`; not part of the 52.
+
+| Aikido ID | Type | Sev | Finding | State |
+|---|---|---|---|---|
+| [1271006222](https://app.aikido.dev/issues/single/1271006222?groupId=179505) | SAST | 90 | Path traversal, `push.rs:715` (`PushPlan::collect_assets`) | To triage. Very likely a false positive: `dir` comes from `PushPlan::assets_dir`, which resolves through `BookPath`, and the walk refuses links. `assets_dir`'s unchecked fallback for a missing path is a 🤖 note in `TECHNICAL_DEBT.md` § Aikido triage. |
+| [1321753677](https://app.aikido.dev/issues/single/1321753677?groupId=179505), [1321753683](https://app.aikido.dev/issues/single/1321753683?groupId=179505) | dependency | 25 | AIKIDO-2026-202739, `pin-project-lite` 0.2.17 | To fix. Dev-only, through `rstest` → `futures-util`; `cargo update -p pin-project-lite` takes it to 0.2.19. |
 
 ### Blocked upstream
 
@@ -273,3 +287,33 @@ directory or as a link, and use it to:
 
 The three regression tests outside `scratch.rs` were each seen failing on
 the old code.
+
+### PR #34: child processes (`04cbc81`, EPIC-29 Phase 3)
+
+**The pattern:** a command a book or a fetched branch controls ran with
+everything the operator's shell had, and bower trusted what it found in the
+output repo and in a fetched remote.
+
+**The new module, `bower/src/child_env.rs`:** `ChildEnv::apply` clears a
+book command's environment and puts back only the allowlist (decision Q3):
+`PATH`, `HOME`, `USER`, `LANG`, `LC_*`, `TERM`, `TMPDIR`, `RUSTUP_HOME`,
+`CARGO_HOME`. A book that needs more names the variables, never their
+values, in the new `[repos.X] env` key.
+
+| Finding | Defect | Fix |
+|---|---|---|
+| 1156678547 | A book's `check` and `verify` inherited the operator's whole environment, tokens included. | `ChildEnv`, plus `[repos.X] env` for the names a book needs. A name holding `=` or a NUL, or an empty one, is a load error. |
+| 1155714228 | SAST: `Command` built from a book's string (`verify.rs:515`). | The same `ChildEnv`. The command is still the book's by design; what it can see is now bounded. A SAST rescan may still flag the line, since `Command::new` stays. |
+| 1156678535 | `git push` in the output repo ran that repo's hooks and config. | `ForgeCli::git_in` rewrites every `push` with `-c core.hooksPath=/dev/null` and `--no-verify`, so all four push sites are covered. |
+| 1156678545 | A child that left a daemon holding the output pipe blocked `verify` past its timeout. | The reader thread's join is bounded: after a kill, bower reads for `OUTPUT_GRACE` (2 s) more and marks cut-off output with a `bower:` line. |
+| 1156678555 | `branch-report` had no limit on refs, tree size or run time. | `Limits::DEFAULT`: 200 refs per remote, 50,000 files and 512 MiB per tree, and one 4-hour deadline for the whole run. Size is read with `git ls-tree -r -l` before `git archive` runs. `git fetch` itself is still unbounded. |
+
+**Dismissed (item 3e):** 1155714190 and 1242969051, in Aikido on
+6 December 2026; see [§ Dismissed in Aikido](#dismissed-in-aikido).
+
+**Breaking:** a book command that relied on an inherited variable outside
+the allowlist must name it in `[repos.X] env`.
+
+**Tests:** 1144 pass, up from 1127. The 3a, 3b and 3c tests were each seen
+failing on an assertion first: the variable leaked, the hook ran, and the
+run hung for 20 s.
