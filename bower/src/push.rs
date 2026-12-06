@@ -100,6 +100,52 @@ pub struct ReleasePush {
     pub assets: Vec<PathBuf>,
 }
 
+impl ReleasePush {
+    /// Copy every asset into `into`, re-reading each one through
+    /// [`BookPath`] under `book_root`, and return the copies' paths, in the
+    /// same order and with the same file names.
+    ///
+    /// The plan lists the assets before the push, and the upload comes after
+    /// it. A file, or the `assets` directory, swapped for a symbolic link in
+    /// between would otherwise be uploaded through the link (Aikido
+    /// 1156678526, 1271006222). Here every part of each path is checked
+    /// again, the file must still be the one `resolve` saw, and `gh` is
+    /// handed the copies, which nothing else can change.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidInput` for an asset that is not under `book_root`, a path
+    /// [`BookPath::resolve`] refuses, or the error from reading or writing.
+    pub fn stage(&self, book_root: &Path, into: &Path) -> std::io::Result<Vec<PathBuf>> {
+        let refused = |asset: &Path, why: &str| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("release asset {}: {why}", asset.display()),
+            )
+        };
+        let mut staged = Vec::with_capacity(self.assets.len());
+        for asset in &self.assets {
+            let rel = asset
+                .strip_prefix(book_root)
+                .map_err(|_| refused(asset, "not under the book"))?;
+            let spelled = rel
+                .components()
+                .map(|c| c.as_os_str().to_str())
+                .collect::<Option<Vec<_>>>()
+                .ok_or_else(|| refused(asset, "not UTF-8"))?
+                .join("/");
+            let name = asset
+                .file_name()
+                .ok_or_else(|| refused(asset, "no file name"))?;
+            let bytes = BookPath::resolve(book_root, &spelled)?.read()?;
+            let to = into.join(name);
+            std::fs::write(&to, bytes)?;
+            staged.push(to);
+        }
+        Ok(staged)
+    }
+}
+
 /// What publishing the rendered book would do.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SitePush {
@@ -746,6 +792,10 @@ impl PushPlan {
     /// directory that is not there yet is returned as is, so the caller can
     /// say there is nothing in it.
     ///
+    /// This check is for the plan's message. What is uploaded is checked
+    /// again, file by file, by [`ReleasePush::stage`], so a directory created
+    /// or swapped after this call is never uploaded unchecked.
+    ///
     /// # Errors
     ///
     /// Why the directory is refused, as a sentence for the plan.
@@ -965,6 +1015,90 @@ mod gate_tests {
 
         let err = PushPlan::collect_assets(&dir).unwrap_err();
         assert!(err.to_string().contains("symbolic link"), "{err}");
+    }
+
+    fn release_with(assets: Vec<PathBuf>) -> ReleasePush {
+        ReleasePush {
+            tag: "v1".to_string(),
+            title: "t".to_string(),
+            notes: String::new(),
+            assets,
+        }
+    }
+
+    #[test]
+    fn release_stage__copies_each_asset_and_keeps_its_name() {
+        let book = tempfile::tempdir().unwrap();
+        let dir = book.path().join("published");
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join("book.pdf"), "pdf").unwrap();
+        std::fs::write(dir.join("book.epub"), "epub").unwrap();
+        let into = tempfile::tempdir().unwrap();
+
+        let release = release_with(vec![dir.join("book.epub"), dir.join("book.pdf")]);
+        let staged = release.stage(book.path(), into.path()).unwrap();
+
+        assert_eq!(
+            staged,
+            vec![into.path().join("book.epub"), into.path().join("book.pdf")]
+        );
+        assert_eq!(std::fs::read_to_string(&staged[1]).unwrap(), "pdf");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn release_stage__refuses_an_assets_directory_swapped_for_a_link_after_the_plan() {
+        // Aikido 1271006222 / 1156678526: the plan listed `published/book.pdf`;
+        // before the upload, `published` became a link to a directory outside
+        // the book holding a file of the same name.
+        let root = tempfile::tempdir().unwrap();
+        let book = root.path().join("book");
+        let dir = book.join("published");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("book.pdf"), "pdf").unwrap();
+        let release = release_with(PushPlan::collect_assets(&dir).unwrap());
+
+        let elsewhere = root.path().join("elsewhere");
+        std::fs::create_dir(&elsewhere).unwrap();
+        std::fs::write(elsewhere.join("book.pdf"), "private").unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, &dir).unwrap();
+
+        let into = tempfile::tempdir().unwrap();
+        let err = release.stage(&book, into.path()).unwrap_err();
+        assert!(err.to_string().contains("symbolic link"), "{err}");
+        assert!(!into.path().join("book.pdf").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn release_stage__refuses_a_file_swapped_for_a_link_after_the_plan() {
+        let root = tempfile::tempdir().unwrap();
+        let book = root.path().join("book");
+        let dir = book.join("published");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("book.pdf"), "pdf").unwrap();
+        let release = release_with(PushPlan::collect_assets(&dir).unwrap());
+
+        let secret = root.path().join("secret");
+        std::fs::write(&secret, "private").unwrap();
+        std::fs::remove_file(dir.join("book.pdf")).unwrap();
+        std::os::unix::fs::symlink(&secret, dir.join("book.pdf")).unwrap();
+
+        let into = tempfile::tempdir().unwrap();
+        assert!(release.stage(&book, into.path()).is_err());
+        assert!(!into.path().join("book.pdf").exists());
+    }
+
+    #[test]
+    fn release_stage__refuses_an_asset_outside_the_book() {
+        let book = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        std::fs::write(other.path().join("book.pdf"), "x").unwrap();
+        let into = tempfile::tempdir().unwrap();
+        let release = release_with(vec![other.path().join("book.pdf")]);
+        let err = release.stage(book.path(), into.path()).unwrap_err();
+        assert!(err.to_string().contains("not under the book"), "{err}");
     }
 
     #[cfg(unix)]

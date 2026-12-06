@@ -244,9 +244,10 @@
     `--run-fetched-code`.
   - **Phase 6**, a hostile-book fixture and a publication digest.
 
-  Phase 5 unblocks EPIC-30. Besides these, Aikido has two new issues to
-  triage (SAST 1271006222, `pin-project-lite`; see the 6 December note
-  above). The planned findings are listed by ID in
+  Phase 5 unblocks EPIC-30. The two issues Aikido filed after the scan
+  (SAST 1271006222, `pin-project-lite`) are fixed in the working tree,
+  uncommitted: release assets are staged and re-checked before upload, and
+  `pin-project-lite` is 0.2.19. The planned findings are listed by ID in
   [`docs/SECURITY_Aikido_Findings.md`](docs/SECURITY_Aikido_Findings.md).
 
 - **Migration — *Rust for Failures*** (spec § 11 Phase 5). The book lives in

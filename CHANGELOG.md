@@ -262,6 +262,16 @@
 
 ### Fixed
 
+- `bower push --execute` uploads a release's `.pdf` and `.epub` from
+  private copies made just before the upload, each re-read through
+  `BookPath`. The files are listed when the plan is made, before the git
+  push, and were uploaded by path afterwards, so a file or the `assets`
+  directory swapped for a symbolic link in between was uploaded through
+  the link. New: `ReleasePush::stage`. Found by Aikido (SAST 1271006222,
+  on the path of pentest 1156678526).
+- `pin-project-lite` 0.2.17 → 0.2.19 (AIKIDO-2026-202739), in `Cargo.lock`
+  and the m6 figures spike's lock. Dev-only, through `rstest`.
+
 - bower no longer writes to a fixed path in the shared temp directory
   (EPIC-29 Phase 2). Another local user could create such a path first, then
   read the trees under test or redirect what bower wrote, built or published.

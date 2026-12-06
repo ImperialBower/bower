@@ -557,7 +557,11 @@ These are choices, not oversights. The open Aikido findings are in
 
 ### Aikido triage, 6 December 2026
 
-- [ ] 🤖 **`PushPlan::assets_dir` does not check a missing path.** When
+- [x] 🤖 **`PushPlan::assets_dir` does not check a missing path.** Fixed
+  6 December 2026, uncommitted, a different way: what is uploaded is
+  re-checked instead. `ReleasePush::stage` copies each asset into a private
+  `Scratch` just before the upload, re-read through `BookPath`, which also
+  closes the wider window between the plan and the upload. Was: When
   `BookPath::resolve` returns `NotFound`, it returns `book_root.join(rel)`
   unchecked (`bower/src/push.rs:759`). The spelling rules have already run,
   so `..` cannot reach it, but a directory created at that path, or a link

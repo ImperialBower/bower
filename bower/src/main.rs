@@ -1257,7 +1257,7 @@ impl Cli {
                 }
             };
 
-            if !Self::report_push(&forge, plan, &dir, execute, &mut blocked) {
+            if !Self::report_push(&forge, plan, &dir, book_root, execute, &mut blocked) {
                 return ExitCode::FAILURE;
             }
         }
@@ -1490,6 +1490,7 @@ impl Cli {
         forge: &dyn Forge,
         plan: PushPlan,
         dir: &Path,
+        book_root: &Path,
         execute: bool,
         blocked: &mut bool,
     ) -> bool {
@@ -1575,28 +1576,56 @@ impl Cli {
                 }
                 // Last, and only after the repository is really there: a release
                 // pointing at a tag nobody can fetch is worse than no release.
-                if let Some(r) = release {
-                    let payload = Release {
-                        tag: r.tag.clone(),
-                        title: r.title,
-                        notes: r.notes,
-                        assets: r.assets.clone(),
-                    };
-                    match forge.publish_release(&remote, &payload) {
-                        Ok(()) => println!(
-                            "  release   {} published with {} file(s)",
-                            r.tag,
-                            r.assets.len()
-                        ),
-                        Err(e) => {
-                            eprintln!("bower: {e}");
-                            return false;
-                        }
-                    }
+                if let Some(r) = release
+                    && !Self::publish_release(forge, &remote, &r, book_root)
+                {
+                    return false;
                 }
             }
         }
         true
+    }
+
+    /// Publish the release, last, and only after the repository is really
+    /// there. Uploaded from private copies, each re-checked now: the files
+    /// were listed before the push ([`bower::push::ReleasePush::stage`]).
+    fn publish_release(
+        forge: &dyn Forge,
+        remote: &str,
+        r: &bower::push::ReleasePush,
+        book_root: &Path,
+    ) -> bool {
+        let staged = bower::scratch::Scratch::new("bower-release-").and_then(|s| {
+            let assets = r.stage(book_root, s.path())?;
+            Ok((s, assets))
+        });
+        let (_staging, assets) = match staged {
+            Ok(pair) => pair,
+            Err(e) => {
+                eprintln!("bower: cannot stage the release assets: {e}");
+                return false;
+            }
+        };
+        let payload = Release {
+            tag: r.tag.clone(),
+            title: r.title.clone(),
+            notes: r.notes.clone(),
+            assets,
+        };
+        match forge.publish_release(remote, &payload) {
+            Ok(()) => {
+                println!(
+                    "  release   {} published with {} file(s)",
+                    r.tag,
+                    r.assets.len()
+                );
+                true
+            }
+            Err(e) => {
+                eprintln!("bower: {e}");
+                false
+            }
+        }
     }
 
     /// The book and its assets, read for the site fingerprint — or `None` after

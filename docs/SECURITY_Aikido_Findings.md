@@ -127,8 +127,8 @@ Found by later scans of `main`; not part of the 52.
 
 | Aikido ID | Type | Sev | Finding | State |
 |---|---|---|---|---|
-| [1271006222](https://app.aikido.dev/issues/single/1271006222?groupId=179505) | SAST | 90 | Path traversal, `push.rs:715` (`PushPlan::collect_assets`) | To triage. Very likely a false positive: `dir` comes from `PushPlan::assets_dir`, which resolves through `BookPath`, and the walk refuses links. `assets_dir`'s unchecked fallback for a missing path is a 🤖 note in `TECHNICAL_DEBT.md` § Aikido triage. |
-| [1321753677](https://app.aikido.dev/issues/single/1321753677?groupId=179505), [1321753683](https://app.aikido.dev/issues/single/1321753683?groupId=179505) | dependency | 25 | AIKIDO-2026-202739, `pin-project-lite` 0.2.17 | To fix. Dev-only, through `rstest` → `futures-util`; `cargo update -p pin-project-lite` takes it to 0.2.19. |
+| [1271006222](https://app.aikido.dev/issues/single/1271006222?groupId=179505) | SAST | 90 | Path traversal, `push.rs:715` (`PushPlan::collect_assets`) | Fixed, not yet merged. The flagged `read_dir` itself is safe (`dir` comes from `BookPath`, and the walk refuses links), but the files it listed were uploaded by path after the git push, so a file or directory swapped for a link in between was uploaded through it. `ReleasePush::stage` now copies each asset into a private `Scratch` just before the upload, re-read through `BookPath`. The SAST rule will likely still flag the line; once merged, ignore it citing the fix. |
+| [1321753677](https://app.aikido.dev/issues/single/1321753677?groupId=179505), [1321753683](https://app.aikido.dev/issues/single/1321753683?groupId=179505) | dependency | 25 | AIKIDO-2026-202739, `pin-project-lite` 0.2.17 | Fixed, not yet merged: 0.2.19 in both lock files. Dev-only, through `rstest` → `futures-util`. Should close on a rescan. |
 
 ### Blocked upstream
 
