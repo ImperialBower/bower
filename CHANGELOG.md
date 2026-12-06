@@ -137,7 +137,29 @@
 - `bower`: `backmatter::Indices`.
 - `hello-playbook`: `Appendix: back matter`, with all three indices.
 
+- `bower::child_env::ChildEnv` (EPIC-29 Phase 3): the environment a
+  book's command starts with. `ChildEnv::KEEP` lists the variables kept
+  from the parent, and `apply`, `kept`, `keeps` and `named` use it.
+- `env = ["NAME", …]` under `[repos.X]` in `bower.toml`: the operator's
+  variables a step's commands may see, by name. `RepoConfig::env`,
+  `BookConfig::is_env_name`, `ConfigError::EnvName`.
+- `ForgeCli::isolated`: a `push` runs with `-c core.hooksPath=/dev/null`
+  and `--no-verify`.
+- `bower::branch_report::{Limits, Budget}` and
+  `BranchReport::build_report_within`: `branch-report` checks at most 200
+  refs per remote. It refuses a tree of more than 50,000 files or 512 MiB
+  before extracting it, and runs nothing past four hours for the whole run.
+  `BranchReport::unchecked` counts the refs left out, and
+  `BranchReport::tree_size` reads `git ls-tree` output.
+  `BranchReportError::Deadline` marks a ref reached too late.
+
 ### Changed
+
+- `bower verify` stops reading a command's output once the command is over:
+  at most two seconds after a timeout kills it, or after its deadline if it
+  finished. A daemon that left the process group used to hold the pipe and
+  block `verify` until the daemon exited. Output cut off this way ends with
+  a `bower:` line that says so.
 
 - In the epub and the PDF, a step's anchor is a pandoc span
   (`[]{#step-<id>}`) instead of `<a id="step-<id>">`. Pandoc's Typst writer
@@ -145,6 +167,14 @@
   unchanged.
 
 ### Breaking
+
+- A book's `check`, `verify`, run-output and REPL commands no longer inherit
+  the environment. They see only `ChildEnv::KEEP`, plus the names the
+  repo's `env` lists. A command that relied on another inherited variable
+  must name it in `env`.
+- `Verifier::step_env` takes the repo's `env` names as a fourth argument,
+  and `Verifier::run_tree` takes them as a tenth. `RefKind::fetch_tree`
+  takes a `&Limits`. `BranchReport` has a new public field, `unchecked`.
 
 - A book containing a symbolic link under `src/` or `theme/`, or one on any
   path bower reads from the book, no longer loads. This includes a link that

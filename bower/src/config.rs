@@ -119,6 +119,11 @@ pub struct RepoConfig {
     /// What `bower-follow next --hands-on` hands the reader:
     /// `[repos.X.follow] given`, else [`DEFAULT_GIVEN`].
     pub given: HandsOnSpec,
+    /// `env = ["DATABASE_URL"]`: the names of the operator's environment
+    /// variables a step's commands may see, beyond
+    /// [`crate::child_env::ChildEnv::KEEP`] (EPIC-29 Q3). Names, never values:
+    /// the operator's shell supplies them, so a book never carries a secret.
+    pub env: Vec<String>,
 }
 
 /// Forge URL templates, and the reader commands derived from them. Keeping the
@@ -187,6 +192,12 @@ pub enum ConfigError {
     RepoName {
         name: String,
     },
+    /// An `env` entry that cannot name an environment variable: empty, or
+    /// holding `=` or a NUL.
+    EnvName {
+        repo: String,
+        name: String,
+    },
 }
 
 impl fmt::Display for ConfigError {
@@ -206,6 +217,11 @@ impl fmt::Display for ConfigError {
                 "repo name {name:?} must start with a letter or digit and hold only \
                  letters, digits, `-`, `_` and `.`"
             ),
+            Self::EnvName { repo, name } => write!(
+                f,
+                "[repos.{repo}] env: {name:?} is not a variable name \
+                 (empty, or holding `=` or a NUL)"
+            ),
         }
     }
 }
@@ -213,6 +229,15 @@ impl fmt::Display for ConfigError {
 impl std::error::Error for ConfigError {}
 
 impl RepoConfig {
+    /// `[repos.X.follow] given`, else [`DEFAULT_GIVEN`], split.
+    fn given_from(follow: Option<WireFollow>) -> HandsOnSpec {
+        Self::hands_on_spec(
+            follow
+                .and_then(|f| f.given)
+                .unwrap_or_else(|| DEFAULT_GIVEN.iter().map(ToString::to_string).collect()),
+        )
+    }
+
     /// `given` entries, split: `region:<name>` is a region, anything else a
     /// path pattern.
     #[must_use]
@@ -262,13 +287,29 @@ impl BookConfig {
             && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
     }
 
+    /// Whether `name` can name an environment variable: not empty, and
+    /// holding neither `=` nor a NUL, which `Command::env` cannot pass.
+    #[must_use]
+    pub fn is_env_name(name: &str) -> bool {
+        !name.is_empty() && !name.contains(['=', '\0'])
+    }
+
     /// `wire`, once every `[repos.<name>]` key is a
-    /// [plain repo name](Self::is_plain_repo_name).
+    /// [plain repo name](Self::is_plain_repo_name) and every `env` entry an
+    /// [env name](Self::is_env_name).
     fn checked(wire: Wire) -> Result<Wire, ConfigError> {
-        match wire.repos.keys().find(|n| !Self::is_plain_repo_name(n)) {
-            Some(name) => Err(ConfigError::RepoName { name: name.clone() }),
-            None => Ok(wire),
+        if let Some(name) = wire.repos.keys().find(|n| !Self::is_plain_repo_name(n)) {
+            return Err(ConfigError::RepoName { name: name.clone() });
         }
+        for (repo, r) in &wire.repos {
+            if let Some(name) = r.env.iter().find(|n| !Self::is_env_name(n)) {
+                return Err(ConfigError::EnvName {
+                    repo: repo.clone(),
+                    name: name.clone(),
+                });
+            }
+        }
+        Ok(wire)
     }
 
     /// Parse configuration text. Split out from [`Self::load`] so the rules can
@@ -359,15 +400,12 @@ impl BookConfig {
                             toolchain: r.toolchain,
                             timeout: r.timeout.map(Duration::from_secs),
                             repl_build: r.repl_build,
+                            env: r.env,
                             keep_region_markers: r.keep_region_markers,
                             show_region_markers: r
                                 .show_region_markers
                                 .unwrap_or(r.keep_region_markers),
-                            given: RepoConfig::hands_on_spec(
-                                r.follow.and_then(|f| f.given).unwrap_or_else(|| {
-                                    DEFAULT_GIVEN.iter().map(ToString::to_string).collect()
-                                }),
-                            ),
+                            given: RepoConfig::given_from(r.follow),
                             links: LinkTemplates {
                                 blob: r.links.blob,
                                 tree: r.links.tree,
@@ -479,6 +517,8 @@ struct WireRepo {
     toolchain: Option<String>,
     timeout: Option<u64>,
     repl_build: Option<String>,
+    #[serde(default)]
+    env: Vec<String>,
     #[serde(default)]
     keep_region_markers: bool,
     show_region_markers: Option<bool>,
@@ -885,5 +925,27 @@ mod config_tests {
             set.repos.get("r").unwrap().timeout,
             Some(std::time::Duration::from_secs(90))
         );
+    }
+
+    #[test]
+    fn config__env_is_a_list_of_names_and_empty_when_absent() {
+        let bare = BookConfig::parse(&format!("{MINIMAL}[repos.r]\n")).unwrap();
+        assert_eq!(bare.repos.get("r").unwrap().env, Vec::<String>::new());
+
+        let text = format!("{MINIMAL}[repos.r]\nenv = [\"DATABASE_URL\", \"PGHOST\"]\n");
+        let set = BookConfig::parse(&text).unwrap();
+        assert_eq!(set.repos.get("r").unwrap().env, ["DATABASE_URL", "PGHOST"]);
+    }
+
+    #[test]
+    fn config__an_env_name_holding_an_equals_sign_or_a_nul_is_an_error() {
+        for bad in ["A=B", "A\\u0000B", ""] {
+            let text = format!("{MINIMAL}[repos.r]\nenv = [\"{bad}\"]\n");
+            let err = BookConfig::parse(&text).unwrap_err();
+            assert!(
+                matches!(&err, ConfigError::EnvName { repo, .. } if repo == "r"),
+                "{bad:?}: {err}"
+            );
+        }
     }
 }

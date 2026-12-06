@@ -440,6 +440,7 @@ github   = "folkengine/rust4failures"     # optional; enables push
 template = "templates/rust4failures"      # step-0 scaffolding
 verify   = "cargo test --quiet"
 timeout  = 600                            # seconds one check/verify command may run
+env      = ["DATABASE_URL"]               # your variables a command may see, by name
 keep_region_markers = false
 # show_region_markers = true             # the page shows markers the repo strips
 

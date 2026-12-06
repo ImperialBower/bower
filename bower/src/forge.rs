@@ -1519,12 +1519,36 @@ impl ForgeCli {
         ]
     }
 
-    /// Run `git -C dir args…`: success, stdout, stderr.
+    /// `args`, made safe to run in an output repository: a `push` runs with
+    /// no hooks (`-c core.hooksPath=/dev/null` and `--no-verify`), whatever the
+    /// repository's own `.git/hooks` or `core.hooksPath` say (EPIC-29 Phase 3).
+    /// Anything else is unchanged.
+    ///
+    /// Not `GIT_CONFIG_NOSYSTEM`: the operator's credential helper lives in
+    /// their global config. The rest of the output repository is safe because
+    /// `bower build` initializes it fresh on every replay.
+    #[must_use]
+    pub fn isolated(args: &[String]) -> Vec<String> {
+        match args.split_first() {
+            Some((verb, rest)) if verb == "push" => {
+                let mut out: Vec<String> =
+                    ["-c", "core.hooksPath=/dev/null", "push", "--no-verify"]
+                        .map(String::from)
+                        .to_vec();
+                out.extend(rest.iter().cloned());
+                out
+            }
+            _ => args.to_vec(),
+        }
+    }
+
+    /// Run `git -C dir args…`, [isolated](Self::isolated): success, stdout,
+    /// stderr.
     fn git_in(dir: &Path, args: &[String]) -> Result<(bool, String, String), ForgeError> {
         let out = std::process::Command::new("git")
             .arg("-C")
             .arg(dir)
-            .args(args)
+            .args(Self::isolated(args))
             .output()
             .map_err(|e| ForgeError::Failed {
                 what: format!("git {}", args.join(" ")),
@@ -1572,9 +1596,93 @@ mod forge_tests {
                 ever_built,
             }
         }
+
+        /// `git -C dir args…`, with an identity of its own: CI has none.
+        fn git(dir: &Path, args: &[&str]) {
+            let ok = std::process::Command::new("git")
+                .arg("-C")
+                .arg(dir)
+                .args(["-c", "user.name=T", "-c", "user.email=t@example.invalid"])
+                .args(args)
+                .status()
+                .unwrap()
+                .success();
+            assert!(ok, "git {args:?}");
+        }
+
+        /// An output repository with one commit and a `pre-push` hook that
+        /// leaves `sentinel` behind, and an empty bare remote beside it.
+        fn hooked_repo(case: &str) -> (std::path::PathBuf, std::path::PathBuf, std::path::PathBuf) {
+            let root = std::env::temp_dir()
+                .join(format!("bower-forge-hook-{case}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            let (repo, bare) = (root.join("repo"), root.join("remote.git"));
+            let sentinel = root.join("sentinel");
+            std::fs::create_dir_all(&repo).unwrap();
+            Self::git(&repo, &["init", "-q"]);
+            Self::git(&repo, &["commit", "-q", "--allow-empty", "-m", "one"]);
+            Self::git(&root, &["init", "-q", "--bare", "remote.git"]);
+            let hook = repo.join(".git/hooks/pre-push");
+            std::fs::write(
+                &hook,
+                format!("#!/bin/sh\ntouch '{}'\n", sentinel.display()),
+            )
+            .unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            (repo, bare, sentinel)
+        }
     }
 
     const URL: &str = "https://github.com/folkengine/rust4failures.git";
+
+    #[test]
+    fn push__a_planted_pre_push_hook_does_not_run() {
+        let (repo, bare, sentinel) = Fx::hooked_repo("pre-push");
+        let url = bare.display().to_string();
+        let args = ForgeCli::push_ref_args(&url, "HEAD", "refs/heads/main", None);
+        let (ok, _, stderr) = ForgeCli::git_in(&repo, &args).unwrap();
+        assert!(ok, "{stderr}");
+        assert!(!sentinel.exists(), "the output repo's pre-push hook ran");
+    }
+
+    #[test]
+    fn isolated__only_a_push_changes() {
+        let push = ForgeCli::push_ref_args(URL, "abc", "refs/heads/main", None);
+        assert_eq!(
+            ForgeCli::isolated(&push),
+            [
+                "-c",
+                "core.hooksPath=/dev/null",
+                "push",
+                "--no-verify",
+                URL,
+                "abc:refs/heads/main"
+            ]
+        );
+        let other = ["rev-parse".to_string(), "HEAD".to_string()];
+        assert_eq!(ForgeCli::isolated(&other), other);
+    }
+
+    #[test]
+    fn push__a_hooks_path_in_the_repos_config_is_ignored_too() {
+        let (repo, bare, sentinel) = Fx::hooked_repo("hooks-path");
+        let hooks = repo.join("planted");
+        std::fs::create_dir_all(&hooks).unwrap();
+        std::fs::rename(repo.join(".git/hooks/pre-push"), hooks.join("pre-push")).unwrap();
+        Fx::git(&repo, &["config", "core.hooksPath", "planted"]);
+        let url = bare.display().to_string();
+        let args = ForgeCli::push_ref_args(&url, "HEAD", "refs/heads/main", None);
+        let (ok, _, stderr) = ForgeCli::git_in(&repo, &args).unwrap();
+        assert!(ok, "{stderr}");
+        assert!(
+            !sentinel.exists(),
+            "the configured hooks path's pre-push hook ran"
+        );
+    }
 
     // The two responses `folkengine/rust4failures` actually returned on
     // 5 September 2026, before and after its Pages source was corrected.

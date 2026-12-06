@@ -17,7 +17,7 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::config::{DEFAULT_CHECK, DEFAULT_VERIFY, RepoConfig};
 use crate::forge::{Forge, ForgeCli, ForgeError};
@@ -33,6 +33,11 @@ pub enum BranchReportError {
         reason: String,
     },
     Verify(VerifyError),
+    /// The run's [`Limits::run`] passed before this ref was reached: it was
+    /// neither fetched nor run.
+    Deadline {
+        run: Duration,
+    },
 }
 
 impl fmt::Display for BranchReportError {
@@ -40,7 +45,72 @@ impl fmt::Display for BranchReportError {
         match self {
             Self::Fetch { branch, reason } => write!(f, "fetching `{branch}`: {reason}"),
             Self::Verify(e) => write!(f, "{e}"),
+            Self::Deadline { run } => write!(
+                f,
+                "not checked: the report's time limit of {run:?} had passed"
+            ),
         }
+    }
+}
+
+/// What one `bower branch-report` run may cost (EPIC-29 Phase 3). A remote
+/// is untrusted input: it decides how many refs there are, how big each tree
+/// is, and how long each takes to check.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Limits {
+    /// Refs checked per remote, branches then tags. The rest are counted in
+    /// [`BranchReport::unchecked`], not fetched.
+    pub refs: usize,
+    /// Files in one ref's tree, counted before anything is extracted.
+    pub files: usize,
+    /// Bytes in one ref's tree, summed before anything is extracted.
+    pub bytes: u64,
+    /// The whole run, across every repo: a ref reached after it is not
+    /// fetched, and no command runs past it.
+    pub run: Duration,
+}
+
+impl Limits {
+    /// Far above any book here: `rust4failures` has 33 refs.
+    pub const DEFAULT: Self = Self {
+        refs: 200,
+        files: 50_000,
+        bytes: 512 * 1024 * 1024,
+        run: Duration::from_hours(4),
+    };
+}
+
+/// Where one ref is fetched and checked, and how big its tree may be.
+#[derive(Clone, Copy)]
+struct Place<'a> {
+    scratch_bare: &'a Path,
+    work_dir: &'a Path,
+    limits: &'a Limits,
+}
+
+/// [`Limits`], and the one instant the whole run must end by.
+#[derive(Clone, Copy, Debug)]
+pub struct Budget {
+    pub limits: Limits,
+    pub deadline: Instant,
+}
+
+impl Budget {
+    /// `limits`, with the run's clock starting now.
+    #[must_use]
+    pub fn starting_now(limits: Limits) -> Self {
+        Self {
+            limits,
+            deadline: Instant::now() + limits.run,
+        }
+    }
+
+    /// What is left of the run, or `None` once it is over.
+    #[must_use]
+    pub fn remaining(&self) -> Option<Duration> {
+        self.deadline
+            .checked_duration_since(Instant::now())
+            .filter(|d| !d.is_zero())
     }
 }
 
@@ -78,6 +148,7 @@ impl RefKind {
         name: &str,
         scratch_bare: &Path,
         dest: &Path,
+        limits: &Limits,
     ) -> Result<String, BranchReportError> {
         let fail = |reason: String| BranchReportError::Fetch {
             branch: name.to_string(),
@@ -107,6 +178,7 @@ impl RefKind {
         }
         let sha = stdout.trim().to_string();
 
+        BranchReport::within_size(scratch_bare, &sha, limits).map_err(fail)?;
         BranchReport::empty_except_target(dest).map_err(fail)?;
         BranchReport::archive_into(scratch_bare, &sha, dest).map_err(fail)?;
 
@@ -158,6 +230,8 @@ pub struct BranchReport {
     /// caller reporting on several repos can stamp them all with one instant.
     pub generated_at: String,
     pub branches: Result<Vec<BranchResult>, ForgeError>,
+    /// Refs past [`Limits::refs`]: listed by the remote, never fetched.
+    pub unchecked: usize,
 }
 
 /// One branch's tip, and what running the book's `check`/`verify` against it
@@ -206,6 +280,9 @@ impl BranchReport {
     /// failed.
     #[must_use]
     pub fn has_failure(&self) -> bool {
+        if self.unchecked > 0 {
+            return true;
+        }
         match &self.branches {
             Err(_) => true,
             Ok(branches) => branches.iter().any(|b| match &b.outcome {
@@ -357,6 +434,18 @@ impl fmt::Display for BranchReport {
             writeln!(f, "```")?;
         }
 
+        if self.unchecked > 0 {
+            let (n, refs, was) = match self.unchecked {
+                1 => (1, "ref", "was"),
+                n => (n, "refs", "were"),
+            };
+            writeln!(f)?;
+            writeln!(
+                f,
+                "**{n} more {refs} {was} not checked** — over the per-remote limit."
+            )?;
+        }
+
         Ok(())
     }
 }
@@ -397,7 +486,48 @@ impl BranchReport {
         scratch_bare: &Path,
         dest: &Path,
     ) -> Result<String, BranchReportError> {
-        RefKind::Branch.fetch_tree(remote, branch, scratch_bare, dest)
+        RefKind::Branch.fetch_tree(remote, branch, scratch_bare, dest, &Limits::DEFAULT)
+    }
+
+    /// Refuse `sha`'s tree if it holds more files or bytes than `limits`
+    /// allow, read from `git ls-tree` before anything is extracted.
+    fn within_size(scratch_bare: &Path, sha: &str, limits: &Limits) -> Result<(), String> {
+        let (ok, stdout, stderr) =
+            Self::git_in(scratch_bare, &["ls-tree", "-r", "-l", "-z", sha], &[])?;
+        if !ok {
+            return Err(format!("git ls-tree {sha}: {}", stderr.trim()));
+        }
+        let (files, bytes) = Self::tree_size(&stdout);
+        if files > limits.files {
+            return Err(format!(
+                "the tree holds {files} files, over the limit of {}",
+                limits.files
+            ));
+        }
+        if bytes > limits.bytes {
+            return Err(format!(
+                "the tree holds {bytes} bytes, over the limit of {}",
+                limits.bytes
+            ));
+        }
+        Ok(())
+    }
+
+    /// Files and bytes in `git ls-tree -r -l -z` output: one
+    /// `<mode> <type> <object> <size>\t<path>` entry per NUL. Only blobs
+    /// count; a submodule's size is `-`.
+    #[must_use]
+    pub fn tree_size(ls_tree: &str) -> (usize, u64) {
+        ls_tree
+            .split('\0')
+            .filter_map(|entry| {
+                let meta = entry.split('\t').next()?;
+                let mut fields = meta.split_whitespace();
+                let kind = fields.nth(1)?;
+                let size = fields.nth(1)?;
+                (kind == "blob").then(|| size.parse::<u64>().unwrap_or(0))
+            })
+            .fold((0, 0), |(n, b), size| (n + 1, b.saturating_add(size)))
     }
 
     /// `git init --bare scratch_bare`, unless it is already one — reused across
@@ -786,6 +916,31 @@ impl BranchReport {
         work_dir: &Path,
         generated_at: &str,
     ) -> BranchReport {
+        Self::build_report_within(
+            forge,
+            repo,
+            cfg,
+            scratch_bare,
+            work_dir,
+            generated_at,
+            &Budget::starting_now(Limits::DEFAULT),
+        )
+    }
+
+    /// [`BranchReport::build_report`], within `budget` (EPIC-29 Phase 3):
+    /// at most [`Limits::refs`] refs, each tree checked against
+    /// [`Limits::files`] and [`Limits::bytes`] before it is extracted, and
+    /// nothing fetched or run past the budget's deadline.
+    #[must_use]
+    pub fn build_report_within(
+        forge: &dyn Forge,
+        repo: &str,
+        cfg: &RepoConfig,
+        scratch_bare: &Path,
+        work_dir: &Path,
+        generated_at: &str,
+        budget: &Budget,
+    ) -> BranchReport {
         let listed = forge
             .remote_heads(repo)
             .and_then(|heads| Ok((heads, forge.remote_tags(repo)?)));
@@ -796,17 +951,20 @@ impl BranchReport {
                     repo: repo.to_string(),
                     generated_at: generated_at.to_string(),
                     branches: Err(e),
+                    unchecked: 0,
                 };
             }
         };
 
         let remote = ForgeCli::remote_url(repo);
+        let unchecked = (heads.len() + tags.len()).saturating_sub(budget.limits.refs);
         // One enumeration across both, so a tag's scratch directory continues
         // the branches' numbering instead of reusing `tree-000`.
         let branches = heads
             .into_iter()
             .map(|r| (RefKind::Branch, r))
             .chain(tags.into_iter().map(|r| (RefKind::Tag, r)))
+            .take(budget.limits.refs)
             .enumerate()
             .map(|(index, (kind, (full_ref, snapshot_sha)))| {
                 let name = full_ref
@@ -821,7 +979,27 @@ impl BranchReport {
                         outcome: BranchOutcome::SiteBranch,
                     };
                 }
-                match Self::run_branch(&remote, kind, &name, index, cfg, scratch_bare, work_dir) {
+                let Some(left) = budget.remaining() else {
+                    return BranchResult {
+                        kind,
+                        name,
+                        sha: snapshot_sha,
+                        outcome: BranchOutcome::Error(BranchReportError::Deadline {
+                            run: budget.limits.run,
+                        }),
+                    };
+                };
+                // No command runs past the run's deadline.
+                let bounded = RepoConfig {
+                    timeout: Some(cfg.timeout.unwrap_or(DEFAULT_TIMEOUT).min(left)),
+                    ..cfg.clone()
+                };
+                let place = Place {
+                    scratch_bare,
+                    work_dir,
+                    limits: &budget.limits,
+                };
+                match Self::run_branch(&remote, kind, &name, index, &bounded, &place) {
                     Ok((sha, outcome)) => BranchResult {
                         kind,
                         name,
@@ -842,6 +1020,7 @@ impl BranchReport {
             repo: repo.to_string(),
             generated_at: generated_at.to_string(),
             branches: Ok(branches),
+            unchecked,
         }
     }
 
@@ -868,11 +1047,15 @@ impl BranchReport {
         name: &str,
         index: usize,
         cfg: &RepoConfig,
-        scratch_bare: &Path,
-        work_dir: &Path,
+        place: &Place,
     ) -> Result<(String, TreeOutcome), BranchReportError> {
+        let Place {
+            scratch_bare,
+            work_dir,
+            limits,
+        } = *place;
         let dest = work_dir.join(format!("tree-{index:03}"));
-        let sha = kind.fetch_tree(remote, name, scratch_bare, &dest)?;
+        let sha = kind.fetch_tree(remote, name, scratch_bare, &dest, limits)?;
 
         let blobs = Materialize::read_dir_recursive(&dest).map_err(|source| {
             BranchReportError::Verify(VerifyError::Io {
@@ -891,6 +1074,7 @@ impl BranchReport {
             TOOLCHAIN_PROBE,
             false, // records_output: a branch tip records no output fences.
             cfg.timeout.unwrap_or(DEFAULT_TIMEOUT),
+            &cfg.env,
         )
         .map_err(BranchReportError::Verify)?;
 
@@ -955,12 +1139,21 @@ impl BranchReport {
 
         let single = selected.len() == 1;
         let mut reports = Vec::with_capacity(selected.len());
+        // One deadline for the whole run, across every repo.
+        let budget = Budget::starting_now(Limits::DEFAULT);
 
         for (name, cfg, slug) in selected {
             let scratch_bare = work.join(format!("{name}.git"));
             let work_dir = work.join(name);
-            let report =
-                Self::build_report(forge, slug, cfg, &scratch_bare, &work_dir, generated_at);
+            let report = Self::build_report_within(
+                forge,
+                slug,
+                cfg,
+                &scratch_bare,
+                &work_dir,
+                generated_at,
+                &budget,
+            );
 
             let path = if single {
                 out.to_path_buf()
@@ -1164,6 +1357,33 @@ mod tests {
                 BranchOutcome::SiteBranch => panic!("expected Tested, got SiteBranch"),
                 BranchOutcome::Error(e) => panic!("expected Tested, got Error({e})"),
             }
+        }
+
+        /// [`Limits::DEFAULT`], with `edit` applied, starting now.
+        fn budget(edit: impl FnOnce(&mut Limits)) -> Budget {
+            let mut limits = Limits::DEFAULT;
+            edit(&mut limits);
+            Budget::starting_now(limits)
+        }
+
+        /// A remote with `branches`, each holding `files`, and a fake forge
+        /// listing them: the setup every limits test shares.
+        fn limited(
+            case: &str,
+            branches: &[&str],
+            files: &[(&str, &str)],
+        ) -> (crate::forge::FakeForge, PathBuf, String) {
+            let spec: Vec<(&str, &[(&str, &str)])> = branches.iter().map(|b| (*b, files)).collect();
+            let fixture = Self::multi_branch_remote(case, &spec);
+            let repo = format!("o/{case}");
+            let scratch = Self::redirecting_scratch_bare(case, &repo, &fixture);
+            let mut forge =
+                crate::forge::FakeForge::new(crate::forge::RemoteState::HasContent, None);
+            forge.heads = branches
+                .iter()
+                .map(|b| (format!("refs/heads/{b}"), "a".repeat(40)))
+                .collect();
+            (forge, scratch, repo)
         }
 
         fn fail_outcome(cmd: &str, output: &str) -> Outcome {
@@ -1389,7 +1609,13 @@ mod tests {
         let dest = Fx::fresh_dir("annotated-dest");
 
         let sha = RefKind::Tag
-            .fetch_tree(remote.to_str().unwrap(), "v1", &scratch, &dest)
+            .fetch_tree(
+                remote.to_str().unwrap(),
+                "v1",
+                &scratch,
+                &dest,
+                &Limits::DEFAULT,
+            )
             .unwrap();
 
         assert_eq!(
@@ -1411,7 +1637,13 @@ mod tests {
         let dest = Fx::fresh_dir("branchshadow-dest");
 
         RefKind::Tag
-            .fetch_tree(remote.to_str().unwrap(), "other", &scratch, &dest)
+            .fetch_tree(
+                remote.to_str().unwrap(),
+                "other",
+                &scratch,
+                &dest,
+                &Limits::DEFAULT,
+            )
             .unwrap();
 
         assert!(dest.join("a.txt").exists());
@@ -1797,6 +2029,127 @@ mod tests {
     }
 
     #[test]
+    fn limits__refs_past_the_limit_are_counted_not_fetched() {
+        let (forge, scratch, repo) = Fx::limited("lim-refs", &["a", "b", "c"], &[("x.txt", "x\n")]);
+        let cfg = RepoConfig {
+            check: Some("true".into()),
+            verify: Some("true".into()),
+            ..RepoConfig::default()
+        };
+        let report = BranchReport::build_report_within(
+            &forge,
+            &repo,
+            &cfg,
+            &scratch,
+            &Fx::fresh_dir("lim-refs-work"),
+            "t",
+            &Fx::budget(|l| l.refs = 2),
+        );
+        assert_eq!(report.unchecked, 1);
+        assert!(report.has_failure());
+        assert_eq!(report.branches.as_ref().unwrap().len(), 2);
+        let text = report.to_string();
+        assert!(text.contains("1 more ref was not checked"), "{text}");
+    }
+
+    #[test]
+    fn limits__a_tree_with_too_many_files_is_refused_before_extraction() {
+        let (forge, scratch, repo) = Fx::limited(
+            "lim-files",
+            &["main"],
+            &[("a.txt", "a\n"), ("b.txt", "b\n"), ("c.txt", "c\n")],
+        );
+        let work = Fx::fresh_dir("lim-files-work");
+        let report = BranchReport::build_report_within(
+            &forge,
+            &repo,
+            &RepoConfig::default(),
+            &scratch,
+            &work,
+            "t",
+            &Fx::budget(|l| l.files = 2),
+        );
+        let branches = report.branches.unwrap();
+        match &branches[0].outcome {
+            BranchOutcome::Error(e) => assert!(e.to_string().contains("3 files"), "{e}"),
+            _ => panic!("expected the tree refused"),
+        }
+        assert!(!work.join("tree-000").join("a.txt").exists());
+    }
+
+    #[test]
+    fn limits__a_tree_with_too_many_bytes_is_refused_before_extraction() {
+        let big = "x".repeat(100);
+        let (forge, scratch, repo) = Fx::limited("lim-bytes", &["main"], &[("big.txt", &big)]);
+        let work = Fx::fresh_dir("lim-bytes-work");
+        let report = BranchReport::build_report_within(
+            &forge,
+            &repo,
+            &RepoConfig::default(),
+            &scratch,
+            &work,
+            "t",
+            &Fx::budget(|l| l.bytes = 10),
+        );
+        let branches = report.branches.unwrap();
+        match &branches[0].outcome {
+            BranchOutcome::Error(e) => assert!(e.to_string().contains("100 bytes"), "{e}"),
+            _ => panic!("expected the tree refused"),
+        }
+        assert!(!work.join("tree-000").join("big.txt").exists());
+    }
+
+    #[test]
+    fn limits__a_ref_reached_after_the_deadline_is_not_fetched() {
+        let (forge, scratch, repo) = Fx::limited("lim-late", &["main"], &[("x.txt", "x\n")]);
+        let work = Fx::fresh_dir("lim-late-work");
+        let report = BranchReport::build_report_within(
+            &forge,
+            &repo,
+            &RepoConfig::default(),
+            &scratch,
+            &work,
+            "t",
+            &Fx::budget(|l| l.run = Duration::ZERO),
+        );
+        let branches = report.branches.unwrap();
+        assert!(
+            matches!(
+                &branches[0].outcome,
+                BranchOutcome::Error(BranchReportError::Deadline { .. })
+            ),
+            "expected Deadline"
+        );
+        assert!(!work.join("tree-000").exists());
+    }
+
+    #[test]
+    fn limits__a_command_never_runs_past_the_runs_deadline() {
+        let (forge, scratch, repo) = Fx::limited("lim-cmd", &["main"], &[("x.txt", "x\n")]);
+        let cfg = RepoConfig {
+            check: Some("sleep 20".into()),
+            ..RepoConfig::default()
+        };
+        let began = std::time::Instant::now();
+        let report = BranchReport::build_report_within(
+            &forge,
+            &repo,
+            &cfg,
+            &scratch,
+            &Fx::fresh_dir("lim-cmd-work"),
+            "t",
+            &Fx::budget(|l| l.run = Duration::from_secs(1)),
+        );
+        assert!(
+            began.elapsed() < Duration::from_secs(8),
+            "{:?}",
+            began.elapsed()
+        );
+        let branches = report.branches.unwrap();
+        assert!(Fx::tested(&branches[0].outcome).check.timed_out);
+    }
+
+    #[test]
     fn build_report__the_rendered_sha_is_the_one_actually_fetched_not_the_stale_ls_remote_one() {
         // C1: `Forge::remote_heads` is a snapshot taken once, before any
         // branch is fetched; a push between that snapshot and this
@@ -2007,6 +2360,7 @@ mod tests {
         let report = BranchReport {
             repo: "o/r".into(),
             generated_at: "2026-10-24T00:00:00Z".into(),
+            unchecked: 0,
             branches: Ok(vec![
                 BranchResult {
                     kind: RefKind::Branch,
@@ -2067,6 +2421,7 @@ mod tests {
         let report = BranchReport {
             repo: "o/r".into(),
             generated_at: "t".into(),
+            unchecked: 0,
             branches: Ok(vec![BranchResult {
                 kind: RefKind::Branch,
                 name: "weird|name".into(),
@@ -2095,6 +2450,7 @@ mod tests {
         let report = BranchReport {
             repo: "o/r".into(),
             generated_at: "t".into(),
+            unchecked: 0,
             branches: Ok(vec![
                 BranchResult {
                     kind: RefKind::Branch,

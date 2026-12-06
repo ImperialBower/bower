@@ -24,6 +24,7 @@ use bower_core::prelude::{
 
 use bower_core::follow::HandsOn;
 
+use crate::child_env::ChildEnv;
 use crate::config::{BookConfig, DEFAULT_CHECK, DEFAULT_VERIFY};
 use crate::materialize::{Blobs, Materialize};
 
@@ -200,6 +201,8 @@ struct Bench<'a> {
     timeout: Duration,
     /// Steps of a strict exercise, by id (EPIC-13).
     roles: BTreeMap<String, Role>,
+    /// `[repos.X] env`: the operator's variables a command may see.
+    env_names: &'a [String],
 }
 /// One step, verified: its claim, its outputs, and whether it records output
 /// with nothing pinning its toolchain.
@@ -289,6 +292,7 @@ impl Verifier<'_> {
             probe_lock: Mutex::new(()),
             timeout: cfg.and_then(|c| c.timeout).unwrap_or(DEFAULT_TIMEOUT),
             roles: Role::of(plan),
+            env_names: cfg.map_or(&[], |c| c.env.as_slice()),
         };
 
         let steps: Vec<&PlannedStep> = plan
@@ -520,15 +524,17 @@ impl Program {
 
         // One pipe for both streams, so the text keeps the order it was written
         // in: the order a reader's terminal shows (EPIC-11 Decision 2).
-        let (mut reader, writer) = std::io::pipe().map_err(io)?;
+        let (reader, writer) = std::io::pipe().map_err(io)?;
         let mut cmd = Command::new(program);
+        // A book is untrusted input: its command starts from `ChildEnv::KEEP`,
+        // not the operator's whole environment (EPIC-29 Phase 3). That also
+        // drops the `RUSTUP_TOOLCHAIN` rustup's cargo proxy exports to every
+        // child, which would hand the workspace's toolchain to the tree and
+        // override the tree's `rust-toolchain.toml`.
+        ChildEnv::apply(&mut cmd);
         cmd.args(parts)
             .current_dir(dir)
             .env("CARGO_TARGET_DIR", target_dir)
-            // rustup's cargo proxy exports its own pin to every child, so a
-            // `bower` started by `cargo run` would hand the workspace's toolchain
-            // to the tree and override the tree's `rust-toolchain.toml`.
-            .env_remove("RUSTUP_TOOLCHAIN")
             .envs(env.iter().map(|(k, v)| (*k, v.as_str())))
             .stdin(if stdin.is_some() {
                 Stdio::piped()
@@ -556,10 +562,7 @@ impl Program {
         // `cmd` still holds both write ends. Until it is gone the read below never
         // sees end-of-file, and waits for ever.
         drop(cmd);
-        let drain = std::thread::spawn(move || {
-            let mut bytes = Vec::new();
-            reader.read_to_end(&mut bytes).map(|_| bytes)
-        });
+        let (read, drained_rx) = Self::drain(reader);
 
         let deadline = std::time::Instant::now() + timeout;
         let (status, timed_out) = loop {
@@ -572,22 +575,48 @@ impl Program {
             }
             std::thread::sleep(POLL);
         };
-        if let Some(feeder) = feeder {
+        // A feeder still writing is blocked on a pipe nobody reads; it goes
+        // when that pipe does. Its result was never used.
+        if let Some(feeder) = feeder.filter(std::thread::JoinHandle::is_finished) {
             let _ = feeder.join();
         }
-        let bytes = drain
-            .join()
-            .map_err(|_| io(std::io::Error::other("the output reader panicked")))?
-            .map_err(io)?;
+        // Bounded (EPIC-29 Phase 3): a command that finished may leave
+        // something writing until its deadline, as it always could; past that,
+        // and past a kill, only `OUTPUT_GRACE` more.
+        let now = std::time::Instant::now();
+        let stop_reading = if timed_out { now } else { deadline.max(now) } + OUTPUT_GRACE;
+        let held_open = match drained_rx.recv_timeout(stop_reading.saturating_duration_since(now)) {
+            Ok(end) => {
+                end.map_err(io)?;
+                false
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => true,
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                return Err(io(std::io::Error::other("the output reader panicked")));
+            }
+        };
+        let bytes = std::mem::take(
+            &mut *read
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
         let mut output = String::from_utf8_lossy(&bytes).into_owned();
-        if timed_out {
+        let mut note = |line: String| {
             if !output.is_empty() && !output.ends_with('\n') {
                 output.push('\n');
             }
-            let _ = writeln!(
-                output,
+            let _ = writeln!(output, "{line}");
+        };
+        if timed_out {
+            note(format!(
                 "bower: `{command}` did not finish within {timeout:?} and was killed"
-            );
+            ));
+        }
+        if held_open {
+            note(format!(
+                "bower: something `{command}` started still holds its output open; \
+                 stopped reading"
+            ));
         }
 
         if !status.success() && Verifier::nested_workspace(&output) {
@@ -603,10 +632,47 @@ impl Program {
             output,
         })
     }
+
+    /// Read `reader` on its own thread into a buffer this side can still
+    /// take from if the reading never ends: a daemon the command left behind,
+    /// in a session of its own, escapes the group kill and can hold the pipe
+    /// open for ever. The receiver hears once, when the pipe closes.
+    fn drain(mut reader: std::io::PipeReader) -> Drain {
+        let read = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let (drained, drained_rx) = mpsc::channel();
+        let sink = std::sync::Arc::clone(&read);
+        std::thread::spawn(move || {
+            let mut chunk = [0u8; 8192];
+            let end = loop {
+                match reader.read(&mut chunk) {
+                    Ok(0) => break Ok(()),
+                    Ok(n) => sink
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .extend_from_slice(&chunk[..n]),
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                    Err(e) => break Err(e),
+                }
+            };
+            let _ = drained.send(end);
+        });
+        (read, drained_rx)
+    }
 }
+
+/// What [`Program::drain`] hands back: the bytes read so far, and word of
+/// the pipe closing.
+type Drain = (
+    std::sync::Arc<Mutex<Vec<u8>>>,
+    mpsc::Receiver<std::io::Result<()>>,
+);
 
 /// How often `run` checks whether its command has finished.
 const POLL: Duration = Duration::from_millis(20);
+
+/// How long `run` keeps reading once its command is over, for output still
+/// in the pipe (EPIC-29 Phase 3).
+const OUTPUT_GRACE: Duration = Duration::from_secs(2);
 
 impl Verifier<'_> {
     /// Judge one recorded output against what its command printed. Pure, so the
@@ -726,8 +792,9 @@ impl Verifier<'_> {
         probe: &str,
         records_output: bool,
         timeout: Duration,
+        env_names: &[String],
     ) -> Result<TreeOutcome, VerifyError> {
-        let env = Self::step_env(blobs, toolchain, records_output);
+        let env = Self::step_env(blobs, toolchain, records_output, env_names);
         if toolchain.is_some() || Self::pins_toolchain(blobs) {
             let ready = Self::run_command(probe, tree_dir, target_dir, &env, timeout)?;
             if !ready.success {
@@ -778,7 +845,7 @@ impl Verifier<'_> {
         })?;
 
         let records = !step.outputs.is_empty() || !step.repls.is_empty();
-        let env = Self::step_env(&blobs, bench.toolchain, records);
+        let env = Self::step_env(&blobs, bench.toolchain, records, bench.env_names);
         // Ready the toolchain under the shared lock before `run_tree` repeats the
         // same probe unlocked: two workers asking rustup for the same missing
         // toolchain at once would both start installing it into one
@@ -814,6 +881,7 @@ impl Verifier<'_> {
             bench.probe,
             records,
             bench.timeout,
+            bench.env_names,
         )?;
         let mut verdict = Verdict::of(step.expect, &check, verify.as_ref());
         if let (Verdict::Upheld, Some(role), Some(v)) =
@@ -983,13 +1051,18 @@ impl Verifier<'_> {
     /// (Decision 12): one build job and one test thread, so the order of what is
     /// printed does not depend on scheduling, and no backtrace, so an author's
     /// `RUST_BACKTRACE=1` does not end up in the book.
+    ///
+    /// Before both, the operator's values for `named`, the repo's
+    /// `[repos.X] env` (EPIC-29 Phase 3). They come first so that bower's own
+    /// settings, set later on the command, win over a name that repeats one.
     #[must_use]
-    pub fn step_env(
+    pub fn step_env<'a>(
         blobs: &Blobs,
         toolchain: Option<&str>,
         records_output: bool,
-    ) -> Vec<(&'static str, String)> {
-        let mut env = Vec::new();
+        named: &'a [String],
+    ) -> Vec<(&'a str, String)> {
+        let mut env = ChildEnv::named(named);
         if let Some(t) = toolchain
             && !Self::pins_toolchain(blobs)
         {
@@ -1112,6 +1185,7 @@ mod verify_tests {
                     probe_lock: Mutex::new(()),
                     timeout: LONG,
                     roles: BTreeMap::new(),
+                    env_names: &[],
                 },
                 work.join("tree"),
                 work.join("target"),
@@ -1154,6 +1228,7 @@ mod verify_tests {
                 probe_lock: Mutex::new(()),
                 timeout: LONG,
                 roles: BTreeMap::new(),
+                env_names: &[],
             }
         }
 
@@ -1257,7 +1332,8 @@ mod verify_tests {
         // hello-playbook teaches the pin. Overriding it would verify a
         // different book than the one a reader checks out.
         for pin in ["rust-toolchain.toml", "rust-toolchain"] {
-            let env = Verifier::step_env(&Fx::blobs(&["Cargo.toml", pin]), Some("1.98.1"), false);
+            let env =
+                Verifier::step_env(&Fx::blobs(&["Cargo.toml", pin]), Some("1.98.1"), false, &[]);
             assert!(
                 !env.iter().any(|(k, _)| *k == "RUSTUP_TOOLCHAIN"),
                 "{pin}: {env:?}"
@@ -1267,21 +1343,21 @@ mod verify_tests {
 
     #[test]
     fn toolchain__the_key_fills_a_tree_without_one() {
-        let env = Verifier::step_env(&Fx::blobs(&["Cargo.toml"]), Some("1.98.1"), false);
+        let env = Verifier::step_env(&Fx::blobs(&["Cargo.toml"]), Some("1.98.1"), false, &[]);
         assert!(
             env.contains(&("RUSTUP_TOOLCHAIN", "1.98.1".to_string())),
             "{env:?}"
         );
         assert!(
-            Verifier::step_env(&Fx::blobs(&["Cargo.toml"]), None, false).is_empty(),
+            Verifier::step_env(&Fx::blobs(&["Cargo.toml"]), None, false, &[]).is_empty(),
             "{:?}",
-            Verifier::step_env(&Fx::blobs(&["Cargo.toml"]), None, false)
+            Verifier::step_env(&Fx::blobs(&["Cargo.toml"]), None, false, &[])
         );
     }
 
     #[test]
     fn step_env__a_recorded_output_runs_serially() {
-        let env = Verifier::step_env(&Fx::blobs(&["Cargo.toml"]), None, true);
+        let env = Verifier::step_env(&Fx::blobs(&["Cargo.toml"]), None, true, &[]);
         for (key, value) in [
             ("CARGO_BUILD_JOBS", "1"),
             ("RUST_TEST_THREADS", "1"),
@@ -1303,6 +1379,31 @@ mod verify_tests {
         let set = [("RUSTUP_TOOLCHAIN", "1.98.1".to_string())];
         let out = Verifier::run_command("sh s.sh", &dir, &dir.join("target"), &set, LONG).unwrap();
         assert_eq!(out.output, "1.98.1\n");
+    }
+
+    #[test]
+    fn child_env__a_book_command_cannot_see_a_parent_secret() {
+        // The sentinel: cargo sets `CARGO_PKG_NAME` in every test process it
+        // starts, and it is not on `ChildEnv::KEEP`.
+        assert!(std::env::var_os("CARGO_PKG_NAME").is_some(), "no sentinel");
+        let dir = Fx::script("child-env", "echo \"${CARGO_PKG_NAME:-unset}\"\n");
+        let out = Verifier::run_command("sh s.sh", &dir, &dir.join("target"), &[], LONG).unwrap();
+        assert_eq!(out.output, "unset\n");
+
+        // Once `[repos.X] env` names it, the operator's value reaches the step.
+        let named = ["CARGO_PKG_NAME".to_string()];
+        let env = Verifier::step_env(&Fx::blobs(&["Cargo.toml"]), None, false, &named);
+        let out = Verifier::run_command("sh s.sh", &dir, &dir.join("target"), &env, LONG).unwrap();
+        assert_eq!(out.output, "bower\n");
+    }
+
+    #[test]
+    fn step_env__bowers_own_settings_win_over_a_named_variable() {
+        let named = ["RUST_BACKTRACE".to_string()];
+        let env = Verifier::step_env(&Fx::blobs(&["Cargo.toml"]), None, true, &named);
+        // Later entries win when the command is built, so bower's come last.
+        let last = env.iter().rev().find(|(k, _)| *k == "RUST_BACKTRACE");
+        assert_eq!(last.map(|(_, v)| v.as_str()), Some("0"), "{env:?}");
     }
 
     const E0308: &str = "    Checking hp v0.1.0 (/scratch/tree)\nerror[E0308]: mismatched types\n --> src/scratch.rs:4:18\n";
@@ -1471,6 +1572,7 @@ mod verify_tests {
             "true",
             false,
             LONG,
+            &[],
         )
         .unwrap();
         assert!(!out.check.success);
@@ -1535,6 +1637,54 @@ mod verify_tests {
             "{}",
             out.output
         );
+    }
+
+    /// A script that starts a daemon of its own: a new session, so out of
+    /// the process group a timeout kills, still holding the output pipe.
+    /// `perl`, because macOS has no `setsid` command.
+    const DAEMON: &str = "perl -MPOSIX -e 'POSIX::setsid(); sleep 20' &\n";
+
+    #[test]
+    fn run__returns_after_timeout_when_a_daemon_holds_the_pipe() {
+        let dir = Fx::script("daemon", &format!("{DAEMON}echo started\nsleep 20\n"));
+        let began = std::time::Instant::now();
+        let out = Verifier::run_command(
+            "sh s.sh",
+            &dir,
+            &dir.join("target"),
+            &[],
+            Duration::from_millis(300),
+        )
+        .unwrap();
+        assert!(
+            began.elapsed() < Duration::from_millis(300) + OUTPUT_GRACE + Duration::from_secs(2),
+            "{:?}",
+            began.elapsed()
+        );
+        assert!(out.timed_out);
+        assert!(out.output.starts_with("started\n"), "{}", out.output);
+    }
+
+    #[test]
+    fn run__a_finished_command_whose_daemon_holds_the_pipe_still_returns() {
+        let dir = Fx::script("daemon-done", &format!("{DAEMON}echo done\n"));
+        let began = std::time::Instant::now();
+        let out = Verifier::run_command(
+            "sh s.sh",
+            &dir,
+            &dir.join("target"),
+            &[],
+            Duration::from_millis(300),
+        )
+        .unwrap();
+        assert!(
+            began.elapsed() < Duration::from_millis(300) + OUTPUT_GRACE + Duration::from_secs(2),
+            "{:?}",
+            began.elapsed()
+        );
+        assert!(out.success, "{}", out.output);
+        assert!(!out.timed_out);
+        assert!(out.output.starts_with("done\n"), "{}", out.output);
     }
 
     #[test]

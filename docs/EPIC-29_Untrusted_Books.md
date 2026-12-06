@@ -13,7 +13,7 @@
 - **Proves it:** a regression test per finding, each one written to fail
   first, plus the hostile-book fixture in Phase 6 that `make test` builds.
 - **Status:** In progress. Phase 1 merged as PR #31 (`bd286e0`), Phase 2
-  as PR #32 (`5f81e92`). Three findings were fixed ahead of it at
+  as PR #32 (`5f81e92`). Phase 3 built 6 December 2026, not yet committed. Three findings were fixed ahead of it at
   `630d24e`. Every finding's state is in
   [`SECURITY_Aikido_Findings.md`](SECURITY_Aikido_Findings.md).
 
@@ -21,18 +21,20 @@
 
 ## Actions
 
-*Checked 30 November 2026 at `d542f9d`.*
+*Checked 6 December 2026 at `63eee72`.*
 
-Phases 1 and 2 are merged. How each differs from the design is under
-[§ Phase 1 as built](#phase-1-as-built) and
-[§ Phase 2 as built](#phase-2-as-built).
+Phases 1 and 2 are merged, and Phase 3 is built in the working tree. How
+each differs from the design is under
+[§ Phase 1 as built](#phase-1-as-built),
+[§ Phase 2 as built](#phase-2-as-built) and
+[§ Phase 3 as built](#phase-3-as-built).
 
 1. ~~**Commit Phase 2.**~~ Merged as PR #32 (`5f81e92`).
-2. **Phases 3 and 4** do not depend on each other and can ship in either
-   order.
-3. **Phase 5** builds the runner seam and the opt-in flag. The sandbox
+2. **Commit Phase 3** and open its PR. Then do item 3e in Aikido.
+3. **Phase 4** is next. It does not depend on Phase 3.
+4. **Phase 5** builds the runner seam and the opt-in flag. The sandbox
    itself is [EPIC-30](EPIC-30_Sandbox_Runner.md).
-4. **Aikido:** pentest findings do not close on a rescan. Once a phase is
+5. **Aikido:** pentest findings do not close on a rescan. Once a phase is
    on `main`, resolve its findings by hand in Aikido, citing the commit. As
    of 29 November 2026 none has been resolved, including the three fixed at
    `630d24e`, the eleven in Phase 1, and the seven in Phase 2. Not
@@ -118,7 +120,7 @@ applies the same move to every other boundary.
 | Phase 0: decisions Q1–Q3 | **Complete** (28 November 2026) |
 | Phase 1: `BookPath` resolver and `BookTree` walker | **Complete** (`bd286e0`, PR #31) |
 | Phase 2: `Scratch`, private per-run directories | **Complete** (`5f81e92`, PR #32) |
-| Phase 3: `ChildEnv` and push isolation | Planned |
+| Phase 3: `ChildEnv` and push isolation | **Built** 6 December 2026, uncommitted; 3e (Aikido) open |
 | Phase 4: `Shown`, terminal-safe display | Planned |
 | Phase 5: `Runner` seam; remote-ref execution is opt-in | Planned |
 | Phase 6: hostile-book fixture, publication digest | Planned |
@@ -527,23 +529,66 @@ The three were each seen failing on the old code. The two
 
 ### Phase 3 — Child processes
 
-- [ ] **3a.** `ChildEnv` with the Q3 allowlist, used by `verify.rs:515`.
+- [x] **3a.** `ChildEnv` with the Q3 allowlist, used by `verify.rs:515`.
   Tests: a sentinel variable set in the parent
   is absent from a book command's output, and present once `[repos.X] env`
   names it (1156678547, 1155714228).
-- [ ] **3a′.** `[repos.X] env` in `bower.toml` (`config.rs`, `WireRepo`):
+- [x] **3a′.** `[repos.X] env` in `bower.toml` (`config.rs`, `WireRepo`):
   a list of variable names. A name holding `=` or a NUL is a load error.
-- [ ] **3b.** `git push` runs with `--no-verify` and `core.hooksPath=/dev/null`
+- [x] **3b.** `git push` runs with `--no-verify` and `core.hooksPath=/dev/null`
   (`forge.rs:1428`, `forge.rs:1528`). Test: a `pre-push` hook planted in the
   output repo does not run (1156678535).
-- [ ] **3c.** The reader thread's `join` is bounded after a kill
+- [x] **3c.** The reader thread's `join` is bounded after a kill
   (`verify.rs:567-570`). Test: a command that forks a daemon holding the
   pipe still returns by the timeout plus a grace period (1156678545).
-- [ ] **3d.** `branch-report` limits: refs per remote, extracted bytes and
+- [x] **3d.** `branch-report` limits: refs per remote, extracted bytes and
   files per ref, and one deadline for the whole run (1156678555).
 - [ ] **3e.** Ignore two SAST findings in Aikido, with this item as the
   reason: 1155714190 (`tool_present` runs a constant name) and 1242969051
   (`bower-follow` runs a reader's own clone; see `ChildEnv`).
+
+### Phase 3 as built
+
+Built 6 December 2026. `cargo test --workspace` passes 1144 tests, up from
+1127. `make lint docs`, `make slow` and `make ship-hello` are green, and
+`ship-hello` reports no drift.
+
+- **`ChildEnv` is its own module,** `bower/src/child_env.rs`, not part of
+  `verify.rs`, so Phase 5's `HostRunner` can use it. `apply(cmd)` clears the
+  environment and puts back `KEEP` from the parent. The design gave it
+  `keep_also` and `extra` arguments; instead, `Verifier::step_env` resolves
+  the repo's `env` names into the same list as bower's own settings, with
+  the named ones first so that bower's own win.
+  `env_remove("RUSTUP_TOOLCHAIN")` is gone, since the clear covers it.
+- **The sentinel is `CARGO_PKG_NAME`.** Cargo sets it in every test process,
+  and it is not on `KEEP`. Setting a variable from the test would need
+  `unsafe`, so the test does not.
+- **An empty `env` name is an error too,** along with `=` and NUL.
+- **Push isolation is in `ForgeCli::git_in`.** `ForgeCli::isolated` rewrites
+  a `push` there, so all four push sites are covered and the argument
+  builders' tests are unchanged. A second test plants the hook under a
+  `core.hooksPath` the repository's own config sets.
+- **The bounded join covers a command that finished too,** not only a
+  killed one. Today's honest behaviour is kept: a finished command's
+  output is read until its own deadline. After a kill, `verify` reads for
+  `OUTPUT_GRACE` (two seconds) more. Output cut off this way ends with a
+  `bower:` line, and its success is not changed. A stdin feeder still
+  blocked is left to end with its pipe instead of being joined. The test's
+  daemon is `perl -MPOSIX -e 'POSIX::setsid(); …'`, because macOS has no
+  `setsid` command.
+- **Limits are constants:** `Limits::DEFAULT` allows 200 refs per remote,
+  50,000 files and 512 MiB per tree, and 4 hours per run, with no flag
+  yet. Refs past the limit are counted in `BranchReport::unchecked`, which
+  fails the report, and are never listed as rows. Size is read with
+  `git ls-tree -r -l` before `git archive` runs. The deadline is shared by
+  every repo in one `run_branch_report`, and each command's timeout is
+  capped at what is left of it.
+- **Not bounded:** `git fetch` itself. A remote can still serve a huge pack
+  or a slow one. The deadline is checked before each fetch, not during it.
+- **The 3d tests first failed to compile,** not on an assertion: the API
+  they call did not exist yet. The 3a, 3b and 3c tests were each seen
+  failing on an assertion: the variable leaked, the hook ran, and the run
+  hung for 20 s.
 
 ### Phase 4 — `Shown`
 

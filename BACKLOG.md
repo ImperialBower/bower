@@ -191,6 +191,14 @@
 > code, and no open issues or PRs. The security track runs beside the
 > reader track (EPIC-15) and the media track (EPIC-26).
 
+> 6 December 2026, at `63eee72`: no code has changed since `d542f9d`.
+> `148682c` updated the EPIC-13, 14 and 29 headers, and PR #33 (Dependabot)
+> bumped the two pinned Actions in `ci.yml`, `slow.yml` and `figures.yml`.
+> EPIC-29 Phase 3 has not started (3a–3e unticked). The newest tag is still
+> `v0.1.2` against workspace 0.2.3, so the eight `#[deprecated]` wrappers
+> are still waiting for their release. There are no `TODO`/`FIXME` markers
+> in code, no open issues and no open PRs.
+
 ## In flight
 
 - **[EPIC-29 — untrusted books](docs/EPIC-29_Untrusted_Books.md)**
@@ -198,9 +206,13 @@
   symbolic links (PR #31), and private scratch (PR #32). None of the fixed
   pentest findings has been resolved in Aikido yet; they don't close on a
   rescan.
-  - **Phase 3**, child processes: an environment allowlist, `[repos.X] env`,
-    `git push` without the output repo's hooks, a bounded reader join after
-    a kill, and `branch-report` limits.
+  - **Phase 3**, child processes: **built 6 December 2026, uncommitted.** It
+    adds `ChildEnv` (an environment allowlist), `[repos.X] env`, `git push`
+    with hooks off, a bounded output read, and `branch-report` limits with
+    one deadline for the whole run. 1144 tests pass, and `make slow` and
+    `make ship-hello` are green. What is left is 3e: ignore two SAST
+    findings in Aikido. `git fetch` is still unbounded (§ Phase 3 as
+    built).
   - **Phase 4**, `Shown`: terminal-safe display.
   - **Phase 5**, the `Runner` seam, and fetched code runs only with
     `--run-fetched-code`.
@@ -663,7 +675,7 @@ repository. See `bower-spec.md` § 12.
 
 | Signal | State |
 |---|---|
-| Tests | 1127 passing, 0 failing, 18 ignored (`cargo test --workspace`, 30 November 2026 at `d542f9d`) |
+| Tests | 1127 passing, 0 failing, 18 ignored (`cargo test --workspace`, 30 November 2026 at `d542f9d`; no code has changed through `63eee72`) |
 | Slow lanes | 18 `#[ignore]`d; `make slow` green 27 November 2026, before the review fixes |
 | Clippy | 0 warnings, pedantic, `--all-features` |
 | Kernel purity | `cargo tree -p bower-core -e normal` prints one line |
