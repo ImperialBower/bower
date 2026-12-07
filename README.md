@@ -141,7 +141,9 @@ empty environment plus `PATH`, `HOME`, `USER`, `LANG`, `LC_*`, `TERM`,
 does not reach it. A book that needs one of your variables names it in
 `bower.toml`, as `env = ["DATABASE_URL"]` under its `[repos.X]`: a name, never
 a value. `bower push` runs `git push` with hooks turned off, so a hook in the
-output repository never runs.
+output repository never runs, and it refuses an output repository whose
+`.git/config` sets anything `git init` does not, such as a `core.sshCommand`
+or a `url.*.insteadOf`. `bower build` makes a fresh one.
 
 `status` answers the question between the other commands: what here is out of
 date? It compares the book against `bower.lock` and against a previously built

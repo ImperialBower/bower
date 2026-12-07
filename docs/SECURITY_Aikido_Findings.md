@@ -309,6 +309,20 @@ values, in the new `[repos.X] env` key.
 | 1156678545 | A child that left a daemon holding the output pipe blocked `verify` past its timeout. | The reader thread's join is bounded: after a kill, bower reads for `OUTPUT_GRACE` (2 s) more and marks cut-off output with a `bower:` line. |
 | 1156678555 | `branch-report` had no limit on refs, tree size or run time. | `Limits::DEFAULT`: 200 refs per remote, 50,000 files and 512 MiB per tree, and one 4-hour deadline for the whole run. Size is read with `git ls-tree -r -l` before `git archive` runs. `git fetch` itself is still unbounded. |
 
+**Follow-up, 6 December 2026, not yet committed:** checked against
+Aikido's remediation text, two fixes were partial.
+
+- **1156678535:** hooks off was not enough. A planted `core.sshCommand` in
+  the output repository's `.git/config` still ran on push, and
+  `url.*.insteadOf` redirected the push to another repository. `git_in` now
+  refuses a repository whose config sets any key `git init` does not write
+  (`ForgeCli::foreign_config`).
+- **1156678555:** captured output was unbounded. `bower verify` now keeps
+  16 MiB of a command's output and drops the rest. `git fetch` is still
+  unbounded.
+
+Resolve these two in Aikido only once the follow-up is on `main`.
+
 **Dismissed (item 3e):** 1155714190 and 1242969051, in Aikido on
 6 December 2026; see [§ Dismissed in Aikido](#dismissed-in-aikido).
 
