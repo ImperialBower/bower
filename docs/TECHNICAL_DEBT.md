@@ -71,6 +71,13 @@
 > § Aikido triage, 6 December 2026, from a new SAST finding. Still no code
 > markers. Older items were not re-read, and the deep review was not re-run.
 >
+> Re-checked 6 December 2026 at `4c88d7b`, after EPIC-29 Phase 4 and the
+> `3dd9195` fixes. Their limits were already written in by those commits
+> (§ From EPIC-29, § Aikido triage). The `gh release upload` path that
+> `3dd9195` split into `main.rs` is still run by no test; the older release
+> item covers it. Still no code markers. Older items were not re-read, and
+> the deep review was not re-run.
+>
 > There are **no `TODO`, `FIXME`, `HACK`, or `XXX` markers anywhere in this
 > codebase**, so nothing here came from a code comment. (The one `TODO` in the
 > repo is book prose — `books/rust4failures/src/prelude/ch00e-the_plan.md:46` —
