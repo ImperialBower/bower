@@ -595,11 +595,13 @@ impl Program {
                 return Err(io(std::io::Error::other("the output reader panicked")));
             }
         };
-        let bytes = std::mem::take(
+        let mut bytes = std::mem::take(
             &mut *read
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner),
         );
+        let cut = bytes.len() > OUTPUT_LIMIT;
+        bytes.truncate(OUTPUT_LIMIT);
         let mut output = String::from_utf8_lossy(&bytes).into_owned();
         let mut note = |line: String| {
             if !output.is_empty() && !output.ends_with('\n') {
@@ -607,6 +609,11 @@ impl Program {
             }
             let _ = writeln!(output, "{line}");
         };
+        if cut {
+            note(format!(
+                "bower: `{command}` printed more than {OUTPUT_LIMIT} bytes; the rest was dropped"
+            ));
+        }
         if timed_out {
             note(format!(
                 "bower: `{command}` did not finish within {timeout:?} and was killed"
@@ -646,10 +653,15 @@ impl Program {
             let end = loop {
                 match reader.read(&mut chunk) {
                     Ok(0) => break Ok(()),
-                    Ok(n) => sink
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .extend_from_slice(&chunk[..n]),
+                    Ok(n) => {
+                        // One byte past the limit, so `run` can tell a cut
+                        // from output that was exactly the limit.
+                        let mut kept = sink
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        let room = (OUTPUT_LIMIT + 1).saturating_sub(kept.len());
+                        kept.extend_from_slice(&chunk[..n.min(room)]);
+                    }
                     Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
                     Err(e) => break Err(e),
                 }
@@ -673,6 +685,11 @@ const POLL: Duration = Duration::from_millis(20);
 /// How long `run` keeps reading once its command is over, for output still
 /// in the pipe (EPIC-29 Phase 3).
 const OUTPUT_GRACE: Duration = Duration::from_secs(2);
+
+/// The most of a command's output `run` keeps (EPIC-29, Aikido 1156678555).
+/// Past it the rest is read and dropped, so the command never blocks on a
+/// full pipe, and a `bower:` line says so.
+const OUTPUT_LIMIT: usize = 16 * 1024 * 1024;
 
 impl Verifier<'_> {
     /// Judge one recorded output against what its command printed. Pure, so the
@@ -1663,6 +1680,29 @@ mod verify_tests {
         );
         assert!(out.timed_out);
         assert!(out.output.starts_with("started\n"), "{}", out.output);
+    }
+
+    #[test]
+    fn run__keeps_at_most_the_output_limit_and_says_so() {
+        let over = OUTPUT_LIMIT + 1024 * 1024;
+        let dir = Fx::script("flood", &format!("head -c {over} /dev/zero | tr '\\0' x\n"));
+        let out = Verifier::run_command(
+            "sh s.sh",
+            &dir,
+            &dir.join("target"),
+            &[],
+            Duration::from_secs(60),
+        )
+        .unwrap();
+        assert!(out.success, "the command itself succeeded");
+        assert!(out.output.len() < OUTPUT_LIMIT + 1024, "{}", out.output.len());
+        assert!(
+            out.output.ends_with(&format!(
+                "bower: `sh s.sh` printed more than {OUTPUT_LIMIT} bytes; the rest was dropped\n"
+            )),
+            "{}",
+            &out.output[out.output.len().saturating_sub(200)..]
+        );
     }
 
     #[test]

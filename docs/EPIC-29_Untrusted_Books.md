@@ -596,6 +596,22 @@ Built 6 December 2026, merged as PR #34 (`04cbc81`). `cargo test --workspace` pa
   capped at what is left of it.
 - **Not bounded:** `git fetch` itself. A remote can still serve a huge pack
   or a slow one. The deadline is checked before each fetch, not during it.
+- **Follow-up, 6 December 2026: hooks off was not enough.** Checking the
+  fix against Aikido's remediation for 1156678535 found that the output
+  repository's own `.git/config` still acted on a push: `core.sshCommand`
+  ran a planted command, and `url.*.insteadOf` sent the push to another
+  bare repository. Git has no switch for the repository's config, so
+  `ForgeCli::git_in` now reads it first (`git config --local --no-includes
+  --list -z`, which runs nothing) and refuses the repository if any key is
+  not on `ForgeCli::INIT_KEYS`, the keys `git init` and `gix::init` write.
+  The operator's own global and system config still apply, since a push to
+  GitHub needs their credential helper. The old hooks-path test now expects
+  the refusal.
+- **Follow-up, 6 December 2026: captured output is capped.** Aikido's
+  remediation for 1156678555 names captured stdout and stderr. `Program`
+  kept everything a command printed until its timeout. It now keeps 16 MiB
+  (`OUTPUT_LIMIT`), reads and drops the rest, and adds a `bower:` line.
+  `git fetch` is still not bounded.
 - **The 3d tests first failed to compile,** not on an assertion: the API
   they call did not exist yet. The 3a, 3b and 3c tests were each seen
   failing on an assertion: the variable leaked, the hook ran, and the run

@@ -553,7 +553,16 @@ These are choices, not oversights. The open Aikido findings are in
   under clippy's 100-line limit.
 - [ ] **`git fetch` is not bounded** (Phase 3 as built). `branch-report`'s
   deadline is checked before each fetch, not during it, so a remote can
-  still serve a huge or a slow pack.
+  still serve a huge or a slow pack. Captured command output is capped at
+  16 MiB since 6 December 2026; `branch-report`'s own `git` output
+  (`ls-tree` of a big tree) is not.
+- [ ] **An output repository is checked by its config, not rebuilt.**
+  `ForgeCli::check_config` refuses a `.git/config` with any key outside
+  `ForgeCli::INIT_KEYS`, which closes the planted-config route of Aikido
+  1156678535. Other `.git` contents (`info/`, `objects/info/alternates`)
+  are not checked, and the operator's global and system config still apply
+  by design. Aikido's stronger suggestion, pushing from a repository the
+  same run created, is not built.
 - [ ] **`Shown` escapes controls, not every confusing character**
   (Phase 4 as built). Unicode bidirectional overrides (U+202E and kin) and
   line separators (U+2028, U+2029) pass through, so a file name can still

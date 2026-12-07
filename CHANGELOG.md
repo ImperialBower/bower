@@ -145,6 +145,13 @@
   `BookConfig::is_env_name`, `ConfigError::EnvName`.
 - `ForgeCli::isolated`: a `push` runs with `-c core.hooksPath=/dev/null`
   and `--no-verify`.
+- `ForgeCli::foreign_config`, `ForgeCli::INIT_KEYS` and
+  `ForgeError::ForeignConfig`: every git command bower runs in an output or
+  staging repository first reads its `.git/config`, and refuses the
+  repository if it sets any key `git init` does not write. Hooks off was not
+  enough: `core.sshCommand` or `credential.helper` there still ran a
+  program on push, and `url.*.insteadOf` sent the push to another remote
+  (Aikido 1156678535).
 - `bower::branch_report::{Limits, Budget}` and
   `BranchReport::build_report_within`: `branch-report` checks at most 200
   refs per remote. It refuses a tree of more than 50,000 files or 512 MiB
@@ -160,6 +167,8 @@
   finished. A daemon that left the process group used to hold the pipe and
   block `verify` until the daemon exited. Output cut off this way ends with
   a `bower:` line that says so.
+- `bower verify` keeps at most 16 MiB of a command's output. The rest is
+  read and dropped, and a `bower:` line says so (Aikido 1156678555).
 
 - In the epub and the PDF, a step's anchor is a pandoc span
   (`[]{#step-<id>}`) instead of `<a id="step-<id>">`. Pandoc's Typst writer
@@ -168,6 +177,9 @@
 
 ### Breaking
 
+- `bower push` refuses an output repository whose `.git/config` holds
+  anything beyond what `git init` writes. `bower build` makes a fresh one.
+- `ForgeError` has a new variant, `ForeignConfig`.
 - A book's `check`, `verify`, run-output and REPL commands no longer inherit
   the environment. They see only `ChildEnv::KEEP`, plus the names the
   repo's `env` lists. A command that relied on another inherited variable
