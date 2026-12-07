@@ -16,14 +16,14 @@ wrong, what fixed it, and where the fix landed.
 
 ## Status
 
-*As of 6 December 2026, `main` at `2ad2694` (PR #34 merged).*
+*As of 6 December 2026, `main` at `4c88d7b` (EPIC-29 Phase 4).*
 
 | Outcome | Count |
 |---|---|
-| **Fixed**, merged to `main` | 31 |
+| **Fixed**, merged to `main` | 35 |
 | **Documented**, `--help` only, by design | 1 |
 | **Dismissed** in Aikido (false positive or by design) | 10 |
-| **Open**, planned in EPIC-29 Phases 4–6 | 7 |
+| **Open**, planned in EPIC-29 Phases 5–6 | 3 |
 | **Blocked upstream** (dependency advisories) | 3 |
 | **Total**, from the 28 November scan | 52 |
 
@@ -39,6 +39,7 @@ ledger records the fix, not Aikido's state.
 | [#31](https://github.com/ImperialBower/bower/pull/31) | 29 November 2026 | `49504f9`, `630d24e`, `444c507` | 20 fixed |
 | [#32](https://github.com/ImperialBower/bower/pull/32) | 30 November 2026 | `6686215` | 6 fixed, 1 documented |
 | [#34](https://github.com/ImperialBower/bower/pull/34) | 6 December 2026 | `04cbc81` | 5 fixed, 2 dismissed |
+| none, direct to `main` | 6 December 2026 | `4c88d7b` | 4 fixed |
 
 ---
 
@@ -81,6 +82,10 @@ Every issue, by ID. Links go to the issue in Aikido.
 | [1156678547](https://app.aikido.dev/issues/single/1156678547?groupId=179505) | pentest | 65 | Book commands inherit the environment | `ChildEnv` | #34 |
 | [1156678545](https://app.aikido.dev/issues/single/1156678545?groupId=179505) | pentest | 38 | Escaped child blocks past the timeout | Bounded output read | #34 |
 | [1156678555](https://app.aikido.dev/issues/single/1156678555?groupId=179505) | pentest | 32 | `branch-report` has no resource limits | `Limits`, one deadline | #34 |
+| [1156678498](https://app.aikido.dev/issues/single/1156678498?groupId=179505) | pentest | 32 | Control bytes in `bower status` | `Shown` | `4c88d7b` |
+| [1156678519](https://app.aikido.dev/issues/single/1156678519?groupId=179505) | pentest | 30 | Control bytes in PR titles | `Shown` | `4c88d7b` |
+| [1156678484](https://app.aikido.dev/issues/single/1156678484?groupId=179505) | pentest | 28 | Control bytes in `SUMMARY` links | `Shown` | `4c88d7b` |
+| [1156678488](https://app.aikido.dev/issues/single/1156678488?groupId=179505) | pentest | 27 | Control bytes in remote marker text | `Shown` | `4c88d7b` |
 
 ### Documented
 
@@ -113,10 +118,6 @@ These are planned in EPIC-29; the work items name each ID.
 
 | Aikido ID | Type | Sev | Finding | Plan |
 |---|---|---|---|---|
-| [1156678498](https://app.aikido.dev/issues/single/1156678498?groupId=179505) | pentest | 32 | Control bytes in `bower status` | Phase 4, `Shown`; built 6 December 2026, not yet merged |
-| [1156678519](https://app.aikido.dev/issues/single/1156678519?groupId=179505) | pentest | 30 | Control bytes in PR titles | Phase 4, `Shown`; built 6 December 2026, not yet merged |
-| [1156678484](https://app.aikido.dev/issues/single/1156678484?groupId=179505) | pentest | 28 | Control bytes in `SUMMARY` links | Phase 4, `Shown`; built 6 December 2026, not yet merged |
-| [1156678488](https://app.aikido.dev/issues/single/1156678488?groupId=179505) | pentest | 27 | Control bytes in remote marker text | Phase 4, `Shown`; built 6 December 2026, not yet merged |
 | [1156678557](https://app.aikido.dev/issues/single/1156678557?groupId=179505) | pentest | 80 | `branch-report` runs fetched code | Phase 5, opt-in flag; sandbox in EPIC-30 |
 | [1156678505](https://app.aikido.dev/issues/single/1156678505?groupId=179505) | pentest | 73 | `check-branches` runs fetched code | Phase 5, opt-in flag; sandbox in EPIC-30 |
 | [1156678481](https://app.aikido.dev/issues/single/1156678481?groupId=179505) | pentest | 52 | Site published after a marker-only check | Phase 6, publication digest |
@@ -317,3 +318,28 @@ the allowlist must name it in `[repos.X] env`.
 **Tests:** 1144 pass, up from 1127. The 3a, 3b and 3c tests were each seen
 failing on an assertion first: the variable leaked, the hook ran, and the
 run hung for 20 s.
+
+### `4c88d7b`: terminal-safe display (EPIC-29 Phase 4, no PR)
+
+**The pattern:** text a book or a remote controls was printed to the
+operator's terminal as it was, so control bytes in it could move the
+cursor, rewrite earlier lines or send OSC sequences.
+
+**The new module, `bower/src/display.rs`:** `Shown` prints every
+`char::is_control` character as a visible escape (`\n`, `\r`, `\t`, `\xNN`,
+and `\u{NN}` for the C1 controls U+0080–U+009F) and leaves all other text
+alone.
+
+| Finding | Defect | Fix |
+|---|---|---|
+| 1156678498 | `bower status` printed file names, tags, branches and lock lines raw. | `Shown` in `StatusReport::diff` and `list`, the site digests included. |
+| 1156678519 | A book's PR titles reached the terminal raw. | `Shown` in the push plan: PR titles, branch names, and the "PR not opened" reason. |
+| 1156678484 | `SUMMARY.md` link text reached the terminal raw through `LoadError`. | `Shown` on every `LoadError` field: links, suggestions, part titles, refused paths and their reasons. |
+| 1156678488 | A remote marker's book name was printed raw in the refusal. | Escaped where the message is built, `PushPlan::marker_verdict`. |
+
+**Not covered:** Unicode bidirectional overrides and line separators, a
+literal backslash, and paths printed with `.display()` elsewhere. See
+`docs/TECHNICAL_DEBT.md` § From EPIC-29.
+
+**Tests:** 1157 pass, up from 1148. The four finding tests were seen
+failing with `Shown` printing its text raw.

@@ -13,8 +13,8 @@
 - **Proves it:** a regression test per finding, each one written to fail
   first, plus the hostile-book fixture in Phase 6 that `make test` builds.
 - **Status:** In progress. Phase 1 merged as PR #31 (`bd286e0`), Phase 2
-  as PR #32 (`5f81e92`), Phase 3 as PR #34 (`2ad2694`). Phase 4 built
-  6 December 2026, not yet committed. Three findings were fixed ahead of it at
+  as PR #32 (`5f81e92`), Phase 3 as PR #34 (`2ad2694`). Phase 4 went
+  straight onto `main` as `4c88d7b` (6 December 2026, no PR). Three findings were fixed ahead of it at
   `630d24e`. Every finding's state is in
   [`SECURITY_Aikido_Findings.md`](SECURITY_Aikido_Findings.md).
 
@@ -22,9 +22,9 @@
 
 ## Actions
 
-*Checked 6 December 2026 at `2ad2694`.*
+*Checked 6 December 2026 at `4c88d7b`.*
 
-Phases 1–3 are merged, and Phase 4 is built in the working tree. How each
+Phases 1–4 are on `main`. How each
 differs from the design is under
 [§ Phase 1 as built](#phase-1-as-built),
 [§ Phase 2 as built](#phase-2-as-built),
@@ -34,17 +34,19 @@ differs from the design is under
 1. ~~**Commit Phase 2.**~~ Merged as PR #32 (`5f81e92`).
 2. ~~**Commit Phase 3.**~~ Merged as PR #34 (`2ad2694`). Item 3e done in
    Aikido on 6 December 2026.
-3. **Commit Phase 4** and open its PR. Then resolve its four findings by
-   hand in Aikido.
+3. ~~**Commit Phase 4.**~~ On `main` as `4c88d7b`, committed directly
+   with no PR.
 4. **Phase 5** builds the runner seam and the opt-in flag. The sandbox
    itself is [EPIC-30](EPIC-30_Sandbox_Runner.md).
 5. **Aikido:** pentest findings do not close on a rescan. Once a phase is
    on `main`, resolve its findings by hand in Aikido, citing the commit. As
    of 6 December 2026 the findings fixed at `630d24e` and in Phases 1–2 are
-   resolved. Phase 3's five (1156678547, 1156678535, 1156678545,
-   1156678555, and SAST 1155714228) are not yet: the Aikido MCP tools can
-   ignore or snooze an issue but not resolve it, so this is done in the
-   Aikido UI. SAST 1155714228 may come back on a rescan, since
+   resolved. Nine fixed findings are not yet, and Aikido still lists them
+   open: Phase 3's five (1156678547, 1156678535, 1156678545, 1156678555,
+   and SAST 1155714228), citing `04cbc81`, and Phase 4's four (1156678498,
+   1156678519, 1156678484, 1156678488), citing `4c88d7b`. The Aikido MCP
+   tools can ignore or snooze an issue but not resolve it, so this is done
+   in the Aikido UI. SAST 1155714228 may come back on a rescan, since
    `Command::new` stays; if it does, ignore it citing 3a.
 
 ---
@@ -128,7 +130,7 @@ applies the same move to every other boundary.
 | Phase 1: `BookPath` resolver and `BookTree` walker | **Complete** (`bd286e0`, PR #31) |
 | Phase 2: `Scratch`, private per-run directories | **Complete** (`5f81e92`, PR #32) |
 | Phase 3: `ChildEnv` and push isolation | **Complete** (`2ad2694`, PR #34) |
-| Phase 4: `Shown`, terminal-safe display | **Built** 6 December 2026, uncommitted |
+| Phase 4: `Shown`, terminal-safe display | **Complete** (`4c88d7b`, no PR) |
 | Phase 5: `Runner` seam; remote-ref execution is opt-in | Planned |
 | Phase 6: hostile-book fixture, publication digest | Planned |
 
@@ -610,7 +612,7 @@ Built 6 December 2026, merged as PR #34 (`04cbc81`). `cargo test --workspace` pa
 
 ### Phase 4 as built
 
-Built 6 December 2026. `cargo test --workspace` passes 1157 tests, up from
+Built 6 December 2026 and committed to `main` as `4c88d7b`. `cargo test --workspace` passes 1157 tests, up from
 1148. `make lint docs` is green, and `make ship-hello` reports every claim
 holding and no drift, so honest output is unchanged.
 

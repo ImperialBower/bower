@@ -233,8 +233,10 @@
 > plan, `LoadError` and the marker refusal). `3dd9195` fixed both issues
 > Aikido filed after the scan: release assets are re-checked and staged just
 > before the upload (SAST 1271006222), and `pin-project-lite` is 0.2.19. Both
-> commit messages say *uncommitted*, and so do EPIC-29's header, Status row
-> and Actions and the Aikido ledger's four Phase 4 rows: see § Health. 1157
+> commit messages say *uncommitted*; EPIC-29 and the Aikido ledger were
+> corrected the same day (Phase 4 Complete; ledger 35 fixed, 3 open). Aikido
+> has not rescanned since `3dd9195` and still lists 17 issues on `bower`,
+> nine of them fixed findings awaiting hand resolution (§ In flight). 1157
 > tests pass. Workspace 0.2.3; newest tag still `v0.1.2`. No `TODO`/`FIXME`
 > in code, no open issues or PRs.
 
@@ -246,10 +248,13 @@
   (PR #34, `04cbc81`: `ChildEnv`, `[repos.X] env`, `git push` with hooks
   off, a bounded output read, `branch-report` limits). The Phase 1–2
   findings are resolved in Aikido; Phase 3's five are not yet.
-  - **Phase 3 loose end:** resolve its five fixed findings by hand in the
-    Aikido UI (the MCP tools cannot). Item 3e was done on 6 December 2026,
-    and the EPIC and ledger mark Phase 3 merged. `git fetch` is still
-    unbounded (§ Phase 3 as built).
+  - **Aikido loose end (manual, UI only):** resolve nine fixed findings by
+    hand — Phase 3's five (1156678547, 1156678535, 1156678545, 1156678555,
+    SAST 1155714228) citing `04cbc81`, and Phase 4's four citing
+    `4c88d7b`. After the next rescan, ignore SAST 1271006222 citing
+    `3dd9195` if it still flags `push.rs:715`, and check the
+    `pin-project-lite` pair closed. `git fetch` is still unbounded
+    (§ Phase 3 as built).
   - **Phase 4**, `Shown`: terminal-safe display. **On `main` at `4c88d7b`**
     (no PR). Its four findings (1156678498, 1156678519, 1156678484,
     1156678488) need resolving by hand in Aikido, citing `4c88d7b`. Three
@@ -439,7 +444,7 @@ workspace member, so `make ayce` never sees them.
 Carried from the EPIC corrigenda. Detail and file references in
 [`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md).
 
-- [ ] Three Aikido findings are still unfixed, planned in EPIC-29 Phases 5–6 ([`docs/SECURITY_Aikido_Findings.md`](docs/SECURITY_Aikido_Findings.md) § Open, which still lists Phase 4's four as unmerged). The worst two: `branch-report` (80) and `bin/check-branches` (73) run a fetched branch's code with the operator's privileges. Three more wait on upstream crates: `rand` 0.9 through `pkcore`, `bowery` and `proptest`, and `heapless` 0.8 through `gix`
+- [ ] Three Aikido findings are still unfixed, planned in EPIC-29 Phases 5–6 ([`docs/SECURITY_Aikido_Findings.md`](docs/SECURITY_Aikido_Findings.md) § Open). The worst two: `branch-report` (80) and `bin/check-branches` (73) run a fetched branch's code with the operator's privileges. Three more wait on upstream crates: `rand` 0.9 through `pkcore`, `bowery` and `proptest`, and `heapless` 0.8 through `gix`
 - [ ] `bower verify` does not run the book's own gate — the defect it found was caught by eye, not by the tool
 - [ ] `GitHubForge` is untested, releases included — every `gh` and `git push` call is the acknowledged last inch. It has now cost two real defects (the lease, and the garbled release refusal); `push_ref_args` and `push_refs_args` (which replaced `push_branch_args` in EPIC-09 slice 2) are the first pieces pulled out into something testable
 - [ ] Play cells (spec § 15) are neither rendered nor verified
@@ -724,7 +729,7 @@ repository. See `bower-spec.md` § 12.
 | Clippy | 0 warnings, pedantic, `--all-features` |
 | Kernel purity | `cargo tree -p bower-core -e normal` prints one line |
 | Code markers | none in code. One prose `TODO` in *Rust for Failures* (`prelude/ch00e-the_plan.md:46`) |
-| Stale EPIC headers | **EPIC-29**: its Status line, Actions item 3 and the Phase 4 Status row say *built, not yet committed*; Phase 4 is on `main` at `4c88d7b`. The Aikido ledger's § Status (*as of `2ad2694`*) and its four Phase 4 rows say *not yet merged*. Earlier: EPIC-13, 14 and 29 corrected 30 November 2026. Was: EPIC-13 still says *uncommitted* (and its Actions say "Commit and open the PR"); it merged as PR #25 (`c6d6e78`). EPIC-14 says *Built* and its Actions say "Merge"; it merged as PR #30 (`e08a62f`). EPIC-11, 19, 22 and 25 corrected 11 November 2026 |
+| Stale EPIC headers | None. EPIC-29 and the Aikido ledger corrected for Phase 4 on 6 December 2026. Earlier: EPIC-13, 14 and 29 corrected 30 November 2026. Was: EPIC-13 still says *uncommitted* (and its Actions say "Commit and open the PR"); it merged as PR #25 (`c6d6e78`). EPIC-14 says *Built* and its Actions say "Merge"; it merged as PR #30 (`e08a62f`). EPIC-11, 19, 22 and 25 corrected 11 November 2026 |
 | Free functions | none outside `fn main`, tests and eight `#[deprecated]` wrappers (16 November 2026) |
 | Open GitHub issues | none |
 | `make ayce` | green: clean, fmt, build, test, lint, security-scan, docs |
