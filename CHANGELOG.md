@@ -4,6 +4,17 @@
 
 ### Added
 
+- `bower::runner` (EPIC-29 Phase 5): the `Runner` trait, the one seam every
+  book command inside `bower` runs through (`verify`, `branch-report` and
+  `repl_build`), with `BookCommand` and `HostRunner`, today's child process.
+  EPIC-30's sandbox will be another `Runner`.
+- `bower branch-report --run-fetched-code`. Without it, each ref is fetched
+  and listed with its SHA, and its `check` and `verify` show NOT RUN
+  (Aikido 1156678557). `BranchOutcome::NotRun` is new. The `make
+  branch-report-*` targets pass the flag.
+- `bin/check-branches --remote` refuses to run unless `CHECK_BRANCHES_RUN=1`
+  (Aikido 1156678505).
+
 - `bower::scratch`: `Scratch`, a per-run directory with a random name, mode
   `0700`, removed on drop unless kept; and `UserCache::dir`, the per-user
   cache (`$XDG_CACHE_HOME/bower`, `~/Library/Caches/bower` on macOS, else
@@ -176,6 +187,15 @@
   unchanged.
 
 ### Breaking
+
+- `bower branch-report` no longer runs a fetched ref's `check` and `verify`
+  unless `--run-fetched-code` is passed.
+- `Verifier` has a new public field, `runner: &dyn Runner`; pass
+  `&HostRunner` for the old behaviour. `Verifier::run_tree` takes the runner
+  as a new first argument. `BranchReport::build_report`,
+  `build_report_within` and `run_branch_report` take a last argument,
+  `Option<&dyn Runner>`, where `None` runs nothing fetched. `BranchOutcome`
+  has a new variant, `NotRun`.
 
 - `bower push` refuses an output repository whose `.git/config` holds
   anything beyond what `git init` writes. `bower build` makes a fresh one.

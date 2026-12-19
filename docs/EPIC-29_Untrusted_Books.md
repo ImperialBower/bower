@@ -14,7 +14,8 @@
   first, plus the hostile-book fixture in Phase 6 that `make test` builds.
 - **Status:** In progress. Phase 1 merged as PR #31 (`bd286e0`), Phase 2
   as PR #32 (`5f81e92`), Phase 3 as PR #34 (`2ad2694`). Phase 4 went
-  straight onto `main` as `4c88d7b` (6 December 2026, no PR). Three findings were fixed ahead of it at
+  straight onto `main` as `4c88d7b` (6 December 2026, no PR). Phase 5
+  (5a–5d) was built 18 December 2026 and is not yet committed. Three findings were fixed ahead of it at
   `630d24e`. Every finding's state is in
   [`SECURITY_Aikido_Findings.md`](SECURITY_Aikido_Findings.md).
 
@@ -36,8 +37,10 @@ differs from the design is under
    Aikido on 6 December 2026.
 3. ~~**Commit Phase 4.**~~ On `main` as `4c88d7b`, committed directly
    with no PR.
-4. **Phase 5** builds the runner seam and the opt-in flag. The sandbox
-   itself is [EPIC-30](EPIC-30_Sandbox_Runner.md).
+4. **Commit Phase 5.** 5a–5d are built and uncommitted
+   ([§ Phase 5 as built](#phase-5-as-built)). 5e, snoozing 1156678557 and
+   1156678505 in Aikido, waits until they are on `main`. The sandbox itself
+   is [EPIC-30](EPIC-30_Sandbox_Runner.md), which this unblocks.
 5. **Aikido:** pentest findings do not close on a rescan. Once a phase is
    on `main`, resolve its findings by hand in Aikido, citing the commit. As
    of 6 December 2026 the findings fixed at `630d24e` and in Phases 1–2 are
@@ -131,7 +134,7 @@ applies the same move to every other boundary.
 | Phase 2: `Scratch`, private per-run directories | **Complete** (`5f81e92`, PR #32) |
 | Phase 3: `ChildEnv` and push isolation | **Complete** (`2ad2694`, PR #34) |
 | Phase 4: `Shown`, terminal-safe display | **Complete** (`4c88d7b`, no PR) |
-| Phase 5: `Runner` seam; remote-ref execution is opt-in | Planned |
+| Phase 5: `Runner` seam; remote-ref execution is opt-in | **Built** (5a–5d, 18 December 2026, uncommitted); 5e open |
 | Phase 6: hostile-book fixture, publication digest | Planned |
 
 ---
@@ -659,21 +662,66 @@ holding and no drift, so honest output is unchanged.
 
 ### Phase 5 — The `Runner` seam and the stopgap
 
-- [ ] **5a.** The `Runner` trait and `HostRunner`, carved out of
+- [x] **5a.** The `Runner` trait and `HostRunner`, carved out of
   `Verifier`'s spawn code (`verify.rs:510-570`) with `ChildEnv` (3a) and the
   bounded join (3c) inside. `Verifier` and `branch-report` take a
   `&dyn Runner`. No behaviour changes; the existing verify
   tests are the proof.
-- [ ] **5b.** `branch-report --run-fetched-code`. Without it, fetched refs
+- [x] **5b.** `branch-report --run-fetched-code`. Without it, fetched refs
   get plan, lock and drift only. Test: without the flag, a ref whose `check`
   writes a sentinel file leaves no file (1156678557).
-- [ ] **5c.** `bin/check-branches` refuses `--remote` without
+- [x] **5c.** `bin/check-branches` refuses `--remote` without
   `CHECK_BRANCHES_RUN=1` (1156678505).
-- [ ] **5d.** `make branch-report-*` targets pass the flag, because their
+- [x] **5d.** `make branch-report-*` targets pass the flag, because their
   remotes are the operator's own.
 - [ ] **5e.** Ignore nothing in Aikido for 1156678557 and 1156678505 until
   EPIC-30 ships. Snooze them with the reason "stopgap in EPIC-29 Phase 5;
   sandbox in EPIC-30".
+
+### Phase 5 as built
+
+Built 18 December 2026, not yet committed. `cargo test --workspace` passes
+1168 tests. `make fmt-check lint docs` is green.
+
+- **The seam is `bower/src/runner.rs`.** `HostRunner` is `verify.rs`'s
+  old `Program`, moved, with `kill_group`, the output limit and the grace
+  period. The trait's shape differs from the design: `run(&self,
+  &BookCommand) -> Result<Outcome, VerifyError>`. `BookCommand` holds the
+  command line, tree, target directory, environment, timeout and stdin,
+  since a REPL transcript feeds its input through the same seam. It returns
+  `Outcome`, the type the verifier already judges, and `VerifyError`, since
+  a blank command is `EmptyCommand`, not an I/O error. `Runner: Sync`,
+  because `verify`'s workers share one.
+- **Cargo's nested-workspace message is read above the seam,** in
+  `Verifier::run_book`, not in the runner. So a sandbox runner gets the same
+  "verifier's fault" diagnosis without repeating it.
+- **Three callers, not two.** `Verifier` (a new `runner` field), and
+  `Verifier::run_tree` (a new first argument), which serves both
+  `branch-report` and `repl_build` (`repl.rs`). `repl_build` passes
+  `&HostRunner` directly: it runs the operator's own book at render time.
+  Letting the operator choose there is left to EPIC-30.
+- **Without the flag, a ref is still fetched.** The design said such a ref
+  gets "plan, lock and drift", but `branch-report` never reported those.
+  What it does now: the tree is fetched and checked against the limits,
+  which runs none of its code, and the row shows the fetched SHA with
+  `NOT RUN` in both columns. A line under the table names the flag.
+  `BranchOutcome::NotRun` counts as no failure, so the exit code is 0.
+- **`--run-fetched-code` is chosen in `main.rs`,** as
+  `Option<&dyn Runner>`. `build_report`, `build_report_within` and
+  `run_branch_report` take it, and `None` runs nothing. When EPIC-30 ships,
+  the default becomes `Some(&SandboxRunner)`.
+- **`bin/check-branches`** refuses `--remote` unless `CHECK_BRANCHES_RUN`
+  is exactly `1`, before it touches git, and exits 2. Not covered: naming a
+  remote branch explicitly (`bin/check-branches origin/x`) still builds it
+  without the flag. That is recorded as debt.
+- **Tests, each seen failing first:** a recording runner passed to
+  `Verifier` sees `check` and `verify` and spawns nothing (it failed to
+  compile, since the trait did not exist). A ref whose `check` touches a
+  sentinel leaves no file without a runner, and does touch it with one. The
+  first version of that test passed for the wrong reason: the sentinel's
+  directory did not exist, so `touch` would have failed either way. A
+  mutation that falls back to `HostRunner` now fails it. Three tests in
+  `bower/tests/check_branches.rs` cover the refusal and the consent.
 
 ### Phase 6 — Proof and the publication digest
 

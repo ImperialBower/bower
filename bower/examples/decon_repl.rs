@@ -480,6 +480,7 @@ impl Decon {
                 work_dir: &work,
                 cache_dir: &work,
                 jobs: 1,
+                runner: &bower::runner::HostRunner,
             }
             .run(&p.repos[0], None, None)
             .map_err(|e| format!("{name}: {e}"))?;

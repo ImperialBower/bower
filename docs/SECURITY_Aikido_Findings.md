@@ -118,8 +118,8 @@ These are planned in EPIC-29; the work items name each ID.
 
 | Aikido ID | Type | Sev | Finding | Plan |
 |---|---|---|---|---|
-| [1156678557](https://app.aikido.dev/issues/single/1156678557?groupId=179505) | pentest | 80 | `branch-report` runs fetched code | Phase 5, opt-in flag; sandbox in EPIC-30 |
-| [1156678505](https://app.aikido.dev/issues/single/1156678505?groupId=179505) | pentest | 73 | `check-branches` runs fetched code | Phase 5, opt-in flag; sandbox in EPIC-30 |
+| [1156678557](https://app.aikido.dev/issues/single/1156678557?groupId=179505) | pentest | 80 | `branch-report` runs fetched code | Stopgap built, uncommitted (18 December 2026): runs nothing fetched without `--run-fetched-code`. Stays open until the sandbox, EPIC-30. |
+| [1156678505](https://app.aikido.dev/issues/single/1156678505?groupId=179505) | pentest | 73 | `check-branches` runs fetched code | Stopgap built, uncommitted (18 December 2026): `--remote` refused without `CHECK_BRANCHES_RUN=1`. Stays open until the sandbox, EPIC-30. |
 | [1156678481](https://app.aikido.dev/issues/single/1156678481?groupId=179505) | pentest | 52 | Site published after a marker-only check | Phase 6, publication digest |
 
 ### Filed since the scan

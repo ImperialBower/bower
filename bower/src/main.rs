@@ -177,7 +177,10 @@ enum Command {
         out: PathBuf,
     },
     /// Fetch every branch and tag on a book's published remote and report its
-    /// compile state against the book's own check/verify commands. Read-only.
+    /// compile state against the book's own check/verify commands.
+    ///
+    /// Without `--run-fetched-code` nothing fetched is run: each ref is
+    /// fetched and listed with its SHA, and its check and verify say NOT RUN.
     BranchReport {
         /// Limit the run to one target repository. Naming one with no
         /// `github` key is an error; left unset, every repo that has one is
@@ -206,6 +209,15 @@ enum Command {
         /// lets them redirect that cleanup.
         #[arg(long)]
         work: Option<PathBuf>,
+
+        /// Run each fetched ref's check and verify on this machine.
+        ///
+        /// A ref's check is its own code: a `build.rs`, a proc macro or a
+        /// script runs as you, with your files and your network. Anyone who
+        /// can push a branch or a tag to the remote chooses that code. Pass
+        /// this only for a remote whose every writer you trust.
+        #[arg(long)]
+        run_fetched_code: bool,
     },
 }
 
@@ -279,7 +291,12 @@ fn main() -> ExitCode {
                 }
             })
         }
-        Command::BranchReport { repo, out, work } => {
+        Command::BranchReport {
+            repo,
+            out,
+            work,
+            run_fetched_code,
+        } => {
             // No `--work`: a fresh, unpredictable directory created directly
             // under the system temp directory (see `fresh_work_dir`'s own
             // doc comment) — never a path derivable from the book's own
@@ -304,7 +321,7 @@ fn main() -> ExitCode {
                     }
                 }
             };
-            let ok = Cli::run_branch_report(&cfg, repo.as_deref(), &out, &work);
+            let ok = Cli::run_branch_report(&cfg, repo.as_deref(), &out, &work, run_fetched_code);
             // Only a defaulted `--work` is ours to clean up. Every branch's
             // fetched tree and build output in it was scratch space for
             // this run alone, so a successful run leaves nothing worth
@@ -632,7 +649,17 @@ impl Cli {
     /// Returns `bool`, not `ExitCode`: the caller needs to know whether the run
     /// succeeded *before* deciding whether to clean up a defaulted `--work`
     /// directory, and `ExitCode` exposes no way to inspect one after the fact.
-    fn run_branch_report(cfg: &BookConfig, only: Option<&str>, out: &Path, work: &Path) -> bool {
+    fn run_branch_report(
+        cfg: &BookConfig,
+        only: Option<&str>,
+        out: &Path,
+        work: &Path,
+        run_fetched_code: bool,
+    ) -> bool {
+        // Nothing fetched runs without the flag (EPIC-29 Phase 5). EPIC-30
+        // makes a sandbox the default and the flag selects `HostRunner`.
+        let runner: Option<&dyn bower::runner::Runner> =
+            run_fetched_code.then_some(&bower::runner::HostRunner);
         let forge = match GitHubForge::preflight() {
             Ok(f) => f,
             Err(e) => {
@@ -656,6 +683,7 @@ impl Cli {
             out,
             work,
             &generated_at,
+            runner,
         ) {
             Ok(r) => r,
             Err(e) => {
@@ -728,6 +756,7 @@ impl Cli {
                 work_dir: &scratch.work,
                 cache_dir: &scratch.cache,
                 jobs: scratch.jobs,
+                runner: &bower::runner::HostRunner,
             };
             let report = match verifier.run(repo, step, from) {
                 Ok(r) => r,
@@ -823,6 +852,7 @@ impl Cli {
                 work_dir: &scratch.work,
                 cache_dir: &scratch.cache,
                 jobs: scratch.jobs,
+                runner: &bower::runner::HostRunner,
             };
             match verifier.run_hands_on(repo, step, from) {
                 Ok(report) => Self::print_hands_on(&report),

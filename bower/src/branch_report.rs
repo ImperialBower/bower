@@ -22,6 +22,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use crate::config::{DEFAULT_CHECK, DEFAULT_VERIFY, RepoConfig};
 use crate::forge::{Forge, ForgeCli, ForgeError};
 use crate::materialize::Materialize;
+use crate::runner::Runner;
 use crate::verify::{DEFAULT_TIMEOUT, TOOLCHAIN_PROBE, TreeOutcome, Verifier, VerifyError};
 
 /// Why fetching or exporting a branch's tree failed.
@@ -83,6 +84,8 @@ impl Limits {
 /// Where one ref is fetched and checked, and how big its tree may be.
 #[derive(Clone, Copy)]
 struct Place<'a> {
+    /// Where a fetched ref's commands run; `None` runs nothing of it.
+    runner: Option<&'a dyn Runner>,
     scratch_bare: &'a Path,
     work_dir: &'a Path,
     limits: &'a Limits,
@@ -269,6 +272,11 @@ pub enum BranchOutcome {
     /// fail every time, turning every real book's report permanently red
     /// for a branch nobody intends to compile.
     SiteBranch,
+    /// Fetched, and within the limits, but nothing of it run: the report was
+    /// made without `--run-fetched-code` (EPIC-29 Phase 5). A ref's `check`
+    /// is its own code — a `build.rs`, a proc macro, a script — and until
+    /// EPIC-30's sandbox the only safe default is not to run it.
+    NotRun,
     Error(BranchReportError),
 }
 
@@ -287,7 +295,7 @@ impl BranchReport {
             Err(_) => true,
             Ok(branches) => branches.iter().any(|b| match &b.outcome {
                 BranchOutcome::Error(_) => true,
-                BranchOutcome::SiteBranch => false,
+                BranchOutcome::SiteBranch | BranchOutcome::NotRun => false,
                 BranchOutcome::Tested(outcome) => {
                     !outcome.check.success || outcome.verify.as_ref().is_some_and(|v| !v.success)
                 }
@@ -382,6 +390,9 @@ impl fmt::Display for BranchReport {
                         branch.sha
                     )?;
                 }
+                BranchOutcome::NotRun => {
+                    writeln!(f, "| {cells} | {} | NOT RUN | NOT RUN |", branch.sha)?;
+                }
                 BranchOutcome::Tested(outcome) => {
                     let check_mark = if outcome.check.success {
                         "PASS"
@@ -432,6 +443,18 @@ impl fmt::Display for BranchReport {
                 writeln!(f, "… and {skipped} more line(s)")?;
             }
             writeln!(f, "```")?;
+        }
+
+        if branches
+            .iter()
+            .any(|b| matches!(b.outcome, BranchOutcome::NotRun))
+        {
+            writeln!(f)?;
+            writeln!(
+                f,
+                "**Fetched code was not run.** A ref's `check` and `verify` run \
+                 only with `--run-fetched-code`: pass it for a remote you trust."
+            )?;
         }
 
         if self.unchecked > 0 {
@@ -915,6 +938,7 @@ impl BranchReport {
         scratch_bare: &Path,
         work_dir: &Path,
         generated_at: &str,
+        runner: Option<&dyn Runner>,
     ) -> BranchReport {
         Self::build_report_within(
             forge,
@@ -924,6 +948,7 @@ impl BranchReport {
             work_dir,
             generated_at,
             &Budget::starting_now(Limits::DEFAULT),
+            runner,
         )
     }
 
@@ -932,6 +957,7 @@ impl BranchReport {
     /// [`Limits::files`] and [`Limits::bytes`] before it is extracted, and
     /// nothing fetched or run past the budget's deadline.
     #[must_use]
+    #[allow(clippy::too_many_arguments)] // `build_report`'s six, plus the budget and the runner
     pub fn build_report_within(
         forge: &dyn Forge,
         repo: &str,
@@ -940,6 +966,7 @@ impl BranchReport {
         work_dir: &Path,
         generated_at: &str,
         budget: &Budget,
+        runner: Option<&dyn Runner>,
     ) -> BranchReport {
         let listed = forge
             .remote_heads(repo)
@@ -995,6 +1022,7 @@ impl BranchReport {
                     ..cfg.clone()
                 };
                 let place = Place {
+                    runner,
                     scratch_bare,
                     work_dir,
                     limits: &budget.limits,
@@ -1004,7 +1032,7 @@ impl BranchReport {
                         kind,
                         name,
                         sha,
-                        outcome: BranchOutcome::Tested(outcome),
+                        outcome: outcome.map_or(BranchOutcome::NotRun, BranchOutcome::Tested),
                     },
                     Err(e) => BranchResult {
                         kind,
@@ -1048,14 +1076,18 @@ impl BranchReport {
         index: usize,
         cfg: &RepoConfig,
         place: &Place,
-    ) -> Result<(String, TreeOutcome), BranchReportError> {
+    ) -> Result<(String, Option<TreeOutcome>), BranchReportError> {
         let Place {
+            runner,
             scratch_bare,
             work_dir,
             limits,
         } = *place;
         let dest = work_dir.join(format!("tree-{index:03}"));
         let sha = kind.fetch_tree(remote, name, scratch_bare, &dest, limits)?;
+        let Some(runner) = runner else {
+            return Ok((sha, None));
+        };
 
         let blobs = Materialize::read_dir_recursive(&dest).map_err(|source| {
             BranchReportError::Verify(VerifyError::Io {
@@ -1065,6 +1097,7 @@ impl BranchReport {
         })?;
 
         let outcome = Verifier::run_tree(
+            runner,
             &dest,
             &work_dir.join(format!("target-{index:03}")),
             &blobs,
@@ -1078,7 +1111,7 @@ impl BranchReport {
         )
         .map_err(BranchReportError::Verify)?;
 
-        Ok((sha, outcome))
+        Ok((sha, Some(outcome)))
     }
 
     /// Build and write a [`BranchReport`] for every selected `[repos.<name>]`
@@ -1118,6 +1151,7 @@ impl BranchReport {
         out: &Path,
         work: &Path,
         generated_at: &str,
+        runner: Option<&dyn Runner>,
     ) -> Result<Vec<BranchReport>, BranchReportRunError> {
         let mut selected: Vec<(&str, &RepoConfig, &str)> = Vec::new();
         for (name, cfg) in repos {
@@ -1153,6 +1187,7 @@ impl BranchReport {
                 &work_dir,
                 generated_at,
                 &budget,
+                runner,
             );
 
             let path = if single {
@@ -1355,6 +1390,7 @@ mod tests {
             match outcome {
                 BranchOutcome::Tested(o) => o,
                 BranchOutcome::SiteBranch => panic!("expected Tested, got SiteBranch"),
+                BranchOutcome::NotRun => panic!("expected Tested, got NotRun"),
                 BranchOutcome::Error(e) => panic!("expected Tested, got Error({e})"),
             }
         }
@@ -1659,6 +1695,7 @@ mod tests {
     use std::time::Duration;
 
     use crate::forge::{FakeForge, RemoteState};
+    use crate::runner::HostRunner;
     use crate::verify::Outcome;
 
     const CARGO_TOML: &str =
@@ -1692,6 +1729,7 @@ mod tests {
             &scratch,
             &Fx::fresh_dir("passing-work"),
             "t",
+            Some(&HostRunner),
         );
 
         let branches = report.branches.unwrap();
@@ -1718,6 +1756,7 @@ mod tests {
             &scratch,
             &Fx::fresh_dir("nocargo-work"),
             "t",
+            Some(&HostRunner),
         );
 
         let branches = report.branches.unwrap();
@@ -1753,6 +1792,7 @@ mod tests {
             &scratch,
             &Fx::fresh_dir("badtest-work"),
             "t",
+            Some(&HostRunner),
         );
 
         let branches = report.branches.unwrap();
@@ -1792,6 +1832,7 @@ mod tests {
             &scratch,
             &Fx::fresh_dir("missing-work"),
             "t",
+            Some(&HostRunner),
         );
 
         let branches = report.branches.unwrap();
@@ -1802,6 +1843,7 @@ mod tests {
             BranchOutcome::Error(other) => panic!("expected a Fetch error, got: {other}"),
             BranchOutcome::Tested(_) => panic!("expected a Fetch error, got Tested"),
             BranchOutcome::SiteBranch => panic!("expected a Fetch error, got SiteBranch"),
+            BranchOutcome::NotRun => panic!("expected a Fetch error, got NotRun"),
         }
         assert_eq!(branches[1].name, "main");
         assert!(
@@ -1845,6 +1887,7 @@ mod tests {
             &scratch,
             &Fx::fresh_dir("pinned-work"),
             "t",
+            Some(&HostRunner),
         );
 
         let branches = report.branches.unwrap();
@@ -1887,6 +1930,7 @@ mod tests {
             &scratch,
             &Fx::fresh_dir("unpinned-work"),
             "t",
+            Some(&HostRunner),
         );
 
         let branches = report.branches.unwrap();
@@ -1907,6 +1951,7 @@ mod tests {
             &Fx::fresh_dir("unreachable-bare"),
             &Fx::fresh_dir("unreachable-work"),
             "t",
+            Some(&HostRunner),
         );
         assert!(matches!(
             report.branches,
@@ -1930,6 +1975,7 @@ mod tests {
             &scratch,
             &work_dir,
             "t",
+            Some(&HostRunner),
         );
 
         let branches = report.branches.unwrap();
@@ -1984,6 +2030,7 @@ mod tests {
             &scratch,
             &work_dir,
             "t",
+            Some(&HostRunner),
         );
 
         let branches = report.branches.unwrap();
@@ -2021,6 +2068,7 @@ mod tests {
             &scratch,
             &Fx::fresh_dir("timeout-work"),
             "t",
+            Some(&HostRunner),
         );
 
         let branches = report.branches.unwrap();
@@ -2044,6 +2092,7 @@ mod tests {
             &Fx::fresh_dir("lim-refs-work"),
             "t",
             &Fx::budget(|l| l.refs = 2),
+            Some(&HostRunner),
         );
         assert_eq!(report.unchecked, 1);
         assert!(report.has_failure());
@@ -2068,6 +2117,7 @@ mod tests {
             &work,
             "t",
             &Fx::budget(|l| l.files = 2),
+            Some(&HostRunner),
         );
         let branches = report.branches.unwrap();
         match &branches[0].outcome {
@@ -2090,6 +2140,7 @@ mod tests {
             &work,
             "t",
             &Fx::budget(|l| l.bytes = 10),
+            Some(&HostRunner),
         );
         let branches = report.branches.unwrap();
         match &branches[0].outcome {
@@ -2111,6 +2162,7 @@ mod tests {
             &work,
             "t",
             &Fx::budget(|l| l.run = Duration::ZERO),
+            Some(&HostRunner),
         );
         let branches = report.branches.unwrap();
         assert!(
@@ -2139,6 +2191,7 @@ mod tests {
             &Fx::fresh_dir("lim-cmd-work"),
             "t",
             &Fx::budget(|l| l.run = Duration::from_secs(1)),
+            Some(&HostRunner),
         );
         assert!(
             began.elapsed() < Duration::from_secs(8),
@@ -2177,6 +2230,7 @@ mod tests {
             &scratch,
             &Fx::fresh_dir("staleish-work"),
             "t",
+            Some(&HostRunner),
         );
 
         let branches = report.branches.unwrap();
@@ -2186,6 +2240,85 @@ mod tests {
              not remote_heads' stale snapshot"
         );
         assert_ne!(branches[0].sha, stale_sha);
+    }
+
+    #[test]
+    fn build_report__without_a_runner_fetched_code_never_runs() {
+        // Aikido 1156678557: a fetched ref's `check` is the ref's code. Without
+        // `--run-fetched-code` there is no runner, and nothing of it runs.
+        let marks = Fx::fresh_dir("notrun-sentinel");
+        std::fs::create_dir_all(&marks).unwrap();
+        let sentinel = marks.join("ran");
+        let mark = format!("touch {}\n", sentinel.display());
+        let fixture = Fx::multi_branch_remote("notrun", &[("main", &[("mark.sh", &mark)])]);
+        let repo = "o/notrun";
+        let scratch = Fx::redirecting_scratch_bare("notrun", repo, &fixture);
+        let mut forge = FakeForge::new(RemoteState::HasContent, None);
+        forge.heads = BTreeMap::from([("refs/heads/main".to_string(), "a".repeat(40))]);
+        let cfg = RepoConfig {
+            check: Some("sh mark.sh".to_string()),
+            verify: Some("sh mark.sh".to_string()),
+            ..RepoConfig::default()
+        };
+
+        let report = BranchReport::build_report(
+            &forge,
+            repo,
+            &cfg,
+            &scratch,
+            &Fx::fresh_dir("notrun-work"),
+            "t",
+            None,
+        );
+
+        assert!(!sentinel.exists(), "the ref's check ran");
+        assert!(!report.has_failure(), "nothing ran, so nothing failed");
+        let branches = report.branches.as_ref().unwrap();
+        assert!(
+            matches!(branches[0].outcome, BranchOutcome::NotRun),
+            "expected NotRun"
+        );
+        // The tree was still fetched: the row names the SHA fetched, not
+        // the listing's snapshot.
+        assert_eq!(
+            branches[0].sha,
+            Fx::git(&fixture, &["rev-parse", "main"]).trim()
+        );
+        let shown = report.to_string();
+        assert!(shown.contains("| NOT RUN | NOT RUN |"), "{shown}");
+        assert!(shown.contains("--run-fetched-code"), "{shown}");
+    }
+
+    #[test]
+    fn build_report__with_a_runner_fetched_code_runs() {
+        let marks = Fx::fresh_dir("run-sentinel");
+        std::fs::create_dir_all(&marks).unwrap();
+        let sentinel = marks.join("ran");
+        let mark = format!("touch {}\n", sentinel.display());
+        let fixture = Fx::multi_branch_remote("run", &[("main", &[("mark.sh", &mark)])]);
+        let repo = "o/run";
+        let scratch = Fx::redirecting_scratch_bare("run", repo, &fixture);
+        let mut forge = FakeForge::new(RemoteState::HasContent, None);
+        forge.heads = BTreeMap::from([("refs/heads/main".to_string(), "a".repeat(40))]);
+        let cfg = RepoConfig {
+            check: Some("sh mark.sh".to_string()),
+            verify: Some("true".to_string()),
+            ..RepoConfig::default()
+        };
+
+        let report = BranchReport::build_report(
+            &forge,
+            repo,
+            &cfg,
+            &scratch,
+            &Fx::fresh_dir("run-work"),
+            "t",
+            Some(&HostRunner),
+        );
+
+        assert!(sentinel.exists(), "the ref's check did not run: {report}");
+        assert!(!report.has_failure());
+        assert!(!report.to_string().contains("--run-fetched-code"));
     }
 
     #[test]
@@ -2222,7 +2355,15 @@ mod tests {
         };
         let work_dir = Fx::fresh_dir("site-work");
 
-        let report = BranchReport::build_report(&forge, repo, &cfg, &scratch, &work_dir, "t");
+        let report = BranchReport::build_report(
+            &forge,
+            repo,
+            &cfg,
+            &scratch,
+            &work_dir,
+            "t",
+            Some(&HostRunner),
+        );
 
         assert!(
             !report.has_failure(),
@@ -2271,7 +2412,15 @@ mod tests {
         };
         let work_dir = Fx::fresh_dir("tags-work");
 
-        let report = BranchReport::build_report(&forge, repo, &cfg, &scratch, &work_dir, "t");
+        let report = BranchReport::build_report(
+            &forge,
+            repo,
+            &cfg,
+            &scratch,
+            &work_dir,
+            "t",
+            Some(&HostRunner),
+        );
 
         let refs = report.branches.unwrap();
         assert_eq!(refs.len(), 2);
@@ -2315,6 +2464,7 @@ mod tests {
             &scratch,
             &Fx::fresh_dir("sitetag-work"),
             "t",
+            Some(&HostRunner),
         );
 
         let refs = report.branches.unwrap();
@@ -2342,6 +2492,7 @@ mod tests {
             &scratch,
             &Fx::fresh_dir("calls-work"),
             "t",
+            Some(&HostRunner),
         );
         for call in forge.calls() {
             assert!(
@@ -2494,8 +2645,16 @@ mod tests {
         let out = Fx::fresh_dir("skip-unnamed-out").join("BRANCH_REPORT.md");
         let work = Fx::fresh_dir("skip-unnamed-work");
 
-        let reports =
-            BranchReport::run_branch_report(&forge, &repos, None, &out, &work, "t").unwrap();
+        let reports = BranchReport::run_branch_report(
+            &forge,
+            &repos,
+            None,
+            &out,
+            &work,
+            "t",
+            Some(&HostRunner),
+        )
+        .unwrap();
 
         assert_eq!(reports.len(), 1);
         assert_eq!(reports[0].repo, "o/published");
@@ -2516,8 +2675,15 @@ mod tests {
         let out = Fx::fresh_dir("naming-error-out").join("BRANCH_REPORT.md");
         let work = Fx::fresh_dir("naming-error-work");
 
-        match BranchReport::run_branch_report(&forge, &repos, Some("local-only"), &out, &work, "t")
-        {
+        match BranchReport::run_branch_report(
+            &forge,
+            &repos,
+            Some("local-only"),
+            &out,
+            &work,
+            "t",
+            Some(&HostRunner),
+        ) {
             Err(BranchReportRunError::NotConfigured(name)) => assert_eq!(name, "local-only"),
             Err(other) => panic!("expected NotConfigured, got: {other}"),
             Ok(_) => panic!("expected NotConfigured, got Ok"),
@@ -2561,8 +2727,16 @@ mod tests {
         // single/multi split.
         let out = out_dir.join("BRANCH_REPORT.md");
 
-        let reports =
-            BranchReport::run_branch_report(&forge, &repos, None, &out, &work, "t").unwrap();
+        let reports = BranchReport::run_branch_report(
+            &forge,
+            &repos,
+            None,
+            &out,
+            &work,
+            "t",
+            Some(&HostRunner),
+        )
+        .unwrap();
 
         assert_eq!(reports.len(), 2);
         let path_a = out.join("repo-a-BRANCH_REPORT.md");
