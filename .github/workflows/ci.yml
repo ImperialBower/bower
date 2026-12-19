@@ -99,7 +99,7 @@ jobs:
       - run: rustup show active-toolchain
       # Prebuilt binaries: `cargo install` would spend minutes compiling two
       # tools that are not this workspace's code.
-      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: cargo-audit,cargo-deny
       # ./bin/security-scan — the same script `make security-scan` runs.
