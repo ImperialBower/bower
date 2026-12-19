@@ -30,6 +30,7 @@ use crate::forge::{Forge, ForgeCli, ForgeError, PagesAction, PagesState, RefPush
 use crate::materialize::BookPath;
 use crate::replay::{BRANCH, Replayer};
 use crate::schedule::{Move, Schedule};
+use crate::seal::SiteSeal;
 use crate::status::{RepoDrift, SiteDrift, StatusError, StatusReport};
 use crate::trailers::Trailers;
 
@@ -153,12 +154,21 @@ pub struct SitePush {
     pub branch: String,
     pub dir: PathBuf,
     pub files: usize,
+    /// The seal `dir` matched when the plan was made. The push compares its
+    /// staged copy against it once more (EPIC-29 Phase 6).
+    pub digest: String,
     /// The branch does not exist yet.
     pub create: bool,
     /// What the push will ask of Pages after the branch goes out, or `None`
     /// when Pages needs nothing (`planned_pages`).
     pub pages: Option<PagesAction>,
 }
+
+/// The rendered site a push would publish (its directory), and what it must
+/// match: the seal taken when it was rendered, and the fingerprint of the
+/// plan the book produces now.
+#[derive(Clone, Copy)]
+struct RenderedSite<'a>(&'a Path, &'a SiteSeal, &'a str);
 
 #[derive(Debug)]
 pub enum PushError {
@@ -294,6 +304,7 @@ impl PushPlan {
     /// cannot be reached. A remote that cannot be *read* is an error and never a
     /// verdict — treating "could not look" as "nothing there" is how a guard turns
     /// into a hazard.
+    #[allow(clippy::too_many_arguments)] // every input the plan reads, none of them derivable
     pub fn plan_push(
         forge: &dyn Forge,
         cfg: &BookConfig,
@@ -301,6 +312,7 @@ impl PushPlan {
         plan: &RepoPlan,
         dir: &Path,
         site_dir: &Path,
+        seal: &SiteSeal,
         book_root: &Path,
     ) -> Result<PushPlan, PushError> {
         let repo = plan.repo.0.clone();
@@ -371,8 +383,8 @@ impl PushPlan {
         // The site half, decided separately: it is its own question, with its own
         // gate, and inlining it pushed this function past the line limit — which
         // was the compiler noticing before I did.
-        let site = match Self::plan_site(forge, cfg, &repo, &book, fingerprint, site_dir, &remote)?
-        {
+        let rendered = RenderedSite(site_dir, seal, fingerprint);
+        let site = match Self::plan_site(forge, cfg, &repo, &book, &rendered, &remote)? {
             SiteDecision::None => None,
             SiteDecision::Blocked(why) => return blocked(why),
             SiteDecision::Push(s) => Some(s),
@@ -847,32 +859,47 @@ impl PushPlan {
         cfg: &BookConfig,
         repo: &str,
         book: &str,
-        fingerprint: &str,
-        site_dir: &Path,
+        rendered: &RenderedSite,
         remote: &str,
     ) -> Result<SiteDecision, PushError> {
+        let RenderedSite(site_dir, seal, fingerprint) = *rendered;
         let Some(branch) = cfg.repos.get(repo).and_then(|r| r.site_branch.clone()) else {
             return Ok(SiteDecision::None);
         };
 
         // One definition of "is this render current", shared with `bower status`.
-        let files = match StatusReport::site_drift(site_dir, book, fingerprint, true) {
-            SiteDrift::NotConfigured | SiteDrift::NeverPublished => {
-                return Ok(SiteDecision::Blocked(format!(
-                    "{} holds no rendered book; run `bower publish --target html -o {}`",
-                    site_dir.display(),
-                    site_dir.display()
-                )));
-            }
-            SiteDrift::Stale { .. } => {
-                return Ok(SiteDecision::Blocked(format!(
-                    "the rendered book in {} was built from a different plan; \
+        let (files, digest) =
+            match StatusReport::site_drift(site_dir, book, fingerprint, true, seal) {
+                SiteDrift::NotConfigured | SiteDrift::NeverPublished => {
+                    return Ok(SiteDecision::Blocked(format!(
+                        "{} holds no rendered book; run `bower publish --target html -o {}`",
+                        site_dir.display(),
+                        site_dir.display()
+                    )));
+                }
+                SiteDrift::Stale { .. } => {
+                    return Ok(SiteDecision::Blocked(format!(
+                        "the rendered book in {} was built from a different plan; \
                      re-run `bower publish --target html`",
-                    site_dir.display()
-                )));
-            }
-            SiteDrift::InSync { files } => files,
-        };
+                        site_dir.display()
+                    )));
+                }
+                SiteDrift::Altered => {
+                    return Ok(SiteDecision::Blocked(format!(
+                        "the rendered book in {} has changed since bower rendered it; \
+                     re-run `bower publish --target html`",
+                        site_dir.display()
+                    )));
+                }
+                SiteDrift::Unsealed => {
+                    return Ok(SiteDecision::Blocked(format!(
+                        "there is no record of rendering the book in {} as this user on \
+                     this machine; re-run `bower publish --target html`",
+                        site_dir.display()
+                    )));
+                }
+                SiteDrift::InSync { files, digest } => (files, digest),
+            };
 
         let state = forge
             .probe_branch(remote, &branch)
@@ -893,6 +920,7 @@ impl PushPlan {
             branch,
             dir: site_dir.to_path_buf(),
             files,
+            digest,
             create: state == RemoteState::Absent,
             // Filled in by `with_pages`, once every gate has passed.
             pages: None,
@@ -1389,12 +1417,19 @@ mod plan_tests {
             let dir = Self::scratch(case).join("site");
             std::fs::create_dir_all(&dir).unwrap();
             std::fs::write(dir.join("index.html"), "<html/>").unwrap();
-            crate::publish::Publish::write_site_files(
+            crate::publish::Publish::write_and_seal_site(
                 &dir,
                 &crate::publish::Publish::site_marker(book, fingerprint),
+                &Self::seal_of(&dir),
             )
             .unwrap();
             dir
+        }
+
+        /// The seal store a site rendered by `rendered` was sealed in: beside
+        /// it, never the user's own cache.
+        fn seal_of(site: &Path) -> crate::seal::SiteSeal {
+            crate::seal::SiteSeal::at(site.parent().unwrap_or(site).join("records"))
         }
 
         fn with_site_branch(cfg: &mut BookConfig, branch: &str) {
@@ -1654,8 +1689,17 @@ mod plan_tests {
         let cfg = Fx::config(Some(REMOTE));
         let dir = Fx::built("pr-refused-repo", &p, &root, &cfg);
 
-        let got =
-            PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, Path::new("/no-site"), &root).unwrap();
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            Path::new("/no-site"),
+            &Fx::seal_of(Path::new("/no-site")),
+            &root,
+        )
+        .unwrap();
         assert!(matches!(got, PushPlan::Blocked { .. }), "{got:?}");
         assert!(
             !forge
@@ -1683,8 +1727,17 @@ mod plan_tests {
         let cfg = Fx::config(Some(REMOTE));
         let dir = Fx::built("pr-ready-repo", &p, &root, &cfg);
 
-        let got =
-            PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, Path::new("/no-site"), &root).unwrap();
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            Path::new("/no-site"),
+            &Fx::seal_of(Path::new("/no-site")),
+            &root,
+        )
+        .unwrap();
         let PushPlan::Ready { schedule, .. } = got else {
             panic!("expected Ready, got {got:?}");
         };
@@ -1705,8 +1758,17 @@ mod plan_tests {
         let cfg = Fx::config(Some(REMOTE));
         let dir = Fx::built("branches-repo", &p, &root, &cfg);
 
-        let got =
-            PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, Path::new("/no-site"), &root).unwrap();
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            Path::new("/no-site"),
+            &Fx::seal_of(Path::new("/no-site")),
+            &root,
+        )
+        .unwrap();
         let PushPlan::Ready { schedule, .. } = got else {
             panic!("expected Ready, got {got:?}");
         };
@@ -1723,8 +1785,17 @@ mod plan_tests {
         let cfg = Fx::config(Some(REMOTE));
         let dir = Fx::built("branches-refused-repo", &p, &root, &cfg);
 
-        let got =
-            PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, Path::new("/no-site"), &root).unwrap();
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            Path::new("/no-site"),
+            &Fx::seal_of(Path::new("/no-site")),
+            &root,
+        )
+        .unwrap();
         assert!(matches!(got, PushPlan::Blocked { .. }), "{got:?}");
         assert!(!forge.mutated(), "{:?}", forge.calls());
         assert!(
@@ -1743,8 +1814,17 @@ mod plan_tests {
         let dir = Fx::built("branches-stale-repo", &p, &root, &cfg);
         std::fs::remove_file(dir.join(".git/refs/heads/try/side")).unwrap();
 
-        let got =
-            PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, Path::new("/no-site"), &root).unwrap();
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            Path::new("/no-site"),
+            &Fx::seal_of(Path::new("/no-site")),
+            &root,
+        )
+        .unwrap();
         assert!(matches!(got, PushPlan::Blocked { .. }), "{got:?}");
         assert!(forge.calls().is_empty(), "{:?}", forge.calls());
     }
@@ -1758,8 +1838,17 @@ mod plan_tests {
         Fx::with_artifacts(&root, "published", &["hello.epub", "hello.pdf", "body.typ"]);
         let dir = Fx::built("rel-ok-repo", &p, &root, &cfg);
 
-        let got =
-            PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, Path::new("/no-site"), &root).unwrap();
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            Path::new("/no-site"),
+            &Fx::seal_of(Path::new("/no-site")),
+            &root,
+        )
+        .unwrap();
         let PushPlan::Ready {
             release: Some(r), ..
         } = got
@@ -1791,8 +1880,17 @@ mod plan_tests {
         let cfg = Fx::config(Some(REMOTE));
         let dir = Fx::built("rel-none-repo", &p, &root, &cfg);
 
-        let got =
-            PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, Path::new("/no-site"), &root).unwrap();
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            Path::new("/no-site"),
+            &Fx::seal_of(Path::new("/no-site")),
+            &root,
+        )
+        .unwrap();
         assert!(
             matches!(got, PushPlan::Ready { release: None, .. }),
             "{got:?}"
@@ -1809,8 +1907,17 @@ mod plan_tests {
         let cfg = Fx::config_with(Some(REMOTE), Some("0.1.0"), None);
         let dir = Fx::built("rel-nodir-repo", &p, &root, &cfg);
 
-        let got =
-            PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, Path::new("/no-site"), &root).unwrap();
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            Path::new("/no-site"),
+            &Fx::seal_of(Path::new("/no-site")),
+            &root,
+        )
+        .unwrap();
         assert!(
             matches!(got, PushPlan::Ready { release: None, .. }),
             "{got:?}"
@@ -1828,8 +1935,17 @@ mod plan_tests {
         Fx::with_artifacts(&root, "published", &["hello.pdf"]);
         let dir = Fx::built("rel-nover-repo", &p, &root, &cfg);
 
-        let got =
-            PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, Path::new("/no-site"), &root).unwrap();
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            Path::new("/no-site"),
+            &Fx::seal_of(Path::new("/no-site")),
+            &root,
+        )
+        .unwrap();
         let PushPlan::Blocked { reason, .. } = &got else {
             panic!("expected Blocked, got {got:?}");
         };
@@ -1854,8 +1970,17 @@ mod plan_tests {
         Fx::with_artifacts(&root, "published", &["body.typ"]);
         let dir = Fx::built("rel-empty-repo", &p, &root, &cfg);
 
-        let got =
-            PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, Path::new("/no-site"), &root).unwrap();
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            Path::new("/no-site"),
+            &Fx::seal_of(Path::new("/no-site")),
+            &root,
+        )
+        .unwrap();
         let PushPlan::Blocked { reason, .. } = &got else {
             panic!("expected Blocked, got {got:?}");
         };
@@ -1877,8 +2002,17 @@ mod plan_tests {
         Fx::with_artifacts(&root, "published", &["hello.pdf"]);
         let dir = Fx::built("rel-gate-repo", &p, &root, &cfg);
 
-        let got =
-            PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, Path::new("/no-site"), &root).unwrap();
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            Path::new("/no-site"),
+            &Fx::seal_of(Path::new("/no-site")),
+            &root,
+        )
+        .unwrap();
         assert!(matches!(got, PushPlan::Blocked { .. }), "{got:?}");
         assert!(forge.releases().is_empty(), "nothing may be released");
         assert!(!forge.mutated());
@@ -1909,8 +2043,17 @@ mod plan_tests {
         let cfg = Fx::config(None);
         let dir = Fx::built("nogh-repo", &p, &root, &cfg);
 
-        let got =
-            PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, Path::new("/no-site"), &root).unwrap();
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            Path::new("/no-site"),
+            &Fx::seal_of(Path::new("/no-site")),
+            &root,
+        )
+        .unwrap();
         assert!(matches!(got, PushPlan::NotConfigured { .. }), "{got:?}");
         assert!(
             forge.calls().is_empty(),
@@ -1931,6 +2074,7 @@ mod plan_tests {
             &Fx::one_step_plan(),
             Path::new("/nonexistent-repo"),
             Path::new("/no-site"),
+            &Fx::seal_of(Path::new("/no-site")),
             &root,
         )
         .unwrap();
@@ -1954,8 +2098,17 @@ mod plan_tests {
         let dir = Fx::built("stale-repo", &p, &root, &cfg);
         std::fs::remove_file(dir.join("src/lib.rs")).unwrap();
 
-        let got =
-            PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, Path::new("/no-site"), &root).unwrap();
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            Path::new("/no-site"),
+            &Fx::seal_of(Path::new("/no-site")),
+            &root,
+        )
+        .unwrap();
         assert!(matches!(got, PushPlan::Blocked { .. }), "{got:?}");
         assert!(forge.calls().is_empty(), "{:?}", forge.calls());
     }
@@ -1968,8 +2121,17 @@ mod plan_tests {
         let cfg = Fx::config(Some(REMOTE));
         let dir = Fx::built("fresh-repo", &p, &root, &cfg);
 
-        let got =
-            PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, Path::new("/no-site"), &root).unwrap();
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            Path::new("/no-site"),
+            &Fx::seal_of(Path::new("/no-site")),
+            &root,
+        )
+        .unwrap();
         let PushPlan::Ready {
             remote,
             branch,
@@ -2004,8 +2166,17 @@ mod plan_tests {
         let cfg = Fx::config(Some(REMOTE));
         let dir = Fx::built("ours-repo", &p, &root, &cfg);
 
-        let got =
-            PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, Path::new("/no-site"), &root).unwrap();
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            Path::new("/no-site"),
+            &Fx::seal_of(Path::new("/no-site")),
+            &root,
+        )
+        .unwrap();
         let PushPlan::Ready {
             create, schedule, ..
         } = got
@@ -2030,8 +2201,17 @@ mod plan_tests {
         let cfg = Fx::config(Some(REMOTE));
         let dir = Fx::built("empty-remote-repo", &p, &root, &cfg);
 
-        let got =
-            PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, Path::new("/no-site"), &root).unwrap();
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            Path::new("/no-site"),
+            &Fx::seal_of(Path::new("/no-site")),
+            &root,
+        )
+        .unwrap();
         let PushPlan::Ready {
             create, schedule, ..
         } = got
@@ -2055,8 +2235,17 @@ mod plan_tests {
         let cfg = Fx::config(Some(REMOTE));
         let dir = Fx::built("refuse-repo", &p, &root, &cfg);
 
-        let got =
-            PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, Path::new("/no-site"), &root).unwrap();
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            Path::new("/no-site"),
+            &Fx::seal_of(Path::new("/no-site")),
+            &root,
+        )
+        .unwrap();
         assert!(matches!(got, PushPlan::Blocked { .. }), "{got:?}");
         assert!(
             !forge.mutated(),
@@ -2075,8 +2264,17 @@ mod plan_tests {
         let cfg = Fx::config(Some(REMOTE));
         let dir = Fx::built("unreadable-repo", &p, &root, &cfg);
 
-        let err = PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, Path::new("/no-site"), &root)
-            .unwrap_err();
+        let err = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            Path::new("/no-site"),
+            &Fx::seal_of(Path::new("/no-site")),
+            &root,
+        )
+        .unwrap_err();
         assert!(err.to_string().contains("401"), "{err}");
         assert!(!forge.mutated(), "{:?}", forge.calls());
     }
@@ -2175,8 +2373,17 @@ mod plan_tests {
         let cfg = Fx::config(Some(REMOTE));
         let dir = Fx::built("nosite-repo", &p, &root, &cfg);
 
-        let got =
-            PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, Path::new("/no-site"), &root).unwrap();
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            Path::new("/no-site"),
+            &Fx::seal_of(Path::new("/no-site")),
+            &root,
+        )
+        .unwrap();
         assert!(matches!(got, PushPlan::Ready { site: None, .. }), "{got:?}");
         assert!(
             !forge.calls().iter().any(|c| c == "probe_branch"),
@@ -2194,8 +2401,17 @@ mod plan_tests {
         Fx::with_site_branch(&mut cfg, "gh-pages");
         let dir = Fx::built("norender-repo", &p, &root, &cfg);
 
-        let got =
-            PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, Path::new("/no-site"), &root).unwrap();
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            Path::new("/no-site"),
+            &Fx::seal_of(Path::new("/no-site")),
+            &root,
+        )
+        .unwrap();
         let PushPlan::Blocked { reason, .. } = got else {
             panic!("expected Blocked, got {got:?}");
         };
@@ -2214,7 +2430,17 @@ mod plan_tests {
         let dir = Fx::built("stale-site-repo", &p, &root, &cfg);
         let site = Fx::rendered("stale-site-render", "hello-playbook", OTHER_FP);
 
-        let got = PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, &site, &root).unwrap();
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            &site,
+            &Fx::seal_of(&site),
+            &root,
+        )
+        .unwrap();
         let PushPlan::Blocked { reason, .. } = got else {
             panic!("expected Blocked, got {got:?}");
         };
@@ -2231,7 +2457,17 @@ mod plan_tests {
         let dir = Fx::built("cur-repo", &p, &root, &cfg);
         let site = Fx::rendered("cur-render", "hello-playbook", FP);
 
-        let got = PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, &site, &root).unwrap();
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            &site,
+            &Fx::seal_of(&site),
+            &root,
+        )
+        .unwrap();
         let PushPlan::Ready { site: Some(s), .. } = got else {
             panic!("expected Ready with a site, got {got:?}");
         };
@@ -2259,7 +2495,17 @@ mod plan_tests {
         let dir = Fx::built("site-clash-repo", &p, &root, &cfg);
         let site = Fx::rendered("site-clash-render", "hello-playbook", FP);
 
-        let got = PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, &site, &root).unwrap();
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            &site,
+            &Fx::seal_of(&site),
+            &root,
+        )
+        .unwrap();
         let PushPlan::Blocked { reason, .. } = got else {
             panic!("expected Blocked, got {got:?}");
         };
@@ -2285,7 +2531,17 @@ mod plan_tests {
         let dir = Fx::built("site-main-repo", &p, &root, &cfg);
         let site = Fx::rendered("site-main-render", "hello-playbook", FP);
 
-        let got = PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, &site, &root).unwrap();
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            &site,
+            &Fx::seal_of(&site),
+            &root,
+        )
+        .unwrap();
         let PushPlan::Blocked { reason, .. } = got else {
             panic!("expected Blocked, got {got:?}");
         };
@@ -2307,7 +2563,17 @@ mod plan_tests {
             let dir = Fx::built("site-option-repo", &p, &root, &cfg);
             let site = Fx::rendered("site-option-render", "hello-playbook", FP);
 
-            let got = PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, &site, &root).unwrap();
+            let got = PushPlan::plan_push(
+                &forge,
+                &cfg,
+                FP,
+                &p,
+                &dir,
+                &site,
+                &Fx::seal_of(&site),
+                &root,
+            )
+            .unwrap();
             let PushPlan::Blocked { reason, .. } = got else {
                 panic!("`{bad}`: expected Blocked, got {got:?}");
             };
@@ -2399,7 +2665,17 @@ mod plan_tests {
         let dir = Fx::built("pages-retry-repo", &p, &root, &cfg);
         let site = Fx::rendered("pages-retry-render", BOOK_DIR, FP);
 
-        let got = PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, &site, &root).unwrap();
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            &site,
+            &Fx::seal_of(&site),
+            &root,
+        )
+        .unwrap();
         let PushPlan::Ready { site: Some(s), .. } = got else {
             panic!("expected Ready with a site, got {got:?}");
         };
@@ -2410,6 +2686,85 @@ mod plan_tests {
             "reading Pages is not changing it: {:?}",
             forge.calls()
         );
+    }
+
+    #[test]
+    fn plan__a_site_changed_after_its_render_is_blocked() {
+        // Aikido 1156678481: the marker and its plan digest still match, so
+        // only the seal can tell.
+        let forge = FakeForge::new(RemoteState::HasContent, Some(Fx::ours()))
+            .with_site(RemoteState::Absent, None);
+        let root = Fx::book_root("site-altered");
+        let p = Fx::one_step_plan();
+        let mut cfg = Fx::config(Some(REMOTE));
+        Fx::with_site_branch(&mut cfg, "gh-pages");
+        let dir = Fx::built("site-altered-repo", &p, &root, &cfg);
+        let site = Fx::rendered("site-altered-render", BOOK_DIR, FP);
+        std::fs::write(site.join("index.html"), "<script>evil()</script>").unwrap();
+
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            &site,
+            &Fx::seal_of(&site),
+            &root,
+        )
+        .unwrap();
+        let PushPlan::Blocked { reason: why, .. } = got else {
+            panic!("expected Blocked, got {got:?}");
+        };
+        assert!(why.contains("changed since"), "{why}");
+    }
+
+    #[test]
+    fn plan__a_site_with_no_seal_is_blocked() {
+        let forge = FakeForge::new(RemoteState::HasContent, Some(Fx::ours()))
+            .with_site(RemoteState::Absent, None);
+        let root = Fx::book_root("site-unsealed");
+        let p = Fx::one_step_plan();
+        let mut cfg = Fx::config(Some(REMOTE));
+        Fx::with_site_branch(&mut cfg, "gh-pages");
+        let dir = Fx::built("site-unsealed-repo", &p, &root, &cfg);
+        let site = Fx::rendered("site-unsealed-render", BOOK_DIR, FP);
+        let elsewhere = crate::seal::SiteSeal::at(site.with_extension("no-records"));
+
+        let got =
+            PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, &site, &elsewhere, &root).unwrap();
+        let PushPlan::Blocked { reason: why, .. } = got else {
+            panic!("expected Blocked, got {got:?}");
+        };
+        assert!(why.contains("no record"), "{why}");
+    }
+
+    #[test]
+    fn plan__a_site_push_carries_the_digest_it_was_checked_at() {
+        let forge = FakeForge::new(RemoteState::HasContent, Some(Fx::ours()))
+            .with_site(RemoteState::Absent, None);
+        let root = Fx::book_root("site-digest");
+        let p = Fx::one_step_plan();
+        let mut cfg = Fx::config(Some(REMOTE));
+        Fx::with_site_branch(&mut cfg, "gh-pages");
+        let dir = Fx::built("site-digest-repo", &p, &root, &cfg);
+        let site = Fx::rendered("site-digest-render", BOOK_DIR, FP);
+
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            &site,
+            &Fx::seal_of(&site),
+            &root,
+        )
+        .unwrap();
+        let PushPlan::Ready { site: Some(s), .. } = got else {
+            panic!("expected Ready with a site, got {got:?}");
+        };
+        assert_eq!(s.digest, crate::seal::SiteSeal::digest(&site).unwrap());
     }
 
     #[test]
@@ -2425,7 +2780,17 @@ mod plan_tests {
         let dir = Fx::built("pages-served-repo", &p, &root, &cfg);
         let site = Fx::rendered("pages-served-render", BOOK_DIR, FP);
 
-        let got = PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, &site, &root).unwrap();
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            &site,
+            &Fx::seal_of(&site),
+            &root,
+        )
+        .unwrap();
         let PushPlan::Ready { site: Some(s), .. } = got else {
             panic!("expected Ready with a site, got {got:?}");
         };
@@ -2445,7 +2810,17 @@ mod plan_tests {
         let dir = Fx::built("refuse-site-repo", &p, &root, &cfg);
         let site = Fx::rendered("refuse-site-render", "hello-playbook", FP);
 
-        let got = PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, &site, &root).unwrap();
+        let got = PushPlan::plan_push(
+            &forge,
+            &cfg,
+            FP,
+            &p,
+            &dir,
+            &site,
+            &Fx::seal_of(&site),
+            &root,
+        )
+        .unwrap();
         assert!(matches!(got, PushPlan::Blocked { .. }), "{got:?}");
         assert!(
             !forge.mutated(),

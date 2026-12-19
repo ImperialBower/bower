@@ -28,6 +28,9 @@ clap = { version = "4", features = ["derive"] }
 gix = "0.87"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# SHA-256 for the rendered site's seal (EPIC-29 Phase 6). Shares `digest`,
+# `cfg-if` and `cpufeatures` with the `sha1` gix already brings.
+sha2 = "0.10"
 tempfile = "3"
 time = { version = "0.3", features = ["parsing", "formatting"] }
 toml = "1"

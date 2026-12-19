@@ -17,6 +17,7 @@ use bower_core::prelude::{BookPlan, RepoPlan};
 
 use crate::materialize::{Blobs, Materialize};
 use crate::replay::{BRANCH, Replayer};
+use crate::seal::Sealed;
 
 #[derive(Debug)]
 pub enum StatusError {
@@ -90,13 +91,34 @@ pub enum SiteDrift {
     NeverPublished,
     InSync {
         files: usize,
+        /// The seal the files matched ([`crate::seal::SiteSeal::digest`]).
+        digest: String,
     },
+    /// Rendered from the current plan, but its files are not what was
+    /// rendered: one was changed, added, removed or linked since (EPIC-29
+    /// Phase 6, Aikido 1156678481). Publishing it would serve whatever was
+    /// planted.
+    Altered,
+    /// Rendered from the current plan, but with no seal here: on another
+    /// machine, by another user, or before seals existed. Nothing vouches
+    /// for its files until it is rendered again.
+    Unsealed,
     /// Rendered from a different plan. Publishing it would serve yesterday's
     /// book beside today's code, and every link would still answer 200.
     Stale {
         rendered_from: String,
         current: String,
     },
+}
+
+impl SiteDrift {
+    /// Whether rendering the site again is the fix: it is stale, altered or
+    /// unsealed. Absence is not drift (EPIC-04), and needs no render to be
+    /// honest.
+    #[must_use]
+    pub fn needs_render(&self) -> bool {
+        matches!(self, Self::Stale { .. } | Self::Altered | Self::Unsealed)
+    }
 }
 
 /// One repository's verdict.
@@ -123,7 +145,7 @@ impl StatusReport {
             || matches!(self.repo_state, RepoDrift::Stale { .. })
             // `NeverPublished` is absence, not drift — the rule EPIC-04
             // settled, and the reason this is usable in CI.
-            || matches!(self.site, SiteDrift::Stale { .. })
+            || self.site.needs_render()
     }
 }
 
@@ -190,8 +212,22 @@ impl fmt::Display for StatusReport {
                     "  site      never published — run `bower publish --target html`"
                 )?;
             }
-            SiteDrift::InSync { files } => {
+            SiteDrift::InSync { files, .. } => {
                 writeln!(f, "  site      in sync — {files} files")?;
+            }
+            SiteDrift::Altered => {
+                writeln!(
+                    f,
+                    "  site      ALTERED — its files changed since bower rendered them"
+                )?;
+                writeln!(f, "              run `bower publish --target html`")?;
+            }
+            SiteDrift::Unsealed => {
+                writeln!(
+                    f,
+                    "  site      UNSEALED — no record of rendering it here, as this user"
+                )?;
+                writeln!(f, "              run `bower publish --target html`")?;
             }
             SiteDrift::Stale {
                 rendered_from,
@@ -408,13 +444,16 @@ impl StatusReport {
         Ok(out)
     }
 
-    /// Compare the rendered book at `site_dir` against `lock`.
+    /// Compare the rendered book at `site_dir` against `fingerprint`, the
+    /// plan the book produces now, and its files against `seal`, what was
+    /// rendered there (EPIC-29 Phase 6).
     #[must_use]
     pub fn site_drift(
         site_dir: &Path,
         book: &str,
         fingerprint: &str,
         configured: bool,
+        seal: &crate::seal::SiteSeal,
     ) -> SiteDrift {
         if !configured {
             return SiteDrift::NotConfigured;
@@ -427,8 +466,13 @@ impl StatusReport {
         }
         let current = fingerprint.to_string();
         match crate::publish::Publish::site_plan_digest(&text) {
-            Some(d) if d == current => SiteDrift::InSync {
-                files: Self::count_files(site_dir),
+            Some(d) if d == current => match seal.check(site_dir) {
+                Sealed::Matches(digest) => SiteDrift::InSync {
+                    files: Self::count_files(site_dir),
+                    digest,
+                },
+                Sealed::Altered => SiteDrift::Altered,
+                Sealed::Unsealed => SiteDrift::Unsealed,
             },
             Some(d) => SiteDrift::Stale {
                 rendered_from: d.to_string(),
@@ -843,6 +887,26 @@ mod report_tests {
     struct Fx;
 
     impl Fx {
+        /// A site directory as the renderer leaves it for book `b` at
+        /// fingerprint `0123456789abcdef`, sealed in a record store of its
+        /// own.
+        fn sealed_site(case: &str) -> (PathBuf, crate::seal::SiteSeal) {
+            let root = std::env::temp_dir().join(format!("bower-{case}"));
+            let _ = std::fs::remove_dir_all(&root);
+            let dir = root.join("site");
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("index.html"), "<p>hi</p>").unwrap();
+            crate::publish::Publish::write_site_files(
+                &dir,
+                &crate::publish::Publish::site_marker("b", "0123456789abcdef"),
+            )
+            .unwrap();
+            let seal = crate::seal::SiteSeal::at(root.join("records"));
+            seal.record(&dir, &crate::seal::SiteSeal::digest(&dir).unwrap())
+                .unwrap();
+            (dir, seal)
+        }
+
         fn report(lock: LockDrift, repo_state: RepoDrift) -> StatusReport {
             StatusReport {
                 repo: "r".to_string(),
@@ -1022,34 +1086,75 @@ mod report_tests {
 
     #[test]
     fn site_drift__reads_what_the_renderer_wrote() {
-        let dir = std::env::temp_dir().join("bower-sitedrift");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        // The marker records a fingerprint; `site_drift` is handed the one the
-        // book would produce now, and compares.
+        let (dir, seal) = Fx::sealed_site("sitedrift");
         let fp = "0123456789abcdef";
-        crate::publish::Publish::write_site_files(
-            &dir,
-            &crate::publish::Publish::site_marker("b", fp),
-        )
-        .unwrap();
 
         assert!(matches!(
-            StatusReport::site_drift(&dir, "b", fp, true),
+            StatusReport::site_drift(&dir, "b", fp, true, &seal),
             SiteDrift::InSync { .. }
         ));
         // A different fingerprint is stale; a different book is not ours at all.
         assert!(matches!(
-            StatusReport::site_drift(&dir, "b", "fedcba9876543210", true),
+            StatusReport::site_drift(&dir, "b", "fedcba9876543210", true, &seal),
             SiteDrift::Stale { .. }
         ));
         assert_eq!(
-            StatusReport::site_drift(&dir, "other-book", fp, true),
+            StatusReport::site_drift(&dir, "other-book", fp, true, &seal),
             SiteDrift::NeverPublished
         );
         assert_eq!(
-            StatusReport::site_drift(&dir, "b", fp, false),
+            StatusReport::site_drift(&dir, "b", fp, false, &seal),
             SiteDrift::NotConfigured
         );
+    }
+
+    #[test]
+    fn site_drift__a_page_changed_after_the_render_is_altered() {
+        // Aikido 1156678481: the marker and its plan digest still match.
+        let (dir, seal) = Fx::sealed_site("sitedrift-altered");
+        std::fs::write(dir.join("index.html"), "<script>evil()</script>").unwrap();
+        assert_eq!(
+            StatusReport::site_drift(&dir, "b", "0123456789abcdef", true, &seal),
+            SiteDrift::Altered
+        );
+    }
+
+    #[test]
+    fn site_drift__a_render_with_no_seal_is_unsealed() {
+        let (dir, _) = Fx::sealed_site("sitedrift-unsealed");
+        let elsewhere = crate::seal::SiteSeal::at(dir.with_extension("other-records"));
+        assert_eq!(
+            StatusReport::site_drift(&dir, "b", "0123456789abcdef", true, &elsewhere),
+            SiteDrift::Unsealed
+        );
+    }
+
+    #[test]
+    fn needs_render__is_true_exactly_when_a_new_render_is_the_fix() {
+        let stale = SiteDrift::Stale {
+            rendered_from: "a".to_string(),
+            current: "b".to_string(),
+        };
+        for site in [stale, SiteDrift::Altered, SiteDrift::Unsealed] {
+            assert!(site.needs_render(), "{site:?}");
+        }
+        let in_sync = SiteDrift::InSync {
+            files: 1,
+            digest: "d".to_string(),
+        };
+        for site in [SiteDrift::NotConfigured, SiteDrift::NeverPublished, in_sync] {
+            assert!(!site.needs_render(), "{site:?}");
+        }
+    }
+
+    #[test]
+    fn site__altered_and_unsealed_are_drift_and_name_the_fix() {
+        for site in [SiteDrift::Altered, SiteDrift::Unsealed] {
+            let mut r = Fx::report(LockDrift::InSync, RepoDrift::InSync);
+            r.site = site;
+            assert!(r.has_drift());
+            let text = r.to_string();
+            assert!(text.contains("publish --target html"), "{text}");
+        }
     }
 }

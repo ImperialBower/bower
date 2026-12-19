@@ -103,6 +103,7 @@ fn a_remote_that_is_not_ours_is_refused_and_nothing_is_sent() {
         &p,
         &dir,
         Path::new("/no-site"),
+        &Fx::seal_of(Path::new("/no-site")),
         &Fx::book_root(),
     )
     .unwrap();
@@ -150,8 +151,17 @@ fn a_declared_edition_ships_its_downloads_and_the_dry_run_still_sends_nothing() 
 
     let steps = format!("# Steps\n\n{}\n", Trailers::marker_line("hello-playbook"));
     let forge = FakeForge::new(RemoteState::HasContent, Some(steps));
-    let got =
-        PushPlan::plan_push(&forge, &cfg, FP, &p, &dir, Path::new("/no-site"), &root).unwrap();
+    let got = PushPlan::plan_push(
+        &forge,
+        &cfg,
+        FP,
+        &p,
+        &dir,
+        Path::new("/no-site"),
+        &Fx::seal_of(Path::new("/no-site")),
+        &root,
+    )
+    .unwrap();
 
     let PushPlan::Ready { release, .. } = got else {
         panic!("expected Ready, got {got:?}");
@@ -195,6 +205,7 @@ fn our_own_remote_is_ready_and_the_dry_run_still_sends_nothing() {
         &p,
         &dir,
         Path::new("/no-site"),
+        &Fx::seal_of(Path::new("/no-site")),
         &Fx::book_root(),
     )
     .unwrap();
@@ -211,6 +222,12 @@ fn our_own_remote_is_ready_and_the_dry_run_still_sends_nothing() {
 struct Fx;
 
 impl Fx {
+    /// The seal store a site rendered by `rendered` was sealed in: beside
+    /// it, never the user's own cache.
+    fn seal_of(site: &Path) -> bower::seal::SiteSeal {
+        bower::seal::SiteSeal::at(site.parent().unwrap_or(site).join("records"))
+    }
+
     fn book_root() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("..")

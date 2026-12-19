@@ -4,6 +4,14 @@
 
 ### Added
 
+- `bower::seal` (EPIC-29 Phase 6, Aikido 1156678481): `SiteSeal`, a SHA-256
+  of every file in a rendered site, recorded at render in the per-user cache
+  (`<cache>/bower/sites`, `0600`) and checked by `bower status`, the push
+  plan, and the staged copy just before the push. `Sealed` says whether a
+  directory matches. `Publish::write_and_seal_site`. `SiteDrift::Altered`,
+  `SiteDrift::Unsealed` and `SiteDrift::needs_render`. New dependency:
+  `sha2` 0.10.
+
 - `bower::runner` (EPIC-29 Phase 5): the `Runner` trait, the one seam every
   book command inside `bower` runs through (`verify`, `branch-report` and
   `repl_build`), with `BookCommand` and `HostRunner`, today's child process.
@@ -187,6 +195,15 @@
   unchanged.
 
 ### Breaking
+
+- `bower push` refuses a site whose files changed since bower rendered it,
+  or that has no seal for this user on this machine: rendered elsewhere, or
+  before this release. Every existing site needs one more `bower publish
+  --target html` before it can be pushed.
+- `StatusReport::site_drift` and `PushPlan::plan_push` take a `&SiteSeal`.
+  `Forge::push_tree` takes the digest the plan checked. `SitePush` has a
+  new field, `digest`, and so does `SiteDrift::InSync`. `MdBookRenderer`
+  has a new field, `seal`.
 
 - `bower branch-report` no longer runs a fetched ref's `check` and `verify`
   unless `--run-fetched-code` is passed.
