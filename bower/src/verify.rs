@@ -1695,7 +1695,11 @@ mod verify_tests {
         )
         .unwrap();
         assert!(out.success, "the command itself succeeded");
-        assert!(out.output.len() < OUTPUT_LIMIT + 1024, "{}", out.output.len());
+        assert!(
+            out.output.len() < OUTPUT_LIMIT + 1024,
+            "{}",
+            out.output.len()
+        );
         assert!(
             out.output.ends_with(&format!(
                 "bower: `sh s.sh` printed more than {OUTPUT_LIMIT} bytes; the rest was dropped\n"

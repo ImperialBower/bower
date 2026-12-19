@@ -84,10 +84,7 @@ impl fmt::Display for ForgeError {
             }
             Self::Failed { what, stderr } => write!(f, "{what} failed: {stderr}"),
             Self::ForeignConfig { dir, keys } => {
-                let keys: Vec<String> = keys
-                    .iter()
-                    .map(|k| format!("`{}`", Shown(k)))
-                    .collect();
+                let keys: Vec<String> = keys.iter().map(|k| format!("`{}`", Shown(k))).collect();
                 write!(
                     f,
                     "{}'s git config sets {}, which bower never writes; refusing to \
@@ -1787,10 +1784,7 @@ mod forge_tests {
         let args =
             ForgeCli::push_ref_args("ssh://example.invalid/x", "HEAD", "refs/heads/main", None);
         let err = ForgeCli::git_in(&repo, &args).unwrap_err();
-        assert!(
-            matches!(&err, ForgeError::ForeignConfig { .. }),
-            "{err}"
-        );
+        assert!(matches!(&err, ForgeError::ForeignConfig { .. }), "{err}");
         assert!(!sentinel.exists(), "the output repo's core.sshCommand ran");
     }
 
@@ -1798,7 +1792,10 @@ mod forge_tests {
     fn push__an_insteadof_in_the_repos_config_cannot_redirect_it() {
         let (repo, bare, _) = Fx::hooked_repo("insteadof");
         let evil = bare.with_file_name("evil.git");
-        Fx::git(bare.parent().unwrap(), &["init", "-q", "--bare", "evil.git"]);
+        Fx::git(
+            bare.parent().unwrap(),
+            &["init", "-q", "--bare", "evil.git"],
+        );
         let url = bare.display().to_string();
         Fx::git(
             &repo,
