@@ -28,7 +28,7 @@ use bower::publish::{
 };
 use bower::push::{PushPlan, ReleasePush, SitePush};
 use bower::replay::Replayer;
-use bower::status::{LockDrift, RepoDrift, SiteDrift, StatusReport};
+use bower::status::{LockDrift, RepoDrift, StatusReport};
 use bower::tables::Tables;
 use bower::verify::{
     HandsOnKind, HandsOnReport, OutputResult, OutputVerdict, Verdict, Verifier, VerifyReport,
@@ -1117,6 +1117,9 @@ impl Cli {
         let Some((book_for_site, site_assets)) = Self::site_inputs(book_root) else {
             return ExitCode::FAILURE;
         };
+        let Some(seal) = Self::site_seal() else {
+            return ExitCode::FAILURE;
+        };
 
         let lock = match StatusReport::lock_drift(book_root, &resolved) {
             Ok(l) => l,
@@ -1181,6 +1184,7 @@ impl Cli {
                     cfg.repos
                         .get(&repo.repo.0)
                         .is_some_and(|r| r.site_branch.is_some()),
+                    &seal,
                 ),
                 // The lock covers the whole book, so every repo reports the same
                 // verdict for it. Repeating it beats hiding it above the repo it
@@ -1198,9 +1202,7 @@ impl Cli {
                 };
                 fixes.push(format!("build{only} -o {}", out.display()));
             }
-            if matches!(report.site, SiteDrift::Stale { .. })
-                && !fixes.iter().any(|f| f.starts_with("publish"))
-            {
+            if report.site.needs_render() && !fixes.iter().any(|f| f.starts_with("publish")) {
                 fixes.push(format!("publish --target html -o {}", site_dir.display()));
             }
         }
@@ -1250,6 +1252,9 @@ impl Cli {
         let Some((book, site_assets)) = Self::site_inputs(book_root) else {
             return ExitCode::FAILURE;
         };
+        let Some(seal) = Self::site_seal() else {
+            return ExitCode::FAILURE;
+        };
         let fingerprint =
             bower::publish::Publish::site_fingerprint(&book, &resolved.lock_text(), &site_assets);
 
@@ -1278,6 +1283,7 @@ impl Cli {
                 repo,
                 &dir,
                 site_dir,
+                &seal,
                 book_root,
             ) {
                 Ok(p) => p,
@@ -1384,27 +1390,28 @@ impl Cli {
         let Ok(template) = Self::typst_template(book_root) else {
             return ExitCode::FAILURE;
         };
+        let Ok(seal) = Self::render_seal(cfg, target) else {
+            return ExitCode::FAILURE;
+        };
         let renderer: Box<dyn Renderer> = match target {
             Target::Epub => Box::new(PandocRenderer),
             Target::Html => Box::new(MdBookRenderer {
                 book_root: book_root.to_path_buf(),
                 extra: repl_modules,
                 // Only a book that ships a site needs the marker beside its HTML.
-                site_marker: cfg
-                    .repos
-                    .values()
-                    .any(|r| r.site_branch.is_some())
-                    .then(|| {
-                        let name = Replayer::book_name(book_root, "book");
-                        // The fingerprint, not the lock: prose changes the render
-                        // without changing the plan.
-                        let fp = bower::publish::Publish::site_fingerprint(
-                            &book,
-                            &resolved.lock_text(),
-                            &site_assets,
-                        );
-                        bower::publish::Publish::site_marker(&name, &fp)
-                    }),
+                // Marked exactly when sealed: when the book ships a site.
+                site_marker: seal.is_some().then(|| {
+                    let name = Replayer::book_name(book_root, "book");
+                    // The fingerprint, not the lock: prose changes the render
+                    // without changing the plan.
+                    let fp = bower::publish::Publish::site_fingerprint(
+                        &book,
+                        &resolved.lock_text(),
+                        &site_assets,
+                    );
+                    bower::publish::Publish::site_marker(&name, &fp)
+                }),
+                seal,
                 // Where the site is served decides `404.html`'s `<base href>`.
                 site_path: cfg.site.as_deref().map(MdBookRenderer::site_path),
             }),
@@ -1448,7 +1455,7 @@ impl Cli {
     /// takes enough lines to push `report_push` over the length limit — which is
     /// the second time that limit has noticed this exact seam.
     fn publish_site(forge: &dyn Forge, remote: &str, s: &SitePush) -> bool {
-        match forge.push_tree(&s.dir, remote, &s.branch) {
+        match forge.push_tree(&s.dir, remote, &s.branch, &s.digest) {
             Ok(o) => println!("  site      pushed {} files to {}", o.tags, s.branch),
             Err(e) => {
                 eprintln!("bower: {e}");
@@ -1654,6 +1661,29 @@ impl Cli {
             Err(e) => {
                 eprintln!("bower: {e}");
                 false
+            }
+        }
+    }
+
+    /// Where a render records its site's seal: this user's seals when the
+    /// HTML is for a book that ships a site, so `bower push` can tell the site
+    /// was not changed since (EPIC-29 Phase 6), and nowhere for any other
+    /// render. `Err` after saying why the seals cannot be opened.
+    fn render_seal(cfg: &BookConfig, target: Target) -> Result<Option<bower::seal::SiteSeal>, ()> {
+        if !matches!(target, Target::Html) || !cfg.repos.values().any(|r| r.site_branch.is_some()) {
+            return Ok(None);
+        }
+        Self::site_seal().map(Some).ok_or(())
+    }
+
+    /// This user's site seals (EPIC-29 Phase 6) — or `None` after saying why
+    /// not.
+    fn site_seal() -> Option<bower::seal::SiteSeal> {
+        match bower::seal::SiteSeal::user() {
+            Ok(seal) => Some(seal),
+            Err(e) => {
+                eprintln!("bower: cannot open the site seals in the user cache: {e}");
+                None
             }
         }
     }

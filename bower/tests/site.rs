@@ -26,7 +26,17 @@ fn a_configured_book_plans_a_site_push() {
     let site = Fx::rendered("configured-site", &fp);
 
     let forge = FakeForge::new(RemoteState::Absent, None);
-    let got = PushPlan::plan_push(&forge, &cfg, &fp, &repo, &dir, &site, &Fx::book_root()).unwrap();
+    let got = PushPlan::plan_push(
+        &forge,
+        &cfg,
+        &fp,
+        &repo,
+        &dir,
+        &site,
+        &Fx::seal_of(&site),
+        &Fx::book_root(),
+    )
+    .unwrap();
 
     let PushPlan::Ready { site: Some(s), .. } = got else {
         panic!("expected a site push, got {got:?}");
@@ -51,6 +61,7 @@ fn a_book_with_no_site_branch_plans_none() {
         &repo,
         &dir,
         Path::new("/no-site"),
+        &Fx::seal_of(Path::new("/no-site")),
         &Fx::book_root(),
     )
     .unwrap();
@@ -73,7 +84,17 @@ fn a_hand_built_site_is_refused_and_nothing_is_sent() {
     let site = Fx::rendered("handbuilt-site", &fp);
 
     let forge = FakeForge::new(RemoteState::Absent, None).with_site(RemoteState::HasContent, None);
-    let got = PushPlan::plan_push(&forge, &cfg, &fp, &repo, &dir, &site, &Fx::book_root()).unwrap();
+    let got = PushPlan::plan_push(
+        &forge,
+        &cfg,
+        &fp,
+        &repo,
+        &dir,
+        &site,
+        &Fx::seal_of(&site),
+        &Fx::book_root(),
+    )
+    .unwrap();
 
     let PushPlan::Blocked { reason, .. } = got else {
         panic!("expected Blocked, got {got:?}");
@@ -98,7 +119,17 @@ fn our_own_site_is_recognised_and_updated_in_place() {
 
     let forge =
         FakeForge::new(RemoteState::Absent, None).with_site(RemoteState::HasContent, Some(marker));
-    let got = PushPlan::plan_push(&forge, &cfg, &fp, &repo, &dir, &site, &Fx::book_root()).unwrap();
+    let got = PushPlan::plan_push(
+        &forge,
+        &cfg,
+        &fp,
+        &repo,
+        &dir,
+        &site,
+        &Fx::seal_of(&site),
+        &Fx::book_root(),
+    )
+    .unwrap();
 
     assert!(
         matches!(got, PushPlan::Ready { site: Some(ref s), .. } if !s.create),
@@ -127,7 +158,7 @@ fn a_prose_edit_alone_makes_the_site_stale() {
 
     let site = Fx::rendered("prose", &before);
     assert!(matches!(
-        StatusReport::site_drift(&site, "hello-playbook", &after, true),
+        StatusReport::site_drift(&site, "hello-playbook", &after, true, &Fx::seal_of(&site)),
         SiteDrift::Stale { .. }
     ));
 }
@@ -218,8 +249,18 @@ impl Fx {
         let dir = Self::scratch(case).join("site");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("index.html"), "<html/>").unwrap();
-        Publish::write_site_files(&dir, &Publish::site_marker("hello-playbook", fingerprint))
-            .unwrap();
+        Publish::write_and_seal_site(
+            &dir,
+            &Publish::site_marker("hello-playbook", fingerprint),
+            &Self::seal_of(&dir),
+        )
+        .unwrap();
         dir
+    }
+
+    /// The seal store a site rendered by `rendered` was sealed in: beside
+    /// it, never the user's own cache.
+    fn seal_of(site: &Path) -> bower::seal::SiteSeal {
+        bower::seal::SiteSeal::at(site.parent().unwrap_or(site).join("records"))
     }
 }

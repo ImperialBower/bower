@@ -15,7 +15,8 @@
 - **Status:** In progress. Phase 1 merged as PR #31 (`bd286e0`), Phase 2
   as PR #32 (`5f81e92`), Phase 3 as PR #34 (`2ad2694`). Phase 4 went
   straight onto `main` as `4c88d7b` (6 December 2026, no PR). Phase 5
-  (5a–5d) was built 18 December 2026 and is not yet committed. Three findings were fixed ahead of it at
+  merged as PR #38 (`1ffcd2b`, 18 December 2026). Phase 6's 6b is built,
+  19 December 2026, and not yet committed. Three findings were fixed ahead of it at
   `630d24e`. Every finding's state is in
   [`SECURITY_Aikido_Findings.md`](SECURITY_Aikido_Findings.md).
 
@@ -23,25 +24,28 @@
 
 ## Actions
 
-*Checked 6 December 2026 at `4c88d7b`.*
+*Checked 19 December 2026 at `d9a582c`.*
 
-Phases 1–4 are on `main`. How each
+Phases 1–5 are on `main`. How each
 differs from the design is under
 [§ Phase 1 as built](#phase-1-as-built),
 [§ Phase 2 as built](#phase-2-as-built),
-[§ Phase 3 as built](#phase-3-as-built) and
-[§ Phase 4 as built](#phase-4-as-built).
+[§ Phase 3 as built](#phase-3-as-built),
+[§ Phase 4 as built](#phase-4-as-built) and
+[§ Phase 5 as built](#phase-5-as-built).
 
 1. ~~**Commit Phase 2.**~~ Merged as PR #32 (`5f81e92`).
 2. ~~**Commit Phase 3.**~~ Merged as PR #34 (`2ad2694`). Item 3e done in
    Aikido on 6 December 2026.
 3. ~~**Commit Phase 4.**~~ On `main` as `4c88d7b`, committed directly
    with no PR.
-4. **Commit Phase 5.** 5a–5d are built and uncommitted
-   ([§ Phase 5 as built](#phase-5-as-built)). 5e, snoozing 1156678557 and
-   1156678505 in Aikido, waits until they are on `main`. The sandbox itself
-   is [EPIC-30](EPIC-30_Sandbox_Runner.md), which this unblocks.
-5. **Aikido:** pentest findings do not close on a rescan. Once a phase is
+4. ~~**Commit Phase 5.**~~ Merged as PR #38 (`1ffcd2b`). 5e done on
+   19 December 2026: 1156678557 and 1156678505 are snoozed in Aikido until
+   19 March 2027, citing PR #38. EPIC-30 is unblocked.
+5. **Commit 6b**, the site seal: built and uncommitted
+   ([§ Phase 6 as built](#phase-6-as-built)). Then resolve 1156678481 in
+   Aikido, citing the commit. 6a and 6c remain.
+6. **Aikido:** pentest findings do not close on a rescan. Once a phase is
    on `main`, resolve its findings by hand in Aikido, citing the commit. As
    of 6 December 2026 the findings fixed at `630d24e` and in Phases 1–2 are
    resolved. Nine fixed findings are not yet, and Aikido still lists them
@@ -134,8 +138,8 @@ applies the same move to every other boundary.
 | Phase 2: `Scratch`, private per-run directories | **Complete** (`5f81e92`, PR #32) |
 | Phase 3: `ChildEnv` and push isolation | **Complete** (`2ad2694`, PR #34) |
 | Phase 4: `Shown`, terminal-safe display | **Complete** (`4c88d7b`, no PR) |
-| Phase 5: `Runner` seam; remote-ref execution is opt-in | **Built** (5a–5d, 18 December 2026, uncommitted); 5e open |
-| Phase 6: hostile-book fixture, publication digest | Planned |
+| Phase 5: `Runner` seam; remote-ref execution is opt-in | **Complete** (`1ffcd2b`, PR #38; 5e 19 December 2026) |
+| Phase 6: hostile-book fixture, publication digest | In progress: 6b built 19 December 2026, uncommitted; 6a, 6c planned |
 
 ---
 
@@ -674,13 +678,13 @@ holding and no drift, so honest output is unchanged.
   `CHECK_BRANCHES_RUN=1` (1156678505).
 - [x] **5d.** `make branch-report-*` targets pass the flag, because their
   remotes are the operator's own.
-- [ ] **5e.** Ignore nothing in Aikido for 1156678557 and 1156678505 until
+- [x] **5e.** Ignore nothing in Aikido for 1156678557 and 1156678505 until
   EPIC-30 ships. Snooze them with the reason "stopgap in EPIC-29 Phase 5;
   sandbox in EPIC-30".
 
 ### Phase 5 as built
 
-Built 18 December 2026, not yet committed. `cargo test --workspace` passes
+Built 18 December 2026, merged as PR #38 (`1ffcd2b`). `cargo test --workspace` passes
 1168 tests. `make fmt-check lint docs` is green.
 
 - **The seam is `bower/src/runner.rs`.** `HostRunner` is `verify.rs`'s
@@ -730,11 +734,55 @@ Built 18 December 2026, not yet committed. `cargo test --workspace` passes
   `SUMMARY` title, a repo named `..`). `bower build`, `verify`, `status`
   and `publish` each refuse or escape, and nothing outside the scratch
   changes.
-- [ ] **6b.** The site freshness check compares a digest of the rendered
+- [x] **6b.** The site freshness check compares a digest of the rendered
   tree, recorded at render, not just the marker and file count (1156678481).
 - [ ] **6c.** `docs/DEFECT_Path_Traversal.md` § Threat model moves to a
   top-level `SECURITY.md`, which names `BookPath`, `BookTree`, `Scratch`,
   `ChildEnv` and `Shown` as the boundaries.
+
+### Phase 6 as built
+
+6b built 19 December 2026, not yet committed. `cargo test --workspace`
+passes 1192 tests, and `make fmt-check lint docs`, `cargo deny` and
+`make ship-hello` are green. `ship-hello` renders, seals, and plans the
+site push as before.
+
+- **The digest is not kept in `.bower-site`.** Anyone who can write the
+  site directory can rewrite the marker too, so a digest there would not
+  stop the attacker the finding describes. Aikido asked for "protected
+  metadata". The seal is recorded in the per-user cache, `<cache>/bower/sites/<SHA-256
+  of the site directory's canonical path>`, written `0600`, under
+  `UserCache`'s ownership checks (`bower/src/seal.rs`). Decided with the
+  maintainer on 19 December 2026.
+- **The cost:** a site must be rendered and pushed by the same user on the
+  same machine. A site rendered elsewhere, or before seals existed, is
+  `SiteDrift::Unsealed` and is refused until it is rendered again. Every
+  existing render reports this once.
+- **SHA-256, from `sha2` 0.10.** `Publish::digest` is FNV-1a, which can be
+  forged. `sha2` shares `digest`, `cfg-if` and `cpufeatures` with the `sha1`
+  gix already brings, so it adds one crate. The digest covers each file's
+  `/`-separated path, length and bytes, in path order, dot files included.
+  `.git` is left out, as `ForgeCli::copy_tree` leaves it out. A symlink
+  anywhere is an error.
+- **Checked three times.** At render, `Publish::write_and_seal_site`
+  seals the directory after the marker files are written. `bower status`
+  and `plan_push` compare the directory with its seal (`SiteDrift::Altered`,
+  `SiteDrift::Unsealed`); both count as drift and block the push. Last,
+  `ForgeCli::stage_site` hashes the staged copy, which is what is pushed
+  and which nobody else can write, and refuses unless it matches the digest
+  the plan checked (`SitePush::digest`, passed to `Forge::push_tree`). The
+  last check closes the window between the plan and the push.
+- **`SiteDrift::needs_render`** names the states whose fix is a new
+  render. `has_drift` and `bower status`'s fix hint both use it. The hint
+  used to fire for `Stale` alone, so an altered site printed "to fix it,
+  run:" followed by nothing; `make ship-hello` with a planted file showed
+  it.
+- **Tests, each seen failing first:** 15 in `seal.rs`; `status.rs`
+  (altered, unsealed, `needs_render`); `push.rs` (an altered site blocked,
+  an unsealed one blocked, the digest carried); `forge.rs` (a tree changed
+  after the check is not staged); `publish.rs` (the seal covers the marker
+  files). Two mutations were run: dropping the staging check, and treating
+  `Altered` as in sync. The tests caught both.
 
 ---
 

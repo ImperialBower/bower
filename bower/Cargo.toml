@@ -47,6 +47,9 @@ gix = { workspace = true }
 pkcore = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true, optional = true }
+# The rendered site's seal: a SHA-256 of every file, recorded at render and
+# checked before a push (EPIC-29 Phase 6, Aikido 1156678481).
+sha2 = { workspace = true }
 # The site staging directory: a random name, created `0700` in one step, and
 # removed on every exit. Already in the build through `gix`.
 tempfile = { workspace = true }

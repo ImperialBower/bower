@@ -484,6 +484,10 @@ pub struct MdBookRenderer {
     /// The `.bower-site` contents, when this render is destined for a site
     /// branch. `None` renders HTML for local reading only.
     pub site_marker: Option<String>,
+    /// Where the site's seal is recorded once it is rendered (EPIC-29
+    /// Phase 6). Only read with a `site_marker`. `None` writes the marker
+    /// unsealed, and `bower push` refuses such a site.
+    pub seal: Option<crate::seal::SiteSeal>,
     /// The path the site is served under (`/hello-playbook/`), passed to
     /// mdBook as `output.html.site-url`. mdBook uses it only for
     /// `404.html`'s `<base href>`: that page is served at any depth, so it
@@ -553,7 +557,11 @@ impl Renderer for MdBookRenderer {
         // the bug that `-d` relativity caused.
         Publish::copy_assets(&dest, &self.extra)?;
         if let Some(marker) = &self.site_marker {
-            Publish::write_site_files(&dest, marker).map_err(|source| PublishError::Read {
+            match &self.seal {
+                Some(seal) => Publish::write_and_seal_site(&dest, marker, seal),
+                None => Publish::write_site_files(&dest, marker),
+            }
+            .map_err(|source| PublishError::Read {
                 path: dest.clone(),
                 source,
             })?;
@@ -1555,6 +1563,23 @@ impl Publish {
         std::fs::write(dir.join(".bower-site"), marker)
     }
 
+    /// [`Publish::write_site_files`], then seal the finished directory
+    /// (EPIC-29 Phase 6): its [`crate::seal::SiteSeal::digest`] is recorded in
+    /// `seal`, where `bower status` and `bower push` compare against it. Last,
+    /// so the seal covers every file the push will send, the marker included.
+    ///
+    /// # Errors
+    ///
+    /// Any filesystem failure while writing, hashing or recording.
+    pub fn write_and_seal_site(
+        dir: &Path,
+        marker: &str,
+        seal: &crate::seal::SiteSeal,
+    ) -> std::io::Result<()> {
+        Self::write_site_files(dir, marker)?;
+        seal.record(dir, &crate::seal::SiteSeal::digest(dir)?)
+    }
+
     /// Refuse a template naming a font Typst cannot see.
     ///
     /// Typst substitutes silently for a missing font, which is precisely how the
@@ -2238,6 +2263,7 @@ mod publish_tests {
         let r = MdBookRenderer {
             book_root: Fx::sample_root(),
             site_marker: None,
+            seal: None,
             site_path: None,
             extra: Vec::new(),
         };
@@ -2876,5 +2902,28 @@ mod publish_tests {
             std::fs::read_to_string(dir.join(".bower-site")).unwrap(),
             marker
         );
+    }
+
+    #[test]
+    fn write_and_seal_site__seals_every_file_the_push_will_send() {
+        // EPIC-29 Phase 6: the seal covers the marker files too, so it is
+        // taken after they are written.
+        let root = std::env::temp_dir().join("bower-site-sealed");
+        let _ = std::fs::remove_dir_all(&root);
+        let dir = root.join("site");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("index.html"), "<p>hi</p>").unwrap();
+        let seal = crate::seal::SiteSeal::at(root.join("records"));
+
+        let marker = Publish::site_marker("hello-playbook", "0123456789abcdef");
+        Publish::write_and_seal_site(&dir, &marker, &seal).unwrap();
+
+        assert!(
+            matches!(seal.check(&dir), crate::seal::Sealed::Matches(_)),
+            "{:?}",
+            seal.check(&dir)
+        );
+        std::fs::write(dir.join(".nojekyll"), "x").unwrap();
+        assert_eq!(seal.check(&dir), crate::seal::Sealed::Altered);
     }
 }

@@ -499,6 +499,7 @@ fn a_site_render_serves_its_404_page_from_the_site_path() {
     let renderer = MdBookRenderer {
         book_root: Fx::book_root(),
         site_marker: None,
+        seal: None,
         site_path: Some("/hello-playbook/".to_string()),
         extra: Vec::new(),
     };

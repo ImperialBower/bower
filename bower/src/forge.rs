@@ -153,10 +153,22 @@ pub trait Forge {
     /// so the site branch never accumulates a thousand commits of regenerated
     /// HTML that cost clone time and tell nobody anything.
     ///
+    /// What is pushed is a staged copy of `dir`, and only if that copy's
+    /// [`crate::seal::SiteSeal::digest`] is `sealed`, the digest the plan
+    /// checked (EPIC-29 Phase 6): a file changed between the plan and the
+    /// push is never published.
+    ///
     /// # Errors
     ///
-    /// If the directory cannot be staged or the push is rejected.
-    fn push_tree(&self, dir: &Path, repo: &str, branch: &str) -> Result<PushOutcome, ForgeError>;
+    /// If the directory cannot be staged, no longer matches `sealed`, or the
+    /// push is rejected.
+    fn push_tree(
+        &self,
+        dir: &Path,
+        repo: &str,
+        branch: &str,
+        sealed: &str,
+    ) -> Result<PushOutcome, ForgeError>;
 
     /// Every branch head on `owner/name`, as full ref → SHA. Empty for an
     /// empty repository. Read-only; `plan_push` calls it after the gate.
@@ -477,6 +489,7 @@ impl Forge for FakeForge {
         _dir: &Path,
         _repo: &str,
         _branch: &str,
+        _sealed: &str,
     ) -> Result<PushOutcome, ForgeError> {
         self.record("push_tree");
         Ok(PushOutcome {
@@ -805,7 +818,13 @@ impl Forge for GitHubForge {
         }
     }
 
-    fn push_tree(&self, dir: &Path, repo: &str, branch: &str) -> Result<PushOutcome, ForgeError> {
+    fn push_tree(
+        &self,
+        dir: &Path,
+        repo: &str,
+        branch: &str,
+        sealed: &str,
+    ) -> Result<PushOutcome, ForgeError> {
         let fail = |what: &str, stderr: String| ForgeError::Failed {
             what: what.to_string(),
             stderr,
@@ -813,7 +832,7 @@ impl Forge for GitHubForge {
 
         // Staged in a scratch copy so no `.git` is ever left inside the book's
         // own rendered output.
-        let staged = ForgeCli::stage_site(dir, &std::env::temp_dir())
+        let staged = ForgeCli::stage_site(dir, &std::env::temp_dir(), sealed)
             .map_err(|e| fail("staging the site", e.to_string()))?;
         let staging = staged.path().to_path_buf();
 
@@ -1239,9 +1258,26 @@ impl ForgeCli {
     /// `/tmp` let another local user create it first, then read or add to what
     /// is force-pushed to a public Pages branch. Dropping the returned
     /// `Scratch` removes it, so an error on any path cleans up too.
-    fn stage_site(from: &Path, under: &Path) -> std::io::Result<crate::scratch::Scratch> {
+    ///
+    /// The copy is refused unless its digest is `sealed` (EPIC-29 Phase 6,
+    /// Aikido 1156678481). The copy is what is pushed, and nobody else can
+    /// write to it, so this is the last point at which a change is caught.
+    fn stage_site(
+        from: &Path,
+        under: &Path,
+        sealed: &str,
+    ) -> std::io::Result<crate::scratch::Scratch> {
         let staged = crate::scratch::Scratch::new_in("bower-site-", under)?;
         Self::copy_tree(from, staged.path())?;
+        if crate::seal::SiteSeal::digest(staged.path())? != sealed {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!(
+                    "{} changed after it was checked; nothing was pushed",
+                    from.display()
+                ),
+            ));
+        }
         Ok(staged)
     }
 
@@ -1901,7 +1937,8 @@ mod forge_tests {
         std::fs::create_dir_all(&planted).unwrap();
         std::fs::write(planted.join("extra.html"), "theirs").unwrap();
 
-        let staged = ForgeCli::stage_site(&src, &under).unwrap();
+        let sealed = crate::seal::SiteSeal::digest(&src).unwrap();
+        let staged = ForgeCli::stage_site(&src, &under, &sealed).unwrap();
 
         assert_ne!(staged.path(), planted);
         assert!(staged.path().join("index.html").is_file());
@@ -1919,7 +1956,8 @@ mod forge_tests {
         std::fs::create_dir_all(&src).unwrap();
         std::fs::create_dir_all(&under).unwrap();
 
-        let staged = ForgeCli::stage_site(&src, &under).unwrap();
+        let sealed = crate::seal::SiteSeal::digest(&src).unwrap();
+        let staged = ForgeCli::stage_site(&src, &under, &sealed).unwrap();
 
         let mode = std::fs::metadata(staged.path())
             .unwrap()
@@ -1938,7 +1976,8 @@ mod forge_tests {
         std::fs::write(src.join("index.html"), "hi").unwrap();
         std::fs::create_dir_all(&under).unwrap();
 
-        let staged = ForgeCli::stage_site(&src, &under).unwrap();
+        let sealed = crate::seal::SiteSeal::digest(&src).unwrap();
+        let staged = ForgeCli::stage_site(&src, &under, &sealed).unwrap();
         let path = staged.path().to_path_buf();
         assert!(path.is_dir());
         drop(staged);
@@ -1957,8 +1996,27 @@ mod forge_tests {
         std::os::unix::fs::symlink(root.join("secret"), src.join("leak.txt")).unwrap();
         std::fs::create_dir_all(&under).unwrap();
 
-        assert!(ForgeCli::stage_site(&src, &under).is_err());
+        assert!(ForgeCli::stage_site(&src, &under, "any").is_err());
 
+        assert_eq!(std::fs::read_dir(&under).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn stage_site__refuses_a_tree_that_changed_after_it_was_checked() {
+        // Aikido 1156678481: the push sends the staged copy, so the staged
+        // copy is what must match the digest the plan checked.
+        let root = scratch("sealed");
+        let (src, under) = (root.join("src"), root.join("tmp"));
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("index.html"), "hi").unwrap();
+        std::fs::create_dir_all(&under).unwrap();
+        let checked = crate::seal::SiteSeal::digest(&src).unwrap();
+        std::fs::write(src.join("index.html"), "<script>evil()</script>").unwrap();
+
+        let err = ForgeCli::stage_site(&src, &under, &checked).unwrap_err();
+
+        assert!(err.to_string().contains("changed"), "{err}");
         assert_eq!(std::fs::read_dir(&under).unwrap().count(), 0);
         let _ = std::fs::remove_dir_all(&root);
     }
