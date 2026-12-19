@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::Path;
 
+use crate::display::Shown;
 use crate::schedule::{ForgePr, ForgePrState, MAIN};
 
 /// What is at a remote before we touch it.
@@ -63,6 +64,13 @@ pub enum ForgeError {
     Unreachable { repo: String, reason: String },
     /// The command ran and failed.
     Failed { what: String, stderr: String },
+    /// A repository's `.git/config` holds keys bower did not write, so git
+    /// run there could start a program or reach another remote
+    /// ([`ForgeCli::foreign_config`]).
+    ForeignConfig {
+        dir: std::path::PathBuf,
+        keys: Vec<String>,
+    },
 }
 
 impl fmt::Display for ForgeError {
@@ -75,6 +83,17 @@ impl fmt::Display for ForgeError {
                 write!(f, "cannot reach {repo}: {reason}")
             }
             Self::Failed { what, stderr } => write!(f, "{what} failed: {stderr}"),
+            Self::ForeignConfig { dir, keys } => {
+                let keys: Vec<String> = keys.iter().map(|k| format!("`{}`", Shown(k))).collect();
+                write!(
+                    f,
+                    "{}'s git config sets {}, which bower never writes; refusing to \
+                     run git there, since it could start a program or push somewhere \
+                     else. Rebuild the repository with `bower build`.",
+                    Shown(&dir.display().to_string()),
+                    keys.join(", ")
+                )
+            }
         }
     }
 }
@@ -1542,9 +1561,76 @@ impl ForgeCli {
         }
     }
 
-    /// Run `git -C dir args…`, [isolated](Self::isolated): success, stdout,
-    /// stderr.
+    /// The keys `git init` and `gix::init` write into a new repository's
+    /// `.git/config`, lowercased as `git config --list` prints them. The two
+    /// `extensions` follow the operator's own `init.default*` settings.
+    pub const INIT_KEYS: &[&str] = &[
+        "core.repositoryformatversion",
+        "core.filemode",
+        "core.bare",
+        "core.logallrefupdates",
+        "core.ignorecase",
+        "core.precomposeunicode",
+        "core.symlinks",
+        "extensions.objectformat",
+        "extensions.refstorage",
+    ];
+
+    /// The keys in `listing`, the output of `git config --local --no-includes
+    /// --list -z`, that are not on [`Self::INIT_KEYS`], as git printed them
+    /// (EPIC-29, Aikido 1156678535).
+    ///
+    /// Turning hooks off was not enough: a repository's own config can name a
+    /// program git runs (`core.sshCommand`, `credential.helper`,
+    /// `core.fsmonitor`), send a push elsewhere (`url.*.insteadOf`), or pull
+    /// in another file (`include.path`). There is no switch for the
+    /// repository's config the way there is for global and system config, so
+    /// a repository bower did not leave as `init` made it is refused. The
+    /// operator's own global and system config still apply.
+    #[must_use]
+    pub fn foreign_config(listing: &str) -> Vec<String> {
+        listing
+            .split('\0')
+            .filter_map(|entry| entry.split('\n').next())
+            .filter(|key| !key.is_empty())
+            .filter(|key| !Self::INIT_KEYS.contains(&key.to_ascii_lowercase().as_str()))
+            .map(String::from)
+            .collect()
+    }
+
+    /// Refuse `dir` if its `.git/config` holds a key [`Self::foreign_config`]
+    /// names. Reading the config runs nothing it names.
+    fn check_config(dir: &Path) -> Result<(), ForgeError> {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(["config", "--local", "--no-includes", "--list", "-z"])
+            .output()
+            .map_err(|e| ForgeError::Failed {
+                what: "git config --list".to_string(),
+                stderr: e.to_string(),
+            })?;
+        if !out.status.success() {
+            return Err(ForgeError::Failed {
+                what: "git config --list".to_string(),
+                stderr: String::from_utf8_lossy(&out.stderr).trim().to_string(),
+            });
+        }
+        let keys = Self::foreign_config(&String::from_utf8_lossy(&out.stdout));
+        if keys.is_empty() {
+            Ok(())
+        } else {
+            Err(ForgeError::ForeignConfig {
+                dir: dir.to_path_buf(),
+                keys,
+            })
+        }
+    }
+
+    /// Run `git -C dir args…`, [isolated](Self::isolated), in a repository
+    /// whose config [passes](Self::check_config): success, stdout, stderr.
     fn git_in(dir: &Path, args: &[String]) -> Result<(bool, String, String), ForgeError> {
+        Self::check_config(dir)?;
         let out = std::process::Command::new("git")
             .arg("-C")
             .arg(dir)
@@ -1668,7 +1754,7 @@ mod forge_tests {
     }
 
     #[test]
-    fn push__a_hooks_path_in_the_repos_config_is_ignored_too() {
+    fn push__a_hooks_path_in_the_repos_config_is_refused() {
         let (repo, bare, sentinel) = Fx::hooked_repo("hooks-path");
         let hooks = repo.join("planted");
         std::fs::create_dir_all(&hooks).unwrap();
@@ -1676,12 +1762,78 @@ mod forge_tests {
         Fx::git(&repo, &["config", "core.hooksPath", "planted"]);
         let url = bare.display().to_string();
         let args = ForgeCli::push_ref_args(&url, "HEAD", "refs/heads/main", None);
-        let (ok, _, stderr) = ForgeCli::git_in(&repo, &args).unwrap();
-        assert!(ok, "{stderr}");
+        let err = ForgeCli::git_in(&repo, &args).unwrap_err();
+        assert!(
+            matches!(&err, ForgeError::ForeignConfig { keys, .. } if keys == &["core.hookspath"]),
+            "{err}"
+        );
         assert!(
             !sentinel.exists(),
             "the configured hooks path's pre-push hook ran"
         );
+    }
+
+    #[test]
+    fn push__an_ssh_command_in_the_repos_config_does_not_run() {
+        // Aikido 1156678535: hooks off was not enough. The output repo's own
+        // `.git/config` can name a program git runs to reach the remote.
+        let (repo, _, sentinel) = Fx::hooked_repo("ssh-command");
+        std::fs::remove_file(repo.join(".git/hooks/pre-push")).unwrap();
+        let planted = format!("touch '{}'; false", sentinel.display());
+        Fx::git(&repo, &["config", "core.sshCommand", &planted]);
+        let args =
+            ForgeCli::push_ref_args("ssh://example.invalid/x", "HEAD", "refs/heads/main", None);
+        let err = ForgeCli::git_in(&repo, &args).unwrap_err();
+        assert!(matches!(&err, ForgeError::ForeignConfig { .. }), "{err}");
+        assert!(!sentinel.exists(), "the output repo's core.sshCommand ran");
+    }
+
+    #[test]
+    fn push__an_insteadof_in_the_repos_config_cannot_redirect_it() {
+        let (repo, bare, _) = Fx::hooked_repo("insteadof");
+        let evil = bare.with_file_name("evil.git");
+        Fx::git(
+            bare.parent().unwrap(),
+            &["init", "-q", "--bare", "evil.git"],
+        );
+        let url = bare.display().to_string();
+        Fx::git(
+            &repo,
+            &["config", &format!("url.{}.insteadOf", evil.display()), &url],
+        );
+        let args = ForgeCli::push_ref_args(&url, "HEAD", "refs/heads/main", None);
+        assert!(ForgeCli::git_in(&repo, &args).is_err());
+        let refs = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&evil)
+            .args(["for-each-ref"])
+            .output()
+            .unwrap();
+        assert!(refs.stdout.is_empty(), "the push was redirected");
+    }
+
+    #[test]
+    fn foreign_config__only_keys_git_init_writes_pass() {
+        let listing = "core.repositoryformatversion\n0\0core.filemode\ntrue\0\
+                       core.bare\nfalse\0core.logallrefupdates\ntrue\0\
+                       core.ignorecase\ntrue\0core.precomposeunicode\ntrue\0\
+                       extensions.objectformat\nsha1\0";
+        assert_eq!(ForgeCli::foreign_config(listing), Vec::<String>::new());
+        let planted = "core.bare\nfalse\0credential.helper\n!evil\0\
+                       include.path\n/tmp/x\0URL.a.insteadof\nb\0";
+        assert_eq!(
+            ForgeCli::foreign_config(planted),
+            ["credential.helper", "include.path", "URL.a.insteadof"]
+        );
+    }
+
+    #[test]
+    fn foreign_config__the_error_shows_planted_keys_escaped() {
+        let err = ForgeError::ForeignConfig {
+            dir: "out".into(),
+            keys: vec!["url.\x1b[2J.insteadof".into()],
+        };
+        assert!(err.to_string().contains("url.\\x1b[2J.insteadof"), "{err}");
     }
 
     // The two responses `folkengine/rust4failures` actually returned on
