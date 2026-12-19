@@ -202,7 +202,10 @@ impl Repl {
         std::fs::create_dir_all(&built)
             .map_err(|e| format!("cannot create {}: {e}", built.display()))?;
         let cmd = command.replace("{out}", &built.display().to_string());
+        // The book's own command: it goes through the runner seam (EPIC-29
+        // Phase 5), on this machine until EPIC-30.
         let ran = Verifier::run_tree(
+            &crate::runner::HostRunner,
             &tree,
             &work.join("target"),
             blobs,

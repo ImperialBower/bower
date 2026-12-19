@@ -575,6 +575,14 @@ These are choices, not oversights. The open Aikido findings are in
 - [ ] **`branch-report`'s limits are constants with no flag.**
   `Limits::DEFAULT`: 200 refs per remote, 50,000 files and 512 MiB per
   tree, 4 hours per run. A larger book cannot raise them.
+- [ ] **`bin/check-branches` guards `--remote`, not remote refs**
+  (Phase 5 as built). `bin/check-branches origin/x` names a remote branch
+  explicitly and still builds it without `CHECK_BRANCHES_RUN=1`. Suggested:
+  refuse any argument that resolves under `refs/remotes/` unless the
+  variable is set.
+- [ ] **`repl_build` always runs on `HostRunner`** (Phase 5 as built). It
+  goes through the `Runner` seam but has no way to choose a runner, so
+  EPIC-30's sandbox will need a setting there too.
 
 ## 🤖 Automated review findings
 

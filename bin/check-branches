@@ -2,7 +2,8 @@
 # Does every branch still compile, and do its tests pass?
 #
 #   bin/check-branches                 every local branch
-#   bin/check-branches --remote        every branch on origin
+#   CHECK_BRANCHES_RUN=1 bin/check-branches --remote
+#                                      every branch on origin
 #   bin/check-branches main feat/x     just these
 #
 # Each branch's committed tree is exported with `git archive` into one scratch
@@ -21,13 +22,20 @@
 # first. It is removed when every branch passes and kept, with its logs, when
 # one fails. CHECK_BRANCHES_DIR names your own directory instead, reused and
 # kept; it is yours to secure.
+#
+# A branch on origin is code anyone with push access chose, and `cargo build`
+# runs its build scripts and proc macros as you. `--remote` refuses to run
+# unless CHECK_BRANCHES_RUN=1 says every writer to origin is trusted
+# (EPIC-29 Phase 5). Local branches are your own and need no flag.
 set -uo pipefail
 
 usage() {
-	sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'
 	echo
 	echo "  CHECK_BRANCHES_DIR  scratch directory, reused and kept (default: a fresh"
 	echo "                      private mktemp -d directory, removed if all pass)"
+	echo "  CHECK_BRANCHES_RUN  must be 1 for --remote: origin's branches are code"
+	echo "                      anyone with push access chose, and building runs it"
 }
 
 remote=0
@@ -41,6 +49,12 @@ while [ $# -gt 0 ]; do
 	esac
 	shift
 done
+
+if [ $remote -eq 1 ] && [ "${CHECK_BRANCHES_RUN:-}" != 1 ]; then
+	echo "refusing --remote: building origin's branches runs code anyone with push" >&2
+	echo "access chose. Set CHECK_BRANCHES_RUN=1 if you trust every writer to origin." >&2
+	exit 2
+fi
 
 repo=$(git rev-parse --show-toplevel) || exit 2
 cd "$repo" || exit 2

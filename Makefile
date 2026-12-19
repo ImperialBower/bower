@@ -156,8 +156,10 @@ ship-hello-execute: ship-hello ## the same, then push the repo, its site, and a 
 	@echo
 	@echo "repo: $(call repo_url,$(HELLO))"
 
+# The branch-report targets pass --run-fetched-code: these remotes are the
+# operator's own (EPIC-29 Phase 5).
 branch-report-hello: ## report every branch and tag on hello-playbook's remote
-	cargo run -q -p bower -- --book $(HELLO) branch-report --out $(HELLO)/BRANCH_REPORT.md
+	cargo run -q -p bower -- --book $(HELLO) branch-report --run-fetched-code --out $(HELLO)/BRANCH_REPORT.md
 
 # ---------------------------------------------------------------------------
 # Rust for Failures — the real book (spec § 11 Phase 5).
@@ -246,7 +248,7 @@ ship-failures-execute: ship-failures ## the same, then push the repo, its site, 
 	@echo "repo: $(call repo_url,$(R4F))"
 
 branch-report-failures: ## report every branch and tag on rust4failures's remote
-	cargo run -q -p bower -- --book $(R4F) branch-report --out $(R4F)/BRANCH_REPORT.md
+	cargo run -q -p bower -- --book $(R4F) branch-report --run-fetched-code --out $(R4F)/BRANCH_REPORT.md
 
 # ---------------------------------------------------------------------------
 # Hell in a Cell: Rust Edition — the kata book.
@@ -299,4 +301,4 @@ ship-hell-execute: ship-hell ## the same, then push the repo, its site, and a re
 	@echo "repo: $(call repo_url,$(HELL))"
 
 branch-report-hell: ## report every branch and tag on hellbook's remote (runs make ci per branch)
-	$(HELL_BOWER) branch-report --out $(HELL)/BRANCH_REPORT.md
+	$(HELL_BOWER) branch-report --run-fetched-code --out $(HELL)/BRANCH_REPORT.md

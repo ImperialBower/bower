@@ -27,6 +27,7 @@ pub mod record;
 pub mod render;
 pub mod repl;
 pub mod replay;
+pub mod runner;
 pub mod schedule;
 pub mod scratch;
 pub mod status;

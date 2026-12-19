@@ -9,10 +9,8 @@
 //! has ever run and never touches `gix`.
 
 use std::collections::BTreeMap;
-use std::fmt::{self, Write as _};
-use std::io::Read as _;
+use std::fmt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, mpsc};
 use std::time::Duration;
@@ -27,6 +25,7 @@ use bower_core::follow::HandsOn;
 use crate::child_env::ChildEnv;
 use crate::config::{BookConfig, DEFAULT_CHECK, DEFAULT_VERIFY};
 use crate::materialize::{Blobs, Materialize};
+use crate::runner::{BookCommand, Runner};
 
 /// The § 6 matrix lives in the kernel (EPIC-14 Decision 4), so `verify`, the
 /// exercise box and `bower-follow check` judge with one definition.
@@ -203,6 +202,8 @@ struct Bench<'a> {
     roles: BTreeMap<String, Role>,
     /// `[repos.X] env`: the operator's variables a command may see.
     env_names: &'a [String],
+    /// Where every command runs.
+    runner: &'a dyn Runner,
 }
 /// One step, verified: its claim, its outputs, and whether it records output
 /// with nothing pinning its toolchain.
@@ -235,6 +236,9 @@ pub struct Verifier<'a> {
     pub cache_dir: &'a Path,
     /// How many steps run at once; [`Verifier::default_jobs`] unless `--jobs` says.
     pub jobs: usize,
+    /// Where the book's commands run: [`crate::runner::HostRunner`], until
+    /// EPIC-30 adds a sandbox.
+    pub runner: &'a dyn Runner,
 }
 
 impl Verifier<'_> {
@@ -293,6 +297,7 @@ impl Verifier<'_> {
             timeout: cfg.and_then(|c| c.timeout).unwrap_or(DEFAULT_TIMEOUT),
             roles: Role::of(plan),
             env_names: cfg.map_or(&[], |c| c.env.as_slice()),
+            runner: self.runner,
         };
 
         let steps: Vec<&PlannedStep> = plan
@@ -445,6 +450,7 @@ impl Verifier<'_> {
 /// Where a REPL transcript's program runs: the step's tree, with everything
 /// the step's own commands had (EPIC-25).
 struct Fed<'a> {
+    runner: &'a dyn Runner,
     verdict: &'a Verdict,
     tree_dir: &'a Path,
     target_dir: &'a Path,
@@ -466,13 +472,16 @@ impl Fed<'_> {
             lines: cell.expected(),
         };
         let ran = match self.verdict {
-            Verdict::Upheld => match Program::run(
-                &cell.command,
-                self.tree_dir,
-                self.target_dir,
-                self.env,
-                self.timeout,
-                Some(&cell.stdin()),
+            Verdict::Upheld => match Verifier::run_book(
+                self.runner,
+                &BookCommand {
+                    line: &cell.command,
+                    tree: self.tree_dir,
+                    target_dir: self.target_dir,
+                    env: self.env,
+                    timeout: self.timeout,
+                    stdin: Some(&cell.stdin()),
+                },
             ) {
                 Ok(outcome) => Some(outcome),
                 Err(VerifyError::Io { source, .. }) => {
@@ -494,202 +503,6 @@ impl Fed<'_> {
         Ok(judged)
     }
 }
-
-/// One command, run the way every step command is.
-struct Program;
-
-impl Program {
-    /// Run one command in `dir`, with a shared cargo target directory. `stdin`,
-    /// when given, is written to the command's input, which is then closed: a
-    /// REPL transcript's inputs (EPIC-25). Without it the input is empty.
-    ///
-    /// The command is split on whitespace, not handed to a shell. A book needing a
-    /// pipeline should put it in a script, the way `bin/security-scan` already does.
-    fn run(
-        command: &str,
-        dir: &Path,
-        target_dir: &Path,
-        env: &[(&str, String)],
-        timeout: Duration,
-        stdin: Option<&str>,
-    ) -> Result<Outcome, VerifyError> {
-        let mut parts = command.split_whitespace();
-        let Some(program) = parts.next() else {
-            return Err(VerifyError::EmptyCommand);
-        };
-        let io = |source| VerifyError::Io {
-            path: PathBuf::from(program),
-            source,
-        };
-
-        // One pipe for both streams, so the text keeps the order it was written
-        // in: the order a reader's terminal shows (EPIC-11 Decision 2).
-        let (reader, writer) = std::io::pipe().map_err(io)?;
-        let mut cmd = Command::new(program);
-        // A book is untrusted input: its command starts from `ChildEnv::KEEP`,
-        // not the operator's whole environment (EPIC-29 Phase 3). That also
-        // drops the `RUSTUP_TOOLCHAIN` rustup's cargo proxy exports to every
-        // child, which would hand the workspace's toolchain to the tree and
-        // override the tree's `rust-toolchain.toml`.
-        ChildEnv::apply(&mut cmd);
-        cmd.args(parts)
-            .current_dir(dir)
-            .env("CARGO_TARGET_DIR", target_dir)
-            .envs(env.iter().map(|(k, v)| (*k, v.as_str())))
-            .stdin(if stdin.is_some() {
-                Stdio::piped()
-            } else {
-                Stdio::null()
-            })
-            .stdout(writer.try_clone().map_err(io)?)
-            .stderr(writer);
-        // Its own process group, so a timeout can kill what the command started
-        // too: cargo's test binary, a script's `sleep`. Killing cargo alone would
-        // leave its child holding the pipe open, and the read below waiting.
-        #[cfg(unix)]
-        std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
-        let mut child = cmd.spawn().map_err(io)?;
-        // Fed from its own thread, so a program that answers before it has read
-        // everything cannot fill its output pipe while this side is still
-        // writing. A program that exits without reading is not an error here:
-        // what it printed is judged like any other output.
-        let feeder = child.stdin.take().zip(stdin).map(|(mut pipe, text)| {
-            let bytes = text.as_bytes().to_vec();
-            std::thread::spawn(move || {
-                let _ = std::io::Write::write_all(&mut pipe, &bytes);
-            })
-        });
-        // `cmd` still holds both write ends. Until it is gone the read below never
-        // sees end-of-file, and waits for ever.
-        drop(cmd);
-        let (read, drained_rx) = Self::drain(reader);
-
-        let deadline = std::time::Instant::now() + timeout;
-        let (status, timed_out) = loop {
-            if let Some(status) = child.try_wait().map_err(io)? {
-                break (status, false);
-            }
-            if std::time::Instant::now() >= deadline {
-                Verifier::kill_group(&mut child);
-                break (child.wait().map_err(io)?, true);
-            }
-            std::thread::sleep(POLL);
-        };
-        // A feeder still writing is blocked on a pipe nobody reads; it goes
-        // when that pipe does. Its result was never used.
-        if let Some(feeder) = feeder.filter(std::thread::JoinHandle::is_finished) {
-            let _ = feeder.join();
-        }
-        // Bounded (EPIC-29 Phase 3): a command that finished may leave
-        // something writing until its deadline, as it always could; past that,
-        // and past a kill, only `OUTPUT_GRACE` more.
-        let now = std::time::Instant::now();
-        let stop_reading = if timed_out { now } else { deadline.max(now) } + OUTPUT_GRACE;
-        let held_open = match drained_rx.recv_timeout(stop_reading.saturating_duration_since(now)) {
-            Ok(end) => {
-                end.map_err(io)?;
-                false
-            }
-            Err(mpsc::RecvTimeoutError::Timeout) => true,
-            Err(mpsc::RecvTimeoutError::Disconnected) => {
-                return Err(io(std::io::Error::other("the output reader panicked")));
-            }
-        };
-        let mut bytes = std::mem::take(
-            &mut *read
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
-        );
-        let cut = bytes.len() > OUTPUT_LIMIT;
-        bytes.truncate(OUTPUT_LIMIT);
-        let mut output = String::from_utf8_lossy(&bytes).into_owned();
-        let mut note = |line: String| {
-            if !output.is_empty() && !output.ends_with('\n') {
-                output.push('\n');
-            }
-            let _ = writeln!(output, "{line}");
-        };
-        if cut {
-            note(format!(
-                "bower: `{command}` printed more than {OUTPUT_LIMIT} bytes; the rest was dropped"
-            ));
-        }
-        if timed_out {
-            note(format!(
-                "bower: `{command}` did not finish within {timeout:?} and was killed"
-            ));
-        }
-        if held_open {
-            note(format!(
-                "bower: something `{command}` started still holds its output open; \
-                 stopped reading"
-            ));
-        }
-
-        if !status.success() && Verifier::nested_workspace(&output) {
-            return Err(VerifyError::NestedWorkspace {
-                tree: dir.to_path_buf(),
-            });
-        }
-
-        Ok(Outcome {
-            command: command.to_string(),
-            success: status.success() && !timed_out,
-            timed_out,
-            output,
-        })
-    }
-
-    /// Read `reader` on its own thread into a buffer this side can still
-    /// take from if the reading never ends: a daemon the command left behind,
-    /// in a session of its own, escapes the group kill and can hold the pipe
-    /// open for ever. The receiver hears once, when the pipe closes.
-    fn drain(mut reader: std::io::PipeReader) -> Drain {
-        let read = std::sync::Arc::new(Mutex::new(Vec::new()));
-        let (drained, drained_rx) = mpsc::channel();
-        let sink = std::sync::Arc::clone(&read);
-        std::thread::spawn(move || {
-            let mut chunk = [0u8; 8192];
-            let end = loop {
-                match reader.read(&mut chunk) {
-                    Ok(0) => break Ok(()),
-                    Ok(n) => {
-                        // One byte past the limit, so `run` can tell a cut
-                        // from output that was exactly the limit.
-                        let mut kept = sink
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner);
-                        let room = (OUTPUT_LIMIT + 1).saturating_sub(kept.len());
-                        kept.extend_from_slice(&chunk[..n.min(room)]);
-                    }
-                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-                    Err(e) => break Err(e),
-                }
-            };
-            let _ = drained.send(end);
-        });
-        (read, drained_rx)
-    }
-}
-
-/// What [`Program::drain`] hands back: the bytes read so far, and word of
-/// the pipe closing.
-type Drain = (
-    std::sync::Arc<Mutex<Vec<u8>>>,
-    mpsc::Receiver<std::io::Result<()>>,
-);
-
-/// How often `run` checks whether its command has finished.
-const POLL: Duration = Duration::from_millis(20);
-
-/// How long `run` keeps reading once its command is over, for output still
-/// in the pipe (EPIC-29 Phase 3).
-const OUTPUT_GRACE: Duration = Duration::from_secs(2);
-
-/// The most of a command's output `run` keeps (EPIC-29, Aikido 1156678555).
-/// Past it the rest is read and dropped, so the command never blocks on a
-/// full pipe, and a `bower:` line says so.
-const OUTPUT_LIMIT: usize = 16 * 1024 * 1024;
 
 impl Verifier<'_> {
     /// Judge one recorded output against what its command printed. Pure, so the
@@ -800,6 +613,7 @@ impl Verifier<'_> {
     /// `blobs` pins or `toolchain` names could not be made ready.
     #[allow(clippy::too_many_arguments)] // the tree-only seam `run_step` and branch_report.rs share; a bundling struct would be worse
     pub fn run_tree(
+        runner: &dyn Runner,
         tree_dir: &Path,
         target_dir: &Path,
         blobs: &Blobs,
@@ -813,7 +627,7 @@ impl Verifier<'_> {
     ) -> Result<TreeOutcome, VerifyError> {
         let env = Self::step_env(blobs, toolchain, records_output, env_names);
         if toolchain.is_some() || Self::pins_toolchain(blobs) {
-            let ready = Self::run_command(probe, tree_dir, target_dir, &env, timeout)?;
+            let ready = Self::run_command(runner, probe, tree_dir, target_dir, &env, timeout)?;
             if !ready.success {
                 return Err(VerifyError::Toolchain {
                     tree: tree_dir.to_path_buf(),
@@ -821,11 +635,11 @@ impl Verifier<'_> {
                 });
             }
         }
-        let check = Self::run_command(check, tree_dir, target_dir, &env, timeout)?;
+        let check = Self::run_command(runner, check, tree_dir, target_dir, &env, timeout)?;
         let verify = if check.success {
             match verify {
                 Some(verify_cmd) => Some(Self::run_command(
-                    verify_cmd, tree_dir, target_dir, &env, timeout,
+                    runner, verify_cmd, tree_dir, target_dir, &env, timeout,
                 )?),
                 None => None,
             }
@@ -872,23 +686,12 @@ impl Verifier<'_> {
         // (`run_steps__two_workers_run_two_steps_at_once`); `run_tree`'s own
         // probe then finds the toolchain already installed and returns at once.
         if bench.toolchain.is_some() || Self::pins_toolchain(&blobs) {
-            let probe = {
-                let _one_at_a_time = bench
-                    .probe_lock
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                Self::run_command(bench.probe, tree_dir, target_dir, &env, bench.timeout)?
-            };
-            if !probe.success {
-                return Err(VerifyError::Toolchain {
-                    tree: tree_dir.to_path_buf(),
-                    output: probe.output,
-                });
-            }
+            Self::ready_toolchain(bench, tree_dir, target_dir, &env)?;
         }
 
         let verify_arg = Which::needs_verify(step.expect).then_some(bench.verify_cmd);
         let TreeOutcome { check, verify } = Self::run_tree(
+            bench.runner,
             tree_dir,
             target_dir,
             &blobs,
@@ -910,24 +713,31 @@ impl Verifier<'_> {
         let scrub = Self::scrub_for(tree_dir, target_dir, bench.cargo_home.as_deref());
         let mut outputs = Vec::with_capacity(step.outputs.len());
         for o in &step.outputs {
-            let program =
-                match Self::run_program(o, &verdict, tree_dir, target_dir, &env, bench.timeout) {
-                    Ok(program) => program,
-                    // Only a run output's own program gets here: `run_program` runs
-                    // nothing else.
-                    Err(VerifyError::Io { source, .. }) => {
-                        outputs.push(OutputVerdict {
-                            loc: o.loc.clone(),
-                            capture: o.capture,
-                            run: o.run.clone(),
-                            live: Vec::new(),
-                            result: OutputResult::CouldNotRun(source.to_string()),
-                            repl: false,
-                        });
-                        continue;
-                    }
-                    Err(e) => return Err(e),
-                };
+            let program = match Self::run_program(
+                bench.runner,
+                o,
+                &verdict,
+                tree_dir,
+                target_dir,
+                &env,
+                bench.timeout,
+            ) {
+                Ok(program) => program,
+                // Only a run output's own program gets here: `run_program` runs
+                // nothing else.
+                Err(VerifyError::Io { source, .. }) => {
+                    outputs.push(OutputVerdict {
+                        loc: o.loc.clone(),
+                        capture: o.capture,
+                        run: o.run.clone(),
+                        live: Vec::new(),
+                        result: OutputResult::CouldNotRun(source.to_string()),
+                        repl: false,
+                    });
+                    continue;
+                }
+                Err(e) => return Err(e),
+            };
             let ran = match o.capture {
                 Capture::Check => Some(&check),
                 Capture::Verify => verify.as_ref(),
@@ -937,6 +747,7 @@ impl Verifier<'_> {
         }
         for cell in step.repls.iter().filter(|c| !c.exchanges().is_empty()) {
             let fed = Fed {
+                runner: bench.runner,
                 verdict: &verdict,
                 tree_dir,
                 target_dir,
@@ -954,11 +765,49 @@ impl Verifier<'_> {
         })
     }
 
+    /// Run the toolchain probe under `bench`'s lock, so that two workers
+    /// never install the same toolchain at once.
+    ///
+    /// # Errors
+    ///
+    /// [`VerifyError::Toolchain`] if the probe failed, or whatever running
+    /// it returned.
+    fn ready_toolchain(
+        bench: &Bench,
+        tree_dir: &Path,
+        target_dir: &Path,
+        env: &[(&str, String)],
+    ) -> Result<(), VerifyError> {
+        let probe = {
+            let _one_at_a_time = bench
+                .probe_lock
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            Self::run_command(
+                bench.runner,
+                bench.probe,
+                tree_dir,
+                target_dir,
+                env,
+                bench.timeout,
+            )?
+        };
+        if probe.success {
+            Ok(())
+        } else {
+            Err(VerifyError::Toolchain {
+                tree: tree_dir.to_path_buf(),
+                output: probe.output,
+            })
+        }
+    }
+
     /// A run output's program, run in the step's tree with everything the step's
     /// own commands had: environment, toolchain, target directory, timeout. Only
     /// where the claim held — a broken step's outputs are not judged, so running
     /// its program would be work nobody reads. `None` for `check` and `verify`.
     fn run_program(
+        runner: &dyn Runner,
         output: &CapturedOutput,
         verdict: &Verdict,
         tree_dir: &Path,
@@ -968,7 +817,7 @@ impl Verifier<'_> {
     ) -> Result<Option<Outcome>, VerifyError> {
         match (verdict, output.run.as_deref()) {
             (Verdict::Upheld, Some(command)) => {
-                Self::run_command(command, tree_dir, target_dir, env, timeout).map(Some)
+                Self::run_command(runner, command, tree_dir, target_dir, env, timeout).map(Some)
             }
             _ => Ok(None),
         }
@@ -1096,33 +945,37 @@ impl Verifier<'_> {
     /// Run one command in `dir`, with a shared cargo target directory, and
     /// nothing on its stdin.
     fn run_command(
+        runner: &dyn Runner,
         command: &str,
         dir: &Path,
         target_dir: &Path,
         env: &[(&str, String)],
         timeout: Duration,
     ) -> Result<Outcome, VerifyError> {
-        Program::run(command, dir, target_dir, env, timeout, None)
+        Self::run_book(
+            runner,
+            &BookCommand {
+                line: command,
+                tree: dir,
+                target_dir,
+                env,
+                timeout,
+                stdin: None,
+            },
+        )
     }
 
-    /// Kill a timed-out command and everything it started. `run` made it a
-    /// process-group leader, so its id is also its group's. Shells out to
-    /// `kill`, not to `libc`, for one call on a path only a hung step reaches.
-    fn kill_group(child: &mut std::process::Child) {
-        #[cfg(unix)]
-        {
-            let _ = Command::new("kill")
-                // `--` so the negative id is read as a group, not as an option:
-                // procps' `kill`, the one on Linux, reads `-KILL -1234` as two
-                // signals and kills nothing. BSD's reads it either way.
-                .args(["-s", "KILL", "--", &format!("-{}", child.id())])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
+    /// Run `cmd` on `runner`, and name a failure cargo blames on a
+    /// workspace above the tree: that is the verifier's fault, not the
+    /// book's, whichever runner ran it.
+    fn run_book(runner: &dyn Runner, cmd: &BookCommand<'_>) -> Result<Outcome, VerifyError> {
+        let outcome = runner.run(cmd)?;
+        if !outcome.success && Self::nested_workspace(&outcome.output) {
+            return Err(VerifyError::NestedWorkspace {
+                tree: cmd.tree.to_path_buf(),
+            });
         }
-        // Whatever the group kill did, the direct child must go, or `wait` hangs.
-        let _ = child.kill();
+        Ok(outcome)
     }
 }
 
@@ -1130,6 +983,8 @@ impl Verifier<'_> {
 #[allow(non_snake_case, clippy::unwrap_used)]
 mod verify_tests {
     use super::*;
+    use crate::runner::{BookCommand, HostRunner, OUTPUT_GRACE, OUTPUT_LIMIT, Runner};
+    use std::fmt::Write as _;
 
     struct Fx;
 
@@ -1203,6 +1058,7 @@ mod verify_tests {
                     timeout: LONG,
                     roles: BTreeMap::new(),
                     env_names: &[],
+                    runner: &HostRunner,
                 },
                 work.join("tree"),
                 work.join("target"),
@@ -1246,6 +1102,7 @@ mod verify_tests {
                 timeout: LONG,
                 roles: BTreeMap::new(),
                 env_names: &[],
+                runner: &HostRunner,
             }
         }
 
@@ -1270,6 +1127,7 @@ mod verify_tests {
             let target = dir.join("target");
             let scrub = Verifier::scrub_for(dir, &target, None);
             Fed {
+                runner: &HostRunner,
                 verdict,
                 tree_dir: dir,
                 target_dir: &target,
@@ -1285,17 +1143,68 @@ mod verify_tests {
     /// A deadline no test command comes near.
     const LONG: Duration = Duration::from_secs(60);
 
+    /// A runner that runs nothing: it remembers each command line and says
+    /// it succeeded (EPIC-29 Phase 5).
+    #[derive(Default)]
+    struct Recording(Mutex<Vec<String>>);
+
+    impl Runner for Recording {
+        fn run(&self, cmd: &BookCommand<'_>) -> Result<Outcome, VerifyError> {
+            self.0.lock().unwrap().push(cmd.line.to_string());
+            Ok(Outcome {
+                command: cmd.line.to_string(),
+                success: true,
+                timed_out: false,
+                output: String::new(),
+            })
+        }
+    }
+
+    #[test]
+    fn run__every_book_command_goes_through_the_runner_it_is_given() {
+        use bower_core::prelude::{BookPlan, BookSource, Chapter, RepoCatalog};
+        // Neither program exists, so a child process would fail to start.
+        let cfg = BookConfig::parse(concat!(
+            "[book]\nepoch = 2026-09-01T00:00:00Z\n\n",
+            "[identity]\nname = \"N\"\nemail = \"e@example.invalid\"\n\n",
+            "[repos.r]\ncheck = \"no-such-check\"\nverify = \"no-such-verify\"\n",
+        ))
+        .unwrap();
+        let book = BookSource::from_chapters(vec![Chapter::new(
+            "ch.md",
+            "<!-- bower repo=\"r\" file=\"a.txt\" -->\n```text\na\n```\n",
+        )]);
+        let plan = BookPlan::resolve(&book, &RepoCatalog::from_names(&["r"])).unwrap();
+        let work = Fx::fresh("runner-seam");
+        let runner = Recording::default();
+        let report = Verifier {
+            config: &cfg,
+            book_root: &work,
+            work_dir: &work,
+            cache_dir: &work,
+            jobs: 1,
+            runner: &runner,
+        }
+        .run(&plan.repos[0], None, None)
+        .unwrap();
+        assert_eq!(report.broken().count(), 0);
+        assert_eq!(
+            *runner.0.lock().unwrap(),
+            ["no-such-check", "no-such-verify"]
+        );
+    }
+
     #[test]
     fn run__reports_success_and_failure() {
         let dir = std::env::temp_dir();
         let target = dir.join("bower-verify-target");
         assert!(
-            Verifier::run_command("true", &dir, &target, &[], LONG)
+            Verifier::run_command(&HostRunner, "true", &dir, &target, &[], LONG)
                 .unwrap()
                 .success
         );
         assert!(
-            !Verifier::run_command("false", &dir, &target, &[], LONG)
+            !Verifier::run_command(&HostRunner, "false", &dir, &target, &[], LONG)
                 .unwrap()
                 .success
         );
@@ -1328,7 +1237,7 @@ mod verify_tests {
     fn run__empty_command_is_an_error() {
         let dir = std::env::temp_dir();
         assert!(matches!(
-            Verifier::run_command("   ", &dir, &dir, &[], LONG),
+            Verifier::run_command(&HostRunner, "   ", &dir, &dir, &[], LONG),
             Err(VerifyError::EmptyCommand)
         ));
     }
@@ -1339,7 +1248,9 @@ mod verify_tests {
         // were written. Stderr-then-stdout would print cargo's closing
         // `error: test failed` above libtest's `running 1 test`.
         let dir = Fx::script("order", "echo one\necho two >&2\necho three\n");
-        let out = Verifier::run_command("sh s.sh", &dir, &dir.join("target"), &[], LONG).unwrap();
+        let out =
+            Verifier::run_command(&HostRunner, "sh s.sh", &dir, &dir.join("target"), &[], LONG)
+                .unwrap();
         assert_eq!(out.output, "one\ntwo\nthree\n");
         assert!(out.success);
     }
@@ -1390,11 +1301,21 @@ mod verify_tests {
         // RUSTUP_TOOLCHAIN into this process. The child must not see it: that
         // value is how `bower` was started, not what the book pins.
         let dir = Fx::script("toolchain", "echo \"${RUSTUP_TOOLCHAIN:-unset}\"\n");
-        let out = Verifier::run_command("sh s.sh", &dir, &dir.join("target"), &[], LONG).unwrap();
+        let out =
+            Verifier::run_command(&HostRunner, "sh s.sh", &dir, &dir.join("target"), &[], LONG)
+                .unwrap();
         assert_eq!(out.output, "unset\n");
 
         let set = [("RUSTUP_TOOLCHAIN", "1.98.1".to_string())];
-        let out = Verifier::run_command("sh s.sh", &dir, &dir.join("target"), &set, LONG).unwrap();
+        let out = Verifier::run_command(
+            &HostRunner,
+            "sh s.sh",
+            &dir,
+            &dir.join("target"),
+            &set,
+            LONG,
+        )
+        .unwrap();
         assert_eq!(out.output, "1.98.1\n");
     }
 
@@ -1404,13 +1325,23 @@ mod verify_tests {
         // starts, and it is not on `ChildEnv::KEEP`.
         assert!(std::env::var_os("CARGO_PKG_NAME").is_some(), "no sentinel");
         let dir = Fx::script("child-env", "echo \"${CARGO_PKG_NAME:-unset}\"\n");
-        let out = Verifier::run_command("sh s.sh", &dir, &dir.join("target"), &[], LONG).unwrap();
+        let out =
+            Verifier::run_command(&HostRunner, "sh s.sh", &dir, &dir.join("target"), &[], LONG)
+                .unwrap();
         assert_eq!(out.output, "unset\n");
 
         // Once `[repos.X] env` names it, the operator's value reaches the step.
         let named = ["CARGO_PKG_NAME".to_string()];
         let env = Verifier::step_env(&Fx::blobs(&["Cargo.toml"]), None, false, &named);
-        let out = Verifier::run_command("sh s.sh", &dir, &dir.join("target"), &env, LONG).unwrap();
+        let out = Verifier::run_command(
+            &HostRunner,
+            "sh s.sh",
+            &dir,
+            &dir.join("target"),
+            &env,
+            LONG,
+        )
+        .unwrap();
         assert_eq!(out.output, "bower\n");
     }
 
@@ -1580,6 +1511,7 @@ mod verify_tests {
     fn run_tree__verify_only_runs_when_check_passes() {
         let dir = Fx::script("run-tree-skip", "exit 1\n");
         let out = Verifier::run_tree(
+            &HostRunner,
             &dir,
             &dir.join("target"),
             &Blobs::new(),
@@ -1633,6 +1565,7 @@ mod verify_tests {
         let dir = Fx::script("timeout", "echo started\nsleep 30\necho never\n");
         let began = std::time::Instant::now();
         let out = Verifier::run_command(
+            &HostRunner,
             "sh s.sh",
             &dir,
             &dir.join("target"),
@@ -1666,6 +1599,7 @@ mod verify_tests {
         let dir = Fx::script("daemon", &format!("{DAEMON}echo started\nsleep 20\n"));
         let began = std::time::Instant::now();
         let out = Verifier::run_command(
+            &HostRunner,
             "sh s.sh",
             &dir,
             &dir.join("target"),
@@ -1687,6 +1621,7 @@ mod verify_tests {
         let over = OUTPUT_LIMIT + 1024 * 1024;
         let dir = Fx::script("flood", &format!("head -c {over} /dev/zero | tr '\\0' x\n"));
         let out = Verifier::run_command(
+            &HostRunner,
             "sh s.sh",
             &dir,
             &dir.join("target"),
@@ -1714,6 +1649,7 @@ mod verify_tests {
         let dir = Fx::script("daemon-done", &format!("{DAEMON}echo done\n"));
         let began = std::time::Instant::now();
         let out = Verifier::run_command(
+            &HostRunner,
             "sh s.sh",
             &dir,
             &dir.join("target"),
@@ -1734,7 +1670,9 @@ mod verify_tests {
     #[test]
     fn run__a_command_inside_its_deadline_is_not_timed_out() {
         let dir = Fx::script("in-time", "echo done\n");
-        let out = Verifier::run_command("sh s.sh", &dir, &dir.join("target"), &[], LONG).unwrap();
+        let out =
+            Verifier::run_command(&HostRunner, "sh s.sh", &dir, &dir.join("target"), &[], LONG)
+                .unwrap();
         assert!(!out.timed_out);
         assert!(out.success);
         assert_eq!(out.output, "done\n");
@@ -1819,17 +1757,18 @@ mod verify_tests {
         "while IFS= read -r l; do if [ -z \"$l\" ]; then l=world; fi; echo \"Hello, $l!\"; done\n";
 
     #[test]
-    fn program_run__feeds_stdin_then_closes_it() {
+    fn host_runner__feeds_stdin_then_closes_it() {
         let dir = Fx::script("feed", "cat\n");
-        let out = Program::run(
-            "sh s.sh",
-            &dir,
-            &dir.join("target"),
-            &[],
-            LONG,
-            Some("a\nb\n"),
-        )
-        .unwrap();
+        let out = HostRunner
+            .run(&BookCommand {
+                line: "sh s.sh",
+                tree: &dir,
+                target_dir: &dir.join("target"),
+                env: &[],
+                timeout: LONG,
+                stdin: Some("a\nb\n"),
+            })
+            .unwrap();
         assert!(out.success);
         assert_eq!(out.output, "a\nb\n");
     }
