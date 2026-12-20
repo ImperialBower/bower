@@ -6,7 +6,7 @@ scan of `main` on 28 November 2026. For each issue it records what was
 wrong, what fixed it, and where the fix landed.
 
 - **Threat model:** a book is untrusted input
-  (`docs/DEFECT_Path_Traversal.md` § Threat model). People clone books to
+  ([`SECURITY.md`](../SECURITY.md) § Threat model). People clone books to
   contribute to them, and CI runs `bower verify` on pull requests.
 - **Plan for the remaining work:**
   [EPIC-29](EPIC-29_Untrusted_Books.md) (hardening against untrusted books)

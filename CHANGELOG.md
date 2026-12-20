@@ -4,6 +4,10 @@
 
 ### Added
 
+- `SECURITY.md` (EPIC-29 6c): the threat model, moved from
+  `docs/DEFECT_Path_Traversal.md`, with the guard for each boundary, what
+  bower does not promise, and how to report a vulnerability.
+
 - `bower_testkit::hostile` (EPIC-29 6a): `Hostile`, five hostile books
   written to disk at test time (a link out of the book, a link cycle, a
   `.git` path, control bytes in a `SUMMARY` title, a repo named `..`), each

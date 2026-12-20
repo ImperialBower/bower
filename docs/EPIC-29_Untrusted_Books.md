@@ -12,12 +12,13 @@
   and one terminal-safe display.
 - **Proves it:** a regression test per finding, each one written to fail
   first, plus the hostile-book fixture in Phase 6 that `make test` builds.
-- **Status:** In progress. Phase 1 merged as PR #31 (`bd286e0`), Phase 2
+- **Status:** Built; 6a and 6c not yet merged. Phase 1 merged as PR #31 (`bd286e0`), Phase 2
   as PR #32 (`5f81e92`), Phase 3 as PR #34 (`2ad2694`). Phase 4 went
   straight onto `main` as `4c88d7b` (6 December 2026, no PR). Phase 5
   merged as PR #38 (`1ffcd2b`, 18 December 2026). Phase 6's 6b
-  merged as PR #39 (`46422a8`, 19 December 2026); 6a is built, 19 December
-  2026, and not yet committed; 6c is left. Three findings were fixed ahead of it at
+  merged as PR #39 (`46422a8`, 19 December 2026); 6a (`d9bceb8`) and 6c,
+  built 19 December 2026, are on `feat/epic-29-6a-hostile-book`, not yet
+  merged. With them every work item is done. Three findings were fixed ahead of it at
   `630d24e`. Every finding's state is in
   [`SECURITY_Aikido_Findings.md`](SECURITY_Aikido_Findings.md).
 
@@ -46,9 +47,9 @@ differs from the design is under
 5. ~~**Commit 6b**~~, the site seal: merged as PR #39 (`46422a8`)
    ([§ Phase 6 as built](#phase-6-as-built)). **Resolve 1156678481 in
    Aikido**, citing `46422a8`.
-6. **Commit 6a**, the hostile-book fixture: built and uncommitted
-   ([§ Phase 6 as built](#phase-6-as-built)). Then 6c, `SECURITY.md`,
-   closes the EPIC.
+6. **Merge 6a and 6c**, the hostile-book fixture (`d9bceb8`) and
+   `SECURITY.md`, on `feat/epic-29-6a-hostile-book`
+   ([§ Phase 6 as built](#phase-6-as-built)). The merge closes the EPIC.
 7. **Aikido:** pentest findings do not close on a rescan. Once a phase is
    on `main`, resolve its findings by hand in Aikido, citing the commit. As
    of 6 December 2026 the findings fixed at `630d24e` and in Phases 1–2 are
@@ -143,7 +144,7 @@ applies the same move to every other boundary.
 | Phase 3: `ChildEnv` and push isolation | **Complete** (`2ad2694`, PR #34) |
 | Phase 4: `Shown`, terminal-safe display | **Complete** (`4c88d7b`, no PR) |
 | Phase 5: `Runner` seam; remote-ref execution is opt-in | **Complete** (`1ffcd2b`, PR #38; 5e 19 December 2026) |
-| Phase 6: hostile-book fixture, publication digest | In progress: 6b merged as PR #39 (`46422a8`); 6a built 19 December 2026, uncommitted; 6c planned |
+| Phase 6: hostile-book fixture, publication digest | Built: 6b merged as PR #39 (`46422a8`); 6a (`d9bceb8`) and 6c built 19 December 2026, not yet merged |
 
 ---
 
@@ -740,13 +741,13 @@ Built 18 December 2026, merged as PR #38 (`1ffcd2b`). `cargo test --workspace` p
   changes.
 - [x] **6b.** The site freshness check compares a digest of the rendered
   tree, recorded at render, not just the marker and file count (1156678481).
-- [ ] **6c.** `docs/DEFECT_Path_Traversal.md` § Threat model moves to a
+- [x] **6c.** `docs/DEFECT_Path_Traversal.md` § Threat model moves to a
   top-level `SECURITY.md`, which names `BookPath`, `BookTree`, `Scratch`,
   `ChildEnv` and `Shown` as the boundaries.
 
 ### Phase 6 as built
 
-6a built 19 December 2026, not yet committed. `cargo test --workspace`
+6a built 19 December 2026, committed as `d9bceb8`. `cargo test --workspace`
 passes 1206 tests, and `make fmt-check lint docs` is green.
 
 - **One trick per book, five books.** A book carrying all five tricks is
@@ -784,6 +785,24 @@ passes 1206 tests, and `make fmt-check lint docs` is green.
   rule in `Materialize::check_path`; a raw part title in
   `LoadError::EmptyPart`; `BookTree::files` skipping links instead of
   refusing them; and `BookConfig` accepting any repo name.
+
+6c built 19 December 2026, not yet committed.
+
+- **`SECURITY.md`** at the top level: how to report, the threat model
+  (a book, a fetched ref, another local user; the operator trusted), a
+  table of the boundaries and the one guard for each, what bower does not
+  promise, and how it is proven. It names `BookPath`, `BookTree`,
+  `Scratch`, `ChildEnv` and `Shown`, as the item asked, and also
+  `Materialize::check_path`, `is_plain_repo_name`, `UserCache`, `Runner`,
+  `ForgeCli`'s hookless push and `SiteSeal`, since each is a boundary too.
+- **Not promised, said plainly:** a book's commands run on the host with
+  the operator's rights (EPIC-30), an explicit `--work` is the caller's,
+  a site must be rendered and pushed by one user on one machine, and
+  Windows lacks the inode and ownership checks.
+- **Reporting** points at GitHub's private vulnerability reporting. Turn
+  it on under the repository's Settings → Code security if it is off.
+- `DEFECT_Path_Traversal.md` § Threat model now points at `SECURITY.md`;
+  the Aikido ledger and the README link to it.
 
 6b built 19 December 2026, merged as PR #39 (`46422a8`). `cargo test --workspace`
 passes 1192 tests, and `make fmt-check lint docs`, `cargo deny` and
