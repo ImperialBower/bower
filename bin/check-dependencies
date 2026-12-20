@@ -23,6 +23,7 @@ optional=(
 	"mmdc|npm install -g @mermaid-js/mermaid-cli|make figures: the M5 Mermaid figures"
 	"wasm-pack|cargo install wasm-pack (and: rustup target add wasm32-unknown-unknown)|make figures: the M7 wasm"
 	"npm|asdf install nodejs 24.14.1|make hello-e2e, make bowery-e2e: Playwright under books/*/e2e/ and books/rust4failures/bowery/"
+	"podman|brew install podman|--runner sandbox and branch-report; make sandbox-image (docker also works)"
 )
 
 missing=0
