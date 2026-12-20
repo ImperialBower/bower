@@ -15,21 +15,24 @@
 - **Proves it:** a hostile-ref fixture whose `check` tries to read a host
   file, print a secret, reach the network and fork-bomb. Each attempt fails,
   and `make slow` runs it on CI.
-- **Status:** In progress. Phase 1 (the image) built 20 December 2026, not
-  yet merged. Phases 2–6 planned. EPIC-29 item 5a, the `Runner` seam,
+- **Status:** In progress. Phase 1 (the image) merged as PR #41
+  (`5d32e38`). Phase 2 started 20 December 2026: item 2a, `Engine`, is
+  built. Phases 3–6 planned. EPIC-29 item 5a, the `Runner` seam,
   merged in PR #38 (`1ffcd2b`).
 
 ---
 
 ## Actions
 
-*Checked 20 December 2026 at `8c94002`.*
+*Checked 20 December 2026 at `5d32e38`.*
 
-Phases 0 and 1 are done. `make sandbox-image` builds `bower-sandbox:0.2.3`
-with podman, and a hand-run smoke test proved the two-pass design (see
-Corrigenda 1–4).
+Phases 0 and 1 are done; Phase 1 merged as PR #41. `make sandbox-image`
+builds `bower-sandbox:0.2.3` with podman, and a hand-run smoke test proved
+the two-pass design (see Corrigenda 1–4). Item 2a, `Engine`, is built
+(Corrigendum 5).
 
-1. **Phase 2 (items 2a–2e)**, `SandboxRunner`: the first Rust.
+1. **Phase 2, items 2b–2e**, `SandboxRunner`: 2b, the pure `run_args`, is
+   next.
 2. **Then Phases 3–5** in order. 3b must leave the fetch copy writable
    (Corrigendum 3).
 3. **6a needs `SECURITY.md`**, which EPIC-29 item 6c added.
@@ -110,8 +113,8 @@ So the fetch pass also runs in the sandbox. It sees a checked
 |---|---|
 | EPIC-29 Phase 5a: `Runner` seam and `HostRunner` | **Complete**, PR #38 (`1ffcd2b`) |
 | Phase 0: decisions Q1–Q3 (items 0b–0d) | **Complete** (28 November 2026) |
-| Phase 1: the image | **Built** 20 December 2026, not yet merged |
-| Phase 2: `SandboxRunner`: arguments, run, kill | Planned |
+| Phase 1: the image | **Complete**, PR #41 (`5d32e38`) |
+| Phase 2: `SandboxRunner`: arguments, run, kill | **In progress**: 2a built |
 | Phase 3: the fetch pass and the caches | Planned |
 | Phase 4: choosing a runner | Planned |
 | Phase 5: hostile-ref proof and CI | Planned |
@@ -151,7 +154,7 @@ So the fetch pass also runs in the sandbox. It sees a checked
 | Where it runs | `Runner` trait (EPIC-29) | ✅ `runner.rs` |
 | On this machine | `HostRunner` (EPIC-29) | ✅ `runner.rs` |
 | In a container | `SandboxRunner` | ❌ absent |
-| Which container tool | `Engine` (`Podman` / `Docker`) | ❌ absent |
+| Which container tool | `Engine` (`Podman` / `Docker`) | ✅ `sandbox.rs` |
 | Toolchains and crates, shared and read-only | `SandboxCache` | ❌ absent |
 | A toolchain file safe to hand rustup | `ToolchainFile::checked` | ❌ absent |
 
@@ -374,7 +377,7 @@ Podman and Docker run a Linux VM on macOS. Three consequences:
 
 ### Phase 2 — `SandboxRunner`
 
-- [ ] **2a.** `Engine::detect` and `program`. Tests: podman is chosen when
+- [x] **2a.** `Engine::detect` and `program`. Tests: podman is chosen when
   both answer, `BOWER_SANDBOX_ENGINE` wins, and an unknown value is an
   error, not a fallback. A missing `bower-sandbox:<version>` image is an
   error naming `make sandbox-image`.
@@ -542,6 +545,20 @@ Found building Phase 1, 20 December 2026.
    machine. § macOS's "`Scratch` must live under `$HOME`" still holds for
    colima and older podman machines. Phase 2 should check the engine's
    shares, not assume them.
+
+5. **`Engine::detect` returns a `Result`, and a missing image carries what
+   the engine said.** The sketch had `detect() -> Option<Self>`, but 2a's
+   own tests make an unknown `BOWER_SANDBOX_ENGINE` an error, so it is
+   `Result<Self, SandboxError>`. An engine the variable names but that is
+   not installed is an error too, never the other engine. `detect` is
+   `Engine::choose` with the variable and the `--version` probe passed in,
+   so the tests need no engine. `require_image` asks `image inspect` (docker
+   has no `image exists`), and a stopped podman machine fails it the same
+   way as a missing image: exit 125, "Cannot connect to Podman". So
+   `SandboxError::MissingImage` prints the engine's own words below the
+   `make sandbox-image` hint, rather than telling the operator to build an
+   image that may already exist. The Docker fallback notice (Q1) is left to
+   Phase 4, where a run starts.
 
 ## Verification
 

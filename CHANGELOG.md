@@ -4,6 +4,15 @@
 
 ### Added
 
+- `bower::sandbox` (EPIC-30 item 2a): `Engine`, podman or docker.
+  `Engine::detect` reads `BOWER_SANDBOX_ENGINE`, else picks the first of
+  podman, docker that answers `--version`. An unknown value, or an engine
+  that is named but not installed, is a `SandboxError`, never a fallback.
+  `Engine::require_image` refuses unless the engine holds
+  `bower-sandbox:<version>` (`Engine::image`). It never pulls, and its error
+  names `make sandbox-image` and quotes what the engine said. Nothing calls
+  it yet.
+
 - `make sandbox-image` (EPIC-30 Phase 1): builds `sandbox/Dockerfile` as
   `bower-sandbox:<version>` with podman, or docker if podman is absent
   (`BOWER_SANDBOX_ENGINE` picks one). The image is Debian bookworm-slim,
