@@ -10,8 +10,16 @@
   that is named but not installed, is a `SandboxError`, never a fallback.
   `Engine::require_image` refuses unless the engine holds
   `bower-sandbox:<version>` (`Engine::image`). It never pulls, and its error
-  names `make sandbox-image` and quotes what the engine said. Nothing calls
-  it yet.
+  names `make sandbox-image` and quotes what the engine said.
+- `SandboxRunner::run_args` (EPIC-30 item 2b): the `run` arguments for one
+  book command, in `Pass::Run` (no network, caches read-only, the tree and
+  target mounted at their host paths) or `Pass::Fetch` (network on, caches
+  writable, no target). Hardened on both: `--read-only`, `--cap-drop ALL`,
+  `no-new-privileges`, memory, CPU and process limits. The command is split
+  on whitespace as `HostRunner` splits it, not handed to a shell. Host and
+  book variables are forwarded by name only, so no value appears in `ps`.
+  Also `Pass`, `Limits`, `SandboxCache` and `SandboxRunner::host_names`.
+  Nothing calls them yet.
 
 - `make sandbox-image` (EPIC-30 Phase 1): builds `sandbox/Dockerfile` as
   `bower-sandbox:<version>` with podman, or docker if podman is absent

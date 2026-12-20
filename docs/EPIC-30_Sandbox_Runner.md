@@ -16,8 +16,8 @@
   file, print a secret, reach the network and fork-bomb. Each attempt fails,
   and `make slow` runs it on CI.
 - **Status:** In progress. Phase 1 (the image) merged as PR #41
-  (`5d32e38`). Phase 2 started 20 December 2026: item 2a, `Engine`, is
-  built. Phases 3–6 planned. EPIC-29 item 5a, the `Runner` seam,
+  (`5d32e38`). Phase 2 started 20 December 2026: items 2a (`Engine`) and
+  2b (`run_args`) are built. Phases 3–6 planned. EPIC-29 item 5a, the `Runner` seam,
   merged in PR #38 (`1ffcd2b`).
 
 ---
@@ -28,11 +28,12 @@
 
 Phases 0 and 1 are done; Phase 1 merged as PR #41. `make sandbox-image`
 builds `bower-sandbox:0.2.3` with podman, and a hand-run smoke test proved
-the two-pass design (see Corrigenda 1–4). Item 2a, `Engine`, is built
-(Corrigendum 5).
+the two-pass design (see Corrigenda 1–4). Items 2a, `Engine`, and 2b,
+`run_args`, are built (Corrigenda 5–6).
 
-1. **Phase 2, items 2b–2e**, `SandboxRunner`: 2b, the pure `run_args`, is
-   next.
+1. **Phase 2, items 2c–2e**: 2c, `Runner for SandboxRunner`, is next. It
+   must refuse a path that is not UTF-8 or holds a `:`, and set the values
+   of the variables `run_args` forwards by name on the engine's process.
 2. **Then Phases 3–5** in order. 3b must leave the fetch copy writable
    (Corrigendum 3).
 3. **6a needs `SECURITY.md`**, which EPIC-29 item 6c added.
@@ -114,7 +115,7 @@ So the fetch pass also runs in the sandbox. It sees a checked
 | EPIC-29 Phase 5a: `Runner` seam and `HostRunner` | **Complete**, PR #38 (`1ffcd2b`) |
 | Phase 0: decisions Q1–Q3 (items 0b–0d) | **Complete** (28 November 2026) |
 | Phase 1: the image | **Complete**, PR #41 (`5d32e38`) |
-| Phase 2: `SandboxRunner`: arguments, run, kill | **In progress**: 2a built |
+| Phase 2: `SandboxRunner`: arguments, run, kill | **In progress**: 2a, 2b built |
 | Phase 3: the fetch pass and the caches | Planned |
 | Phase 4: choosing a runner | Planned |
 | Phase 5: hostile-ref proof and CI | Planned |
@@ -153,7 +154,7 @@ So the fetch pass also runs in the sandbox. It sees a checked
 | A command a book controls | `BookCommand` (EPIC-29) | ✅ `runner.rs` |
 | Where it runs | `Runner` trait (EPIC-29) | ✅ `runner.rs` |
 | On this machine | `HostRunner` (EPIC-29) | ✅ `runner.rs` |
-| In a container | `SandboxRunner` | ❌ absent |
+| In a container | `SandboxRunner` | 🟡 `sandbox.rs`: `run_args`, no `Runner` yet |
 | Which container tool | `Engine` (`Podman` / `Docker`) | ✅ `sandbox.rs` |
 | Toolchains and crates, shared and read-only | `SandboxCache` | ❌ absent |
 | A toolchain file safe to hand rustup | `ToolchainFile::checked` | ❌ absent |
@@ -381,7 +382,7 @@ Podman and Docker run a Linux VM on macOS. Three consequences:
   both answer, `BOWER_SANDBOX_ENGINE` wins, and an unknown value is an
   error, not a fallback. A missing `bower-sandbox:<version>` image is an
   error naming `make sandbox-image`.
-- [ ] **2b.** `SandboxRunner::run_args`. Tests on the pure list: `--network
+- [x] **2b.** `SandboxRunner::run_args`. Tests on the pure list: `--network
   none` on `Run` and absent on `Fetch`, caches `:ro` on `Run`, tree and
   target mounted at host paths, no host variable outside the allowlist,
   `--interactive` only with stdin.
@@ -559,6 +560,31 @@ Found building Phase 1, 20 December 2026.
    `make sandbox-image` hint, rather than telling the operator to build an
    image that may already exist. The Docker fallback notice (Q1) is left to
    Phase 4, where a run starts.
+6. **`run_args` differs from the sketch in four ways.**
+   - **No `sh -c`.** The sketch said a shell "keeps `check = …` meaning what
+     it means on the host", but `HostRunner` splits the line on whitespace
+     and uses no shell (`runner.rs:72`). A shell in the container would let
+     a pipeline pass there and fail on the host, against exit criterion 2.
+     `run_args` ends with the image and the split words.
+   - **Variables go by name.** The host's (`USER`, `LANG`, `LC_*`, `TERM`)
+     and the step's (`step_env`, including `[repos.X] env`) are passed as
+     `--env NAME`, and the engine reads the value from its own environment.
+     The sketch's `--env NAME=value` would show a book's token to every
+     local user in `ps`. Only bower's own settings (`HOME`, `RUSTUP_HOME`,
+     `CARGO_HOME`, `CARGO_NET_OFFLINE`, `CARGO_TARGET_DIR`) carry a value,
+     and they come after the forwarded names, so a book naming
+     `CARGO_HOME` cannot override them. `PATH`, `HOME`, `TMPDIR`,
+     `RUSTUP_HOME` and `CARGO_HOME` (`SandboxRunner::IMAGE_OWNS`) are never
+     forwarded, from the host or the book. That the last `--env` wins is
+     docker's and podman's documented behaviour, not yet checked against a
+     running engine: 5c's parity run is where it shows.
+   - **`CARGO_TARGET_DIR` is set.** The sketch mounted the target but did
+     not point cargo at it; `HostRunner` sets it.
+   - **`Pass::Fetch` mounts no target** and leaves the network on. Its
+     caches are `:rw`, and the tree it mounts is the fetch copy (3b).
+   `SandboxCache::at` takes its root as given; 3c adds the `0700` creation
+   and owner check. The macOS named target volume (§ macOS) is not in
+   `run_args` yet.
 
 ## Verification
 
