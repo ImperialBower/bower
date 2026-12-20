@@ -12,13 +12,12 @@
   and one terminal-safe display.
 - **Proves it:** a regression test per finding, each one written to fail
   first, plus the hostile-book fixture in Phase 6 that `make test` builds.
-- **Status:** Built; 6a and 6c not yet merged. Phase 1 merged as PR #31 (`bd286e0`), Phase 2
+- **Status:** Shipped 19 December 2026: every work item is on `main`. Phase 1 merged as PR #31 (`bd286e0`), Phase 2
   as PR #32 (`5f81e92`), Phase 3 as PR #34 (`2ad2694`). Phase 4 went
   straight onto `main` as `4c88d7b` (6 December 2026, no PR). Phase 5
   merged as PR #38 (`1ffcd2b`, 18 December 2026). Phase 6's 6b
-  merged as PR #39 (`46422a8`, 19 December 2026); 6a (`d9bceb8`) and 6c
-  (`cfd7ea2`), built 19 December 2026, are on `feat/epic-29-6a-hostile-book`, not yet
-  merged. With them every work item is done. Three findings were fixed ahead of it at
+  merged as PR #39 (`46422a8`, 19 December 2026), and 6a (`d9bceb8`) and
+  6c (`cfd7ea2`) as PR #40 (`8c94002`, 19 December 2026). Three findings were fixed ahead of it at
   `630d24e`. Every finding's state is in
   [`SECURITY_Aikido_Findings.md`](SECURITY_Aikido_Findings.md).
 
@@ -26,15 +25,17 @@
 
 ## Actions
 
-*Checked 19 December 2026 at `46422a8`.*
+*Checked 20 December 2026 at `8c94002`.*
 
-Phases 1–5 and item 6b are on `main`. How each
+Every phase is on `main`. How each
 differs from the design is under
 [§ Phase 1 as built](#phase-1-as-built),
 [§ Phase 2 as built](#phase-2-as-built),
 [§ Phase 3 as built](#phase-3-as-built),
-[§ Phase 4 as built](#phase-4-as-built) and
-[§ Phase 5 as built](#phase-5-as-built).
+[§ Phase 4 as built](#phase-4-as-built),
+[§ Phase 5 as built](#phase-5-as-built) and
+[§ Phase 6 as built](#phase-6-as-built). Only the Aikido bookkeeping in
+items 5 and 7 is left.
 
 1. ~~**Commit Phase 2.**~~ Merged as PR #32 (`5f81e92`).
 2. ~~**Commit Phase 3.**~~ Merged as PR #34 (`2ad2694`). Item 3e done in
@@ -47,9 +48,9 @@ differs from the design is under
 5. ~~**Commit 6b**~~, the site seal: merged as PR #39 (`46422a8`)
    ([§ Phase 6 as built](#phase-6-as-built)). **Resolve 1156678481 in
    Aikido**, citing `46422a8`.
-6. **Merge 6a and 6c**, the hostile-book fixture (`d9bceb8`) and
-   `SECURITY.md` (`cfd7ea2`), on `feat/epic-29-6a-hostile-book`
-   ([§ Phase 6 as built](#phase-6-as-built)). The merge closes the EPIC.
+6. ~~**Merge 6a and 6c**~~, the hostile-book fixture (`d9bceb8`) and
+   `SECURITY.md` (`cfd7ea2`): merged as PR #40 (`8c94002`). The EPIC is
+   closed.
 7. **Aikido:** pentest findings do not close on a rescan. Once a phase is
    on `main`, resolve its findings by hand in Aikido, citing the commit. As
    of 6 December 2026 the findings fixed at `630d24e` and in Phases 1–2 are
@@ -144,7 +145,7 @@ applies the same move to every other boundary.
 | Phase 3: `ChildEnv` and push isolation | **Complete** (`2ad2694`, PR #34) |
 | Phase 4: `Shown`, terminal-safe display | **Complete** (`4c88d7b`, no PR) |
 | Phase 5: `Runner` seam; remote-ref execution is opt-in | **Complete** (`1ffcd2b`, PR #38; 5e 19 December 2026) |
-| Phase 6: hostile-book fixture, publication digest | Built: 6b merged as PR #39 (`46422a8`); 6a (`d9bceb8`) and 6c (`cfd7ea2`) built 19 December 2026, not yet merged |
+| Phase 6: hostile-book fixture, publication digest | **Complete**: 6b as PR #39 (`46422a8`); 6a (`d9bceb8`) and 6c (`cfd7ea2`) as PR #40 (`8c94002`) |
 
 ---
 
@@ -747,7 +748,7 @@ Built 18 December 2026, merged as PR #38 (`1ffcd2b`). `cargo test --workspace` p
 
 ### Phase 6 as built
 
-6a built 19 December 2026, committed as `d9bceb8`. `cargo test --workspace`
+6a built 19 December 2026, committed as `d9bceb8`, merged as PR #40 (`8c94002`). `cargo test --workspace`
 passes 1206 tests, and `make fmt-check lint docs` is green.
 
 - **One trick per book, five books.** A book carrying all five tricks is
@@ -786,7 +787,7 @@ passes 1206 tests, and `make fmt-check lint docs` is green.
   `LoadError::EmptyPart`; `BookTree::files` skipping links instead of
   refusing them; and `BookConfig` accepting any repo name.
 
-6c built 19 December 2026, committed as `cfd7ea2`.
+6c built 19 December 2026, committed as `cfd7ea2`, merged as PR #40 (`8c94002`).
 
 - **`SECURITY.md`** at the top level: how to report, the threat model
   (a book, a fetched ref, another local user; the operator trusted), a
