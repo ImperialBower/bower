@@ -16,8 +16,8 @@
   as PR #32 (`5f81e92`), Phase 3 as PR #34 (`2ad2694`). Phase 4 went
   straight onto `main` as `4c88d7b` (6 December 2026, no PR). Phase 5
   merged as PR #38 (`1ffcd2b`, 18 December 2026). Phase 6's 6b
-  merged as PR #39 (`46422a8`, 19 December 2026); 6a (`d9bceb8`) and 6c,
-  built 19 December 2026, are on `feat/epic-29-6a-hostile-book`, not yet
+  merged as PR #39 (`46422a8`, 19 December 2026); 6a (`d9bceb8`) and 6c
+  (`cfd7ea2`), built 19 December 2026, are on `feat/epic-29-6a-hostile-book`, not yet
   merged. With them every work item is done. Three findings were fixed ahead of it at
   `630d24e`. Every finding's state is in
   [`SECURITY_Aikido_Findings.md`](SECURITY_Aikido_Findings.md).
@@ -48,7 +48,7 @@ differs from the design is under
    ([§ Phase 6 as built](#phase-6-as-built)). **Resolve 1156678481 in
    Aikido**, citing `46422a8`.
 6. **Merge 6a and 6c**, the hostile-book fixture (`d9bceb8`) and
-   `SECURITY.md`, on `feat/epic-29-6a-hostile-book`
+   `SECURITY.md` (`cfd7ea2`), on `feat/epic-29-6a-hostile-book`
    ([§ Phase 6 as built](#phase-6-as-built)). The merge closes the EPIC.
 7. **Aikido:** pentest findings do not close on a rescan. Once a phase is
    on `main`, resolve its findings by hand in Aikido, citing the commit. As
@@ -144,7 +144,7 @@ applies the same move to every other boundary.
 | Phase 3: `ChildEnv` and push isolation | **Complete** (`2ad2694`, PR #34) |
 | Phase 4: `Shown`, terminal-safe display | **Complete** (`4c88d7b`, no PR) |
 | Phase 5: `Runner` seam; remote-ref execution is opt-in | **Complete** (`1ffcd2b`, PR #38; 5e 19 December 2026) |
-| Phase 6: hostile-book fixture, publication digest | Built: 6b merged as PR #39 (`46422a8`); 6a (`d9bceb8`) and 6c built 19 December 2026, not yet merged |
+| Phase 6: hostile-book fixture, publication digest | Built: 6b merged as PR #39 (`46422a8`); 6a (`d9bceb8`) and 6c (`cfd7ea2`) built 19 December 2026, not yet merged |
 
 ---
 
@@ -786,7 +786,7 @@ passes 1206 tests, and `make fmt-check lint docs` is green.
   `LoadError::EmptyPart`; `BookTree::files` skipping links instead of
   refusing them; and `BookConfig` accepting any repo name.
 
-6c built 19 December 2026, not yet committed.
+6c built 19 December 2026, committed as `cfd7ea2`.
 
 - **`SECURITY.md`** at the top level: how to report, the threat model
   (a book, a fetched ref, another local user; the operator trusted), a

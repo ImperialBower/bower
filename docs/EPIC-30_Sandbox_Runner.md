@@ -15,21 +15,21 @@
 - **Proves it:** a hostile-ref fixture whose `check` tries to read a host
   file, print a secret, reach the network and fork-bomb. Each attempt fails,
   and `make slow` runs it on CI.
-- **Status:** Planned; decisions made 28 November 2026. Blocked on EPIC-29
-  item 5a (the `Runner` seam).
+- **Status:** Planned, ready to start; decisions made 28 November 2026.
+  EPIC-29 item 5a, the `Runner` seam, merged in PR #38 (`1ffcd2b`).
 
 ---
 
 ## Actions
 
-*Checked 28 November 2026 at `630d24e`.*
+*Checked 19 December 2026 at `d9bceb8`.*
 
-Nothing has started. All three decisions are made (Phase 0).
+Nothing is built yet. Phase 0 is complete: the three decisions are made,
+and EPIC-29 item 5a, the `Runner` seam, merged in PR #38 (`1ffcd2b`).
 
-1. **Wait for EPIC-29 item 5a**, the `Runner` seam.
-2. **Phase 1 (items 1a–1d)**, the image, can start before that: it touches
-   no Rust.
-3. **Then Phases 2–5** in order.
+1. **Phase 1 (items 1a–1d)**, the image. It touches no Rust.
+2. **Then Phases 2–5** in order.
+3. **6a needs `SECURITY.md`**, which EPIC-29 item 6c added.
 
 ---
 
@@ -37,34 +37,36 @@ Nothing has started. All three decisions are made (Phase 0).
 
 ### Where book code runs today
 
-Every command a book controls goes through one function:
-`Verifier::run_tree` (`bower/src/verify.rs:732`). `run_step` calls it for
-`bower verify`, and `BranchReport::run_branch` calls it for each fetched ref
-(`bower/src/branch_report.rs:884`). It runs the toolchain probe
-(`TOOLCHAIN_PROBE`, `rustc --version`, `verify.rs:175`), then `check`, then
-`verify`. Each one is a child process on the host (`verify.rs:515`), in its
-own process group (`verify.rs:535`), with a timeout (`DEFAULT_TIMEOUT`,
-600 s, `verify.rs:180`).
+Every command a book controls is a `BookCommand` handed to a `Runner`
+(`bower/src/runner.rs`), built in EPIC-29 Phase 5. `Verifier::run_tree`
+(`bower/src/verify.rs:615`) takes the runner as its first argument.
+`run_step` calls it for `bower verify`, and `BranchReport::run_branch`
+calls it for each fetched ref, but only under `--run-fetched-code`
+(`bower/src/branch_report.rs:1099`). It runs the toolchain probe
+(`TOOLCHAIN_PROBE`, `rustc --version`, `verify.rs:176`), then `check`, then
+`verify`. `HostRunner`, the only runner today, spawns each one as a child
+process on the host, in its own process group (`runner.rs:106`), with a
+timeout (`DEFAULT_TIMEOUT`, 600 s, `verify.rs:181`).
 
-EPIC-29 Phase 5 puts a `Runner` trait in front of that spawn, with
-`HostRunner` as today's behaviour. This EPIC adds the second implementation.
+This EPIC adds the second implementation, `SandboxRunner`.
 
 ### What a sandbox must not break
 
 - **Recorded output.** `verify` compares captured output with the book's
-  `output=` fences after `Recorded::normalize` and `Verifier::scrub_for`
-  (`verify.rs:654,675`). The scrub replaces the tree, target and
-  `CARGO_HOME` paths with `.`, `target` and `$CARGO_HOME`. If the container
-  mounts the tree and target at their host paths, the same scrub applies
-  unchanged.
+  `output=` fences after `normalize` (`bower-core/src/capture.rs:61`) and
+  `Verifier::scrub_for` (`verify.rs:558`). The scrub replaces the tree,
+  target and `CARGO_HOME` paths with `.`, `target` and `$CARGO_HOME`. If
+  the container mounts the tree and target at their host paths, the same
+  scrub applies unchanged.
 - **Toolchain pinning.** A step's tree may pin a toolchain with
   `rust-toolchain.toml`, and the probe makes rustup install it before any
-  output is kept (`verify.rs:711-717`). The install needs the network.
+  output is kept (`Verifier::ready_toolchain`, `verify.rs:775`). The
+  install needs the network.
 - **The serial trio.** `step_env` sets the environment that keeps recorded
-  output stable (`verify.rs:743`, EPIC-11 Decision 12). The container must
+  output stable (`verify.rs:925`, EPIC-11 Decision 12). The container must
   receive the same variables.
-- **Stdin.** `Program::run` can feed a REPL transcript on stdin
-  (`verify.rs:501`).
+- **Stdin.** `BookCommand::stdin` feeds a REPL transcript to the command
+  (`runner.rs:112`).
 
 ### Two traps a host-side fetch would fall into
 
@@ -103,7 +105,7 @@ So the fetch pass also runs in the sandbox. It sees a checked
 
 | Component | Status |
 |---|---|
-| EPIC-29 Phase 5a: `Runner` seam and `HostRunner` | Planned (blocks this EPIC) |
+| EPIC-29 Phase 5a: `Runner` seam and `HostRunner` | **Complete**, PR #38 (`1ffcd2b`) |
 | Phase 0: decisions Q1–Q3 (items 0b–0d) | **Complete** (28 November 2026) |
 | Phase 1: the image | Planned |
 | Phase 2: `SandboxRunner`: arguments, run, kill | Planned |
@@ -142,9 +144,9 @@ So the fetch pass also runs in the sandbox. It sees a checked
 
 | Domain concept | Code construct | Status |
 |---|---|---|
-| A command a book controls | `BookCommand` (EPIC-29) | ❌ absent |
-| Where it runs | `Runner` trait (EPIC-29) | ❌ absent |
-| On this machine | `HostRunner` (EPIC-29) | ❌ absent |
+| A command a book controls | `BookCommand` (EPIC-29) | ✅ `runner.rs` |
+| Where it runs | `Runner` trait (EPIC-29) | ✅ `runner.rs` |
+| On this machine | `HostRunner` (EPIC-29) | ✅ `runner.rs` |
 | In a container | `SandboxRunner` | ❌ absent |
 | Which container tool | `Engine` (`Podman` / `Docker`) | ❌ absent |
 | Toolchains and crates, shared and read-only | `SandboxCache` | ❌ absent |
@@ -168,7 +170,7 @@ pub enum Engine {
 
 impl Engine {
     /// `BOWER_SANDBOX_ENGINE` if set, else the first of podman, docker that
-    /// answers `--version`, through `Publish::tool_present` (`publish.rs:1149`).
+    /// answers `--version`, through `Publish::tool_present` (`publish.rs:1181`).
     pub fn detect() -> Option<Self>;
     pub fn program(self) -> &'static str;
 }
@@ -199,7 +201,7 @@ pub struct Limits {
 impl SandboxRunner {
     /// The full argument list for one command. Pure: a test asserts it
     /// without an engine installed, as `ForgeCli::push_args` is tested
-    /// (`forge.rs:1427`).
+    /// (`forge.rs:1477`).
     #[must_use]
     pub fn run_args(&self, req: &RunRequest, name: &str, pass: Pass) -> Vec<String>;
 }
@@ -234,7 +236,7 @@ run --rm --name <name> --label bower.run=<pid>
 ```
 
 The tree and target are mounted **at their host paths**, so
-`Verifier::scrub_for` (`verify.rs:675`) removes the same strings it does
+`Verifier::scrub_for` (`verify.rs:558`) removes the same strings it does
 today, and recorded output needs no new normalization. Inside the
 container, `CARGO_HOME` is `/opt/cargo`, so the scrub gets one more pair:
 `/opt/cargo` becomes `$CARGO_HOME`.
@@ -353,7 +355,8 @@ Podman and Docker run a Linux VM on macOS. Three consequences:
 
 ### Phase 0 — Decisions and prerequisites
 
-- [ ] **0a.** EPIC-29 item 5a (the `Runner` seam) has landed.
+- [x] **0a.** EPIC-29 item 5a (the `Runner` seam) has landed: PR #38
+  (`1ffcd2b`), 18 December 2026.
 - [x] **0b.** Q1, the engine: **podman first**, docker as the fallback,
   with a one-line notice when bower falls back.
 - [x] **0c.** Q2, the image: **built locally** from `sandbox/Containerfile`
@@ -386,7 +389,7 @@ Podman and Docker run a Linux VM on macOS. Three consequences:
   `kill <name>`. The output pipe and timeout handling are the ones
   `HostRunner` already has (EPIC-29 item 3c).
 - [ ] **2d.** `/opt/cargo` → `$CARGO_HOME` in the scrub, used only by the
-  sandbox (`verify.rs:675`).
+  sandbox (`verify.rs:558`).
 - [ ] **2e.** Stale-container sweep by label at the start of every
   sandboxed run.
 
@@ -399,10 +402,10 @@ Podman and Docker run a Linux VM on macOS. Three consequences:
   file and target stubs only. Test: a tree with `.cargo/config.toml` and
   `build.rs` yields a copy with neither.
 - [ ] **3c.** `SandboxCache`, created `0700` and owner-checked, the same
-  check as `BranchReport::ensure_owned_by_us` (`branch_report.rs:540`).
+  check as `BranchReport::ensure_owned_by_us` (`branch_report.rs:693`).
 - [ ] **3d.** `Pass::Fetch` before a tree's first `Pass::Run`, once per tree.
   `VerifyError::Toolchain` reports a failed install, as the probe does
-  today (`verify.rs:131`).
+  today (`verify.rs:135`).
 
 ### Phase 4 — Choosing a runner
 
@@ -482,18 +485,19 @@ Podman and Docker run a Linux VM on macOS. Three consequences:
 
 ## Reuse (do NOT recreate)
 
-- `Verifier::run_tree` (`verify.rs:732`): the one seam both callers share.
-  The runner swaps under it.
-- `Verifier::scrub_for` (`verify.rs:675`): path scrubbing; mounting at host
+- `Verifier::run_tree` (`verify.rs:615`): the one seam both callers share.
+  It already takes a `&dyn Runner`.
+- `Verifier::scrub_for` (`verify.rs:558`): path scrubbing; mounting at host
   paths keeps it as is.
-- `Verifier::step_env` (`verify.rs:743`): the variables the container must
+- `Verifier::step_env` (`verify.rs:925`): the variables the container must
   receive.
-- `Publish::tool_present` (`publish.rs:1149`): engine detection.
-- `ForgeCli::push_args` (`forge.rs:1427`) and its tests: the pattern for a
+- `Publish::tool_present` (`publish.rs:1181`): engine detection.
+- `ForgeCli::push_args` (`forge.rs:1477`) and its tests: the pattern for a
   pure argument builder.
-- `BranchReport::ensure_owned_by_us` (`branch_report.rs:540`): the
-  owner check for `SandboxCache`.
-- EPIC-29's `Scratch`, `ChildEnv`, `Runner` and `HostRunner`.
+- `BranchReport::ensure_owned_by_us` (`branch_report.rs:693`): the
+  owner check for `SandboxCache`. `UserCache::dir` (`scratch.rs`), built
+  since, does the same check for directories under the user cache.
+- EPIC-29's `Scratch`, `ChildEnv`, `Runner`, `BookCommand` and `HostRunner`.
 
 ## Compatibility
 
