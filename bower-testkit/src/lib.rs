@@ -21,6 +21,7 @@
 pub mod coverage;
 pub mod fixtures;
 pub mod generators;
+pub mod hostile;
 pub mod textures;
 
 pub mod prelude {

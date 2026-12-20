@@ -4,6 +4,14 @@
 
 ### Added
 
+- `bower_testkit::hostile` (EPIC-29 6a): `Hostile`, five hostile books
+  written to disk at test time (a link out of the book, a link cycle, a
+  `.git` path, control bytes in a `SUMMARY` title, a repo named `..`), each
+  beside a victim directory; `HostileBook::honest`, the same book with no
+  trick; and `HostileBook::snapshot`, which records a tree without
+  following links. `bower/tests/hostile_book.rs` runs `build`, `verify`,
+  `status` and `publish` against each book.
+
 - `bower::seal` (EPIC-29 Phase 6, Aikido 1156678481): `SiteSeal`, a SHA-256
   of every file in a rendered site, recorded at render in the per-user cache
   (`<cache>/bower/sites`, `0600`) and checked by `bower status`, the push

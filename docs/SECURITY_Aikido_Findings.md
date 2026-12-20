@@ -120,7 +120,7 @@ These are planned in EPIC-29; the work items name each ID.
 |---|---|---|---|---|
 | [1156678557](https://app.aikido.dev/issues/single/1156678557?groupId=179505) | pentest | 80 | `branch-report` runs fetched code | Stopgap merged in PR #38 (`1ffcd2b`): runs nothing fetched without `--run-fetched-code`. Snoozed in Aikido until 19 March 2027. Stays open until the sandbox, EPIC-30. |
 | [1156678505](https://app.aikido.dev/issues/single/1156678505?groupId=179505) | pentest | 73 | `check-branches` runs fetched code | Stopgap merged in PR #38 (`1ffcd2b`): `--remote` refused without `CHECK_BRANCHES_RUN=1`. Snoozed in Aikido until 19 March 2027. Stays open until the sandbox, EPIC-30. |
-| [1156678481](https://app.aikido.dev/issues/single/1156678481?groupId=179505) | pentest | 52 | Site published after a marker-only check | Fix built, uncommitted (19 December 2026): the site's SHA-256 seal, recorded in the user cache at render, is checked by `status`, the push plan and the staged copy (EPIC-29 § Phase 6 as built). Moves to Fixed once merged. |
+| [1156678481](https://app.aikido.dev/issues/single/1156678481?groupId=179505) | pentest | 52 | Site published after a marker-only check | Fixed in PR #39 (`46422a8`, 19 December 2026): the site's SHA-256 seal, recorded in the user cache at render, is checked by `status`, the push plan and the staged copy (EPIC-29 § Phase 6 as built). Resolve by hand in Aikido, citing `46422a8`; it then moves to Fixed. |
 
 ### Filed since the scan
 
