@@ -43,9 +43,11 @@ Two things the original review had inverted, and worth recording:
 
 ## Threat model
 
-A book is a repository people clone in order to contribute to. CI running
-`bower verify` on a pull request would have executed this. The tool's entire
-purpose is processing books it did not write.
+Moved to [`SECURITY.md`](../SECURITY.md) § Threat model (EPIC-29 6c), which
+also names the guards built since. In short: a book is a repository people
+clone in order to contribute to, CI running `bower verify` on a pull request
+would have executed this, and the tool's entire purpose is processing books
+it did not write.
 
 ## The fix
 

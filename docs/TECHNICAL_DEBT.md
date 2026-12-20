@@ -583,6 +583,14 @@ These are choices, not oversights. The open Aikido findings are in
 - [ ] **`repl_build` always runs on `HostRunner`** (Phase 5 as built). It
   goes through the `Runner` seam but has no way to choose a runner, so
   EPIC-30's sandbox will need a setting there too.
+- [ ] **`bower status` and `bower push` open the site seals for every
+  book** (Phase 6 as built). `Cli::site_seal` runs before either knows
+  whether any repo has a site, so a book with no site still creates
+  `<cache>/bower/sites`, empty and `0700`. Harmless, but a read-only
+  command should not need to write. `bower/tests/hostile_book.rs` allows
+  new empty directories under the cache and no file. The fix passes an
+  `Option<&SiteSeal>` to `site_drift` and `plan_push`, which is a breaking
+  change to both.
 
 ## 🤖 Automated review findings
 

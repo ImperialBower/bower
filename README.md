@@ -341,6 +341,12 @@ unless `bower.toml` sets `timeout = <seconds>`. A step that is killed is
 broken, whatever it claimed: a hung test has not failed the way the book
 says.
 
+## Security
+
+A book is untrusted input. [`SECURITY.md`](SECURITY.md) has the threat
+model, the guards that enforce it, what bower does not promise (a book's own
+commands run on your machine), and how to report a vulnerability.
+
 ## License
 
 MIT OR Apache-2.0.
