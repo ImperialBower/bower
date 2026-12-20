@@ -1,4 +1,4 @@
-.PHONY: open bowery-fetch bowery-check bowery-browser bowery-e2e hello-browser hello-e2e default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity follow-light minimal plan slow book epub pdf figures figures-check serve-hello ship-hello ship-hello-execute branch-report-hello failures-book failures-epub failures-pdf serve-failures failures-plan failures-record failures ship-failures ship-failures-execute branch-report-failures hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute branch-report-hell
+.PHONY: open bowery-fetch bowery-check bowery-browser bowery-e2e hello-browser hello-e2e default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity follow-light minimal plan slow book epub pdf figures figures-check serve-hello ship-hello ship-hello-execute branch-report-hello failures-book failures-epub failures-pdf serve-failures failures-plan failures-record failures ship-failures ship-failures-execute branch-report-failures hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute branch-report-hell sandbox-image
 default: help
 
 help:  ## self-documenting: every target has a '## comment' printed here
@@ -160,6 +160,21 @@ ship-hello-execute: ship-hello ## the same, then push the repo, its site, and a 
 # operator's own (EPIC-29 Phase 5).
 branch-report-hello: ## report every branch and tag on hello-playbook's remote
 	cargo run -q -p bower -- --book $(HELLO) branch-report --run-fetched-code --out $(HELLO)/BRANCH_REPORT.md
+
+# The sandbox image (EPIC-30), tagged with the workspace version so bower can
+# name the one it expects. podman first, docker if podman is absent;
+# BOWER_SANDBOX_ENGINE=<podman|docker> picks one, as it does for bower itself.
+SANDBOX_VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+SANDBOX_ENGINE  := $(or $(BOWER_SANDBOX_ENGINE),$(shell command -v podman >/dev/null 2>&1 && echo podman || { command -v docker >/dev/null 2>&1 && echo docker; }))
+
+sandbox-image: ## build the sandbox image, bower-sandbox:<version>, with podman (or docker)
+	@case "$(SANDBOX_ENGINE)" in \
+		podman) ;; \
+		docker) echo "sandbox-image: building with docker, whose daemon runs as root unless set up rootless" ;; \
+		"") echo "sandbox-image: needs podman (brew install podman) or docker"; exit 1 ;; \
+		*) echo "sandbox-image: BOWER_SANDBOX_ENGINE must be podman or docker, not '$(SANDBOX_ENGINE)'"; exit 1 ;; \
+	esac
+	$(SANDBOX_ENGINE) build --tag bower-sandbox:$(SANDBOX_VERSION) sandbox
 
 # ---------------------------------------------------------------------------
 # Rust for Failures — the real book (spec § 11 Phase 5).

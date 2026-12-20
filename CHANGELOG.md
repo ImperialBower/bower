@@ -4,6 +4,14 @@
 
 ### Added
 
+- `make sandbox-image` (EPIC-30 Phase 1): builds `sandbox/Dockerfile` as
+  `bower-sandbox:<version>` with podman, or docker if podman is absent
+  (`BOWER_SANDBOX_ENGINE` picks one). The image is Debian bookworm-slim,
+  pinned by digest, with `rustup` 1.29.4 pinned by sha256 for amd64 and
+  arm64, and no toolchain. Nothing uses it yet; `--runner sandbox` comes in
+  Phase 2. `bin/check-dependencies` lists `podman` as optional, and
+  Dependabot bumps the image's base digest.
+
 - `SECURITY.md` (EPIC-29 6c): the threat model, moved from
   `docs/DEFECT_Path_Traversal.md`, with the guard for each boundary, what
   bower does not promise, and how to report a vulnerability.

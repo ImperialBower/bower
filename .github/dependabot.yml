@@ -3,6 +3,9 @@
 # CI runs. A pin never moves on its own, so Dependabot opens a pull request
 # when a pinned action has a new release, and updates the SHA and the comment
 # together.
+#
+# The sandbox image's base (sandbox/Dockerfile, EPIC-30) is pinned by digest
+# the same way, and bumped the same way.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -12,3 +15,7 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+  - package-ecosystem: docker
+    directory: /sandbox
+    schedule:
+      interval: weekly

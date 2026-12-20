@@ -15,20 +15,23 @@
 - **Proves it:** a hostile-ref fixture whose `check` tries to read a host
   file, print a secret, reach the network and fork-bomb. Each attempt fails,
   and `make slow` runs it on CI.
-- **Status:** Planned, ready to start; decisions made 28 November 2026.
-  EPIC-29 item 5a, the `Runner` seam, merged in PR #38 (`1ffcd2b`).
+- **Status:** In progress. Phase 1 (the image) built 20 December 2026, not
+  yet merged. Phases 2–6 planned. EPIC-29 item 5a, the `Runner` seam,
+  merged in PR #38 (`1ffcd2b`).
 
 ---
 
 ## Actions
 
-*Checked 19 December 2026 at `d9bceb8`.*
+*Checked 20 December 2026 at `8c94002`.*
 
-Nothing is built yet. Phase 0 is complete: the three decisions are made,
-and EPIC-29 item 5a, the `Runner` seam, merged in PR #38 (`1ffcd2b`).
+Phases 0 and 1 are done. `make sandbox-image` builds `bower-sandbox:0.2.3`
+with podman, and a hand-run smoke test proved the two-pass design (see
+Corrigenda 1–4).
 
-1. **Phase 1 (items 1a–1d)**, the image. It touches no Rust.
-2. **Then Phases 2–5** in order.
+1. **Phase 2 (items 2a–2e)**, `SandboxRunner`: the first Rust.
+2. **Then Phases 3–5** in order. 3b must leave the fetch copy writable
+   (Corrigendum 3).
 3. **6a needs `SECURITY.md`**, which EPIC-29 item 6c added.
 
 ---
@@ -107,7 +110,7 @@ So the fetch pass also runs in the sandbox. It sees a checked
 |---|---|
 | EPIC-29 Phase 5a: `Runner` seam and `HostRunner` | **Complete**, PR #38 (`1ffcd2b`) |
 | Phase 0: decisions Q1–Q3 (items 0b–0d) | **Complete** (28 November 2026) |
-| Phase 1: the image | Planned |
+| Phase 1: the image | **Built** 20 December 2026, not yet merged |
 | Phase 2: `SandboxRunner`: arguments, run, kill | Planned |
 | Phase 3: the fetch pass and the caches | Planned |
 | Phase 4: choosing a runner | Planned |
@@ -306,20 +309,13 @@ sandbox keeps out twice.
 
 ### The image
 
-`sandbox/Containerfile` (new):
-
-```dockerfile
-FROM docker.io/library/debian:bookworm-slim@sha256:<pinned>
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates curl gcc libc6-dev git make pkg-config \
- && rm -rf /var/lib/apt/lists/*
-# rustup only; toolchains go in the read-only cache volume.
-RUN curl -fsSL -o /tmp/rustup-init https://static.rust-lang.org/rustup/archive/<ver>/x86_64-unknown-linux-gnu/rustup-init \
- && echo "<sha256>  /tmp/rustup-init" | sha256sum -c - \
- && chmod +x /tmp/rustup-init && /tmp/rustup-init -y --no-modify-path --default-toolchain none \
- && cp ~/.cargo/bin/rustup /usr/local/bin/ && rm -rf ~/.cargo ~/.rustup /tmp/rustup-init
-ENV PATH=/opt/cargo/bin:/usr/local/bin:/usr/bin:/bin
-```
+[`sandbox/Dockerfile`](../sandbox/Dockerfile) (new; named `Dockerfile`, not
+`Containerfile`, see Corrigendum 1): Debian bookworm-slim with
+`ca-certificates curl gcc libc6-dev git make pkg-config`, and `rustup-init`
+1.29.4 installed as `/usr/local/bin/rustup` with symlinked proxies
+(`cargo`, `rustc`, …). No toolchain: `RUSTUP_HOME=/opt/rustup` and
+`CARGO_HOME=/opt/cargo` are the cache volumes, and
+`PATH=/opt/cargo/bin:/usr/local/bin:/usr/bin:/bin`.
 
 The base image is pinned by digest and `rustup-init` by checksum, the way
 `slow.yml` now pins pandoc and Libertinus (`49504f9`). Dependabot's
@@ -359,20 +355,21 @@ Podman and Docker run a Linux VM on macOS. Three consequences:
   (`1ffcd2b`), 18 December 2026.
 - [x] **0b.** Q1, the engine: **podman first**, docker as the fallback,
   with a one-line notice when bower falls back.
-- [x] **0c.** Q2, the image: **built locally** from `sandbox/Containerfile`
+- [x] **0c.** Q2, the image: **built locally** from `sandbox/Dockerfile`
   by `make sandbox-image`. Never pulled, never published.
 - [x] **0d.** Q3, `verify --record` with `--runner sandbox` on macOS:
   **allowed, with a warning** (§ macOS).
 
 ### Phase 1 — The image
 
-- [ ] **1a.** `sandbox/Containerfile`, with the base pinned by digest and
-  `rustup-init` by checksum.
-- [ ] **1b.** `make sandbox-image` builds it as `bower-sandbox:<version>`
-  with podman, or docker if podman is absent.
-- [ ] **1c.** `bin/check-dependencies` lists `podman` as optional, "for
+- [x] **1a.** `sandbox/Dockerfile`, with the base pinned by digest and
+  `rustup-init` by checksum, for amd64 and arm64 (Corrigenda 1–2).
+- [x] **1b.** `make sandbox-image` builds it as `bower-sandbox:<version>`
+  with podman, or docker if podman is absent. `BOWER_SANDBOX_ENGINE` picks
+  one; any other value is refused.
+- [x] **1c.** `bin/check-dependencies` lists `podman` as optional, "for
   `--runner sandbox` and `branch-report`" (`bin/check-dependencies:18`).
-- [ ] **1d.** `.github/dependabot.yml` gains the `docker` ecosystem for
+- [x] **1d.** `.github/dependabot.yml` gains the `docker` ecosystem for
   `sandbox/`.
 
 ### Phase 2 — `SandboxRunner`
@@ -478,7 +475,7 @@ Podman and Docker run a Linux VM on macOS. Three consequences:
 | `bower/src/verify.rs` | `scrub_for` gains `/opt/cargo`; takes a `&dyn Runner` (EPIC-29) |
 | `bower/src/branch_report.rs` | defaults to the sandbox |
 | `bower/src/main.rs` | `--runner`, `--sandbox-image` |
-| `sandbox/Containerfile` (new) | the image |
+| `sandbox/Dockerfile` (new) | the image |
 | `bin/check-dependencies` | podman, optional |
 | `.github/workflows/slow.yml` | sandbox lane |
 | `bower-testkit/` | hostile-ref fixture |
@@ -504,7 +501,7 @@ Podman and Docker run a Linux VM on macOS. Three consequences:
 - **Preserves** `bower verify`'s default behaviour and every recorded
   output.
 - **Adds** `--runner`, `--sandbox-image`, `BOWER_RUNNER`,
-  `BOWER_SANDBOX_ENGINE`, `make sandbox-image`, and `sandbox/Containerfile`.
+  `BOWER_SANDBOX_ENGINE`, `make sandbox-image`, and `sandbox/Dockerfile`.
 - **Breaks** `bower branch-report` on a machine without podman or docker,
   unless the operator passes `--run-fetched-code`. In the CHANGELOG under
   Breaking.
@@ -516,6 +513,35 @@ Podman and Docker run a Linux VM on macOS. Three consequences:
   EPIC-22 (branch reports).
 - **Blocks:** nothing.
 - **Related:** EPIC-14 (`bower-follow`, out of scope).
+
+## Corrigenda
+
+Found building Phase 1, 20 December 2026.
+
+1. **The image file is `sandbox/Dockerfile`, not `sandbox/Containerfile`.**
+   Dependabot's `docker` ecosystem is not known to read a file named
+   `Containerfile` (dependabot-core issue #6067 asks for it), and 1d exists
+   so Dependabot bumps the base digest. podman and docker both find
+   `Dockerfile` without `-f`.
+2. **The image is multi-arch.** The sketch fetched only the x86_64
+   `rustup-init`, but podman on Apple Silicon runs an arm64 VM. The file pins
+   both checksums and chooses by `dpkg --print-architecture`.
+3. **`rustup-init` is installed as `rustup`, not run.** It is the same
+   binary and picks its role from its name, so a setup run and its
+   `rm -rf ~/.cargo ~/.rustup` are unnecessary. Proxies are symlinks in
+   `/usr/local/bin`. That means the read-only cache needs no `bin/`
+   directory for `cargo` to resolve. Smoke test, by hand: a fetch pass
+   (network on, caches writable) ran `rustup toolchain install` for a
+   pinned `1.85.0` and `cargo fetch`. A run pass (`--network none
+   --read-only --cap-drop ALL --userns keep-id`, caches `:ro`) then built
+   and ran the crate as host uid 501, and `curl` could not resolve a host.
+   **For 3b:** `cargo fetch` writes `Cargo.lock` when the tree has none,
+   so the fetch copy must be mounted writable.
+4. **podman 6 on macOS shares more than `$HOME`.** The smoke test
+   bind-mounted paths under `/private/tmp` through podman 6.2.1's `applehv`
+   machine. § macOS's "`Scratch` must live under `$HOME`" still holds for
+   colima and older podman machines. Phase 2 should check the engine's
+   shares, not assume them.
 
 ## Verification
 
