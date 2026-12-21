@@ -19,7 +19,21 @@
   on whitespace as `HostRunner` splits it, not handed to a shell. Host and
   book variables are forwarded by name only, so no value appears in `ps`.
   Also `Pass`, `Limits`, `SandboxCache` and `SandboxRunner::host_names`.
-  Nothing calls them yet.
+- `Runner for SandboxRunner` and `SandboxRunner::new` (EPIC-30 item 2c):
+  runs a book command in a container with the timeout and output limit
+  `HostRunner` has. On timeout it kills the container by name
+  (`<engine> kill`), then the client. It refuses an empty command and a
+  path `--volume` cannot carry (`SandboxError::UnsafePath`), and reports
+  the engine's own failure (exit 125) as `SandboxError::EngineFailed`.
+  Nothing selects it yet; `--runner sandbox` comes in Phase 4.
+- `Runner::cargo_home` (EPIC-30 item 2d), a provided method: where cargo's
+  home is in a command's output. `verify` scrubs that path to
+  `$CARGO_HOME`, so under the sandbox `/opt/cargo` is scrubbed, and on the
+  host the host's own cargo home is, as before.
+- `SandboxRunner::sweep` (EPIC-30 item 2e): removes the containers a
+  crashed bower left, meaning those whose `bower.run` label names a process
+  that is gone. Another bower's running containers are kept. Also
+  `SandboxRunner::ps_args` and `SandboxRunner::stale`.
 
 - `make sandbox-image` (EPIC-30 Phase 1): builds `sandbox/Dockerfile` as
   `bower-sandbox:<version>` with podman, or docker if podman is absent
@@ -233,6 +247,8 @@
 
 ### Breaking
 
+- `VerifyError` has a new variant, `Sandbox(SandboxError)` (EPIC-30 2c).
+  A `match` on `VerifyError` with no wildcard arm needs one more arm.
 - `bower push` refuses a site whose files changed since bower rendered it,
   or that has no seal for this user on this machine: rendered elsewhere, or
   before this release. Every existing site needs one more `bower publish

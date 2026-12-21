@@ -136,6 +136,10 @@ pub enum VerifyError {
         tree: PathBuf,
         output: String,
     },
+    /// The sandbox could not run the command (EPIC-30): a path it cannot
+    /// mount, or the engine failing. Its own variant for the same reason as
+    /// `NestedWorkspace`.
+    Sandbox(crate::sandbox::SandboxError),
 }
 
 impl fmt::Display for VerifyError {
@@ -164,6 +168,7 @@ impl fmt::Display for VerifyError {
                 }
                 Ok(())
             }
+            Self::Sandbox(e) => write!(f, "{e}"),
         }
     }
 }
@@ -292,7 +297,9 @@ impl Verifier<'_> {
             toolchain: cfg.and_then(|c| c.toolchain.as_deref()),
             probe: TOOLCHAIN_PROBE,
             scaffolding: &scaffolding,
-            cargo_home: Self::cargo_home(),
+            // The runner's, not this process's: inside the sandbox it is
+            // `/opt/cargo` (EPIC-30 item 2d).
+            cargo_home: self.runner.cargo_home(),
             probe_lock: Mutex::new(()),
             timeout: cfg.and_then(|c| c.timeout).unwrap_or(DEFAULT_TIMEOUT),
             roles: Role::of(plan),
@@ -584,7 +591,7 @@ impl Verifier<'_> {
 
     /// Where cargo keeps registry sources: `$CARGO_HOME`, else `~/.cargo`. A
     /// diagnostic inside a dependency names a path under it.
-    fn cargo_home() -> Option<PathBuf> {
+    pub(crate) fn cargo_home() -> Option<PathBuf> {
         std::env::var_os("CARGO_HOME")
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cargo")))
@@ -1192,6 +1199,90 @@ mod verify_tests {
             *runner.0.lock().unwrap(),
             ["no-such-check", "no-such-verify"]
         );
+    }
+
+    /// A runner whose every command succeeds and prints a path under
+    /// `/opt/cargo`, the sandbox's cargo home (EPIC-30 item 2d).
+    struct Homed {
+        home: Option<PathBuf>,
+    }
+
+    impl Runner for Homed {
+        fn run(&self, cmd: &BookCommand<'_>) -> Result<Outcome, VerifyError> {
+            Ok(Outcome {
+                command: cmd.line.to_string(),
+                success: true,
+                timed_out: false,
+                output: "warning: in /opt/cargo/registry/src/x.rs\n".to_string(),
+            })
+        }
+
+        fn cargo_home(&self) -> Option<PathBuf> {
+            self.home.clone()
+        }
+    }
+
+    impl Fx {
+        /// Verify a one-step book whose `check` output records `recorded`,
+        /// through `runner`, and report whether that output matched.
+        fn matches_through(runner: &dyn Runner, case: &str, recorded: &str) -> bool {
+            use bower_core::prelude::{BookPlan, BookSource, Chapter, RepoCatalog};
+            let cfg = BookConfig::parse(concat!(
+                "[book]\nepoch = 2026-09-01T00:00:00Z\n\n",
+                "[identity]\nname = \"N\"\nemail = \"e@example.invalid\"\n\n",
+                "[repos.r]\ncheck = \"c\"\nverify = \"v\"\ntoolchain = \"9.9.9\"\n",
+            ))
+            .unwrap();
+            let text = format!(
+                "<!-- bower repo=\"r\" file=\"a.txt\" -->\n```text\na\n```\n\
+                 <!-- bower repo=\"r\" output=\"check\" -->\n```text\n{recorded}\n```\n"
+            );
+            let book = BookSource::from_chapters(vec![Chapter::new("ch.md", &text)]);
+            let plan = BookPlan::resolve(&book, &RepoCatalog::from_names(&["r"])).unwrap();
+            let work = Fx::fresh(case);
+            let report = Verifier {
+                config: &cfg,
+                book_root: &work,
+                work_dir: &work,
+                cache_dir: &work,
+                jobs: 1,
+                runner,
+            }
+            .run(&plan.repos[0], None, None)
+            .unwrap();
+            let (_, output) = report.outputs().next().unwrap();
+            output.result == OutputResult::Matches
+        }
+    }
+
+    #[test]
+    fn run__the_scrub_takes_cargo_home_from_the_runner() {
+        let sandboxed = Homed {
+            home: Some(PathBuf::from("/opt/cargo")),
+        };
+        assert!(Fx::matches_through(
+            &sandboxed,
+            "home-sandbox",
+            "warning: in $CARGO_HOME/registry/src/x.rs"
+        ));
+    }
+
+    #[test]
+    fn run__opt_cargo_is_left_alone_off_the_sandbox() {
+        // On the host, `/opt/cargo` is just a path, not cargo's home.
+        let host = Homed {
+            home: Some(PathBuf::from("/home/me/.cargo")),
+        };
+        assert!(!Fx::matches_through(
+            &host,
+            "home-host",
+            "warning: in $CARGO_HOME/registry/src/x.rs"
+        ));
+    }
+
+    #[test]
+    fn cargo_home__the_host_runner_reports_the_hosts() {
+        assert_eq!(HostRunner.cargo_home(), Verifier::cargo_home());
     }
 
     #[test]

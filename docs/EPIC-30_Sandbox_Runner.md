@@ -16,8 +16,8 @@
   file, print a secret, reach the network and fork-bomb. Each attempt fails,
   and `make slow` runs it on CI.
 - **Status:** In progress. Phase 1 (the image) merged as PR #41
-  (`5d32e38`). Phase 2 started 20 December 2026: items 2a (`Engine`) and
-  2b (`run_args`) are built. Phases 3–6 planned. EPIC-29 item 5a, the `Runner` seam,
+  (`5d32e38`). Phase 2, `SandboxRunner`, built 20 December 2026 (all five
+  items). Phases 3–6 planned. EPIC-29 item 5a, the `Runner` seam,
   merged in PR #38 (`1ffcd2b`).
 
 ---
@@ -28,13 +28,15 @@
 
 Phases 0 and 1 are done; Phase 1 merged as PR #41. `make sandbox-image`
 builds `bower-sandbox:0.2.3` with podman, and a hand-run smoke test proved
-the two-pass design (see Corrigenda 1–4). Items 2a, `Engine`, and 2b,
-`run_args`, are built (Corrigenda 5–6).
+the two-pass design (see Corrigenda 1–4). Phase 2 is built
+(Corrigenda 5–8): `SandboxRunner` runs a command in a container, against
+podman 6 on macOS, scrubs `/opt/cargo`, and sweeps a dead bower's
+containers.
 
-1. **Phase 2, items 2c–2e**: 2c, `Runner for SandboxRunner`, is next. It
-   must refuse a path that is not UTF-8 or holds a `:`, and set the values
-   of the variables `run_args` forwards by name on the engine's process.
-2. **Then Phases 3–5** in order. 3b must leave the fetch copy writable
+1. **Phase 3 (items 3a–3d)**, the fetch pass and the caches. 3c makes
+   `SandboxCache` create and owner-check its root.
+2. **Then Phases 4–5** in order. Phase 4 must call `SandboxRunner::sweep`
+   once at the start of a sandboxed run. 3b must leave the fetch copy writable
    (Corrigendum 3).
 3. **6a needs `SECURITY.md`**, which EPIC-29 item 6c added.
 
@@ -115,7 +117,7 @@ So the fetch pass also runs in the sandbox. It sees a checked
 | EPIC-29 Phase 5a: `Runner` seam and `HostRunner` | **Complete**, PR #38 (`1ffcd2b`) |
 | Phase 0: decisions Q1–Q3 (items 0b–0d) | **Complete** (28 November 2026) |
 | Phase 1: the image | **Complete**, PR #41 (`5d32e38`) |
-| Phase 2: `SandboxRunner`: arguments, run, kill | **In progress**: 2a, 2b built |
+| Phase 2: `SandboxRunner`: arguments, run, kill | **Built** 20 December 2026, not yet merged |
 | Phase 3: the fetch pass and the caches | Planned |
 | Phase 4: choosing a runner | Planned |
 | Phase 5: hostile-ref proof and CI | Planned |
@@ -154,7 +156,7 @@ So the fetch pass also runs in the sandbox. It sees a checked
 | A command a book controls | `BookCommand` (EPIC-29) | ✅ `runner.rs` |
 | Where it runs | `Runner` trait (EPIC-29) | ✅ `runner.rs` |
 | On this machine | `HostRunner` (EPIC-29) | ✅ `runner.rs` |
-| In a container | `SandboxRunner` | 🟡 `sandbox.rs`: `run_args`, no `Runner` yet |
+| In a container | `SandboxRunner` | ✅ `sandbox.rs`: `Runner`, `Pass::Run` only (3d adds `Fetch`) |
 | Which container tool | `Engine` (`Podman` / `Docker`) | ✅ `sandbox.rs` |
 | Toolchains and crates, shared and read-only | `SandboxCache` | ❌ absent |
 | A toolchain file safe to hand rustup | `ToolchainFile::checked` | ❌ absent |
@@ -386,12 +388,12 @@ Podman and Docker run a Linux VM on macOS. Three consequences:
   none` on `Run` and absent on `Fetch`, caches `:ro` on `Run`, tree and
   target mounted at host paths, no host variable outside the allowlist,
   `--interactive` only with stdin.
-- [ ] **2c.** `Runner for SandboxRunner`: spawn, wait with the timeout, then
+- [x] **2c.** `Runner for SandboxRunner`: spawn, wait with the timeout, then
   `kill <name>`. The output pipe and timeout handling are the ones
   `HostRunner` already has (EPIC-29 item 3c).
-- [ ] **2d.** `/opt/cargo` → `$CARGO_HOME` in the scrub, used only by the
+- [x] **2d.** `/opt/cargo` → `$CARGO_HOME` in the scrub, used only by the
   sandbox (`verify.rs:558`).
-- [ ] **2e.** Stale-container sweep by label at the start of every
+- [x] **2e.** Stale-container sweep by label at the start of every
   sandboxed run.
 
 ### Phase 3 — The fetch pass and the caches
@@ -585,6 +587,49 @@ Found building Phase 1, 20 December 2026.
    `SandboxCache::at` takes its root as given; 3c adds the `0700` creation
    and owner check. The macOS named target volume (§ macOS) is not in
    `run_args` yet.
+7. **2c, as built.** `HostRunner`'s pipe, input feed, deadline and output
+   limit moved into `HostRunner::supervise`, which both runners call, and
+   which now also returns the exit code. `SandboxRunner::run`:
+   - refuses an empty line before the engine starts, since an empty
+     argument list would run the image's own command;
+   - refuses a tree, target or cache path that is not UTF-8 or holds a `:`
+     (`SandboxError::UnsafePath`);
+   - names each container `bower-<pid>-<n>`;
+   - sets the step's values on the engine's process, which keeps the
+     operator's environment, because podman and docker need
+     `CONTAINER_HOST`, `DOCKER_HOST` and `XDG_RUNTIME_DIR`;
+   - on timeout runs `<engine> kill <name>`, gives the client 10 s to see
+     the container go and remove it, then kills the client's process group.
+     Each step is bounded, so a wedged engine cannot hang bower.
+
+   Exit status 125 is `SandboxError::EngineFailed`, inside
+   `VerifyError::Sandbox`: the engine failed, so the output is not the
+   book's. A command that exits 125 by itself reads the same way, and that
+   fails closed, as an error rather than a pass. Checked against podman
+   6.2.1 on macOS: the last `--env` for a name wins (Corrigendum 6's open
+   point), paths under `/var/folders` mount, and the timeout leaves no
+   container behind. docker's `--user` gid comes from
+   `UserCache::my_ids`, the group of a file bower just created, which on
+   macOS is the temp directory's.
+8. **2d and 2e, as built.**
+   - **2d goes through the runner.** `Runner::cargo_home` says where
+     cargo's home is in the command's output: the host's by default
+     (`Verifier::cargo_home`), `/opt/cargo` for `SandboxRunner`. `verify`
+     builds the scrub from the runner's, so `/opt/cargo` becomes
+     `$CARGO_HOME` only under the sandbox, and on the host it stays a plain
+     path. The host's own cargo home is not scrubbed under the sandbox,
+     because nothing inside the container can print it.
+   - **2e removes only a dead bower's containers.** The sketch's
+     `rm -f --filter label=bower.run` would also remove the containers of
+     another bower running at the same time. `SandboxRunner::sweep` lists
+     `{{.ID}} {{.Label "bower.run"}}` (podman's `ps` has no
+     `index .Labels`; `.Label` works on both engines) and removes a
+     container only if its owner is not this process and `ps -p` finds no
+     such process. `ps -p` is used rather than `kill -0`, which says no for
+     another user's process on a shared docker daemon. An id that is not
+     alphanumeric, or a line with no numeric owner, is skipped, and `rm`
+     gets `--` before the ids. Nothing calls `sweep` yet: Phase 4's
+     runner choice is where a sandboxed run starts.
 
 ## Verification
 

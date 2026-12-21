@@ -8,10 +8,14 @@
 use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use crate::child_env::ChildEnv;
 use crate::publish::Publish;
-use crate::runner::BookCommand;
+use crate::runner::{BookCommand, HostRunner, Runner};
+use crate::scratch::UserCache;
+use crate::verify::{Outcome, VerifyError};
 
 /// The container CLI. Both take the same `run` arguments the sandbox uses.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -36,6 +40,12 @@ pub enum SandboxError {
         image: String,
         said: String,
     },
+    /// A tree, target or cache path `--volume` cannot carry: not UTF-8, or
+    /// holding the `:` it splits on.
+    UnsafePath(PathBuf),
+    /// The engine itself failed (`run`'s exit status 125), so the command
+    /// never ran: what it printed is the engine's, not the book's.
+    EngineFailed { engine: Engine, output: String },
 }
 
 impl fmt::Display for SandboxError {
@@ -77,6 +87,24 @@ impl fmt::Display for SandboxError {
                     for line in said.lines() {
                         write!(f, "\n    {line}")?;
                     }
+                }
+                Ok(())
+            }
+            Self::UnsafePath(path) => write!(
+                f,
+                "the sandbox cannot mount {}: a path must be UTF-8 and hold no `:`",
+                path.display()
+            ),
+            Self::EngineFailed { engine, output } => {
+                write!(
+                    f,
+                    "{} failed before the command started, so it never ran; {} said:",
+                    engine.program(),
+                    engine.program()
+                )?;
+                let tail: Vec<&str> = output.lines().rev().take(8).collect();
+                for line in tail.iter().rev() {
+                    write!(f, "\n    {line}")?;
                 }
                 Ok(())
             }
@@ -364,6 +392,183 @@ impl SandboxRunner {
         path.to_string_lossy().into_owned()
     }
 
+    /// A runner for `engine` and `image`, carrying in this process's
+    /// [`SandboxRunner::host_names`], and running as its uid and gid.
+    ///
+    /// # Errors
+    ///
+    /// The I/O error if this process's ids cannot be read.
+    pub fn new(
+        engine: Engine,
+        image: impl Into<String>,
+        cache: SandboxCache,
+        limits: Limits,
+    ) -> std::io::Result<Self> {
+        Ok(Self {
+            engine,
+            image: image.into(),
+            cache,
+            limits,
+            host_names: Self::host_names(std::env::vars_os()),
+            user: UserCache::my_ids()?,
+            owner: std::process::id(),
+        })
+    }
+
+    /// A container name no other command of this process has used.
+    fn next_name(&self) -> String {
+        static SERIAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let serial = SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        format!("bower-{}-{serial}", self.owner)
+    }
+
+    /// Whether `run`'s exit code says the engine failed, not the command:
+    /// 125 for both podman and docker. A command that itself exits 125 is
+    /// read the same way, which fails closed: an error, never a pass.
+    #[must_use]
+    pub fn engine_failed(code: Option<i32>) -> bool {
+        code == Some(125)
+    }
+
+    /// Refuse a path `--volume` would misread.
+    fn mountable(path: &Path) -> Result<(), VerifyError> {
+        match path.to_str() {
+            Some(text) if !text.contains(':') => Ok(()),
+            _ => Err(VerifyError::Sandbox(SandboxError::UnsafePath(
+                path.to_path_buf(),
+            ))),
+        }
+    }
+
+    /// Stop a timed-out command. Killing the engine's client does not stop
+    /// its container, so ask the engine to kill it by name, give the client
+    /// [`SandboxRunner::KILL_WAIT`] to see it go and remove it (`--rm`), and
+    /// only then kill the client's process group. Each step is bounded, so a
+    /// wedged engine cannot hang bower; a container that outlives all three
+    /// carries the `bower.run` label for item 2e's sweep.
+    fn stop(&self, name: &str, client: &mut std::process::Child) {
+        if let Ok(mut kill) = Command::new(self.engine.program())
+            .args(["kill", name])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            && !Self::exits_within(&mut kill, Self::KILL_WAIT)
+        {
+            let _ = kill.kill();
+            let _ = kill.wait();
+        }
+        if !Self::exits_within(client, Self::KILL_WAIT) {
+            HostRunner::kill_group(client);
+        }
+    }
+
+    /// Whether `child` exits within `limit`.
+    fn exits_within(child: &mut std::process::Child, limit: Duration) -> bool {
+        let deadline = Instant::now() + limit;
+        loop {
+            match child.try_wait() {
+                Ok(Some(_)) => return true,
+                Ok(None) if Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                _ => return false,
+            }
+        }
+    }
+
+    /// How long each step of [`SandboxRunner::stop`] may take.
+    const KILL_WAIT: Duration = Duration::from_secs(10);
+
+    /// Remove the containers a crashed bower left: those whose `bower.run`
+    /// label names a process that is gone. Containers of a bower still
+    /// running, this one included, are left alone, so two runs at once do
+    /// not remove each other's. Run at the start of every sandboxed run.
+    ///
+    /// Returns how many it removed.
+    ///
+    /// # Errors
+    ///
+    /// [`SandboxError::EngineFailed`] if the engine cannot list containers.
+    pub fn sweep(&self) -> Result<usize, SandboxError> {
+        let failed = |output: String| SandboxError::EngineFailed {
+            engine: self.engine,
+            output,
+        };
+        let listing = Command::new(self.engine.program())
+            .args(Self::ps_args())
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| failed(e.to_string()))?;
+        if !listing.status.success() {
+            return Err(failed(
+                String::from_utf8_lossy(&listing.stderr).into_owned(),
+            ));
+        }
+        let stale = Self::stale(
+            &String::from_utf8_lossy(&listing.stdout),
+            self.owner,
+            Self::alive,
+        );
+        if stale.is_empty() {
+            return Ok(0);
+        }
+        let removed = Command::new(self.engine.program())
+            .args(["rm", "-f", "--"])
+            .args(&stale)
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| failed(e.to_string()))?;
+        if removed.status.success() {
+            Ok(stale.len())
+        } else {
+            Err(failed(
+                String::from_utf8_lossy(&removed.stderr).into_owned(),
+            ))
+        }
+    }
+
+    /// Whether process `pid` exists, whoever owns it. `ps -p` rather than
+    /// `kill -0`, which says no for another user's process.
+    fn alive(pid: u32) -> bool {
+        Command::new("ps")
+            .args(["-p", &pid.to_string(), "-o", "pid="])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    }
+
+    /// The arguments that list every bower container as `<id> <owner pid>`.
+    #[must_use]
+    pub fn ps_args() -> [&'static str; 6] {
+        [
+            "ps",
+            "-a",
+            "--filter",
+            "label=bower.run",
+            "--format",
+            "{{.ID}} {{.Label \"bower.run\"}}",
+        ]
+    }
+
+    /// The ids in `listing`, [`SandboxRunner::ps_args`]'s output, whose owner
+    /// is neither `me` nor `alive`. A line that does not parse is skipped:
+    /// a container bower cannot read the owner of is not bower's to remove.
+    #[must_use]
+    pub fn stale(listing: &str, me: u32, alive: impl Fn(u32) -> bool) -> Vec<String> {
+        listing
+            .lines()
+            .filter_map(|line| {
+                let (id, owner) = line.trim().split_once(' ')?;
+                let owner: u32 = owner.trim().parse().ok()?;
+                let id_ok = !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric());
+                (id_ok && owner != me && !alive(owner)).then(|| id.to_string())
+            })
+            .collect()
+    }
+
     /// The names of `parent`'s variables carried into the container:
     /// [`ChildEnv::KEEP`], less [`SandboxRunner::IMAGE_OWNS`].
     #[must_use]
@@ -390,6 +595,48 @@ impl SandboxRunner {
 
     /// The container's `HOME`, a tmpfs.
     pub const HOME: &str = "/home/bower";
+}
+
+impl Runner for SandboxRunner {
+    fn run(&self, cmd: &BookCommand<'_>) -> Result<Outcome, VerifyError> {
+        // Before the engine: an empty line would run the image's own command.
+        if cmd.line.split_whitespace().next().is_none() {
+            return Err(VerifyError::EmptyCommand);
+        }
+        for path in [
+            cmd.tree.to_path_buf(),
+            cmd.target_dir.to_path_buf(),
+            self.cache.rustup(),
+            self.cache.cargo(),
+        ] {
+            Self::mountable(&path)?;
+        }
+        let name = self.next_name();
+        let program = self.engine.program();
+        let mut engine = Command::new(program);
+        // The engine keeps the operator's environment: podman and docker need
+        // theirs (`CONTAINER_HOST`, `DOCKER_HOST`, `XDG_RUNTIME_DIR`). The
+        // container sees only the names `run_args` forwards, and the step's
+        // values are set here, never on the command line.
+        engine
+            .args(self.run_args(cmd, &name, Pass::Run))
+            .envs(cmd.env.iter().map(|(k, v)| (*k, v.as_str())));
+        let (outcome, code) =
+            HostRunner::supervise(engine, cmd, program, |client| self.stop(&name, client))?;
+        if !outcome.timed_out && Self::engine_failed(code) {
+            return Err(VerifyError::Sandbox(SandboxError::EngineFailed {
+                engine: self.engine,
+                output: outcome.output,
+            }));
+        }
+        Ok(outcome)
+    }
+
+    /// Where the cache is mounted, so the scrub turns `/opt/cargo` into
+    /// `$CARGO_HOME`, as it turns the host's own on the host.
+    fn cargo_home(&self) -> Option<PathBuf> {
+        Some(PathBuf::from(Self::CARGO_HOME))
+    }
 }
 
 #[cfg(test)]
@@ -741,6 +988,288 @@ mod sandbox_tests {
             SandboxRunner::host_names(parent),
             ["LANG", "LC_ALL", "USER"]
         );
+    }
+
+    #[test]
+    fn run__a_blank_line_is_refused_before_any_engine_runs() {
+        let err = Fx::runner(Engine::Podman)
+            .run(&Fx::cmd("  ", Fx::ENV))
+            .unwrap_err();
+        assert!(matches!(err, VerifyError::EmptyCommand), "{err}");
+    }
+
+    #[test]
+    fn run__a_tree_holding_a_colon_is_refused() {
+        let mut cmd = Fx::cmd("make", Fx::ENV);
+        cmd.tree = Path::new("/scratch/a:b");
+        let err = Fx::runner(Engine::Podman).run(&cmd).unwrap_err();
+        assert!(
+            matches!(&err, VerifyError::Sandbox(SandboxError::UnsafePath(p)) if p == Path::new("/scratch/a:b")),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn run__a_cache_holding_a_colon_is_refused() {
+        let mut runner = Fx::runner(Engine::Podman);
+        runner.cache = SandboxCache::at("/cache:x");
+        let err = runner.run(&Fx::cmd("make", Fx::ENV)).unwrap_err();
+        assert!(
+            matches!(err, VerifyError::Sandbox(SandboxError::UnsafePath(_))),
+            "{err}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn run__a_target_that_is_not_utf8_is_refused() {
+        use std::os::unix::ffi::OsStrExt;
+        let target = Path::new(std::ffi::OsStr::from_bytes(b"/scratch/t\xff"));
+        let mut cmd = Fx::cmd("make", Fx::ENV);
+        cmd.target_dir = target;
+        let err = Fx::runner(Engine::Podman).run(&cmd).unwrap_err();
+        assert!(
+            matches!(err, VerifyError::Sandbox(SandboxError::UnsafePath(_))),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn next_name__is_new_each_time_and_carries_the_owner() {
+        let runner = Fx::runner(Engine::Podman);
+        let (a, b) = (runner.next_name(), runner.next_name());
+        assert_ne!(a, b);
+        assert!(a.starts_with("bower-4242-"), "{a}");
+    }
+
+    #[test]
+    fn cargo_home__is_where_the_cache_is_mounted() {
+        assert_eq!(
+            Fx::runner(Engine::Podman).cargo_home(),
+            Some(PathBuf::from("/opt/cargo"))
+        );
+    }
+
+    #[test]
+    fn ps_args__lists_bower_containers_with_their_owner() {
+        assert_eq!(
+            SandboxRunner::ps_args(),
+            [
+                "ps",
+                "-a",
+                "--filter",
+                "label=bower.run",
+                "--format",
+                "{{.ID}} {{.Label \"bower.run\"}}",
+            ]
+        );
+    }
+
+    #[test]
+    fn stale__only_containers_whose_owner_is_gone() {
+        let listing = "aaa111 100\nbbb222 200\nccc333 300\n";
+        let alive = |pid| pid == 200;
+        assert_eq!(SandboxRunner::stale(listing, 300, alive), ["aaa111"]);
+    }
+
+    #[test]
+    fn stale__skips_what_it_cannot_read() {
+        // No owner, an owner that is not a number, an id that could pass for
+        // an option, and a blank line.
+        let listing = "aaa111\nbbb222 x\n-rf 100\n\nddd444 100\n";
+        assert_eq!(SandboxRunner::stale(listing, 1, |_| false), ["ddd444"]);
+    }
+
+    #[test]
+    #[ignore = "needs podman or docker, and make sandbox-image"]
+    fn sandbox__sweep_removes_only_what_a_dead_bower_left() {
+        let live = Live::new();
+        let engine = live.runner.engine.program();
+        // A process id that was just used and is gone.
+        let mut gone = std::process::Command::new("true").spawn().unwrap();
+        let dead = gone.id();
+        gone.wait().unwrap();
+        let create = |owner: u32| {
+            let out = std::process::Command::new(engine)
+                .args(["create", "--label"])
+                .arg(format!("bower.run={owner}"))
+                .args([Engine::image().as_str(), "true"])
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+        let orphan = create(dead);
+        let mine = create(live.runner.owner);
+        let exists = |id: &str| {
+            std::process::Command::new(engine)
+                .args(["container", "inspect", id])
+                .output()
+                .unwrap()
+                .status
+                .success()
+        };
+        // Owned by this test: `owner` is a made-up id, so pin it as alive by
+        // sweeping as that owner.
+        let removed = live.runner.sweep().unwrap();
+        let (orphan_left, mine_left) = (exists(&orphan), exists(&mine));
+        let _ = std::process::Command::new(engine)
+            .args(["rm", "-f", &orphan, &mine])
+            .output();
+        assert!(removed >= 1, "{removed}");
+        assert!(!orphan_left, "the dead bower's container is still there");
+        assert!(mine_left, "this bower's own container was removed");
+    }
+
+    #[test]
+    fn engine_failed__only_on_125() {
+        assert!(SandboxRunner::engine_failed(Some(125)));
+        for code in [Some(0), Some(1), Some(126), Some(127), None] {
+            assert!(!SandboxRunner::engine_failed(code), "{code:?}");
+        }
+    }
+
+    #[test]
+    fn engine_failed__says_the_command_never_ran() {
+        let text = SandboxError::EngineFailed {
+            engine: Engine::Podman,
+            output: "Error: no such image".into(),
+        }
+        .to_string();
+        assert!(text.contains("podman"), "{text}");
+        assert!(text.contains("no such image"), "{text}");
+    }
+
+    #[test]
+    fn new__carries_this_process_and_no_secret() {
+        let runner = SandboxRunner::new(
+            Engine::Docker,
+            "img",
+            SandboxCache::at("/c"),
+            Limits::default(),
+        )
+        .unwrap();
+        assert_eq!(runner.owner, std::process::id());
+        assert!(
+            !runner.host_names.iter().any(|n| n == "PATH"),
+            "{:?}",
+            runner.host_names
+        );
+    }
+
+    /// A tree, target and cache under a temp directory, and a runner on the
+    /// engine this machine has, under an owner label of its own.
+    struct Live {
+        dir: tempfile::TempDir,
+        runner: SandboxRunner,
+    }
+
+    impl Live {
+        fn new() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            for sub in ["tree", "target", "cache/rustup", "cache/cargo"] {
+                std::fs::create_dir_all(dir.path().join(sub)).unwrap();
+            }
+            let engine = Engine::detect().unwrap();
+            engine.require_image(&Engine::image()).unwrap();
+            let mut runner = SandboxRunner::new(
+                engine,
+                Engine::image(),
+                SandboxCache::at(dir.path().join("cache")),
+                Limits::default(),
+            )
+            .unwrap();
+            // Unique to this test, so the leftover check sees only its own.
+            runner.owner = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .subsec_nanos();
+            Self { dir, runner }
+        }
+
+        fn run(
+            &self,
+            line: &str,
+            env: &[(&str, String)],
+            stdin: Option<&str>,
+            secs: u64,
+        ) -> Outcome {
+            let tree = self.dir.path().join("tree");
+            let target = self.dir.path().join("target");
+            self.runner
+                .run(&BookCommand {
+                    line,
+                    tree: &tree,
+                    target_dir: &target,
+                    env,
+                    timeout: std::time::Duration::from_secs(secs),
+                    stdin,
+                })
+                .unwrap()
+        }
+
+        /// Containers still carrying this runner's label.
+        fn leftovers(&self) -> String {
+            let out = std::process::Command::new(self.runner.engine.program())
+                .args(["ps", "-a", "-q", "--filter"])
+                .arg(format!("label=bower.run={}", self.runner.owner))
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        }
+    }
+
+    #[test]
+    #[ignore = "needs podman or docker, and make sandbox-image"]
+    fn sandbox__runs_a_command_and_reads_its_output() {
+        let live = Live::new();
+        let out = live.run("echo hello", Fx::ENV, None, 60);
+        assert!(out.success, "{}", out.output);
+        assert_eq!(out.output, "hello\n");
+        assert_eq!(live.leftovers(), "");
+    }
+
+    #[test]
+    #[ignore = "needs podman or docker, and make sandbox-image"]
+    fn sandbox__a_failing_command_is_an_outcome() {
+        let out = Live::new().run("false", Fx::ENV, None, 60);
+        assert!(!out.success);
+        assert!(!out.timed_out);
+    }
+
+    #[test]
+    #[ignore = "needs podman or docker, and make sandbox-image"]
+    fn sandbox__feeds_its_input() {
+        let out = Live::new().run("cat", Fx::ENV, Some("deal\n"), 60);
+        assert_eq!(out.output, "deal\n");
+    }
+
+    #[test]
+    #[ignore = "needs podman or docker, and make sandbox-image"]
+    fn sandbox__a_step_variable_reaches_the_container() {
+        let env = [("BOWER_PROBE", "from-the-step".to_string())];
+        let out = Live::new().run("printenv BOWER_PROBE", &env, None, 60);
+        assert_eq!(out.output, "from-the-step\n");
+    }
+
+    #[test]
+    #[ignore = "needs podman or docker, and make sandbox-image"]
+    fn sandbox__a_timeout_kills_the_container() {
+        let live = Live::new();
+        let started = std::time::Instant::now();
+        let out = live.run("sleep 60", Fx::ENV, None, 3);
+        assert!(out.timed_out, "{}", out.output);
+        assert!(!out.success);
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(30),
+            "{:?}",
+            started.elapsed()
+        );
+        assert_eq!(live.leftovers(), "");
     }
 
     #[test]

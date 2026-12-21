@@ -53,6 +53,13 @@ pub trait Runner: Sync {
     /// [`VerifyError::EmptyCommand`] for a blank line, and
     /// [`VerifyError::Io`] when the command could not be started or read.
     fn run(&self, cmd: &BookCommand<'_>) -> Result<Outcome, VerifyError>;
+
+    /// Cargo's home as the command's output spells it, for the scrub that
+    /// turns it into `$CARGO_HOME`. The host's own by default; a runner
+    /// that moves it, as the sandbox does, says where.
+    fn cargo_home(&self) -> Option<PathBuf> {
+        crate::verify::Verifier::cargo_home()
+    }
 }
 
 /// Today's behaviour: a child process on this machine, with [`ChildEnv`] and
@@ -66,21 +73,12 @@ impl Runner for HostRunner {
             tree: dir,
             target_dir,
             env,
-            timeout,
-            stdin,
+            ..
         } = *book;
         let mut parts = command.split_whitespace();
         let Some(program) = parts.next() else {
             return Err(VerifyError::EmptyCommand);
         };
-        let io = |source| VerifyError::Io {
-            path: PathBuf::from(program),
-            source,
-        };
-
-        // One pipe for both streams, so the text keeps the order it was written
-        // in: the order a reader's terminal shows (EPIC-11 Decision 2).
-        let (reader, writer) = std::io::pipe().map_err(io)?;
         let mut cmd = Command::new(program);
         // A book is untrusted input: its command starts from `ChildEnv::KEEP`,
         // not the operator's whole environment (EPIC-29 Phase 3). That also
@@ -91,14 +89,50 @@ impl Runner for HostRunner {
         cmd.args(parts)
             .current_dir(dir)
             .env("CARGO_TARGET_DIR", target_dir)
-            .envs(env.iter().map(|(k, v)| (*k, v.as_str())))
-            .stdin(if stdin.is_some() {
-                Stdio::piped()
-            } else {
-                Stdio::null()
-            })
-            .stdout(writer.try_clone().map_err(io)?)
-            .stderr(writer);
+            .envs(env.iter().map(|(k, v)| (*k, v.as_str())));
+        Self::supervise(cmd, book, program, Self::kill_group).map(|(outcome, _)| outcome)
+    }
+}
+
+impl HostRunner {
+    /// Spawn `cmd`, feed it `book`'s input, read its output through one pipe,
+    /// and wait for it until `book`'s timeout, when `kill` is called on it.
+    /// Shared with [`crate::sandbox::SandboxRunner`], whose `cmd` is the
+    /// engine's `run` and whose `kill` also stops the container.
+    ///
+    /// `program` names the command in an I/O error. Beside the outcome comes
+    /// the exit code, `None` when a signal ended it.
+    ///
+    /// # Errors
+    ///
+    /// [`VerifyError::Io`] when `cmd` could not be started or read.
+    pub(crate) fn supervise(
+        mut cmd: Command,
+        book: &BookCommand<'_>,
+        program: &str,
+        kill: impl FnOnce(&mut std::process::Child),
+    ) -> Result<(Outcome, Option<i32>), VerifyError> {
+        let BookCommand {
+            line: command,
+            timeout,
+            stdin,
+            ..
+        } = *book;
+        let io = |source| VerifyError::Io {
+            path: PathBuf::from(program),
+            source,
+        };
+
+        // One pipe for both streams, so the text keeps the order it was written
+        // in: the order a reader's terminal shows (EPIC-11 Decision 2).
+        let (reader, writer) = std::io::pipe().map_err(io)?;
+        cmd.stdin(if stdin.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(writer.try_clone().map_err(io)?)
+        .stderr(writer);
         // Its own process group, so a timeout can kill what the command started
         // too: cargo's test binary, a script's `sleep`. Killing cargo alone would
         // leave its child holding the pipe open, and the read below waiting.
@@ -121,12 +155,15 @@ impl Runner for HostRunner {
         let (read, drained_rx) = Self::drain(reader);
 
         let deadline = std::time::Instant::now() + timeout;
+        let mut kill = Some(kill);
         let (status, timed_out) = loop {
             if let Some(status) = child.try_wait().map_err(io)? {
                 break (status, false);
             }
             if std::time::Instant::now() >= deadline {
-                Self::kill_group(&mut child);
+                if let Some(kill) = kill.take() {
+                    kill(&mut child);
+                }
                 break (child.wait().map_err(io)?, true);
             }
             std::thread::sleep(POLL);
@@ -161,16 +198,16 @@ impl Runner for HostRunner {
         let mut output = String::from_utf8_lossy(&bytes).into_owned();
         Self::note_ending(&mut output, *book, cut, timed_out, held_open);
 
-        Ok(Outcome {
-            command: command.to_string(),
-            success: status.success() && !timed_out,
-            timed_out,
-            output,
-        })
+        Ok((
+            Outcome {
+                command: command.to_string(),
+                success: status.success() && !timed_out,
+                timed_out,
+                output,
+            },
+            status.code(),
+        ))
     }
-}
-
-impl HostRunner {
     /// Add a `bower:` line to `output` for each way the run ended early:
     /// output cut at [`OUTPUT_LIMIT`], killed at its deadline, or a pipe
     /// something it started still held open.
@@ -244,7 +281,7 @@ impl HostRunner {
     /// Kill a timed-out command and everything it started. `run` made it a
     /// process-group leader, so its id is also its group's. Shells out to
     /// `kill`, not to `libc`, for one call on a path only a hung step reaches.
-    fn kill_group(child: &mut std::process::Child) {
+    pub(crate) fn kill_group(child: &mut std::process::Child) {
         #[cfg(unix)]
         {
             let _ = Command::new("kill")
