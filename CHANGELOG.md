@@ -34,6 +34,17 @@
   crashed bower left, meaning those whose `bower.run` label names a process
   that is gone. Another bower's running containers are kept. Also
   `SandboxRunner::ps_args` and `SandboxRunner::stale`.
+- The sandbox's fetch pass (EPIC-30 Phase 3). Before a tree's commands, if
+  the tree's manifests are new to this run, `SandboxRunner` installs the
+  toolchain and fetches the crates in a container that has the network,
+  working on a copy that holds only `Cargo.toml`, `Cargo.lock`, the
+  toolchain file rewritten from checked values, and empty `.rs` stubs.
+  `bower::sandbox::fetch::ToolchainFile::checked` refuses a `path` key, an
+  unknown key, and a channel that is not a release, beta or nightly.
+  `FetchCopy::write` builds the copy. `SandboxCache::open` creates the
+  per-user `<cache>/bower/sandbox` with its `rustup` and `cargo` homes,
+  `0700` and owner-checked. New errors: `SandboxError::ToolchainFile` and
+  `SandboxError::FetchFailed`.
 
 - `make sandbox-image` (EPIC-30 Phase 1): builds `sandbox/Dockerfile` as
   `bower-sandbox:<version>` with podman, or docker if podman is absent

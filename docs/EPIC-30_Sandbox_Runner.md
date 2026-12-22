@@ -16,8 +16,8 @@
   file, print a secret, reach the network and fork-bomb. Each attempt fails,
   and `make slow` runs it on CI.
 - **Status:** In progress. Phase 1 (the image) merged as PR #41
-  (`5d32e38`). Phase 2, `SandboxRunner`, built 20 December 2026 (all five
-  items). Phases 3–6 planned. EPIC-29 item 5a, the `Runner` seam,
+  (`5d32e38`). Phases 2 (`SandboxRunner`) and 3 (the fetch pass and
+  the caches) built 20 December 2026. Phases 4–6 planned. EPIC-29 item 5a, the `Runner` seam,
   merged in PR #38 (`1ffcd2b`).
 
 ---
@@ -28,15 +28,16 @@
 
 Phases 0 and 1 are done; Phase 1 merged as PR #41. `make sandbox-image`
 builds `bower-sandbox:0.2.3` with podman, and a hand-run smoke test proved
-the two-pass design (see Corrigenda 1–4). Phase 2 is built
-(Corrigenda 5–8): `SandboxRunner` runs a command in a container, against
-podman 6 on macOS, scrubs `/opt/cargo`, and sweeps a dead bower's
-containers.
+the two-pass design (see Corrigenda 1–4). Phases 2 and 3 are
+built (Corrigenda 5–9). Against podman 6 on macOS, `SandboxRunner` fetches
+a real crate's toolchain and dependency with the network on, then builds
+and runs it offline with the caches read-only.
 
-1. **Phase 3 (items 3a–3d)**, the fetch pass and the caches. 3c makes
-   `SandboxCache` create and owner-check its root.
-2. **Then Phases 4–5** in order. Phase 4 must call `SandboxRunner::sweep`
-   once at the start of a sandboxed run. 3b must leave the fetch copy writable
+1. **Phase 4 (items 4a–4d)**, choosing a runner. It must call
+   `SandboxRunner::sweep` once at the start of a sandboxed run, open the
+   cache with `SandboxCache::open`, and check the image with
+   `Engine::require_image`.
+2. **Then Phase 5**, the hostile-ref proof. 3b must leave the fetch copy writable
    (Corrigendum 3).
 3. **6a needs `SECURITY.md`**, which EPIC-29 item 6c added.
 
@@ -118,7 +119,7 @@ So the fetch pass also runs in the sandbox. It sees a checked
 | Phase 0: decisions Q1–Q3 (items 0b–0d) | **Complete** (28 November 2026) |
 | Phase 1: the image | **Complete**, PR #41 (`5d32e38`) |
 | Phase 2: `SandboxRunner`: arguments, run, kill | **Built** 20 December 2026, not yet merged |
-| Phase 3: the fetch pass and the caches | Planned |
+| Phase 3: the fetch pass and the caches | **Built** 20 December 2026, not yet merged |
 | Phase 4: choosing a runner | Planned |
 | Phase 5: hostile-ref proof and CI | Planned |
 | Phase 6: docs and Aikido | Planned |
@@ -158,8 +159,8 @@ So the fetch pass also runs in the sandbox. It sees a checked
 | On this machine | `HostRunner` (EPIC-29) | ✅ `runner.rs` |
 | In a container | `SandboxRunner` | ✅ `sandbox.rs`: `Runner`, `Pass::Run` only (3d adds `Fetch`) |
 | Which container tool | `Engine` (`Podman` / `Docker`) | ✅ `sandbox.rs` |
-| Toolchains and crates, shared and read-only | `SandboxCache` | ❌ absent |
-| A toolchain file safe to hand rustup | `ToolchainFile::checked` | ❌ absent |
+| Toolchains and crates, shared and read-only | `SandboxCache` | ✅ `sandbox.rs` |
+| A toolchain file safe to hand rustup | `ToolchainFile::checked` | ✅ `sandbox/fetch.rs` |
 
 ---
 
@@ -398,15 +399,15 @@ Podman and Docker run a Linux VM on macOS. Three consequences:
 
 ### Phase 3 — The fetch pass and the caches
 
-- [ ] **3a.** `ToolchainFile::checked`. Tests: `path` refused, an unknown
+- [x] **3a.** `ToolchainFile::checked`. Tests: `path` refused, an unknown
   key refused, `channel = "1.85.0"`, `"stable"`, `"nightly-2026-01-01"`
   accepted, and the legacy one-line file is parsed.
-- [ ] **3b.** The fetch copy: manifests, lockfiles, the checked toolchain
+- [x] **3b.** The fetch copy: manifests, lockfiles, the checked toolchain
   file and target stubs only. Test: a tree with `.cargo/config.toml` and
   `build.rs` yields a copy with neither.
-- [ ] **3c.** `SandboxCache`, created `0700` and owner-checked, the same
+- [x] **3c.** `SandboxCache`, created `0700` and owner-checked, the same
   check as `BranchReport::ensure_owned_by_us` (`branch_report.rs:693`).
-- [ ] **3d.** `Pass::Fetch` before a tree's first `Pass::Run`, once per tree.
+- [x] **3d.** `Pass::Fetch` before a tree's first `Pass::Run`, once per tree.
   `VerifyError::Toolchain` reports a failed install, as the probe does
   today (`verify.rs:135`).
 
@@ -630,6 +631,42 @@ Found building Phase 1, 20 December 2026.
      alphanumeric, or a line with no numeric owner, is skipped, and `rm`
      gets `--` before the ids. Nothing calls `sweep` yet: Phase 4's
      runner choice is where a sandboxed run starts.
+9. **Phase 3, as built** (`bower/src/sandbox/fetch.rs`, `SandboxRunner::prepare`).
+   - **A refused toolchain file is `SandboxError::ToolchainFile`**, naming
+     the file and the problem. It isn't `VerifyError::Toolchain`, whose
+     message says rustup failed. The repo's `toolchain` key from
+     `bower.toml` (it reaches the runner as `RUSTUP_TOOLCHAIN`) is held to
+     the same channel rule. Component and target names must be letters,
+     digits, `-`, `_` and `.`, and must not start with `-`. When both files
+     exist, both are checked and the legacy `rust-toolchain` is used, as
+     rustup uses it. The copy gets `rust-toolchain.toml` written from the
+     checked values, never the book's bytes.
+   - **The fetch copy's "stubs" are an empty file for every `.rs` file**
+     except `build.rs`. It skips every directory starting with `.`, the
+     top-level `target`, and every link.
+   - **"Once per tree" is once per fetch copy digest.** verify reuses tree
+     directories, and a later step can add a dependency, so `prepare`
+     fetches whenever the copy (manifests, lockfiles, the toolchain file
+     and the stubs' names) or the repo channel is new. A step that edits
+     only source does not fetch. A `Cargo.lock` that the run pass writes
+     into the tree causes one more fetch, which finds everything cached.
+     The memo's lock is held across a fetch, so two workers never run
+     rustup on one cache at once. Two bower processes still can, as they
+     can on the host.
+   - **The commands.** `rustup toolchain install --no-self-update`, given
+     the repo's channel when the tree pins none, then `cargo fetch`. The
+     flag is needed because rustup otherwise checks it can write to
+     `/usr/local/bin` after an install, which fails on the read-only root
+     (found live). A tree that pins nothing installs `stable` and makes it
+     the default, because the image has none. A tree with no `Cargo.toml`
+     fetches no crates, and needs no fetch at all if it pins nothing. A
+     failed rustup step is `VerifyError::Toolchain`. A failed `cargo fetch`
+     is `SandboxError::FetchFailed`, so a network error does not read as
+     the book's failure.
+   - **`SandboxCache::open`** is `<cache>/bower/sandbox` from
+     `UserCache::dir`, which applies the owner, mode and link check
+     (`UserCache::private_dir`) to each component, and then the same check
+     to `rustup` and `cargo`.
 
 ## Verification
 

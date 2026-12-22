@@ -17,6 +17,8 @@ use crate::runner::{BookCommand, HostRunner, Runner};
 use crate::scratch::UserCache;
 use crate::verify::{Outcome, VerifyError};
 
+pub mod fetch;
+
 /// The container CLI. Both take the same `run` arguments the sandbox uses.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Engine {
@@ -46,6 +48,11 @@ pub enum SandboxError {
     /// The engine itself failed (`run`'s exit status 125), so the command
     /// never ran: what it printed is the engine's, not the book's.
     EngineFailed { engine: Engine, output: String },
+    /// A tree's toolchain file that the fetch pass will not hand rustup.
+    ToolchainFile { file: PathBuf, problem: String },
+    /// `cargo fetch` failed in the fetch pass: the network, or a dependency
+    /// that does not resolve. The run pass, offline, could only fail after.
+    FetchFailed { tree: PathBuf, output: String },
 }
 
 impl fmt::Display for SandboxError {
@@ -87,6 +94,21 @@ impl fmt::Display for SandboxError {
                     for line in said.lines() {
                         write!(f, "\n    {line}")?;
                     }
+                }
+                Ok(())
+            }
+            Self::ToolchainFile { file, problem } => {
+                write!(f, "the sandbox refuses {}: {problem}", file.display())
+            }
+            Self::FetchFailed { tree, output } => {
+                write!(
+                    f,
+                    "`cargo fetch` failed for the tree at {}, so nothing ran; cargo said:",
+                    tree.display()
+                )?;
+                let tail: Vec<&str> = output.lines().rev().take(8).collect();
+                for line in tail.iter().rev() {
+                    write!(f, "\n    {line}")?;
                 }
                 Ok(())
             }
@@ -236,10 +258,36 @@ pub struct SandboxCache {
 }
 
 impl SandboxCache {
-    /// A cache rooted at `root`, taken as given.
+    /// A cache rooted at `root`, taken as given: for tests and
+    /// [`SandboxCache::open_at`], which checks it.
     #[must_use]
     pub fn at(root: impl Into<PathBuf>) -> Self {
         Self { root: root.into() }
+    }
+
+    /// The per-user sandbox cache, `<cache>/bower/sandbox`, with its
+    /// `rustup` and `cargo` homes, each created `0700` or, if already there,
+    /// checked: a real directory, this user's, closed to group and others.
+    /// Never the host's own rustup or cargo home.
+    ///
+    /// # Errors
+    ///
+    /// As [`UserCache::dir`]: a directory that fails the check is refused.
+    pub fn open() -> std::io::Result<Self> {
+        Self::open_at(&UserCache::dir(&["sandbox"])?)
+    }
+
+    /// [`SandboxCache::open`] under `root`, whose parent must exist.
+    ///
+    /// # Errors
+    ///
+    /// As [`SandboxCache::open`].
+    pub fn open_at(root: &Path) -> std::io::Result<Self> {
+        let cache = Self::at(root);
+        for dir in [cache.root.clone(), cache.rustup(), cache.cargo()] {
+            UserCache::private_dir(&dir)?;
+        }
+        Ok(cache)
     }
 
     /// Mounted at [`SandboxRunner::RUSTUP_HOME`].
@@ -277,7 +325,7 @@ impl Default for Limits {
 /// Runs a book's commands in a rootless container: no network on
 /// [`Pass::Run`], no host files but its tree, its target and the read-only
 /// caches, and no host variable outside [`ChildEnv::KEEP`].
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct SandboxRunner {
     engine: Engine,
     image: String,
@@ -290,6 +338,9 @@ pub struct SandboxRunner {
     /// The `bower.run` label: this process's id, so a later run can find
     /// containers a crashed bower left (item 2e).
     owner: u32,
+    /// The digests of the fetch copies already fetched (item 3d). Held
+    /// across a fetch, so two workers never run rustup on one cache at once.
+    fetched: std::sync::Mutex<std::collections::HashSet<String>>,
 }
 
 impl SandboxRunner {
@@ -412,6 +463,7 @@ impl SandboxRunner {
             host_names: Self::host_names(std::env::vars_os()),
             user: UserCache::my_ids()?,
             owner: std::process::id(),
+            fetched: std::sync::Mutex::default(),
         })
     }
 
@@ -569,6 +621,139 @@ impl SandboxRunner {
             .collect()
     }
 
+    /// The commands the fetch pass runs, in order, each in its own
+    /// container: the toolchain, then the crates. A tree's own toolchain
+    /// file is read by `rustup toolchain install` from the fetch copy; the
+    /// repo's `toolchain` key arrives as `channel`; a tree that pins neither
+    /// gets `stable` as the default, which the image lacks. A tree with no
+    /// `Cargo.toml` fetches no crates, and needs nothing at all if it pins
+    /// nothing.
+    #[must_use]
+    pub fn fetch_commands(pinned: bool, channel: Option<&str>, has_manifest: bool) -> Vec<String> {
+        // `--no-self-update`: rustup lives in the image's read-only
+        // `/usr/local/bin`, and checks it can write there after an install.
+        const INSTALL: &str = "rustup toolchain install --no-self-update";
+        let toolchain: Vec<String> = match (pinned, channel) {
+            (true, _) => vec![INSTALL.to_string()],
+            (false, Some(c)) => vec![format!("{INSTALL} {c}")],
+            (false, None) if has_manifest => vec![
+                format!("{INSTALL} stable"),
+                "rustup default stable".to_string(),
+            ],
+            (false, None) => Vec::new(),
+        };
+        toolchain
+            .into_iter()
+            .chain(has_manifest.then(|| "cargo fetch".to_string()))
+            .collect()
+    }
+
+    /// Run the fetch pass for `cmd`'s tree unless a copy with the same
+    /// digest was already fetched (EPIC-30 § The fetch pass).
+    ///
+    /// # Errors
+    ///
+    /// [`SandboxError::ToolchainFile`] for a toolchain file or a repo
+    /// `toolchain` the sandbox refuses, [`VerifyError::Toolchain`] when
+    /// rustup fails, [`SandboxError::FetchFailed`] when `cargo fetch` does,
+    /// and [`VerifyError::Io`] for the copy.
+    fn prepare(&self, cmd: &BookCommand<'_>) -> Result<(), VerifyError> {
+        let toolchain = fetch::ToolchainFile::checked(cmd.tree).map_err(VerifyError::Sandbox)?;
+        // The repo's `toolchain` key, which `step_env` hands on only when the
+        // tree pins none. It comes from `bower.toml`, so it is checked too.
+        let channel = cmd
+            .env
+            .iter()
+            .rev()
+            .find(|(k, _)| *k == "RUSTUP_TOOLCHAIN")
+            .map(|(_, v)| v.as_str());
+        if let Some(c) = channel
+            && !fetch::ToolchainFile::channel_ok(c)
+        {
+            return Err(VerifyError::Sandbox(SandboxError::ToolchainFile {
+                file: PathBuf::from("bower.toml"),
+                problem: format!("`toolchain = \"{c}\"` is not a release, beta or nightly"),
+            }));
+        }
+        let io = |source| VerifyError::Io {
+            path: cmd.tree.to_path_buf(),
+            source,
+        };
+        let has_manifest = cmd.tree.join("Cargo.toml").is_file();
+        let commands = Self::fetch_commands(toolchain.is_some(), channel, has_manifest);
+        if commands.is_empty() {
+            return Ok(());
+        }
+
+        let mut fetched = self
+            .fetched
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let copy = crate::scratch::Scratch::new("bower-fetch-").map_err(io)?;
+        let digest =
+            fetch::FetchCopy::write(cmd.tree, toolchain.as_ref(), copy.path()).map_err(io)?;
+        let key = format!("{digest} {}", channel.unwrap_or(""));
+        if fetched.contains(&key) {
+            return Ok(());
+        }
+        let env: Vec<(&str, String)> = channel
+            .map(|c| ("RUSTUP_TOOLCHAIN", c.to_string()))
+            .into_iter()
+            .collect();
+        for line in &commands {
+            let target = copy.path().join("target");
+            let out = self.run_in(
+                &BookCommand {
+                    line,
+                    tree: copy.path(),
+                    target_dir: &target,
+                    env: &env,
+                    timeout: cmd.timeout,
+                    stdin: None,
+                },
+                Pass::Fetch,
+            )?;
+            if !out.success {
+                return Err(if line.starts_with("cargo") {
+                    VerifyError::Sandbox(SandboxError::FetchFailed {
+                        tree: cmd.tree.to_path_buf(),
+                        output: out.output,
+                    })
+                } else {
+                    VerifyError::Toolchain {
+                        tree: cmd.tree.to_path_buf(),
+                        output: out.output,
+                    }
+                });
+            }
+        }
+        fetched.insert(key);
+        Ok(())
+    }
+
+    /// Run `cmd` in one container of `pass`.
+    fn run_in(&self, cmd: &BookCommand<'_>, pass: Pass) -> Result<Outcome, VerifyError> {
+        let name = self.next_name();
+        let program = self.engine.program();
+        let mut engine = Command::new(program);
+        // The engine keeps the operator's environment: podman and docker need
+        // theirs (`CONTAINER_HOST`, `DOCKER_HOST`, `XDG_RUNTIME_DIR`). The
+        // container sees only the names `run_args` forwards, and the step's
+        // values are set here, never on the command line.
+        engine
+            .args(self.run_args(cmd, &name, pass))
+            .envs(cmd.env.iter().map(|(k, v)| (*k, v.as_str())));
+        let (outcome, code) =
+            HostRunner::supervise(engine, cmd, program, |client| self.stop(&name, client))?;
+        if !outcome.timed_out && Self::engine_failed(code) {
+            return Err(VerifyError::Sandbox(SandboxError::EngineFailed {
+                engine: self.engine,
+                output: outcome.output,
+            }));
+        }
+        Ok(outcome)
+    }
+
     /// The names of `parent`'s variables carried into the container:
     /// [`ChildEnv::KEEP`], less [`SandboxRunner::IMAGE_OWNS`].
     #[must_use]
@@ -611,25 +796,8 @@ impl Runner for SandboxRunner {
         ] {
             Self::mountable(&path)?;
         }
-        let name = self.next_name();
-        let program = self.engine.program();
-        let mut engine = Command::new(program);
-        // The engine keeps the operator's environment: podman and docker need
-        // theirs (`CONTAINER_HOST`, `DOCKER_HOST`, `XDG_RUNTIME_DIR`). The
-        // container sees only the names `run_args` forwards, and the step's
-        // values are set here, never on the command line.
-        engine
-            .args(self.run_args(cmd, &name, Pass::Run))
-            .envs(cmd.env.iter().map(|(k, v)| (*k, v.as_str())));
-        let (outcome, code) =
-            HostRunner::supervise(engine, cmd, program, |client| self.stop(&name, client))?;
-        if !outcome.timed_out && Self::engine_failed(code) {
-            return Err(VerifyError::Sandbox(SandboxError::EngineFailed {
-                engine: self.engine,
-                output: outcome.output,
-            }));
-        }
-        Ok(outcome)
+        self.prepare(cmd)?;
+        self.run_in(cmd, Pass::Run)
     }
 
     /// Where the cache is mounted, so the scrub turns `/opt/cargo` into
@@ -760,6 +928,7 @@ mod sandbox_tests {
                 host_names: vec!["LANG".into(), "USER".into()],
                 user: (501, 20),
                 owner: 4242,
+                fetched: std::sync::Mutex::default(),
             }
         }
 
@@ -1123,6 +1292,181 @@ mod sandbox_tests {
         assert!(removed >= 1, "{removed}");
         assert!(!orphan_left, "the dead bower's container is still there");
         assert!(mine_left, "this bower's own container was removed");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn open_at__creates_both_homes_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let under = tempfile::tempdir().unwrap();
+        let cache = SandboxCache::open_at(&under.path().join("sandbox")).unwrap();
+        for dir in [cache.root.clone(), cache.rustup(), cache.cargo()] {
+            let mode = std::fs::metadata(&dir).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o700, "{}", dir.display());
+        }
+        // A second open finds them there and accepts them.
+        SandboxCache::open_at(&under.path().join("sandbox")).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn open_at__refuses_a_home_others_can_write() {
+        use std::os::unix::fs::PermissionsExt;
+        let under = tempfile::tempdir().unwrap();
+        let root = under.path().join("sandbox");
+        SandboxCache::open_at(&root).unwrap();
+        std::fs::set_permissions(root.join("cargo"), std::fs::Permissions::from_mode(0o777))
+            .unwrap();
+        let err = SandboxCache::open_at(&root).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::PermissionDenied, "{err}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn open_at__refuses_a_home_that_is_a_link() {
+        let under = tempfile::tempdir().unwrap();
+        let root = under.path().join("sandbox");
+        std::fs::create_dir(&root).unwrap();
+        std::fs::set_permissions(&root, std::os::unix::fs::PermissionsExt::from_mode(0o700))
+            .unwrap();
+        let elsewhere = under.path().join("elsewhere");
+        std::fs::create_dir(&elsewhere).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, root.join("rustup")).unwrap();
+        let err = SandboxCache::open_at(&root).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::PermissionDenied, "{err}");
+    }
+
+    #[test]
+    fn fetch_commands__a_tree_that_pins_its_toolchain() {
+        assert_eq!(
+            SandboxRunner::fetch_commands(true, None, true),
+            ["rustup toolchain install --no-self-update", "cargo fetch"]
+        );
+        assert_eq!(
+            SandboxRunner::fetch_commands(true, None, false),
+            ["rustup toolchain install --no-self-update"]
+        );
+    }
+
+    #[test]
+    fn fetch_commands__the_repos_toolchain_key() {
+        assert_eq!(
+            SandboxRunner::fetch_commands(false, Some("1.98.1"), true),
+            [
+                "rustup toolchain install --no-self-update 1.98.1",
+                "cargo fetch"
+            ]
+        );
+    }
+
+    #[test]
+    fn fetch_commands__no_pin_gets_stable_and_no_manifest_needs_nothing() {
+        assert_eq!(
+            SandboxRunner::fetch_commands(false, None, true),
+            [
+                "rustup toolchain install --no-self-update stable",
+                "rustup default stable",
+                "cargo fetch"
+            ]
+        );
+        assert_eq!(
+            SandboxRunner::fetch_commands(false, None, false),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn run__a_refused_toolchain_file_stops_before_the_engine() {
+        let tree = tempfile::tempdir().unwrap();
+        std::fs::write(
+            tree.path().join("rust-toolchain.toml"),
+            "[toolchain]\npath = \"/x\"\n",
+        )
+        .unwrap();
+        let mut cmd = Fx::cmd("cargo check", Fx::ENV);
+        cmd.tree = tree.path();
+        let err = Fx::runner(Engine::Podman).run(&cmd).unwrap_err();
+        assert!(
+            matches!(
+                err,
+                VerifyError::Sandbox(SandboxError::ToolchainFile { .. })
+            ),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn run__a_repo_toolchain_that_is_not_a_channel_stops_before_the_engine() {
+        let tree = tempfile::tempdir().unwrap();
+        let env = [("RUSTUP_TOOLCHAIN", "my-own".to_string())];
+        let mut cmd = Fx::cmd("cargo check", &env);
+        cmd.tree = tree.path();
+        let err = Fx::runner(Engine::Podman).run(&cmd).unwrap_err();
+        assert!(
+            matches!(&err, VerifyError::Sandbox(SandboxError::ToolchainFile { problem, .. }) if problem.contains("my-own")),
+            "{err}"
+        );
+    }
+
+    #[test]
+    #[ignore = "needs podman or docker, make sandbox-image, and the network"]
+    fn sandbox__fetches_once_then_builds_offline() {
+        // A real crate with a real dependency, pinned to a toolchain the
+        // fetch pass installs into the per-user sandbox cache.
+        let dir = tempfile::tempdir().unwrap();
+        let (tree, target) = (dir.path().join("tree"), dir.path().join("target"));
+        for (path, text) in [
+            (
+                "Cargo.toml",
+                "[package]\nname = \"t\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n\
+                 [dependencies]\nitoa = \"=1.0.11\"\n",
+            ),
+            (
+                "src/main.rs",
+                "fn main() { println!(\"{}\", itoa::Buffer::new().format(42)); }\n",
+            ),
+            (
+                "rust-toolchain.toml",
+                "[toolchain]\nchannel = \"1.85.0\"\nprofile = \"minimal\"\n",
+            ),
+            ("build.rs", "fn main() {}\n"),
+        ] {
+            let file = tree.join(path);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, text).unwrap();
+        }
+        std::fs::create_dir_all(&target).unwrap();
+        let engine = Engine::detect().unwrap();
+        let runner = SandboxRunner::new(
+            engine,
+            Engine::image(),
+            SandboxCache::open().unwrap(),
+            Limits::default(),
+        )
+        .unwrap();
+        let run = |line: &str| {
+            runner
+                .run(&BookCommand {
+                    line,
+                    tree: &tree,
+                    target_dir: &target,
+                    env: &[],
+                    timeout: std::time::Duration::from_mins(15),
+                    stdin: None,
+                })
+                .unwrap()
+        };
+        let out = run("cargo run --quiet");
+        assert!(out.success, "{}", out.output);
+        assert_eq!(out.output, "42\n");
+        // `cargo run` wrote the tree a `Cargo.lock`, which changes the fetch
+        // copy, so the next command fetches once more. After that the tree
+        // stands still, and so does the fetch.
+        let out = run("rustc --version");
+        assert!(out.output.starts_with("rustc 1.85.0"), "{}", out.output);
+        let fetches = runner.fetched.lock().unwrap().len();
+        run("rustc --version");
+        assert_eq!(runner.fetched.lock().unwrap().len(), fetches);
     }
 
     #[test]
