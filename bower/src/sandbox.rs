@@ -45,8 +45,8 @@ pub enum SandboxError {
     /// A tree, target or cache path `--volume` cannot carry: not UTF-8, or
     /// holding the `:` it splits on.
     UnsafePath(PathBuf),
-    /// The engine itself failed (`run`'s exit status 125), so the command
-    /// never ran: what it printed is the engine's, not the book's.
+    /// The engine itself failed ([`SandboxRunner::engine_failed`]): what was
+    /// printed is the engine's, not the book's.
     EngineFailed { engine: Engine, output: String },
     /// A tree's toolchain file that the fetch pass will not hand rustup.
     ToolchainFile { file: PathBuf, problem: String },
@@ -138,7 +138,7 @@ impl fmt::Display for SandboxError {
             Self::EngineFailed { engine, output } => {
                 write!(
                     f,
-                    "{} failed before the command started, so it never ran; {} said:",
+                    "{} could not run the command, so nothing it printed was judged; {} said:",
                     engine.program(),
                     engine.program()
                 )?;
@@ -633,13 +633,31 @@ impl SandboxRunner {
         format!("bower-{}-{serial}", self.owner)
     }
 
-    /// Whether `run`'s exit code says the engine failed, not the command:
-    /// 125 for both podman and docker. A command that itself exits 125 is
-    /// read the same way, which fails closed: an error, never a pass.
+    /// Whether `run` ended because the engine failed, not the command: exit
+    /// code 125 for both podman and docker, or 126 with one of podman's own
+    /// messages last in `output`. Those two are races podman loses when
+    /// containers start at once: crun cannot set the container up, or `--rm`
+    /// removes a quick container before podman reads its status. A command
+    /// that fakes either is read the same way, which fails closed: an error,
+    /// never a pass.
     #[must_use]
-    pub fn engine_failed(code: Option<i32>) -> bool {
-        code == Some(125)
+    pub fn engine_failed(code: Option<i32>, output: &str) -> bool {
+        match code {
+            Some(125) => true,
+            Some(126) => output.lines().next_back().is_some_and(|last| {
+                last.starts_with("Error: ")
+                    && (last.ends_with(": OCI runtime error")
+                        || last.ends_with(": no such container"))
+            }),
+            _ => false,
+        }
     }
+
+    /// How many times one command is started before an engine failure is
+    /// reported. Podman 5.1 in its macOS VM lost about one start in twenty
+    /// with four at once, and its client drops a request now and then (125).
+    /// A real refusal is repeated too, which costs a second.
+    const STARTS: u32 = 5;
 
     /// Refuse a path `--volume` would misread.
     fn mountable(path: &Path) -> Result<(), VerifyError> {
@@ -751,7 +769,9 @@ impl SandboxRunner {
             .is_ok_and(|s| s.success())
     }
 
-    /// The arguments that list every bower container as `<id> <owner pid>`.
+    /// The arguments that list every bower container as `<id> <name>`. The
+    /// name holds the owner (`bower-<pid>-<n>`); the label would
+    /// need `{{.Label}}`, which podman 4.9, Ubuntu 24.04's, does not have.
     #[must_use]
     pub fn ps_args() -> [&'static str; 6] {
         [
@@ -760,7 +780,7 @@ impl SandboxRunner {
             "--filter",
             "label=bower.run",
             "--format",
-            "{{.ID}} {{.Label \"bower.run\"}}",
+            "{{.ID}} {{.Names}}",
         ]
     }
 
@@ -772,8 +792,9 @@ impl SandboxRunner {
         listing
             .lines()
             .filter_map(|line| {
-                let (id, owner) = line.trim().split_once(' ')?;
-                let owner: u32 = owner.trim().parse().ok()?;
+                let (id, name) = line.trim().split_once(' ')?;
+                let (owner, _) = name.trim().strip_prefix("bower-")?.split_once('-')?;
+                let owner: u32 = owner.parse().ok()?;
                 let id_ok = !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric());
                 (id_ok && owner != me && !alive(owner)).then(|| id.to_string())
             })
@@ -900,6 +921,50 @@ impl SandboxRunner {
                 source,
             })?;
         }
+        Self::retrying(cmd.timeout, |timeout| {
+            self.start(&BookCommand { timeout, ..*cmd }, pass)
+        })?
+        .map_err(|output| {
+            VerifyError::Sandbox(SandboxError::EngineFailed {
+                engine: self.engine,
+                output,
+            })
+        })
+    }
+
+    /// Call `start` until the engine does not fail, at most
+    /// [`SandboxRunner::STARTS`] times and never past `timeout` in all: each
+    /// start is given what is left of it. The inner error is what the engine
+    /// said the last time.
+    fn retrying(
+        timeout: Duration,
+        mut start: impl FnMut(Duration) -> Result<(Outcome, Option<i32>), VerifyError>,
+    ) -> Result<Result<Outcome, String>, VerifyError> {
+        let began = Instant::now();
+        let mut left = timeout;
+        let mut starts = 1;
+        loop {
+            let (outcome, code) = start(left)?;
+            if outcome.timed_out || !Self::engine_failed(code, &outcome.output) {
+                return Ok(Ok(outcome));
+            }
+            let pause = Duration::from_millis(100) * starts;
+            left = timeout.saturating_sub(began.elapsed() + pause);
+            if starts == Self::STARTS || left.is_zero() {
+                return Ok(Err(outcome.output));
+            }
+            std::thread::sleep(pause);
+            starts += 1;
+        }
+    }
+
+    /// Start one container for `cmd` and wait for it. Beside the outcome
+    /// comes the engine's exit code.
+    fn start(
+        &self,
+        cmd: &BookCommand<'_>,
+        pass: Pass,
+    ) -> Result<(Outcome, Option<i32>), VerifyError> {
         let name = self.next_name();
         let program = self.engine.program();
         let mut engine = Command::new(program);
@@ -910,15 +975,7 @@ impl SandboxRunner {
         engine
             .args(self.run_args(cmd, &name, pass))
             .envs(cmd.env.iter().map(|(k, v)| (*k, v.as_str())));
-        let (outcome, code) =
-            HostRunner::supervise(engine, cmd, program, |client| self.stop(&name, client))?;
-        if !outcome.timed_out && Self::engine_failed(code) {
-            return Err(VerifyError::Sandbox(SandboxError::EngineFailed {
-                engine: self.engine,
-                output: outcome.output,
-            }));
-        }
-        Ok(outcome)
+        HostRunner::supervise(engine, cmd, program, |client| self.stop(&name, client))
     }
 
     /// The names of `parent`'s variables carried into the container:
@@ -982,6 +1039,20 @@ mod sandbox_tests {
     struct Fx;
 
     impl Fx {
+        const MINUTE: Duration = Duration::from_mins(1);
+        const LOST: &'static str = "Error: x: OCI runtime error";
+
+        /// A start that ended with `code` after printing `output`.
+        fn ended(code: Option<i32>, output: &str) -> (Outcome, Option<i32>) {
+            let outcome = Outcome {
+                command: "true".to_string(),
+                success: code == Some(0),
+                timed_out: false,
+                output: output.to_string(),
+            };
+            (outcome, code)
+        }
+
         fn both(_: &str) -> bool {
             true
         }
@@ -1396,23 +1467,24 @@ mod sandbox_tests {
                 "--filter",
                 "label=bower.run",
                 "--format",
-                "{{.ID}} {{.Label \"bower.run\"}}",
+                "{{.ID}} {{.Names}}",
             ]
         );
     }
 
     #[test]
     fn stale__only_containers_whose_owner_is_gone() {
-        let listing = "aaa111 100\nbbb222 200\nccc333 300\n";
+        let listing = "aaa111 bower-100-0\nbbb222 bower-200-7\nccc333 bower-300-1\n";
         let alive = |pid| pid == 200;
         assert_eq!(SandboxRunner::stale(listing, 300, alive), ["aaa111"]);
     }
 
     #[test]
     fn stale__skips_what_it_cannot_read() {
-        // No owner, an owner that is not a number, an id that could pass for
-        // an option, and a blank line.
-        let listing = "aaa111\nbbb222 x\n-rf 100\n\nddd444 100\n";
+        // No name, a name bower does not give, an owner that is not a number,
+        // an id that could pass for an option, and a blank line.
+        let listing = "aaa111\nbbb222 other-100-0\nccc333 bower-x-0\n\
+                       -rf bower-100-0\n\nddd444 bower-100-0\n";
         assert_eq!(SandboxRunner::stale(listing, 1, |_| false), ["ddd444"]);
     }
 
@@ -1427,7 +1499,9 @@ mod sandbox_tests {
         gone.wait().unwrap();
         let create = |owner: u32| {
             let out = std::process::Command::new(engine)
-                .args(["create", "--label"])
+                .args(["create", "--name"])
+                .arg(format!("bower-{owner}-0"))
+                .arg("--label")
                 .arg(format!("bower.run={owner}"))
                 .args([Engine::image().as_str(), "true"])
                 .output()
@@ -1759,15 +1833,74 @@ mod sandbox_tests {
     }
 
     #[test]
-    fn engine_failed__only_on_125() {
-        assert!(SandboxRunner::engine_failed(Some(125)));
+    fn engine_failed__on_125_whatever_was_printed() {
+        assert!(SandboxRunner::engine_failed(Some(125), ""));
         for code in [Some(0), Some(1), Some(126), Some(127), None] {
-            assert!(!SandboxRunner::engine_failed(code), "{code:?}");
+            assert!(!SandboxRunner::engine_failed(code, ""), "{code:?}");
         }
     }
 
     #[test]
-    fn engine_failed__says_the_command_never_ran() {
+    fn engine_failed__on_126_only_with_the_engines_own_message() {
+        // Both seen on podman 5.1.1 when four containers start at once.
+        for said in [
+            "Error: preparing container 99eb for attach: crun: write to \
+             `/proc/sys/net/ipv4/ping_group_range`: Invalid argument: OCI runtime error\n",
+            "Error: wait for container: no container with name or ID \"e765\" found: \
+             no such container\n",
+        ] {
+            assert!(SandboxRunner::engine_failed(Some(126), said), "{said}");
+            // The same words from a command that ended any other way are its own.
+            assert!(!SandboxRunner::engine_failed(Some(1), said), "{said}");
+        }
+        // A command that is there but cannot be executed is the book's.
+        assert!(!SandboxRunner::engine_failed(
+            Some(126),
+            "sh: 1: ./x: Permission denied\n"
+        ));
+    }
+
+    #[test]
+    fn retrying__starts_again_after_an_engine_failure_and_stops_at_a_verdict() {
+        for lost in [125, 126] {
+            let mut codes = vec![Some(1), Some(lost), Some(lost)];
+            let out = SandboxRunner::retrying(Fx::MINUTE, |_| {
+                Ok(Fx::ended(codes.pop().unwrap(), Fx::LOST))
+            });
+            // The third start is the book's own failure: a verdict, not retried.
+            assert!(!out.unwrap().unwrap().success);
+            assert_eq!(codes, Vec::<Option<i32>>::new());
+        }
+    }
+
+    #[test]
+    fn retrying__gives_up_with_what_the_engine_said() {
+        let mut starts = 0;
+        let out = SandboxRunner::retrying(Fx::MINUTE, |_| {
+            starts += 1;
+            Ok(Fx::ended(Some(125), Fx::LOST))
+        });
+        assert_eq!(out.unwrap().unwrap_err(), Fx::LOST);
+        assert_eq!(starts, SandboxRunner::STARTS);
+    }
+
+    #[test]
+    fn retrying__never_outlives_the_commands_timeout() {
+        // A ref that fakes an engine failure must not buy itself more time.
+        let timeout = Duration::from_millis(250);
+        let mut given = Vec::new();
+        let out = SandboxRunner::retrying(timeout, |left| {
+            given.push(left);
+            std::thread::sleep(Duration::from_millis(100));
+            Ok(Fx::ended(Some(126), Fx::LOST))
+        });
+        assert!(out.unwrap().is_err());
+        assert!(given.len() < SandboxRunner::STARTS as usize, "{given:?}");
+        assert!(given.windows(2).all(|w| w[1] < w[0]), "{given:?}");
+    }
+
+    #[test]
+    fn engine_failed__quotes_the_engine() {
         let text = SandboxError::EngineFailed {
             engine: Engine::Podman,
             output: "Error: no such image".into(),
@@ -1872,6 +2005,24 @@ mod sandbox_tests {
         let out = Live::new().run("false", Fx::ENV, None, 60);
         assert!(!out.success);
         assert!(!out.timed_out);
+    }
+
+    #[test]
+    #[ignore = "needs podman or docker, and make sandbox-image"]
+    fn sandbox__many_quick_commands_at_once_all_succeed() {
+        // What `verify`'s four workers do. Podman loses some of these races;
+        // none may reach the book as a failure.
+        let live = Live::new();
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    for _ in 0..20 {
+                        let out = live.run("true", Fx::ENV, None, 60);
+                        assert!(out.success, "{}", out.output);
+                    }
+                });
+            }
+        });
     }
 
     #[test]

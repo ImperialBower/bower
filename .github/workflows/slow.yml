@@ -2,7 +2,8 @@
 #
 # `make slow` runs the `#[ignore]`d tests: the 20-step verification sweep (a
 # real compiler run per step), a real mdbook build through the preprocessor,
-# and the epub and PDF publish tests. `make hello-e2e` then drives the sample
+# the epub and PDF publish tests, and the sandbox's proof: hostile refs, run in
+# a container, reach nothing (EPIC-30). `make hello-e2e` then drives the sample
 # book's REPL in a browser. They are ignored by default because they
 # are a tax on every `cargo test` — which makes CI, not a developer's laptop,
 # the right place to pay it.
@@ -160,6 +161,20 @@ jobs:
         run: |
           typst fonts | grep -qx 'Libertinus Serif'
           typst fonts | grep -qx 'DejaVu Sans Mono'
+
+      # The sandbox runs book code in rootless podman (EPIC-30). The image is
+      # never pulled, so it is built here. The last line starts a container with
+      # the limits `SandboxRunner` sets: if the runner's cgroups refuse them,
+      # this step says so rather than every sandbox test.
+      - name: install podman and build the sandbox image
+        run: |
+          set -euo pipefail
+          sudo apt-get install --no-install-recommends -y podman uidmap slirp4netns
+          podman --version
+          make sandbox-image BOWER_SANDBOX_ENGINE=podman
+          image=$(podman images --format '{{.Repository}}:{{.Tag}}' | grep bower-sandbox)
+          podman run --rm --read-only --network none --userns keep-id \
+            --memory 4g --cpus 1 --pids-limit 512 "$image" true
 
       # A gate, not a step: a missing tool is named in a second here instead of
       # surfacing as a test failure minutes in.

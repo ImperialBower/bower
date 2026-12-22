@@ -18,7 +18,8 @@
 - **Status:** In progress. Phase 1 (the image) merged as PR #41
   (`5d32e38`). Phases 2 (`SandboxRunner`) and 3 (the fetch pass and
   the caches) built 20 December 2026, merged locally; Phase 4 (choosing a
-  runner) built 21 December 2026. Phases 5–6 planned. EPIC-29 item 5a, the `Runner` seam,
+  runner) and 5 (the hostile-ref proof) built 21 December 2026; Phase 5's
+  CI lane has not run yet. Phase 6 planned. EPIC-29 item 5a, the `Runner` seam,
   merged in PR #38 (`1ffcd2b`).
 
 ---
@@ -29,12 +30,14 @@
 
 Phases 0 and 1 are done; Phase 1 merged as PR #41. `make sandbox-image`
 builds `bower-sandbox:0.2.3` with podman, and a hand-run smoke test proved
-the two-pass design (see Corrigenda 1–4). Phases 2–4 are built
-(Corrigenda 5–10). `bower verify --runner sandbox` and `bower
+the two-pass design (see Corrigenda 1–4). Phases 2–5 are built
+(Corrigenda 5–11). `bower verify --runner sandbox` and `bower
 branch-report` run a book's commands in the sandbox, against podman 6 on
 macOS.
 
-1. **Phase 5 (items 5a–5d)**, the hostile-ref proof and CI.
+1. **Run the `slow` workflow on this branch** (`workflow_dispatch`). The
+   sandbox has only ever run on macOS; Linux parity (5c) and podman 4.9 on
+   Ubuntu are unproven until it passes.
 2. **Then Phase 6**, docs and Aikido. 6b's README section is new: the
    README has no `branch-report` section today. `repl_build` still runs on
    the host at render time (Corrigendum 10). 3b must leave the fetch copy writable
@@ -121,7 +124,7 @@ So the fetch pass also runs in the sandbox. It sees a checked
 | Phase 2: `SandboxRunner`: arguments, run, kill | **Built** 20 December 2026, not yet merged |
 | Phase 3: the fetch pass and the caches | **Built** 20 December 2026, not yet merged |
 | Phase 4: choosing a runner | **Built** 21 December 2026, not yet merged |
-| Phase 5: hostile-ref proof and CI | Planned |
+| Phase 5: hostile-ref proof and CI | **Built** 21 December 2026, not yet merged; passes on macOS, not yet run on Linux |
 | Phase 6: docs and Aikido | Planned |
 
 ---
@@ -433,20 +436,21 @@ Podman and Docker run a Linux VM on macOS. Three consequences:
 
 ### Phase 5 — Proof
 
-- [ ] **5a.** `bower-testkit`: a hostile-ref fixture. Its `check` tries to
+- [x] **5a.** `bower-testkit`: a hostile-ref fixture. Its `check` tries to
   `cat` a sentinel file outside the tree, `echo` a sentinel variable,
   `curl` a local listener, write outside the tree, and fork until it is
   stopped. A second ref ships `rust-toolchain.toml` with `path = "./evil"`,
   and a third a `.cargo/config.toml` with a `credential-provider`.
-- [ ] **5b.** `#[ignore]`d tests over that fixture, under `--runner
+- [x] **5b.** `#[ignore]`d tests over that fixture, under `--runner
   sandbox`: no sentinel appears, the listener sees nothing, the outside file
   is unchanged, the fork bomb ends at the pids limit or the timeout, and the
   two config tricks are refused before anything runs.
 - [ ] **5c.** Parity: hello-playbook's full `bower verify` under `--runner
   sandbox` on Linux gives the same verdicts and recorded output as under
-  `host`.
+  `host`. *The test exists and passes on macOS; ticked when CI passes it on
+  Linux.*
 - [ ] **5d.** `slow.yml` installs podman, runs `make sandbox-image`, and
-  runs the 5b and 5c tests.
+  runs the 5b and 5c tests. *Written; ticked when it has run.*
 
 ### Phase 6 — Docs and Aikido
 
@@ -478,7 +482,12 @@ Podman and Docker run a Linux VM on macOS. Three consequences:
 - `sandbox_cache__refuses_a_directory_another_user_owns`
 - `branch_report__refuses_without_an_engine_or_the_flag`
 - `config__refuses_a_sandbox_image_key`
+- `probe__on_the_host_reaches_what_the_sandbox_must_not` (the control)
 - `sandbox__hostile_ref_reaches_nothing` (`#[ignore]`, `make slow`)
+- `sandbox__a_fork_bomb_stops_at_the_process_limit`,
+  `sandbox__a_toolchain_the_ref_supplies_is_refused`,
+  `sandbox__a_credential_provider_the_ref_supplies_never_runs` (same)
+- `sandbox__many_quick_commands_at_once_all_succeed` (same)
 - `sandbox__hello_playbook_matches_the_host_runner` (`#[ignore]`, `make slow`)
 
 ## Key Files
@@ -492,7 +501,8 @@ Podman and Docker run a Linux VM on macOS. Three consequences:
 | `sandbox/Dockerfile` (new) | the image |
 | `bin/check-dependencies` | podman, optional |
 | `.github/workflows/slow.yml` | sandbox lane |
-| `bower-testkit/` | hostile-ref fixture |
+| `bower-testkit/src/hostile.rs` | `HostileRef`, the hostile-ref fixture |
+| `bower/tests/sandbox.rs` (new) | the proof and the parity test |
 
 ## Reuse (do NOT recreate)
 
@@ -715,13 +725,37 @@ Found building Phase 1, 20 December 2026.
       target volume and Corrigendum 4's share check are not built, and each
       container gets one CPU (`Limits::default`).
 
+11. **Phase 5, as built.**
+    - **Podman loses starts, and Phase 2 read that as the book's failure.**
+      With four containers starting at once (`verify`'s workers), podman
+      5.1.1 in the macOS VM failed about one start in twenty with exit
+      **126**, not 125: crun could not write `ping_group_range`, or the
+      container was gone before podman read its status. Its client also
+      dropped a request once (125). So `engine_failed` also takes 126 when
+      podman's own message is the last line, and `SandboxRunner::retrying`
+      starts the command again, up to five times. All starts share the
+      command's one timeout, so a ref that fakes such a message gains no
+      time, and it ends in an error, never a pass.
+    - **The sweep reads the owner from the container's name**, not from
+      `{{.Label}}` as Phase 2's corrigendum describes: podman 4.9, Ubuntu 24.04's,
+      has no `.Label` in `ps`. The label is still the filter.
+    - **The two config tricks end differently.** The toolchain `path` is
+      refused by bower before any container starts. The
+      `credential-provider` is not refused: the fetch copy leaves
+      `.cargo/config.toml` out, so `cargo fetch`, the only pass with a
+      network, fails on an unknown registry. The provider never runs.
+    - **The attacks are proven to work.** The probe also runs on the host,
+      where it reads, overwrites and connects; and a plain container with a
+      network reaches the listener before the sandboxed one fails to.
+      The fork bomb never runs on the host, and stops itself at 2000.
+
 ## Verification
 
 ```bash
 cargo test --workspace
 make lint docs
 make sandbox-image
-cargo test -p bower -- --ignored sandbox__   # needs podman or docker
+cargo test -p bower -- --ignored sandbox__ --test-threads=1   # needs podman or docker
 make branch-report-hello                     # sandboxed by default
 ```
 

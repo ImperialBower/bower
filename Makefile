@@ -76,12 +76,14 @@ minimal: ## assert the CLI builds without the preprocessor feature
 plan: ## regenerate the sample book's lock, so an edited chapter never leaves a stale anchor behind
 	cargo run -q -p bower -- --book books/hello-playbook plan
 
-slow: ## the #[ignore]d lanes: the verify sweep, a real mdbook build, and the hands-on and follow loops
+slow: ## the #[ignore]d lanes: the verify sweep, a real mdbook build, the hands-on and follow loops, and the sandbox (needs podman and `make sandbox-image`)
 	cargo test -p bower --test verification -- --ignored
 	cargo build -p bower --all-features
 	PATH="$(CURDIR)/target/debug:$$PATH" cargo test -p bower --test preprocessor -- --ignored
 	PATH="$(CURDIR)/target/debug:$$PATH" cargo test -p bower --test publish -- --ignored
 	cargo test -p bower --lib -- --ignored
+	cargo test -p bower --test runner_choice -- --ignored --test-threads=1
+	cargo test -p bower --test sandbox -- --ignored --test-threads=1
 	cargo test -p bower --test hands_on -- --ignored
 	cargo test -p bower-follow --test follow -- --ignored
 

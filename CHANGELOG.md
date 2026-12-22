@@ -24,15 +24,17 @@
   `HostRunner` has. On timeout it kills the container by name
   (`<engine> kill`), then the client. It refuses an empty command and a
   path `--volume` cannot carry (`SandboxError::UnsafePath`), and reports
-  the engine's own failure (exit 125) as `SandboxError::EngineFailed`.
+  the engine's own failure as `SandboxError::EngineFailed`: exit 125, or
+  126 with podman's own message last. Such a start is tried again, up to
+  five times, inside the command's timeout.
   Nothing selects it yet; `--runner sandbox` comes in Phase 4.
 - `Runner::cargo_home` (EPIC-30 item 2d), a provided method: where cargo's
   home is in a command's output. `verify` scrubs that path to
   `$CARGO_HOME`, so under the sandbox `/opt/cargo` is scrubbed, and on the
   host the host's own cargo home is, as before.
 - `SandboxRunner::sweep` (EPIC-30 item 2e): removes the containers a
-  crashed bower left, meaning those whose `bower.run` label names a process
-  that is gone. Another bower's running containers are kept. Also
+  crashed bower left, meaning those with the `bower.run` label whose name,
+  `bower-<pid>-<n>`, names a process that is gone. Another bower's running containers are kept. Also
   `SandboxRunner::ps_args` and `SandboxRunner::stale`.
 - The sandbox's fetch pass (EPIC-30 Phase 3). Before a tree's commands, if
   the tree's manifests are new to this run, `SandboxRunner` installs the
@@ -54,6 +56,13 @@
   their cargo targets apart from host runs (`<cache>/bower/sandbox-verify`,
   or `<work>/sandbox`). Library: `bower::sandbox::RunnerKind`,
   `SandboxRunner::ready` and `refusal`, `Engine::notice`.
+- `bower_testkit::hostile::HostileRef` (EPIC-30 Phase 5): four trees whose
+  code attacks: a probe that reaches for a host file, a variable and the
+  network, a fork bomb, a `rust-toolchain.toml` with a `path`, and a
+  `.cargo/config.toml` with a `credential-provider`. `bower/tests/sandbox.rs`
+  shows that none gets out of the sandbox, and that hello-playbook verifies
+  with the same output under both runners. `make slow` runs both, so it now
+  needs podman or docker and `make sandbox-image`.
 
 - `make sandbox-image` (EPIC-30 Phase 1): builds `sandbox/Dockerfile` as
   `bower-sandbox:<version>` with podman, or docker if podman is absent
