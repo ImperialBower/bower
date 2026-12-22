@@ -156,10 +156,13 @@ ship-hello-execute: ship-hello ## the same, then push the repo, its site, and a 
 	@echo
 	@echo "repo: $(call repo_url,$(HELLO))"
 
-# The branch-report targets pass --run-fetched-code: these remotes are the
-# operator's own (EPIC-29 Phase 5).
-branch-report-hello: ## report every branch and tag on hello-playbook's remote
-	cargo run -q -p bower -- --book $(HELLO) branch-report --run-fetched-code --out $(HELLO)/BRANCH_REPORT.md
+# hello-playbook's report runs each fetched ref in the sandbox, bower's
+# default (EPIC-30): it needs podman or docker and `make sandbox-image`. The
+# failures and hell targets still pass --run-fetched-code: those remotes are
+# the operator's own (EPIC-29 Phase 5), and hellbook's `make ci` needs more
+# than the image holds.
+branch-report-hello: ## report every branch and tag on hello-playbook's remote, sandboxed
+	cargo run -q -p bower -- --book $(HELLO) branch-report --out $(HELLO)/BRANCH_REPORT.md
 
 # The sandbox image (EPIC-30), tagged with the workspace version so bower can
 # name the one it expects. podman first, docker if podman is absent;

@@ -17,7 +17,8 @@
   and `make slow` runs it on CI.
 - **Status:** In progress. Phase 1 (the image) merged as PR #41
   (`5d32e38`). Phases 2 (`SandboxRunner`) and 3 (the fetch pass and
-  the caches) built 20 December 2026. Phases 4–6 planned. EPIC-29 item 5a, the `Runner` seam,
+  the caches) built 20 December 2026, merged locally; Phase 4 (choosing a
+  runner) built 21 December 2026. Phases 5–6 planned. EPIC-29 item 5a, the `Runner` seam,
   merged in PR #38 (`1ffcd2b`).
 
 ---
@@ -28,16 +29,15 @@
 
 Phases 0 and 1 are done; Phase 1 merged as PR #41. `make sandbox-image`
 builds `bower-sandbox:0.2.3` with podman, and a hand-run smoke test proved
-the two-pass design (see Corrigenda 1–4). Phases 2 and 3 are
-built (Corrigenda 5–9). Against podman 6 on macOS, `SandboxRunner` fetches
-a real crate's toolchain and dependency with the network on, then builds
-and runs it offline with the caches read-only.
+the two-pass design (see Corrigenda 1–4). Phases 2–4 are built
+(Corrigenda 5–10). `bower verify --runner sandbox` and `bower
+branch-report` run a book's commands in the sandbox, against podman 6 on
+macOS.
 
-1. **Phase 4 (items 4a–4d)**, choosing a runner. It must call
-   `SandboxRunner::sweep` once at the start of a sandboxed run, open the
-   cache with `SandboxCache::open`, and check the image with
-   `Engine::require_image`.
-2. **Then Phase 5**, the hostile-ref proof. 3b must leave the fetch copy writable
+1. **Phase 5 (items 5a–5d)**, the hostile-ref proof and CI.
+2. **Then Phase 6**, docs and Aikido. 6b's README section is new: the
+   README has no `branch-report` section today. `repl_build` still runs on
+   the host at render time (Corrigendum 10). 3b must leave the fetch copy writable
    (Corrigendum 3).
 3. **6a needs `SECURITY.md`**, which EPIC-29 item 6c added.
 
@@ -120,7 +120,7 @@ So the fetch pass also runs in the sandbox. It sees a checked
 | Phase 1: the image | **Complete**, PR #41 (`5d32e38`) |
 | Phase 2: `SandboxRunner`: arguments, run, kill | **Built** 20 December 2026, not yet merged |
 | Phase 3: the fetch pass and the caches | **Built** 20 December 2026, not yet merged |
-| Phase 4: choosing a runner | Planned |
+| Phase 4: choosing a runner | **Built** 21 December 2026, not yet merged |
 | Phase 5: hostile-ref proof and CI | Planned |
 | Phase 6: docs and Aikido | Planned |
 
@@ -413,16 +413,23 @@ Podman and Docker run a Linux VM on macOS. Three consequences:
 
 ### Phase 4 — Choosing a runner
 
-- [ ] **4a.** `--runner host|sandbox` and `BOWER_RUNNER` on `bower verify`.
-- [ ] **4b.** `bower branch-report` defaults to the sandbox.
+- [x] **4a.** `--runner host|sandbox` and `BOWER_RUNNER` on `bower verify`.
+- [x] **4b.** `bower branch-report` defaults to the sandbox.
   `--run-fetched-code` (EPIC-29 item 5b) now selects `HostRunner`. With no
   engine and no flag it refuses, naming both ways out.
-- [ ] **4b′.** `verify --record --runner sandbox` on macOS prints the § macOS
+- [x] **4b′.** `verify --record --runner sandbox` on macOS prints the § macOS
   warning once, before the first recording. Test: the warning is on stderr
   and the recorded fences are written.
-- [ ] **4c.** `--sandbox-image`. Test: `bower.toml` has no key that sets it
+- [x] **4c.** `--sandbox-image`. Test: `bower.toml` has no key that sets it
   (the config parser's `deny_unknown_fields` refuses one).
-- [ ] **4d.** `make branch-report-hello` runs sandboxed.
+- [x] **4d.** `make branch-report-hello` runs sandboxed. Run by hand on
+  21 December 2026 against `abstecker/hello-playbook`: 34 refs, every
+  `check` and `verify` in the sandbox, rust 1.95.0 fetched into the sandbox
+  cache. Every FAIL row is a step the book declares failing
+  (`step-011` and `try/shout`/`step-021` are `test_fail`, `step-013` is
+  `compile_fail`), and the run exits non-zero for them, as it does on the
+  host, because the report does not know a step's expected outcome
+  (`docs/TECHNICAL_DEBT.md` § Branch report).
 
 ### Phase 5 — Proof
 
@@ -667,6 +674,46 @@ Found building Phase 1, 20 December 2026.
      `UserCache::dir`, which applies the owner, mode and link check
      (`UserCache::private_dir`) to each component, and then the same check
      to `rustup` and `cargo`.
+10. **Phase 4, as built.**
+    - **Sandboxed runs never share cargo targets with host runs.** Without
+      `--work`, `verify` keeps targets warm in the per-user cache. A target
+      the sandbox wrote holds build scripts the book's code chose, and a
+      later host run would execute them, a way out of the sandbox. So the
+      sandbox's targets live in `<cache>/bower/sandbox-verify/<book>`, or
+      `<work>/sandbox` under an explicit `--work`
+      (`RunnerKind::verify_cache`, `RunnerKind::work_targets`).
+    - **The run pass creates the target directory** before mounting it.
+      Cargo makes it lazily, but podman will not mount a directory that
+      does not exist yet. The first live `verify --runner sandbox` found
+      this.
+    - **`SandboxRunner::ready`** does, once per run: check the image
+      reference, `Engine::detect`, `require_image`, `SandboxCache::open`,
+      `SandboxRunner::new`, then `sweep`. An image that is empty or starts
+      with `-` is `SandboxError::BadImage`, since the engine would read it
+      as an option. Every failure is printed with
+      `SandboxRunner::refusal`, which names the one other way forward
+      (`--runner host` for `verify`, `--run-fetched-code` for
+      `branch-report`). Nothing falls back to the host on its own.
+      `branch-report` chooses its runner before the scratch directory and
+      the forge, so a run that cannot run fetched code safely touches
+      nothing.
+    - **`--sandbox-image`** on `verify` is refused when the run is on the
+      host; on `branch-report` it conflicts with `--run-fetched-code`.
+      `BOWER_RUNNER` applies to `verify` only. A parser test pins that
+      `bower.toml` cannot set `runner` or `sandbox_image` in `[book]` or
+      `[repos.X]`.
+    - **The docker notice is printed whenever docker runs the sandbox**,
+      not only when it was a fallback, as `make sandbox-image` does. The
+      macOS recording warning is printed at the start of the run, before
+      any step, so it comes before the first recording.
+    - **`make branch-report-failures` and `branch-report-hell` keep
+      `--run-fetched-code`.** 4d names hello alone, and hellbook's `make
+      ci` needs more than the image holds.
+    - **Not done in Phase 4.** `repl_build` (`repl.rs`, at render time)
+      still runs on the host: the sandbox covers `verify` and
+      `branch-report`, the two commands this EPIC names. The § macOS named
+      target volume and Corrigendum 4's share check are not built, and each
+      container gets one CPU (`Limits::default`).
 
 ## Verification
 

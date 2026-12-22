@@ -50,6 +50,13 @@ pub enum SandboxError {
     EngineFailed { engine: Engine, output: String },
     /// A tree's toolchain file that the fetch pass will not hand rustup.
     ToolchainFile { file: PathBuf, problem: String },
+    /// `BOWER_RUNNER` names something other than host or sandbox.
+    UnknownRunner(String),
+    /// An image reference the engine would misread: empty, or starting with
+    /// `-`, which it would take for an option.
+    BadImage(String),
+    /// The per-user sandbox cache, or this process's ids, could not be had.
+    Cache(std::io::Error),
     /// `cargo fetch` failed in the fetch pass: the network, or a dependency
     /// that does not resolve. The run pass, offline, could only fail after.
     FetchFailed { tree: PathBuf, output: String },
@@ -100,6 +107,17 @@ impl fmt::Display for SandboxError {
             Self::ToolchainFile { file, problem } => {
                 write!(f, "the sandbox refuses {}: {problem}", file.display())
             }
+            Self::UnknownRunner(value) => write!(
+                f,
+                "{} must be host or sandbox, not `{value}`",
+                RunnerKind::VARIABLE
+            ),
+            Self::BadImage(image) => write!(
+                f,
+                "`{image}` is not an image reference the engine can take: it is \
+                 empty or starts with `-`"
+            ),
+            Self::Cache(e) => write!(f, "the sandbox cache cannot be used: {e}"),
             Self::FetchFailed { tree, output } => {
                 write!(
                     f,
@@ -234,8 +252,101 @@ impl Engine {
     /// In the order [`Engine::detect`] tries them.
     const ALL: [Self; 2] = [Self::Podman, Self::Docker];
 
+    /// A line to print once when this engine runs the sandbox: docker's
+    /// daemon runs as root unless set up rootless (EPIC-30 Q1).
+    #[must_use]
+    pub fn notice(self) -> Option<&'static str> {
+        match self {
+            Self::Podman => None,
+            Self::Docker => Some(
+                "bower: the sandbox runs on docker, whose daemon runs as root unless set \
+                 up rootless; podman is rootless by default",
+            ),
+        }
+    }
+
     /// The variable that picks the engine, the one `make sandbox-image` reads.
     pub const VARIABLE: &str = "BOWER_SANDBOX_ENGINE";
+}
+
+/// Which runner a book's commands go through (EPIC-30 § Choosing a runner).
+/// Chosen by the operator, never by `bower.toml`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RunnerKind {
+    /// [`crate::runner::HostRunner`]: this machine, as the operator.
+    Host,
+    /// [`SandboxRunner`].
+    Sandbox,
+}
+
+impl std::str::FromStr for RunnerKind {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "host" => Ok(Self::Host),
+            "sandbox" => Ok(Self::Sandbox),
+            other => Err(format!("unknown runner `{other}`: host or sandbox")),
+        }
+    }
+}
+
+impl RunnerKind {
+    /// The variable `bower verify` reads when `--runner` is not given.
+    pub const VARIABLE: &str = "BOWER_RUNNER";
+
+    /// `bower verify`'s runner: `--runner`, else `BOWER_RUNNER`, else the
+    /// host. The author's own book on the author's machine.
+    ///
+    /// # Errors
+    ///
+    /// [`SandboxError::UnknownRunner`] for a variable that is not `host` or
+    /// `sandbox`.
+    pub fn for_verify(flag: Option<Self>, variable: Option<&str>) -> Result<Self, SandboxError> {
+        if let Some(kind) = flag {
+            return Ok(kind);
+        }
+        match variable.filter(|v| !v.is_empty()) {
+            None => Ok(Self::Host),
+            Some(v) => v
+                .parse()
+                .map_err(|_| SandboxError::UnknownRunner(v.to_string())),
+        }
+    }
+
+    /// The per-user cache directory `bower verify` keeps this runner's cargo
+    /// targets in, under `<cache>/bower/`. Never the same for both: a target
+    /// directory the sandbox wrote holds build scripts the book's code chose,
+    /// and the host must never run one.
+    #[must_use]
+    pub fn verify_cache(self) -> &'static str {
+        match self {
+            Self::Host => "verify",
+            Self::Sandbox => "sandbox-verify",
+        }
+    }
+
+    /// Where the cargo targets go under an explicit `--work`, for the same
+    /// reason as [`RunnerKind::verify_cache`].
+    #[must_use]
+    pub fn work_targets(self, work: &Path) -> PathBuf {
+        match self {
+            Self::Host => work.to_path_buf(),
+            Self::Sandbox => work.join("sandbox"),
+        }
+    }
+
+    /// `bower branch-report`'s runner: the sandbox, unless the operator
+    /// passed `--run-fetched-code`. Fetched refs are code anyone who can push
+    /// chose.
+    #[must_use]
+    pub fn for_branch_report(run_fetched_code: bool) -> Self {
+        if run_fetched_code {
+            Self::Host
+        } else {
+            Self::Sandbox
+        }
+    }
 }
 
 /// Which of the two containers a command runs in (EPIC-30 § The fetch pass).
@@ -465,6 +576,54 @@ impl SandboxRunner {
             owner: std::process::id(),
             fetched: std::sync::Mutex::default(),
         })
+    }
+
+    /// A runner ready to use: the engine detected, `image` (or
+    /// [`Engine::image`]) present in it, the per-user cache opened, and a
+    /// dead bower's containers swept (item 2e). What `bower verify --runner
+    /// sandbox` and `bower branch-report` call once per run.
+    ///
+    /// # Errors
+    ///
+    /// Each step's [`SandboxError`]. None of them falls back to the host.
+    pub fn ready(image: Option<&str>) -> Result<Self, SandboxError> {
+        let image = image.map_or_else(Engine::image, str::to_string);
+        if image.is_empty() || image.starts_with('-') {
+            return Err(SandboxError::BadImage(image));
+        }
+        let engine = Engine::detect()?;
+        engine.require_image(&image)?;
+        let cache = SandboxCache::open().map_err(SandboxError::Cache)?;
+        let runner =
+            Self::new(engine, image, cache, Limits::default()).map_err(SandboxError::Cache)?;
+        runner.sweep()?;
+        Ok(runner)
+    }
+
+    /// The engine this runner drives.
+    #[must_use]
+    pub fn engine(&self) -> Engine {
+        self.engine
+    }
+
+    /// What to print when the sandbox cannot run: `err`, then the one other
+    /// way forward, `host_flag`, which runs the book's code on this machine.
+    #[must_use]
+    pub fn refusal(err: &SandboxError, host_flag: &str) -> String {
+        format!(
+            "{err}\nbower: without the sandbox, `{host_flag}` runs the book's code on this \
+             machine, as you; pass it only for code whose every author you trust"
+        )
+    }
+
+    /// The warning `verify --record` prints once under the sandbox on macOS
+    /// (EPIC-30 Q3), before anything is recorded; `None` anywhere else.
+    #[must_use]
+    pub fn record_warning(on_macos: bool, record: bool) -> Option<&'static str> {
+        (on_macos && record).then_some(
+            "bower: recording inside a Linux container on macOS: output that names the \
+             platform may differ from what a reader on macOS sees",
+        )
     }
 
     /// A container name no other command of this process has used.
@@ -733,6 +892,14 @@ impl SandboxRunner {
 
     /// Run `cmd` in one container of `pass`.
     fn run_in(&self, cmd: &BookCommand<'_>, pass: Pass) -> Result<Outcome, VerifyError> {
+        // Cargo makes its target directory when it first needs one; the
+        // engine will not mount one that is not there yet.
+        if pass == Pass::Run {
+            std::fs::create_dir_all(cmd.target_dir).map_err(|source| VerifyError::Io {
+                path: cmd.target_dir.to_path_buf(),
+                source,
+            })?;
+        }
         let name = self.next_name();
         let program = self.engine.program();
         let mut engine = Command::new(program);
@@ -1467,6 +1634,128 @@ mod sandbox_tests {
         let fetches = runner.fetched.lock().unwrap().len();
         run("rustc --version");
         assert_eq!(runner.fetched.lock().unwrap().len(), fetches);
+    }
+
+    #[test]
+    fn runner_kind__parses_host_and_sandbox_only() {
+        assert_eq!("host".parse::<RunnerKind>().unwrap(), RunnerKind::Host);
+        assert_eq!(
+            "sandbox".parse::<RunnerKind>().unwrap(),
+            RunnerKind::Sandbox
+        );
+        let err = "vm".parse::<RunnerKind>().unwrap_err();
+        assert!(
+            err.contains("vm") && err.contains("host") && err.contains("sandbox"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn for_verify__the_host_unless_asked() {
+        assert_eq!(
+            RunnerKind::for_verify(None, None).unwrap(),
+            RunnerKind::Host
+        );
+        assert_eq!(
+            RunnerKind::for_verify(None, Some("")).unwrap(),
+            RunnerKind::Host
+        );
+        assert_eq!(
+            RunnerKind::for_verify(None, Some("sandbox")).unwrap(),
+            RunnerKind::Sandbox
+        );
+    }
+
+    #[test]
+    fn for_verify__the_flag_wins_over_the_variable() {
+        assert_eq!(
+            RunnerKind::for_verify(Some(RunnerKind::Host), Some("sandbox")).unwrap(),
+            RunnerKind::Host
+        );
+        assert_eq!(
+            RunnerKind::for_verify(Some(RunnerKind::Sandbox), Some("host")).unwrap(),
+            RunnerKind::Sandbox
+        );
+    }
+
+    #[test]
+    fn for_verify__an_unknown_variable_is_an_error() {
+        let err = RunnerKind::for_verify(None, Some("vm")).unwrap_err();
+        assert!(matches!(&err, SandboxError::UnknownRunner(v) if v == "vm"));
+        let text = err.to_string();
+        assert!(
+            text.contains("BOWER_RUNNER") && text.contains("vm"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn verify_cache__the_sandbox_never_shares_the_hosts_targets() {
+        assert_eq!(RunnerKind::Host.verify_cache(), "verify");
+        assert_ne!(
+            RunnerKind::Sandbox.verify_cache(),
+            RunnerKind::Host.verify_cache()
+        );
+        let work = Path::new("/w");
+        assert_eq!(RunnerKind::Host.work_targets(work), work);
+        assert_ne!(RunnerKind::Sandbox.work_targets(work), work);
+        assert!(RunnerKind::Sandbox.work_targets(work).starts_with(work));
+    }
+
+    #[test]
+    fn for_branch_report__the_sandbox_unless_the_operator_says_otherwise() {
+        assert_eq!(RunnerKind::for_branch_report(false), RunnerKind::Sandbox);
+        assert_eq!(RunnerKind::for_branch_report(true), RunnerKind::Host);
+    }
+
+    #[test]
+    fn notice__only_for_docker() {
+        assert_eq!(Engine::Podman.notice(), None);
+        let text = Engine::Docker.notice().unwrap();
+        assert!(text.contains("docker") && text.contains("root"), "{text}");
+    }
+
+    #[test]
+    fn refusal__names_both_ways_out() {
+        let text = SandboxRunner::refusal(
+            &SandboxError::NoEngine { wanted: None },
+            "--run-fetched-code",
+        );
+        assert!(text.contains("brew install podman"), "{text}");
+        assert!(text.contains("--run-fetched-code"), "{text}");
+    }
+
+    #[test]
+    fn record_warning__only_recording_on_macos() {
+        let text = SandboxRunner::record_warning(true, true).unwrap();
+        assert!(text.contains("macOS") && text.contains("Linux"), "{text}");
+        assert_eq!(SandboxRunner::record_warning(true, false), None);
+        assert_eq!(SandboxRunner::record_warning(false, true), None);
+    }
+
+    #[test]
+    fn ready__refuses_an_image_that_reads_as_an_option() {
+        for image in ["", "--privileged"] {
+            let err = SandboxRunner::ready(Some(image)).unwrap_err();
+            assert!(matches!(err, SandboxError::BadImage(_)), "{image:?}: {err}");
+        }
+    }
+
+    #[test]
+    fn errors__say_what_to_do() {
+        let text = SandboxError::BadImage("-x".into()).to_string();
+        assert!(text.contains("-x"), "{text}");
+        let text = SandboxError::Cache(std::io::Error::other("owned by another user")).to_string();
+        assert!(text.contains("owned by another user"), "{text}");
+    }
+
+    #[test]
+    #[ignore = "needs podman or docker, and make sandbox-image"]
+    fn sandbox__ready_with_the_built_image_and_not_without() {
+        let runner = SandboxRunner::ready(None).unwrap();
+        assert_eq!(runner.owner, std::process::id());
+        let err = SandboxRunner::ready(Some("bower-sandbox:0.0.0-never-built")).unwrap_err();
+        assert!(matches!(err, SandboxError::MissingImage { .. }), "{err}");
     }
 
     #[test]

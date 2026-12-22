@@ -45,6 +45,15 @@
   per-user `<cache>/bower/sandbox` with its `rustup` and `cargo` homes,
   `0700` and owner-checked. New errors: `SandboxError::ToolchainFile` and
   `SandboxError::FetchFailed`.
+- `bower verify --runner host|sandbox` and `BOWER_RUNNER` (EPIC-30 Phase
+  4): `sandbox` runs every step's commands in the sandbox. The default
+  stays `host`. `--sandbox-image <ref>` on `verify` and `branch-report`
+  replaces `bower-sandbox:<version>`; it is never pulled, and `bower.toml`
+  cannot set it. Under the sandbox on macOS, `verify --record` warns once
+  that recorded output comes from a Linux compiler. Sandboxed runs keep
+  their cargo targets apart from host runs (`<cache>/bower/sandbox-verify`,
+  or `<work>/sandbox`). Library: `bower::sandbox::RunnerKind`,
+  `SandboxRunner::ready` and `refusal`, `Engine::notice`.
 
 - `make sandbox-image` (EPIC-30 Phase 1): builds `sandbox/Dockerfile` as
   `bower-sandbox:<version>` with podman, or docker if podman is absent
@@ -258,6 +267,12 @@
 
 ### Breaking
 
+- `bower branch-report` runs each fetched ref's `check` and `verify` in
+  the sandbox by default (EPIC-30 4b). Before this release they did not
+  run at all without `--run-fetched-code`. With no podman or docker, or no
+  `bower-sandbox` image, it refuses and names `make sandbox-image` and
+  `--run-fetched-code`. `--run-fetched-code` still runs them on this
+  machine. `make branch-report-hello` now runs sandboxed.
 - `VerifyError` has a new variant, `Sandbox(SandboxError)` (EPIC-30 2c).
   A `match` on `VerifyError` with no wildcard arm needs one more arm.
 - `bower push` refuses a site whose files changed since bower rendered it,
