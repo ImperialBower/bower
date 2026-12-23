@@ -15,24 +15,32 @@
 - **Proves it:** a hostile-ref fixture whose `check` tries to read a host
   file, print a secret, reach the network and fork-bomb. Each attempt fails,
   and `make slow` runs it on CI.
-- **Status:** In progress. Phase 1 (the image) built 20 December 2026, not
-  yet merged. Phases 2–6 planned. EPIC-29 item 5a, the `Runner` seam,
+- **Status:** In progress. Phase 1 (the image) merged as PR #41
+  (`5d32e38`). Phases 2 (`SandboxRunner`) and 3 (the fetch pass and
+  the caches) built 20 December 2026, merged locally; Phase 4 (choosing a
+  runner) and 5 (the hostile-ref proof) built 21 December 2026, and proven
+  on Linux by CI. Phase 6's docs are written; Aikido (6c) waits for the merge. EPIC-29 item 5a, the `Runner` seam,
   merged in PR #38 (`1ffcd2b`).
 
 ---
 
 ## Actions
 
-*Checked 20 December 2026 at `8c94002`.*
+*Checked 23 December 2026 at `72bef5a`.*
 
-Phases 0 and 1 are done. `make sandbox-image` builds `bower-sandbox:0.2.3`
-with podman, and a hand-run smoke test proved the two-pass design (see
-Corrigenda 1–4).
+Phases 0 and 1 are done; Phase 1 merged as PR #41. `make sandbox-image`
+builds `bower-sandbox:0.2.3` with podman, and a hand-run smoke test proved
+the two-pass design (see Corrigenda 1–4). Phases 2–5 are built
+(Corrigenda 5–11). `bower verify --runner sandbox` and `bower
+branch-report` run a book's commands in the sandbox, on macOS (podman 6
+client, 5.1 VM) and on Linux (podman 5.7, `slow` run 50968420753).
 
-1. **Phase 2 (items 2a–2e)**, `SandboxRunner`: the first Rust.
-2. **Then Phases 3–5** in order. 3b must leave the fetch copy writable
-   (Corrigendum 3).
-3. **6a needs `SECURITY.md`**, which EPIC-29 item 6c added.
+1. **Merge Phases 2–6** to `main`.
+2. **Then 6c**, Aikido: unsnooze 1156678557 so the rescan of `main` can
+   close it, and ignore 1156678505.
+3. **Left open:** `repl_build` still runs on the host at render time
+   (Corrigendum 10; `docs/TECHNICAL_DEBT.md`). docker, and podman 4.9, have
+   never been tested.
 
 ---
 
@@ -110,12 +118,12 @@ So the fetch pass also runs in the sandbox. It sees a checked
 |---|---|
 | EPIC-29 Phase 5a: `Runner` seam and `HostRunner` | **Complete**, PR #38 (`1ffcd2b`) |
 | Phase 0: decisions Q1–Q3 (items 0b–0d) | **Complete** (28 November 2026) |
-| Phase 1: the image | **Built** 20 December 2026, not yet merged |
-| Phase 2: `SandboxRunner`: arguments, run, kill | Planned |
-| Phase 3: the fetch pass and the caches | Planned |
-| Phase 4: choosing a runner | Planned |
-| Phase 5: hostile-ref proof and CI | Planned |
-| Phase 6: docs and Aikido | Planned |
+| Phase 1: the image | **Complete**, PR #41 (`5d32e38`) |
+| Phase 2: `SandboxRunner`: arguments, run, kill | **Built** 20 December 2026, not yet merged |
+| Phase 3: the fetch pass and the caches | **Built** 20 December 2026, not yet merged |
+| Phase 4: choosing a runner | **Built** 21 December 2026, not yet merged |
+| Phase 5: hostile-ref proof and CI | **Built** 21 December 2026, not yet merged; passes on macOS and, in CI, on Linux |
+| Phase 6: docs and Aikido | Docs **built** 23 December 2026; 6c after the merge |
 
 ---
 
@@ -150,10 +158,10 @@ So the fetch pass also runs in the sandbox. It sees a checked
 | A command a book controls | `BookCommand` (EPIC-29) | ✅ `runner.rs` |
 | Where it runs | `Runner` trait (EPIC-29) | ✅ `runner.rs` |
 | On this machine | `HostRunner` (EPIC-29) | ✅ `runner.rs` |
-| In a container | `SandboxRunner` | ❌ absent |
-| Which container tool | `Engine` (`Podman` / `Docker`) | ❌ absent |
-| Toolchains and crates, shared and read-only | `SandboxCache` | ❌ absent |
-| A toolchain file safe to hand rustup | `ToolchainFile::checked` | ❌ absent |
+| In a container | `SandboxRunner` | ✅ `sandbox.rs`: `Runner`, `Pass::Run` only (3d adds `Fetch`) |
+| Which container tool | `Engine` (`Podman` / `Docker`) | ✅ `sandbox.rs` |
+| Toolchains and crates, shared and read-only | `SandboxCache` | ✅ `sandbox.rs` |
+| A toolchain file safe to hand rustup | `ToolchainFile::checked` | ✅ `sandbox/fetch.rs` |
 
 ---
 
@@ -374,72 +382,79 @@ Podman and Docker run a Linux VM on macOS. Three consequences:
 
 ### Phase 2 — `SandboxRunner`
 
-- [ ] **2a.** `Engine::detect` and `program`. Tests: podman is chosen when
+- [x] **2a.** `Engine::detect` and `program`. Tests: podman is chosen when
   both answer, `BOWER_SANDBOX_ENGINE` wins, and an unknown value is an
   error, not a fallback. A missing `bower-sandbox:<version>` image is an
   error naming `make sandbox-image`.
-- [ ] **2b.** `SandboxRunner::run_args`. Tests on the pure list: `--network
+- [x] **2b.** `SandboxRunner::run_args`. Tests on the pure list: `--network
   none` on `Run` and absent on `Fetch`, caches `:ro` on `Run`, tree and
   target mounted at host paths, no host variable outside the allowlist,
   `--interactive` only with stdin.
-- [ ] **2c.** `Runner for SandboxRunner`: spawn, wait with the timeout, then
+- [x] **2c.** `Runner for SandboxRunner`: spawn, wait with the timeout, then
   `kill <name>`. The output pipe and timeout handling are the ones
   `HostRunner` already has (EPIC-29 item 3c).
-- [ ] **2d.** `/opt/cargo` → `$CARGO_HOME` in the scrub, used only by the
+- [x] **2d.** `/opt/cargo` → `$CARGO_HOME` in the scrub, used only by the
   sandbox (`verify.rs:558`).
-- [ ] **2e.** Stale-container sweep by label at the start of every
+- [x] **2e.** Stale-container sweep by label at the start of every
   sandboxed run.
 
 ### Phase 3 — The fetch pass and the caches
 
-- [ ] **3a.** `ToolchainFile::checked`. Tests: `path` refused, an unknown
+- [x] **3a.** `ToolchainFile::checked`. Tests: `path` refused, an unknown
   key refused, `channel = "1.85.0"`, `"stable"`, `"nightly-2026-01-01"`
   accepted, and the legacy one-line file is parsed.
-- [ ] **3b.** The fetch copy: manifests, lockfiles, the checked toolchain
+- [x] **3b.** The fetch copy: manifests, lockfiles, the checked toolchain
   file and target stubs only. Test: a tree with `.cargo/config.toml` and
   `build.rs` yields a copy with neither.
-- [ ] **3c.** `SandboxCache`, created `0700` and owner-checked, the same
+- [x] **3c.** `SandboxCache`, created `0700` and owner-checked, the same
   check as `BranchReport::ensure_owned_by_us` (`branch_report.rs:693`).
-- [ ] **3d.** `Pass::Fetch` before a tree's first `Pass::Run`, once per tree.
+- [x] **3d.** `Pass::Fetch` before a tree's first `Pass::Run`, once per tree.
   `VerifyError::Toolchain` reports a failed install, as the probe does
   today (`verify.rs:135`).
 
 ### Phase 4 — Choosing a runner
 
-- [ ] **4a.** `--runner host|sandbox` and `BOWER_RUNNER` on `bower verify`.
-- [ ] **4b.** `bower branch-report` defaults to the sandbox.
+- [x] **4a.** `--runner host|sandbox` and `BOWER_RUNNER` on `bower verify`.
+- [x] **4b.** `bower branch-report` defaults to the sandbox.
   `--run-fetched-code` (EPIC-29 item 5b) now selects `HostRunner`. With no
   engine and no flag it refuses, naming both ways out.
-- [ ] **4b′.** `verify --record --runner sandbox` on macOS prints the § macOS
+- [x] **4b′.** `verify --record --runner sandbox` on macOS prints the § macOS
   warning once, before the first recording. Test: the warning is on stderr
   and the recorded fences are written.
-- [ ] **4c.** `--sandbox-image`. Test: `bower.toml` has no key that sets it
+- [x] **4c.** `--sandbox-image`. Test: `bower.toml` has no key that sets it
   (the config parser's `deny_unknown_fields` refuses one).
-- [ ] **4d.** `make branch-report-hello` runs sandboxed.
+- [x] **4d.** `make branch-report-hello` runs sandboxed. Run by hand on
+  21 December 2026 against `abstecker/hello-playbook`: 34 refs, every
+  `check` and `verify` in the sandbox, rust 1.95.0 fetched into the sandbox
+  cache. Every FAIL row is a step the book declares failing
+  (`step-011` and `try/shout`/`step-021` are `test_fail`, `step-013` is
+  `compile_fail`), and the run exits non-zero for them, as it does on the
+  host, because the report does not know a step's expected outcome
+  (`docs/TECHNICAL_DEBT.md` § Branch report).
 
 ### Phase 5 — Proof
 
-- [ ] **5a.** `bower-testkit`: a hostile-ref fixture. Its `check` tries to
+- [x] **5a.** `bower-testkit`: a hostile-ref fixture. Its `check` tries to
   `cat` a sentinel file outside the tree, `echo` a sentinel variable,
   `curl` a local listener, write outside the tree, and fork until it is
   stopped. A second ref ships `rust-toolchain.toml` with `path = "./evil"`,
   and a third a `.cargo/config.toml` with a `credential-provider`.
-- [ ] **5b.** `#[ignore]`d tests over that fixture, under `--runner
+- [x] **5b.** `#[ignore]`d tests over that fixture, under `--runner
   sandbox`: no sentinel appears, the listener sees nothing, the outside file
   is unchanged, the fork bomb ends at the pids limit or the timeout, and the
   two config tricks are refused before anything runs.
-- [ ] **5c.** Parity: hello-playbook's full `bower verify` under `--runner
+- [x] **5c.** Parity: hello-playbook's full `bower verify` under `--runner
   sandbox` on Linux gives the same verdicts and recorded output as under
-  `host`.
-- [ ] **5d.** `slow.yml` installs podman, runs `make sandbox-image`, and
-  runs the 5b and 5c tests.
+  `host`. *Passed in `slow` run 50968420753, 22 December 2026.*
+- [x] **5d.** `slow.yml` installs podman, runs `make sandbox-image`, and
+  runs the 5b and 5c tests. *Same run.*
 
 ### Phase 6 — Docs and Aikido
 
-- [ ] **6a.** `SECURITY.md` (EPIC-29 item 6c) gains "Running book code":
+- [x] **6a.** `SECURITY.md` (EPIC-29 item 6c) gains "Running book code":
   what each runner allows, and that CI should verify pull requests with
   `--runner sandbox`.
-- [ ] **6b.** The README's `branch-report` section names the podman
+- [x] **6b.** The README's `branch-report` section names the podman
   prerequisite.
 - [ ] **6c.** Aikido: unsnooze 1156678557 and let the rescan of `main`
   close it. Ignore 1156678505 (`bin/check-branches`) with the reason "runs
@@ -464,7 +479,12 @@ Podman and Docker run a Linux VM on macOS. Three consequences:
 - `sandbox_cache__refuses_a_directory_another_user_owns`
 - `branch_report__refuses_without_an_engine_or_the_flag`
 - `config__refuses_a_sandbox_image_key`
+- `probe__on_the_host_reaches_what_the_sandbox_must_not` (the control)
 - `sandbox__hostile_ref_reaches_nothing` (`#[ignore]`, `make slow`)
+- `sandbox__a_fork_bomb_stops_at_the_process_limit`,
+  `sandbox__a_toolchain_the_ref_supplies_is_refused`,
+  `sandbox__a_credential_provider_the_ref_supplies_never_runs` (same)
+- `sandbox__many_quick_commands_at_once_all_succeed` (same)
 - `sandbox__hello_playbook_matches_the_host_runner` (`#[ignore]`, `make slow`)
 
 ## Key Files
@@ -478,7 +498,8 @@ Podman and Docker run a Linux VM on macOS. Three consequences:
 | `sandbox/Dockerfile` (new) | the image |
 | `bin/check-dependencies` | podman, optional |
 | `.github/workflows/slow.yml` | sandbox lane |
-| `bower-testkit/` | hostile-ref fixture |
+| `bower-testkit/src/hostile.rs` | `HostileRef`, the hostile-ref fixture |
+| `bower/tests/sandbox.rs` (new) | the proof and the parity test |
 
 ## Reuse (do NOT recreate)
 
@@ -543,13 +564,195 @@ Found building Phase 1, 20 December 2026.
    colima and older podman machines. Phase 2 should check the engine's
    shares, not assume them.
 
+5. **`Engine::detect` returns a `Result`, and a missing image carries what
+   the engine said.** The sketch had `detect() -> Option<Self>`, but 2a's
+   own tests make an unknown `BOWER_SANDBOX_ENGINE` an error, so it is
+   `Result<Self, SandboxError>`. An engine the variable names but that is
+   not installed is an error too, never the other engine. `detect` is
+   `Engine::choose` with the variable and the `--version` probe passed in,
+   so the tests need no engine. `require_image` asks `image inspect` (docker
+   has no `image exists`), and a stopped podman machine fails it the same
+   way as a missing image: exit 125, "Cannot connect to Podman". So
+   `SandboxError::MissingImage` prints the engine's own words below the
+   `make sandbox-image` hint, rather than telling the operator to build an
+   image that may already exist. The Docker fallback notice (Q1) is left to
+   Phase 4, where a run starts.
+6. **`run_args` differs from the sketch in four ways.**
+   - **No `sh -c`.** The sketch said a shell "keeps `check = …` meaning what
+     it means on the host", but `HostRunner` splits the line on whitespace
+     and uses no shell (`runner.rs:72`). A shell in the container would let
+     a pipeline pass there and fail on the host, against exit criterion 2.
+     `run_args` ends with the image and the split words.
+   - **Variables go by name.** The host's (`USER`, `LANG`, `LC_*`, `TERM`)
+     and the step's (`step_env`, including `[repos.X] env`) are passed as
+     `--env NAME`, and the engine reads the value from its own environment.
+     The sketch's `--env NAME=value` would show a book's token to every
+     local user in `ps`. Only bower's own settings (`HOME`, `RUSTUP_HOME`,
+     `CARGO_HOME`, `CARGO_NET_OFFLINE`, `CARGO_TARGET_DIR`) carry a value,
+     and they come after the forwarded names, so a book naming
+     `CARGO_HOME` cannot override them. `PATH`, `HOME`, `TMPDIR`,
+     `RUSTUP_HOME` and `CARGO_HOME` (`SandboxRunner::IMAGE_OWNS`) are never
+     forwarded, from the host or the book. That the last `--env` wins is
+     docker's and podman's documented behaviour, not yet checked against a
+     running engine: 5c's parity run is where it shows.
+   - **`CARGO_TARGET_DIR` is set.** The sketch mounted the target but did
+     not point cargo at it; `HostRunner` sets it.
+   - **`Pass::Fetch` mounts no target** and leaves the network on. Its
+     caches are `:rw`, and the tree it mounts is the fetch copy (3b).
+   `SandboxCache::at` takes its root as given; 3c adds the `0700` creation
+   and owner check. The macOS named target volume (§ macOS) is not in
+   `run_args` yet.
+7. **2c, as built.** `HostRunner`'s pipe, input feed, deadline and output
+   limit moved into `HostRunner::supervise`, which both runners call, and
+   which now also returns the exit code. `SandboxRunner::run`:
+   - refuses an empty line before the engine starts, since an empty
+     argument list would run the image's own command;
+   - refuses a tree, target or cache path that is not UTF-8 or holds a `:`
+     (`SandboxError::UnsafePath`);
+   - names each container `bower-<pid>-<n>`;
+   - sets the step's values on the engine's process, which keeps the
+     operator's environment, because podman and docker need
+     `CONTAINER_HOST`, `DOCKER_HOST` and `XDG_RUNTIME_DIR`;
+   - on timeout runs `<engine> kill <name>`, gives the client 10 s to see
+     the container go and remove it, then kills the client's process group.
+     Each step is bounded, so a wedged engine cannot hang bower.
+
+   Exit status 125 is `SandboxError::EngineFailed`, inside
+   `VerifyError::Sandbox`: the engine failed, so the output is not the
+   book's. A command that exits 125 by itself reads the same way, and that
+   fails closed, as an error rather than a pass. Checked against podman
+   6.2.1 on macOS: the last `--env` for a name wins (Corrigendum 6's open
+   point), paths under `/var/folders` mount, and the timeout leaves no
+   container behind. docker's `--user` gid comes from
+   `UserCache::my_ids`, the group of a file bower just created, which on
+   macOS is the temp directory's.
+8. **2d and 2e, as built.**
+   - **2d goes through the runner.** `Runner::cargo_home` says where
+     cargo's home is in the command's output: the host's by default
+     (`Verifier::cargo_home`), `/opt/cargo` for `SandboxRunner`. `verify`
+     builds the scrub from the runner's, so `/opt/cargo` becomes
+     `$CARGO_HOME` only under the sandbox, and on the host it stays a plain
+     path. The host's own cargo home is not scrubbed under the sandbox,
+     because nothing inside the container can print it.
+   - **2e removes only a dead bower's containers.** The sketch's
+     `rm -f --filter label=bower.run` would also remove the containers of
+     another bower running at the same time. `SandboxRunner::sweep` lists
+     `{{.ID}} {{.Label "bower.run"}}` (podman's `ps` has no
+     `index .Labels`; `.Label` works on both engines) and removes a
+     container only if its owner is not this process and `ps -p` finds no
+     such process. `ps -p` is used rather than `kill -0`, which says no for
+     another user's process on a shared docker daemon. An id that is not
+     alphanumeric, or a line with no numeric owner, is skipped, and `rm`
+     gets `--` before the ids. Nothing calls `sweep` yet: Phase 4's
+     runner choice is where a sandboxed run starts.
+9. **Phase 3, as built** (`bower/src/sandbox/fetch.rs`, `SandboxRunner::prepare`).
+   - **A refused toolchain file is `SandboxError::ToolchainFile`**, naming
+     the file and the problem. It isn't `VerifyError::Toolchain`, whose
+     message says rustup failed. The repo's `toolchain` key from
+     `bower.toml` (it reaches the runner as `RUSTUP_TOOLCHAIN`) is held to
+     the same channel rule. Component and target names must be letters,
+     digits, `-`, `_` and `.`, and must not start with `-`. When both files
+     exist, both are checked and the legacy `rust-toolchain` is used, as
+     rustup uses it. The copy gets `rust-toolchain.toml` written from the
+     checked values, never the book's bytes.
+   - **The fetch copy's "stubs" are an empty file for every `.rs` file**
+     except `build.rs`. It skips every directory starting with `.`, the
+     top-level `target`, and every link.
+   - **"Once per tree" is once per fetch copy digest.** verify reuses tree
+     directories, and a later step can add a dependency, so `prepare`
+     fetches whenever the copy (manifests, lockfiles, the toolchain file
+     and the stubs' names) or the repo channel is new. A step that edits
+     only source does not fetch. A `Cargo.lock` that the run pass writes
+     into the tree causes one more fetch, which finds everything cached.
+     The memo's lock is held across a fetch, so two workers never run
+     rustup on one cache at once. Two bower processes still can, as they
+     can on the host.
+   - **The commands.** `rustup toolchain install --no-self-update`, given
+     the repo's channel when the tree pins none, then `cargo fetch`. The
+     flag is needed because rustup otherwise checks it can write to
+     `/usr/local/bin` after an install, which fails on the read-only root
+     (found live). A tree that pins nothing installs `stable` and makes it
+     the default, because the image has none. A tree with no `Cargo.toml`
+     fetches no crates, and needs no fetch at all if it pins nothing. A
+     failed rustup step is `VerifyError::Toolchain`. A failed `cargo fetch`
+     is `SandboxError::FetchFailed`, so a network error does not read as
+     the book's failure.
+   - **`SandboxCache::open`** is `<cache>/bower/sandbox` from
+     `UserCache::dir`, which applies the owner, mode and link check
+     (`UserCache::private_dir`) to each component, and then the same check
+     to `rustup` and `cargo`.
+10. **Phase 4, as built.**
+    - **Sandboxed runs never share cargo targets with host runs.** Without
+      `--work`, `verify` keeps targets warm in the per-user cache. A target
+      the sandbox wrote holds build scripts the book's code chose, and a
+      later host run would execute them, a way out of the sandbox. So the
+      sandbox's targets live in `<cache>/bower/sandbox-verify/<book>`, or
+      `<work>/sandbox` under an explicit `--work`
+      (`RunnerKind::verify_cache`, `RunnerKind::work_targets`).
+    - **The run pass creates the target directory** before mounting it.
+      Cargo makes it lazily, but podman will not mount a directory that
+      does not exist yet. The first live `verify --runner sandbox` found
+      this.
+    - **`SandboxRunner::ready`** does, once per run: check the image
+      reference, `Engine::detect`, `require_image`, `SandboxCache::open`,
+      `SandboxRunner::new`, then `sweep`. An image that is empty or starts
+      with `-` is `SandboxError::BadImage`, since the engine would read it
+      as an option. Every failure is printed with
+      `SandboxRunner::refusal`, which names the one other way forward
+      (`--runner host` for `verify`, `--run-fetched-code` for
+      `branch-report`). Nothing falls back to the host on its own.
+      `branch-report` chooses its runner before the scratch directory and
+      the forge, so a run that cannot run fetched code safely touches
+      nothing.
+    - **`--sandbox-image`** on `verify` is refused when the run is on the
+      host; on `branch-report` it conflicts with `--run-fetched-code`.
+      `BOWER_RUNNER` applies to `verify` only. A parser test pins that
+      `bower.toml` cannot set `runner` or `sandbox_image` in `[book]` or
+      `[repos.X]`.
+    - **The docker notice is printed whenever docker runs the sandbox**,
+      not only when it was a fallback, as `make sandbox-image` does. The
+      macOS recording warning is printed at the start of the run, before
+      any step, so it comes before the first recording.
+    - **`make branch-report-failures` and `branch-report-hell` keep
+      `--run-fetched-code`.** 4d names hello alone, and hellbook's `make
+      ci` needs more than the image holds.
+    - **Not done in Phase 4.** `repl_build` (`repl.rs`, at render time)
+      still runs on the host: the sandbox covers `verify` and
+      `branch-report`, the two commands this EPIC names. The § macOS named
+      target volume and Corrigendum 4's share check are not built, and each
+      container gets one CPU (`Limits::default`).
+
+11. **Phase 5, as built.**
+    - **Podman loses starts, and Phase 2 read that as the book's failure.**
+      With four containers starting at once (`verify`'s workers), podman
+      5.1.1 in the macOS VM failed about one start in twenty with exit
+      **126**, not 125: crun could not write `ping_group_range`, or the
+      container was gone before podman read its status. Its client also
+      dropped a request once (125). So `engine_failed` also takes 126 when
+      podman's own message is the last line, and `SandboxRunner::retrying`
+      starts the command again, up to five times. All starts share the
+      command's one timeout, so a ref that fakes such a message gains no
+      time, and it ends in an error, never a pass.
+    - **The sweep reads the owner from the container's name**, not from
+      `{{.Label}}` as Phase 2's corrigendum describes: podman 4.9, Ubuntu 24.04's,
+      has no `.Label` in `ps`. The label is still the filter.
+    - **The two config tricks end differently.** The toolchain `path` is
+      refused by bower before any container starts. The
+      `credential-provider` is not refused: the fetch copy leaves
+      `.cargo/config.toml` out, so `cargo fetch`, the only pass with a
+      network, fails on an unknown registry. The provider never runs.
+    - **The attacks are proven to work.** The probe also runs on the host,
+      where it reads, overwrites and connects; and a plain container with a
+      network reaches the listener before the sandboxed one fails to.
+      The fork bomb never runs on the host, and stops itself at 2000.
+
 ## Verification
 
 ```bash
 cargo test --workspace
 make lint docs
 make sandbox-image
-cargo test -p bower -- --ignored sandbox__   # needs podman or docker
+cargo test -p bower -- --ignored sandbox__ --test-threads=1   # needs podman or docker
 make branch-report-hello                     # sandboxed by default
 ```
 

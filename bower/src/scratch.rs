@@ -123,7 +123,7 @@ impl UserCache {
     }
 
     /// Create `dir` mode `0700`, or check the one already there.
-    fn private_dir(dir: &Path) -> std::io::Result<()> {
+    pub(crate) fn private_dir(dir: &Path) -> std::io::Result<()> {
         let mut builder = std::fs::DirBuilder::new();
         #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
@@ -178,8 +178,26 @@ impl UserCache {
     /// anonymous file it has just created.
     #[cfg(unix)]
     fn my_uid() -> std::io::Result<u32> {
-        use std::os::unix::fs::MetadataExt;
-        Ok(tempfile::tempfile()?.metadata()?.uid())
+        Ok(Self::my_ids()?.0)
+    }
+
+    /// The uid and gid of an anonymous file this process has just created,
+    /// without `libc`. The uid is the effective one. The gid is the one this
+    /// process's new files get: its effective gid on Linux, the temp
+    /// directory's group on macOS, where a file takes its directory's.
+    ///
+    /// # Errors
+    ///
+    /// The I/O error if the file cannot be created; `Unsupported` off Unix.
+    pub(crate) fn my_ids() -> std::io::Result<(u32, u32)> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let meta = tempfile::tempfile()?.metadata()?;
+            Ok((meta.uid(), meta.gid()))
+        }
+        #[cfg(not(unix))]
+        Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
     }
 }
 

@@ -76,12 +76,14 @@ minimal: ## assert the CLI builds without the preprocessor feature
 plan: ## regenerate the sample book's lock, so an edited chapter never leaves a stale anchor behind
 	cargo run -q -p bower -- --book books/hello-playbook plan
 
-slow: ## the #[ignore]d lanes: the verify sweep, a real mdbook build, and the hands-on and follow loops
+slow: ## the #[ignore]d lanes: the verify sweep, a real mdbook build, the hands-on and follow loops, and the sandbox (needs podman and `make sandbox-image`)
 	cargo test -p bower --test verification -- --ignored
 	cargo build -p bower --all-features
 	PATH="$(CURDIR)/target/debug:$$PATH" cargo test -p bower --test preprocessor -- --ignored
 	PATH="$(CURDIR)/target/debug:$$PATH" cargo test -p bower --test publish -- --ignored
 	cargo test -p bower --lib -- --ignored
+	cargo test -p bower --test runner_choice -- --ignored --test-threads=1
+	cargo test -p bower --test sandbox -- --ignored --test-threads=1
 	cargo test -p bower --test hands_on -- --ignored
 	cargo test -p bower-follow --test follow -- --ignored
 
@@ -156,10 +158,13 @@ ship-hello-execute: ship-hello ## the same, then push the repo, its site, and a 
 	@echo
 	@echo "repo: $(call repo_url,$(HELLO))"
 
-# The branch-report targets pass --run-fetched-code: these remotes are the
-# operator's own (EPIC-29 Phase 5).
-branch-report-hello: ## report every branch and tag on hello-playbook's remote
-	cargo run -q -p bower -- --book $(HELLO) branch-report --run-fetched-code --out $(HELLO)/BRANCH_REPORT.md
+# hello-playbook's report runs each fetched ref in the sandbox, bower's
+# default (EPIC-30): it needs podman or docker and `make sandbox-image`. The
+# failures and hell targets still pass --run-fetched-code: those remotes are
+# the operator's own (EPIC-29 Phase 5), and hellbook's `make ci` needs more
+# than the image holds.
+branch-report-hello: ## report every branch and tag on hello-playbook's remote, sandboxed
+	cargo run -q -p bower -- --book $(HELLO) branch-report --out $(HELLO)/BRANCH_REPORT.md
 
 # The sandbox image (EPIC-30), tagged with the workspace version so bower can
 # name the one it expects. podman first, docker if podman is absent;

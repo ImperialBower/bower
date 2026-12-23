@@ -638,6 +638,22 @@ mod config_tests {
     }
 
     #[test]
+    fn parse__a_book_cannot_choose_its_runner_or_image() {
+        // EPIC-30 § Scope: the runner and the image are the operator's, a
+        // flag or a variable, never `bower.toml`'s.
+        for key in [
+            "runner = \"host\"",
+            "sandbox_image = \"x\"",
+            "sandbox-image = \"x\"",
+        ] {
+            let in_book = MINIMAL.replace("[book]\n", &format!("[book]\n{key}\n"));
+            assert!(BookConfig::parse(&in_book).is_err(), "[book] {key}");
+            let in_repo = format!("{MINIMAL}[repos.r]\n{key}\n");
+            assert!(BookConfig::parse(&in_repo).is_err(), "[repos.r] {key}");
+        }
+    }
+
+    #[test]
     fn config__follow_table_without_given_keeps_the_default() {
         let bare = format!("{MINIMAL}[repos.r]\n[repos.r.follow]\n");
         let cfg = BookConfig::parse(&bare).unwrap();

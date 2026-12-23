@@ -164,6 +164,18 @@ enum Command {
         /// or reading. Reports only; never fails on a trivial step.
         #[arg(long, conflicts_with = "record")]
         hands_on: bool,
+
+        /// Where the book's commands run: `host`, this machine as you, or
+        /// `sandbox`, a rootless container with no network and no host
+        /// files (EPIC-30). Defaults to `BOWER_RUNNER`, else `host`. CI that
+        /// verifies pull requests should pass `--runner sandbox`.
+        #[arg(long, value_name = "host|sandbox")]
+        runner: Option<bower::sandbox::RunnerKind>,
+
+        /// The sandbox's image, in place of `bower-sandbox:<version>` from
+        /// `make sandbox-image`. Never pulled. Only with the sandbox.
+        #[arg(long, value_name = "IMAGE")]
+        sandbox_image: Option<String>,
     },
     /// Replay the plan into a local git repository, one commit per step.
     Build {
@@ -179,8 +191,10 @@ enum Command {
     /// Fetch every branch and tag on a book's published remote and report its
     /// compile state against the book's own check/verify commands.
     ///
-    /// Without `--run-fetched-code` nothing fetched is run: each ref is
-    /// fetched and listed with its SHA, and its check and verify say NOT RUN.
+    /// Each ref's check and verify run in the sandbox (EPIC-30): a rootless
+    /// container with no network and no host files, from the image
+    /// `make sandbox-image` builds. With no podman or docker it refuses.
+    /// `--run-fetched-code` runs them on this machine instead.
     BranchReport {
         /// Limit the run to one target repository. Naming one with no
         /// `github` key is an error; left unset, every repo that has one is
@@ -218,6 +232,11 @@ enum Command {
         /// this only for a remote whose every writer you trust.
         #[arg(long)]
         run_fetched_code: bool,
+
+        /// The sandbox's image, in place of `bower-sandbox:<version>` from
+        /// `make sandbox-image`. Never pulled.
+        #[arg(long, value_name = "IMAGE", conflicts_with = "run_fetched_code")]
+        sandbox_image: Option<String>,
     },
 }
 
@@ -266,9 +285,15 @@ fn main() -> ExitCode {
             record,
             jobs,
             hands_on,
+            runner,
+            sandbox_image,
         } => {
             let jobs = jobs.map_or_else(bower::verify::Verifier::default_jobs, usize::from);
-            Cli::with_verify_work(&cli.book, work, jobs, |scratch| {
+            let Some((kind, runner)) = Cli::verify_runner(runner, sandbox_image.as_deref(), record)
+            else {
+                return ExitCode::FAILURE;
+            };
+            Cli::with_verify_work(&cli.book, work, jobs, kind, runner.as_ref(), |scratch| {
                 if hands_on {
                     Cli::run_verify_hands_on(
                         &cli.book,
@@ -296,69 +321,165 @@ fn main() -> ExitCode {
             out,
             work,
             run_fetched_code,
-        } => {
-            // No `--work`: a fresh, unpredictable directory created directly
-            // under the system temp directory (see `fresh_work_dir`'s own
-            // doc comment) — never a path derivable from the book's own
-            // name, which another local user could pre-seed ahead of time,
-            // and never a second, fixed, app-named directory either, which
-            // would lock out every *other* local user the moment the first
-            // one created it. An explicit `--work` is the caller's own
-            // directory, kept exactly as given on every exit, success or
-            // failure, because it is the caller's to manage, not ours;
-            // `ensure_scratch_bare`'s ownership check is what guards reusing
-            // *that* one.
-            let (work, cleanup_on_success) = match work {
-                Some(w) => (w, false),
-                None => {
-                    match bower::branch_report::BranchReport::fresh_work_dir(&std::env::temp_dir())
-                    {
-                        Ok(w) => (w, true),
-                        Err(e) => {
-                            eprintln!("bower: cannot create a scratch directory: {e}");
-                            return ExitCode::FAILURE;
-                        }
-                    }
-                }
-            };
-            let ok = Cli::run_branch_report(&cfg, repo.as_deref(), &out, &work, run_fetched_code);
-            // Only a defaulted `--work` is ours to clean up. Every branch's
-            // fetched tree and build output in it was scratch space for
-            // this run alone, so a successful run leaves nothing worth
-            // keeping; a failed one (a bad fetch, a broken `verify`, even
-            // `GitHubForge::preflight()` failing before anything else ran)
-            // is left on disk, with its path printed, so it can still be
-            // inspected instead of vanishing with the process — the same
-            // tradeoff a crash dump makes.
-            if cleanup_on_success {
-                if ok {
-                    let _ = std::fs::remove_dir_all(&work);
-                } else {
-                    eprintln!(
-                        "bower: kept the scratch directory for inspection: {}",
-                        work.display()
-                    );
-                }
-            }
-            if ok {
-                ExitCode::SUCCESS
-            } else {
-                ExitCode::FAILURE
-            }
-        }
+            sandbox_image,
+        } => Cli::branch_report(
+            &cfg,
+            repo.as_deref(),
+            &out,
+            work,
+            run_fetched_code,
+            sandbox_image.as_deref(),
+        ),
     }
 }
 
 /// Where `bower verify` works, and how many steps it runs at once.
-struct VerifyWork {
+struct VerifyWork<'a> {
     /// The trees under test.
     work: PathBuf,
     /// The workers' cargo target directories.
     cache: PathBuf,
     jobs: usize,
+    /// Where the book's commands run (EPIC-30).
+    runner: &'a dyn bower::runner::Runner,
 }
 
 impl Cli {
+    /// `bower verify`'s runner, chosen from `--runner`, then `BOWER_RUNNER`
+    /// (EPIC-30 § Choosing a runner). Prints why and returns `None` when it
+    /// cannot be had; never swaps the sandbox for the host.
+    fn verify_runner(
+        flag: Option<bower::sandbox::RunnerKind>,
+        image: Option<&str>,
+        record: bool,
+    ) -> Option<(bower::sandbox::RunnerKind, Box<dyn bower::runner::Runner>)> {
+        use bower::sandbox::{RunnerKind, SandboxRunner};
+        let variable = std::env::var(RunnerKind::VARIABLE).ok();
+        let kind = match RunnerKind::for_verify(flag, variable.as_deref()) {
+            Ok(kind) => kind,
+            Err(e) => {
+                eprintln!("bower: {e}");
+                return None;
+            }
+        };
+        match kind {
+            RunnerKind::Host => {
+                if image.is_some() {
+                    eprintln!(
+                        "bower: --sandbox-image names the sandbox's image, and this run is on \
+                         the host; pass --runner sandbox"
+                    );
+                    return None;
+                }
+                Some((kind, Box::new(bower::runner::HostRunner)))
+            }
+            RunnerKind::Sandbox => {
+                let runner = Self::sandbox(image, "--runner host")?;
+                if let Some(warning) =
+                    SandboxRunner::record_warning(cfg!(target_os = "macos"), record)
+                {
+                    eprintln!("{warning}");
+                }
+                Some((kind, Box::new(runner)))
+            }
+        }
+    }
+
+    /// `bower branch-report`: choose the runner, make or take the scratch
+    /// directory, report, and clean up a defaulted one after a success.
+    fn branch_report(
+        cfg: &BookConfig,
+        repo: Option<&str>,
+        out: &Path,
+        work: Option<PathBuf>,
+        run_fetched_code: bool,
+        sandbox_image: Option<&str>,
+    ) -> ExitCode {
+        // Before the scratch directory and the forge: a run that cannot
+        // run fetched code safely stops here.
+        let Some(runner) = Self::branch_report_runner(run_fetched_code, sandbox_image) else {
+            return ExitCode::FAILURE;
+        };
+        // No `--work`: a fresh, unpredictable directory created directly
+        // under the system temp directory (see `fresh_work_dir`'s own
+        // doc comment) — never a path derivable from the book's own
+        // name, which another local user could pre-seed ahead of time,
+        // and never a second, fixed, app-named directory either, which
+        // would lock out every *other* local user the moment the first
+        // one created it. An explicit `--work` is the caller's own
+        // directory, kept exactly as given on every exit, success or
+        // failure, because it is the caller's to manage, not ours;
+        // `ensure_scratch_bare`'s ownership check is what guards reusing
+        // *that* one.
+        let (work, cleanup_on_success) = match work {
+            Some(w) => (w, false),
+            None => match bower::branch_report::BranchReport::fresh_work_dir(&std::env::temp_dir())
+            {
+                Ok(w) => (w, true),
+                Err(e) => {
+                    eprintln!("bower: cannot create a scratch directory: {e}");
+                    return ExitCode::FAILURE;
+                }
+            },
+        };
+        let ok = Self::run_branch_report(cfg, repo, out, &work, runner.as_ref());
+        // Only a defaulted `--work` is ours to clean up. Every branch's
+        // fetched tree and build output in it was scratch space for
+        // this run alone, so a successful run leaves nothing worth
+        // keeping; a failed one (a bad fetch, a broken `verify`, even
+        // `GitHubForge::preflight()` failing before anything else ran)
+        // is left on disk, with its path printed, so it can still be
+        // inspected instead of vanishing with the process — the same
+        // tradeoff a crash dump makes.
+        if cleanup_on_success {
+            if ok {
+                let _ = std::fs::remove_dir_all(&work);
+            } else {
+                eprintln!(
+                    "bower: kept the scratch directory for inspection: {}",
+                    work.display()
+                );
+            }
+        }
+        if ok {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        }
+    }
+
+    /// `bower branch-report`'s runner: the sandbox, or the host under
+    /// `--run-fetched-code`. `None` after printing why.
+    fn branch_report_runner(
+        run_fetched_code: bool,
+        image: Option<&str>,
+    ) -> Option<Box<dyn bower::runner::Runner>> {
+        use bower::sandbox::RunnerKind;
+        match RunnerKind::for_branch_report(run_fetched_code) {
+            RunnerKind::Host => Some(Box::new(bower::runner::HostRunner)),
+            RunnerKind::Sandbox => Self::sandbox(image, "--run-fetched-code")
+                .map(|r| Box::new(r) as Box<dyn bower::runner::Runner>),
+        }
+    }
+
+    /// The sandbox, ready, or `None` after printing why and `host_flag`, the
+    /// one other way forward.
+    fn sandbox(image: Option<&str>, host_flag: &str) -> Option<bower::sandbox::SandboxRunner> {
+        use bower::sandbox::SandboxRunner;
+        match SandboxRunner::ready(image) {
+            Ok(runner) => {
+                if let Some(notice) = runner.engine().notice() {
+                    eprintln!("{notice}");
+                }
+                Some(runner)
+            }
+            Err(e) => {
+                eprintln!("bower: {}", SandboxRunner::refusal(&e, host_flag));
+                None
+            }
+        }
+    }
+
     /// Run `verify` in its directories. An explicit `--work` is the caller's:
     /// trees and cargo targets both go there, and it is kept, as before.
     /// Without one, the trees go in a fresh private directory for this run
@@ -368,10 +489,12 @@ impl Cli {
         book: &Path,
         work: Option<PathBuf>,
         jobs: usize,
-        run: impl FnOnce(&VerifyWork) -> ExitCode,
+        kind: bower::sandbox::RunnerKind,
+        runner: &dyn bower::runner::Runner,
+        run: impl FnOnce(&VerifyWork<'_>) -> ExitCode,
     ) -> ExitCode {
         let Some(work) = work else {
-            let (scratch, owned) = match Cli::default_verify_work(book, jobs) {
+            let (scratch, owned) = match Cli::default_verify_work(book, jobs, kind, runner) {
                 Ok(pair) => pair,
                 Err(e) => {
                     eprintln!("bower: cannot create a scratch directory: {e}");
@@ -388,9 +511,11 @@ impl Cli {
             return code;
         };
         run(&VerifyWork {
-            cache: work.clone(),
+            // Under the sandbox, its own: see `RunnerKind::work_targets`.
+            cache: kind.work_targets(&work),
             work,
             jobs,
+            runner,
         })
     }
 
@@ -404,13 +529,16 @@ impl Cli {
     /// If the cache cannot be used (no `HOME`, or a directory there fails its
     /// ownership check), the targets go in the scratch directory too: a cold
     /// build, but never an untrusted one.
-    fn default_verify_work(
+    fn default_verify_work<'a>(
         book: &Path,
         jobs: usize,
-    ) -> std::io::Result<(VerifyWork, bower::scratch::Scratch)> {
+        kind: bower::sandbox::RunnerKind,
+        runner: &'a dyn bower::runner::Runner,
+    ) -> std::io::Result<(VerifyWork<'a>, bower::scratch::Scratch)> {
         use bower::scratch::{Scratch, UserCache};
         let scratch = Scratch::new("bower-verify-")?;
-        let cache = match UserCache::dir(&["verify", &UserCache::book_key(book)]) {
+        // Host and sandbox never share targets: `RunnerKind::verify_cache`.
+        let cache = match UserCache::dir(&[kind.verify_cache(), &UserCache::book_key(book)]) {
             Ok(dir) => dir,
             Err(e) => {
                 eprintln!("bower: not caching builds between runs: {e}");
@@ -421,6 +549,7 @@ impl Cli {
             work: scratch.path().to_path_buf(),
             cache,
             jobs,
+            runner,
         };
         Ok((work, scratch))
     }
@@ -654,12 +783,8 @@ impl Cli {
         only: Option<&str>,
         out: &Path,
         work: &Path,
-        run_fetched_code: bool,
+        runner: &dyn bower::runner::Runner,
     ) -> bool {
-        // Nothing fetched runs without the flag (EPIC-29 Phase 5). EPIC-30
-        // makes a sandbox the default and the flag selects `HostRunner`.
-        let runner: Option<&dyn bower::runner::Runner> =
-            run_fetched_code.then_some(&bower::runner::HostRunner);
         let forge = match GitHubForge::preflight() {
             Ok(f) => f,
             Err(e) => {
@@ -683,7 +808,7 @@ impl Cli {
             out,
             work,
             &generated_at,
-            runner,
+            Some(runner),
         ) {
             Ok(r) => r,
             Err(e) => {
@@ -707,7 +832,7 @@ impl Cli {
         only_repo: Option<&str>,
         step: Option<&str>,
         from: Option<&str>,
-        scratch: &VerifyWork,
+        scratch: &VerifyWork<'_>,
         record: bool,
     ) -> ExitCode {
         let Some(resolved) = Self::resolve(book_root, cfg) else {
@@ -756,7 +881,7 @@ impl Cli {
                 work_dir: &scratch.work,
                 cache_dir: &scratch.cache,
                 jobs: scratch.jobs,
-                runner: &bower::runner::HostRunner,
+                runner: scratch.runner,
             };
             let report = match verifier.run(repo, step, from) {
                 Ok(r) => r,
@@ -828,7 +953,7 @@ impl Cli {
         only_repo: Option<&str>,
         step: Option<&str>,
         from: Option<&str>,
-        scratch: &VerifyWork,
+        scratch: &VerifyWork<'_>,
     ) -> ExitCode {
         let Some(resolved) = Self::resolve(book_root, cfg) else {
             return ExitCode::FAILURE;
@@ -852,7 +977,7 @@ impl Cli {
                 work_dir: &scratch.work,
                 cache_dir: &scratch.cache,
                 jobs: scratch.jobs,
-                runner: &bower::runner::HostRunner,
+                runner: scratch.runner,
             };
             match verifier.run_hands_on(repo, step, from) {
                 Ok(report) => Self::print_hands_on(&report),

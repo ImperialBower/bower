@@ -4,6 +4,69 @@
 
 ### Added
 
+- `bower::sandbox` (EPIC-30 item 2a): `Engine`, podman or docker.
+  `Engine::detect` reads `BOWER_SANDBOX_ENGINE`, else picks the first of
+  podman, docker that answers `--version`. An unknown value, or an engine
+  that is named but not installed, is a `SandboxError`, never a fallback.
+  `Engine::require_image` refuses unless the engine holds
+  `bower-sandbox:<version>` (`Engine::image`). It never pulls, and its error
+  names `make sandbox-image` and quotes what the engine said.
+- `SandboxRunner::run_args` (EPIC-30 item 2b): the `run` arguments for one
+  book command, in `Pass::Run` (no network, caches read-only, the tree and
+  target mounted at their host paths) or `Pass::Fetch` (network on, caches
+  writable, no target). Hardened on both: `--read-only`, `--cap-drop ALL`,
+  `no-new-privileges`, memory, CPU and process limits. The command is split
+  on whitespace as `HostRunner` splits it, not handed to a shell. Host and
+  book variables are forwarded by name only, so no value appears in `ps`.
+  Also `Pass`, `Limits`, `SandboxCache` and `SandboxRunner::host_names`.
+- `Runner for SandboxRunner` and `SandboxRunner::new` (EPIC-30 item 2c):
+  runs a book command in a container with the timeout and output limit
+  `HostRunner` has. On timeout it kills the container by name
+  (`<engine> kill`), then the client. It refuses an empty command and a
+  path `--volume` cannot carry (`SandboxError::UnsafePath`), and reports
+  the engine's own failure as `SandboxError::EngineFailed`: exit 125, or
+  126 with podman's own message last. Such a start is tried again, up to
+  five times, inside the command's timeout.
+  Nothing selects it yet; `--runner sandbox` comes in Phase 4.
+- `Runner::cargo_home` (EPIC-30 item 2d), a provided method: where cargo's
+  home is in a command's output. `verify` scrubs that path to
+  `$CARGO_HOME`, so under the sandbox `/opt/cargo` is scrubbed, and on the
+  host the host's own cargo home is, as before.
+- `SandboxRunner::sweep` (EPIC-30 item 2e): removes the containers a
+  crashed bower left, meaning those with the `bower.run` label whose name,
+  `bower-<pid>-<n>`, names a process that is gone. Another bower's running containers are kept. Also
+  `SandboxRunner::ps_args` and `SandboxRunner::stale`.
+- The sandbox's fetch pass (EPIC-30 Phase 3). Before a tree's commands, if
+  the tree's manifests are new to this run, `SandboxRunner` installs the
+  toolchain and fetches the crates in a container that has the network,
+  working on a copy that holds only `Cargo.toml`, `Cargo.lock`, the
+  toolchain file rewritten from checked values, and empty `.rs` stubs.
+  `bower::sandbox::fetch::ToolchainFile::checked` refuses a `path` key, an
+  unknown key, and a channel that is not a release, beta or nightly.
+  `FetchCopy::write` builds the copy. `SandboxCache::open` creates the
+  per-user `<cache>/bower/sandbox` with its `rustup` and `cargo` homes,
+  `0700` and owner-checked. New errors: `SandboxError::ToolchainFile` and
+  `SandboxError::FetchFailed`.
+- `bower verify --runner host|sandbox` and `BOWER_RUNNER` (EPIC-30 Phase
+  4): `sandbox` runs every step's commands in the sandbox. The default
+  stays `host`. `--sandbox-image <ref>` on `verify` and `branch-report`
+  replaces `bower-sandbox:<version>`; it is never pulled, and `bower.toml`
+  cannot set it. Under the sandbox on macOS, `verify --record` warns once
+  that recorded output comes from a Linux compiler. Sandboxed runs keep
+  their cargo targets apart from host runs (`<cache>/bower/sandbox-verify`,
+  or `<work>/sandbox`). Library: `bower::sandbox::RunnerKind`,
+  `SandboxRunner::ready` and `refusal`, `Engine::notice`.
+- `bower_testkit::hostile::HostileRef` (EPIC-30 Phase 5): four trees whose
+  code attacks: a probe that reaches for a host file, a variable and the
+  network, a fork bomb, a `rust-toolchain.toml` with a `path`, and a
+  `.cargo/config.toml` with a `credential-provider`. `bower/tests/sandbox.rs`
+  shows that none gets out of the sandbox, and that hello-playbook verifies
+  with the same output under both runners. `make slow` runs both, so it now
+  needs podman or docker and `make sandbox-image`.
+- `SECURITY.md` gains "Running book code", and the README a `branch-report`
+  section (EPIC-30 Phase 6): what each runner allows, what the sandbox does
+  not cover, and that CI should verify pull requests with `--runner sandbox`.
+
 - `make sandbox-image` (EPIC-30 Phase 1): builds `sandbox/Dockerfile` as
   `bower-sandbox:<version>` with podman, or docker if podman is absent
   (`BOWER_SANDBOX_ENGINE` picks one). The image is Debian bookworm-slim,
@@ -216,6 +279,14 @@
 
 ### Breaking
 
+- `bower branch-report` runs each fetched ref's `check` and `verify` in
+  the sandbox by default (EPIC-30 4b). Before this release they did not
+  run at all without `--run-fetched-code`. With no podman or docker, or no
+  `bower-sandbox` image, it refuses and names `make sandbox-image` and
+  `--run-fetched-code`. `--run-fetched-code` still runs them on this
+  machine. `make branch-report-hello` now runs sandboxed.
+- `VerifyError` has a new variant, `Sandbox(SandboxError)` (EPIC-30 2c).
+  A `match` on `VerifyError` with no wildcard arm needs one more arm.
 - `bower push` refuses a site whose files changed since bower rendered it,
   or that has no seal for this user on this machine: rendered elsewhere, or
   before this release. Every existing site needs one more `bower publish

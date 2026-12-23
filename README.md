@@ -94,7 +94,7 @@ assert_eq!(step.tree.text("src/lib.rs").unwrap(), "pub fn hello() {}\n");
 ```
 make ayce      # clean, fmt, build, test, lint, security-scan, docs
 make help      # every target, self-documented
-make slow      # the two #[ignore]d lanes: the verify sweep and a real mdbook build
+make slow      # the #[ignore]d lanes; the sandbox's need podman and `make sandbox-image`
 make book      # render the sample book with the preprocessor
 ```
 
@@ -132,10 +132,16 @@ whitespace and runs it directly, never through a shell, so a step's text cannot
 turn into extra commands. But the program a command names runs with your
 permissions, and so does whatever it starts. `cargo test` alone runs every
 `build.rs` and test in the step's tree. That is what the book is for, the same
-as `make` runs a `Makefile`, so bower makes no attempt to sandbox it. To check a
-book from someone else, run it in a container or a throwaway VM.
+as `make` runs a `Makefile`.
 
-What bower does limit is what a book's command can see. It starts with an
+To verify a book from someone else, add `--runner sandbox` (or set
+`BOWER_RUNNER=sandbox`). Each command then runs in a container with no network
+and none of your files. It needs [podman](https://podman.io), or docker, and an
+image you build once with `make sandbox-image`. `publish` has no sandbox:
+render such a book in a throwaway VM. [`SECURITY.md`](SECURITY.md) says what
+each runner allows.
+
+On either runner, bower limits what a book's command can see. It starts with an
 empty environment plus `PATH`, `HOME`, `USER`, `LANG`, `LC_*`, `TERM`,
 `TMPDIR`, `RUSTUP_HOME` and `CARGO_HOME`. A token or password in your shell
 does not reach it. A book that needs one of your variables names it in
@@ -169,6 +175,22 @@ make ship-hello-execute   # the same, then actually push
 
 Two targets rather than one flag, so `--execute` is written down in exactly one
 place.
+
+### Reporting on the published branches
+
+```
+make sandbox-image        # once per bower version; needs podman or docker
+make branch-report-hello
+```
+
+`bower branch-report` fetches every branch and tag of a book's `github` remote,
+runs the book's `check` and `verify` on each, and writes `BRANCH_REPORT.md`.
+Whoever can push to that remote chose the code, so each ref runs in the
+sandbox: **podman (or docker) and the image from `make sandbox-image` are
+required**, and without them the command refuses. On macOS, podman also needs
+its VM: `podman machine init` once, then `podman machine start`.
+`--run-fetched-code` runs the refs on your machine instead; pass it only for a
+remote whose every writer you trust.
 
 ### Releases
 
@@ -344,8 +366,8 @@ says.
 ## Security
 
 A book is untrusted input. [`SECURITY.md`](SECURITY.md) has the threat
-model, the guards that enforce it, what bower does not promise (a book's own
-commands run on your machine), and how to report a vulnerability.
+model, the guards that enforce it, what a book's commands can reach under each
+runner, what bower does not promise, and how to report a vulnerability.
 
 ## License
 
