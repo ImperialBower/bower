@@ -25,11 +25,10 @@ bower-testkit = { path = "bower-testkit", version = "0.2.0" }
 bowery = { version = "0.3", default-features = false }
 pkcore = { version = "0.20", default-features = false, features = ["hand-histories"] }
 clap = { version = "4", features = ["derive"] }
-gix = "0.87"
+gix = "0.91"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# SHA-256 for the rendered site's seal (EPIC-29 Phase 6). Shares `digest`,
-# `cfg-if` and `cpufeatures` with the `sha1` gix already brings.
+# SHA-256 for the rendered site's seal (EPIC-29 Phase 6).
 sha2 = "0.10"
 tempfile = "3"
 time = { version = "0.3", features = ["parsing", "formatting"] }

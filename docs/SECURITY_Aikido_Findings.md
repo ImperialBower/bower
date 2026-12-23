@@ -20,14 +20,14 @@ wrong, what fixed it, and where the fix landed.
 
 | Outcome | Count |
 |---|---|
-| **Fixed**, merged to `main` | 36 |
+| **Fixed** | 37 |
 | **Documented**, `--help` only, by design | 1 |
 | **Dismissed** in Aikido (false positive or by design) | 11 |
 | **Open** in Aikido: fixed, to be resolved by hand | 1 |
-| **Blocked upstream** (dependency advisories) | 3 |
+| **Blocked upstream** (dependency advisories) | 2 |
 | **Total**, from the 28 November scan | 52 |
 
-Two issues filed after the 28 November scan are not counted above; see
+Issues filed after the 28 November scan are not counted above; see
 [§ Filed since the scan](#filed-since-the-scan).
 
 AI pentest findings do not close on a rescan. Once a fix is on `main`, resolve
@@ -88,6 +88,7 @@ Every issue, by ID. Links go to the issue in Aikido.
 | [1156678484](https://app.aikido.dev/issues/single/1156678484?groupId=179505) | pentest | 28 | Control bytes in `SUMMARY` links | `Shown` | `4c88d7b` |
 | [1156678488](https://app.aikido.dev/issues/single/1156678488?groupId=179505) | pentest | 27 | Control bytes in remote marker text | `Shown` | `4c88d7b` |
 | [1156678557](https://app.aikido.dev/issues/single/1156678557?groupId=179505) | pentest | 80 | `branch-report` runs fetched code | `SandboxRunner` | #43 |
+| [1155692379](https://app.aikido.dev/issues/single/1155692379?groupId=179505) | dependency | 35 | AIKIDO-2025-10808, `heapless` 0.8 | Gone from the tree with `gix` 0.91 | — |
 
 ### Documented
 
@@ -130,6 +131,11 @@ Found by later scans of `main`; not part of the 52.
 |---|---|---|---|---|
 | [1271006222](https://app.aikido.dev/issues/single/1271006222?groupId=179505) | SAST | 90 | Path traversal, `push.rs:715` (`PushPlan::collect_assets`) | Fixed at `3dd9195`. The flagged `read_dir` itself is safe (`dir` comes from `BookPath`, and the walk refuses links), but the files it listed were uploaded by path after the git push, so a file or directory swapped for a link in between was uploaded through it. `ReleasePush::stage` now copies each asset into a private `Scratch` just before the upload, re-read through `BookPath`. The SAST rule will likely still flag the line; if it does, ignore it citing `3dd9195`. |
 | [1321753677](https://app.aikido.dev/issues/single/1321753677?groupId=179505), [1321753683](https://app.aikido.dev/issues/single/1321753683?groupId=179505) | dependency | 25 | AIKIDO-2026-202739, `pin-project-lite` 0.2.17 | Fixed at `3dd9195`: 0.2.19 in both lock files. Dev-only, through `rstest` → `futures-util`. Should close on a rescan. |
+| [1534616694](https://app.aikido.dev/issues/single/1534616694?groupId=179505) | dependency | 73 | GHSA-q54r-jf2p-rfr2, `gix` 0.87.1 | Fixed by the `gix` 0.91 upgrade, 23 December 2026: `gix` 0.91.0. Should close on a rescan. |
+| [1357453687](https://app.aikido.dev/issues/single/1357453687?groupId=179505) | dependency | 70 | GHSA-6p9q-f2xg-6pr5, `gix-fs` 0.22.1 | Fixed by the `gix` 0.91 upgrade, 23 December 2026: `gix-fs` 1.0.0. Should close on a rescan. |
+| [1357453706](https://app.aikido.dev/issues/single/1357453706?groupId=179505) | dependency | 65 | GHSA-xw69-xv93-5fjv, `gix-fs` 0.22.1 | Fixed by the `gix` 0.91 upgrade, 23 December 2026: `gix-fs` 1.0.0. Should close on a rescan. |
+| [1357453666](https://app.aikido.dev/issues/single/1357453666?groupId=179505) | dependency | 55 | GHSA-989c-xj77-266r, `gix-commitgraph` 0.39.0 | Fixed by the `gix` 0.91 upgrade, 23 December 2026: `gix-commitgraph` 0.43.0. Should close on a rescan. |
+| [1357453731](https://app.aikido.dev/issues/single/1357453731?groupId=179505) | dependency | 25 | GHSA-pmpw-wwcm-r8rc, `gix-mailmap` 0.34.1 | Fixed by the `gix` 0.91 upgrade, 23 December 2026: `gix-mailmap` 0.36.2. Should close on a rescan. |
 
 ### Blocked upstream
 
@@ -140,7 +146,6 @@ bump them itself.
 |---|---|---|
 | [1155693397](https://app.aikido.dev/issues/single/1155693397?groupId=179505) | AIKIDO-2026-875754, `rand` 0.9 | `pkcore`, `bowery`, `proptest` |
 | [1155693448](https://app.aikido.dev/issues/single/1155693448?groupId=179505) | AIKIDO-2026-875754, `rand` 0.9 | `pkcore`, `bowery`, `proptest` |
-| [1155692379](https://app.aikido.dev/issues/single/1155692379?groupId=179505) | AIKIDO-2025-10808, `heapless` 0.8 | `gix` → `gix-hash` → `faster-hex` |
 
 ---
 
