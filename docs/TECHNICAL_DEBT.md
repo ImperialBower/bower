@@ -78,6 +78,12 @@
 > item covers it. Still no code markers. Older items were not re-read, and
 > the deep review was not re-run.
 >
+> Re-checked 23 December 2026 at `a6b7a93`, after EPIC-29 and EPIC-30
+> shipped. Four symlink and timeout items that EPIC-29 fixed are closed, each
+> re-read against the code. Added § From EPIC-30. The site-commit, `repl_build`
+> and `test_fail` items were narrowed. Other older items were not re-read, and
+> the deep review was not re-run.
+>
 > There are **no `TODO`, `FIXME`, `HACK`, or `XXX` markers anywhere in this
 > codebase**, so nothing here came from a code comment. (The one `TODO` in the
 > repo is book prose — `books/rust4failures/src/prelude/ch00e-the_plan.md:46` —
@@ -287,7 +293,10 @@
   it means no command anywhere will tell you the published artifacts no longer
   match the cover on disk. Subsumed by the artifact-drift item above.
 
-- [ ] **Symlinks in a `template/` directory are followed.**
+- [x] ~~**Symlinks in a `template/` directory are followed.**~~ Closed by
+  EPIC-29 Phase 1 (`444c507`, PR #31): `Materialize::template` resolves the
+  directory through `BookPath` and walks it with `BookTree`, which refuses any
+  link. Test: `build_refuses_a_symlinked_template_directory`. Was:
   A book cannot create a symlink — the kernel has no op for it — but
   `materialize::read_dir_recursive` follows one it finds while reading a
   configured `template/`, so a symlinked file would be copied by content into
@@ -581,8 +590,9 @@ These are choices, not oversights. The open Aikido findings are in
   refuse any argument that resolves under `refs/remotes/` unless the
   variable is set.
 - [ ] **`repl_build` always runs on `HostRunner`** (Phase 5 as built). It
-  goes through the `Runner` seam but has no way to choose a runner, so
-  EPIC-30's sandbox will need a setting there too.
+  goes through the `Runner` seam but has no way to choose a runner.
+  EPIC-30 shipped without one (its Corrigendum 10), so rendering a book with
+  a REPL still runs that book's build on the host.
 - [ ] **`bower status` and `bower push` open the site seals for every
   book** (Phase 6 as built). `Cli::site_seal` runs before either knows
   whether any repo has a site, so a book with no site still creates
@@ -591,6 +601,25 @@ These are choices, not oversights. The open Aikido findings are in
   new empty directories under the cache and no file. The fix passes an
   `Option<&SiteSeal>` to `site_drift` and `plan_push`, which is a breaking
   change to both.
+
+### From EPIC-30 (the sandbox runner), 23 December 2026
+
+Decided limits and untested ground, from the EPIC's Actions and corrigenda
+7, 10 and 11 ([`EPIC-30_Sandbox_Runner.md`](EPIC-30_Sandbox_Runner.md)).
+`repl_build` on the host is listed under § From EPIC-29.
+
+- [ ] **Only podman 5 and 6 have run the sandbox.** docker, which bower falls
+  back to, and podman 4.9 (Ubuntu 24.04's) have never been tested.
+- [ ] **The macOS target volume and share check are not built.** The design's
+  named volume for the target directory was left out, and nothing checks that
+  the engine's VM shares the paths bower mounts.
+- [ ] **A sandboxed command gets one CPU, with no flag to change it**
+  (`Limits::default`, `bower/src/sandbox.rs`).
+- [ ] **A book command that itself exits 125 reads as an engine failure.** It
+  fails closed, as an error and never a pass.
+- [ ] **`make branch-report-failures` and `branch-report-hell` still use
+  `--run-fetched-code`**, so they run fetched code on the host. hellbook's
+  `make ci` needs more than the sandbox image holds.
 
 ## 🤖 Automated review findings
 
@@ -672,7 +701,10 @@ was not shown to occur.
   Suggested: check that `r.line` still holds an `output=` directive, or
   refuse when a chapter's text changed. (`bower/src/main.rs:361`)
   *Plausible.*
-- [ ] 🤖 **The timeout does not bound the output drain.** The deadline is
+- [x] 🤖 ~~**The timeout does not bound the output drain.**~~ Closed by
+  EPIC-29 Phase 3 (`04cbc81`, PR #34): the read is bounded, and past the
+  deadline it gets only `OUTPUT_GRACE` (2 s) more (`bower/src/runner.rs:180`).
+  Was: The deadline is
   polled against `try_wait` only; `drain.join()` (`verify.rs:958`) waits
   without one. A process outside the group (`setsid`, a daemonised helper)
   that inherited the pipe keeps it open and `verify` hangs — the hang the
@@ -710,7 +742,10 @@ was not shown to occur.
   Suggested: one helper beside `check_path` that refuses symlinks
   (`symlink_metadata`) or canonicalises and checks the root; a traversal
   test. *Confirmed.*
-- [ ] 🤖 **`read_dir_recursive` follows symlinks in a fetched tree.**
+- [x] 🤖 ~~**`read_dir_recursive` follows symlinks in a fetched tree.**~~
+  Closed by EPIC-29 Phase 1 (`444c507`, PR #31): it walks with `BookTree`,
+  which refuses a link and leaves out FIFOs, sockets and devices
+  (`bower/src/materialize.rs:169`). Was:
   `branch_report::run_branch` (`bower/src/branch_report.rs:712`) walks a tree
   extracted from the remote with `path.is_dir()` + `fs::read`
   (`bower/src/materialize.rs:50`). A dangling link turns the row into
@@ -734,6 +769,9 @@ was not shown to occur.
   and count from `git ls-files`. *Confirmed.* Overlaps EPIC-29 item 3b
   (30 November 2026), which plans `--no-verify` and `core.hooksPath=/dev/null`
   for `git push`; do the commit's flags in the same change.
+  *23 December 2026:* still open. EPIC-29 gave the push its flags, but
+  `push_tree`'s `git add -A` and `git commit` carry none of the three
+  (`bower/src/forge.rs:854-870`).
 - [ ] 🤖 **A `run=`/`repl=` command reaches inline HTML raw.** The caption
   `format!("$ {command}")` sits inside `<span><sub>…</sub></span>`
   (`bower/src/render.rs:792`), parsed as inline markdown: `<name>` vanishes,
@@ -1012,7 +1050,11 @@ eleven are open.
   output, and the error then says a font is not installed. Suggested: return
   `PublishError::Failed { what: "typst fonts", … }` when the command fails.
   (`bower/src/publish.rs:1161`)
-- [ ] 🤖 **The render-asset walk follows symlinks under `src/`.**
+- [x] 🤖 ~~**The render-asset walk follows symlinks under `src/`.**~~ Closed
+  by EPIC-29 Phase 1 (`444c507`, PR #31): the loader refuses any link under
+  `src/` or `theme/`, and the walk itself uses `entry.file_type()`
+  (`bower/src/publish.rs:1366`). Tests: `plan_refuses_a_symlink_under_src`,
+  `loader__refuses_a_symlink_anywhere_under_src_or_theme`. Was:
   `collect_assets_into` recurses on `path.is_dir()`
   (`bower/src/publish.rs:709`), which follows links. A symlink out of `src/`
   pulls outside files into the render directory. A cycle is cut off only by
@@ -1089,7 +1131,9 @@ Each was checked against the cited lines. Each EPIC that owns a fix says so.
   verify command exits non-zero (`bower/src/verify.rs:554`, `verdict_for`). A
   broken test helper upholds an exercise, and a solution that deletes the
   failing test passes. Suggested: name the tests that must fail. EPIC-13
-  Phase 2. (`bower/src/verify.rs:554`)
+  Phase 2. (`bower/src/verify.rs:554`) *23 December 2026:* EPIC-13 shipped
+  that as `tests=`, which is opt-in. A `test_fail` step without it is still
+  upheld by any failure.
 - [x] 🤖 ~~**Test output is thrown away.**~~ Closed 12 September 2026 by
   EPIC-11 Phase 0: `Outcome::output` now holds both streams, interleaved in
   the order they were written (`bower/src/verify.rs:48-55`).

@@ -240,35 +240,25 @@
 > tests pass. Workspace 0.2.3; newest tag still `v0.1.2`. No `TODO`/`FIXME`
 > in code, no open issues or PRs.
 
+> 23 December 2026, at `a6b7a93`: **EPIC-29 (untrusted books) and EPIC-30
+> (the sandbox runner) shipped** — moved to § Recently completed. EPIC-29's
+> Phases 5–6 merged as PRs #38, #39 and #40; EPIC-30 as PRs #41 and #43. The
+> security track is down to Aikido bookkeeping and one unmerged branch,
+> `deps/gix-0.91`, which clears five new `gix` advisories (§ In flight). Four
+> debt items EPIC-29 had already fixed are closed, and § From EPIC-30 is new
+> in the debt doc. 1295 tests pass; CI and `slow` are green on `main`.
+> Workspace 0.2.3; newest tag still `v0.1.2`. No `TODO`/`FIXME` in code, no
+> open issues or PRs. Next on the media track is EPIC-26; on the reader track,
+> EPIC-15.
+
 ## In flight
 
-- **[EPIC-29 — untrusted books](docs/EPIC-29_Untrusted_Books.md)**
-  (the Aikido pentest). Phases 0–3 have merged: the decisions, refusing
-  symbolic links (PR #31), private scratch (PR #32), and child processes
-  (PR #34, `04cbc81`: `ChildEnv`, `[repos.X] env`, `git push` with hooks
-  off, a bounded output read, `branch-report` limits). The Phase 1–2
-  findings are resolved in Aikido; Phase 3's five are not yet.
-  - **Aikido loose end (manual, UI only):** resolve nine fixed findings by
-    hand — Phase 3's five (1156678547, 1156678535, 1156678545, 1156678555,
-    SAST 1155714228) citing `04cbc81`, and Phase 4's four citing
-    `4c88d7b`. After the next rescan, ignore SAST 1271006222 citing
-    `3dd9195` if it still flags `push.rs:715`, and check the
-    `pin-project-lite` pair closed. `git fetch` is still unbounded
-    (§ Phase 3 as built).
-  - **Phase 4**, `Shown`: terminal-safe display. **On `main` at `4c88d7b`**
-    (no PR). Its four findings (1156678498, 1156678519, 1156678484,
-    1156678488) need resolving by hand in Aikido, citing `4c88d7b`. Three
-    limits are in the debt doc (§ From EPIC-29): bidi overrides and line
-    separators pass through, a literal backslash is not escaped, and
-    `.display()` paths elsewhere are not routed through `Shown`.
-  - **Phase 5**, the `Runner` seam, and fetched code runs only with
-    `--run-fetched-code`.
-  - **Phase 6**, a hostile-book fixture and a publication digest.
-
-  Phase 5 unblocks EPIC-30. The two issues Aikido filed after the scan
-  (SAST 1271006222, `pin-project-lite`) are fixed on `main` at `3dd9195`:
-  release assets are staged and re-checked before upload, and
-  `pin-project-lite` is 0.2.19. The planned findings are listed by ID in
+- **`gix` 0.87 to 0.91** — local branch `deps/gix-0.91` (`471c43f`, 23
+  December 2026), one commit on top of `main`, not pushed, no PR. It fixes
+  GHSA-q54r-jf2p-rfr2 (Aikido severity 73) and four more `gix-*` advisories,
+  and drops `heapless` 0.8, one of the three findings blocked upstream.
+- **Aikido loose ends (UI only).** Resolve 1156678557 citing `9a20459`, then
+  tick EPIC-30 item 6c, and resolve 1156678481 citing `46422a8`. The ledger is
   [`docs/SECURITY_Aikido_Findings.md`](docs/SECURITY_Aikido_Findings.md).
 
 - **Migration — *Rust for Failures*** (spec § 11 Phase 5). The book lives in
@@ -278,7 +268,9 @@
   `ch02-cicd.md` (one step), all verified against a real compiler
   (`make failures`, run by hand — no gate and no EPIC depends on this book),
   with `toolchain = "1.98.1"` pinned since EPIC-11.
-  `ch03-rank.md` is being listed (14 September 2026) but does not resolve yet:
+  *23 December 2026:* ch02 and `ch03-rank.md` are both listed, and the book
+  plans cleanly with eleven steps (`make failures` was not re-run).
+  As of 14 September 2026 `ch03-rank.md` did not resolve:
   it edits a `mods` region of `src/lib.rs` and a `dev-dependencies` region of
   `Cargo.toml` that the rewritten ch01 no longer creates, and its `pass` steps
   sit on ch01's still-failing kata. Book work that EPICs used to carry, now
@@ -310,7 +302,8 @@
   contender chapters each replayed on its own branch with a PR. The Gemini
   chapter (`p4-05-gemini.md`) is in `SUMMARY.md` but is still two
   `✍️ EDITOR:` placeholders (untouched since 19 September), so it is the one
-  contender not replayed. This backlog never
+  contender not replayed. *23 December 2026:* 44 `EDITOR:` placeholders remain
+  in 24 files, the verdict chapter among them. This backlog never
   tracked the book before, so its finish line is not written down anywhere. `make hell`, `ship-hell`,
   `branch-report-hell`.
 
@@ -318,7 +311,6 @@
 
 | Work | Source | Note |
 |---|---|---|
-| **The sandbox runner** | [`docs/EPIC-30_Sandbox_Runner.md`](docs/EPIC-30_Sandbox_Runner.md) | Filed 28 November 2026; decisions made, nothing built. Blocked on EPIC-29 item 5a (the `Runner` seam). A `SandboxRunner` runs a book's and a fetched branch's commands in a container: Podman first, Docker as the fallback, from an image built locally with `make sandbox-image` and never pulled. There is a separate fetch pass, a cache for each trust domain, and resource limits. `verify --record` is allowed on macOS with a warning. It closes the two remaining "runs fetched code" findings for good. |
 | **Section media** | [`docs/EPIC-26_Section_Media.md`](docs/EPIC-26_Section_Media.md) | Filed 10 November 2026. A media sheet per chapter binds author-supplied audio/video to a section or step with a start time; HTML gets a play button per heading and one player per page; `bower media` reports narrated, unnarrated and stale-since-recorded sections. Kernel learns `Section`; `digest` moves out of `bower::publish`. No lock, tag or SHA moves. Proven on `hello-playbook` ch01. First of three. |
 | **Media hosting** | [`docs/EPIC-27_Media_Hosting.md`](docs/EPIC-27_Media_Hosting.md) | After EPIC-26. A `MediaHost` beside `Forge`, content-addressed keys, `media.lock`, `[media]` in `bower.toml`; `bower push` uploads first and `status` reports `MediaDrift`. Tested end to end against a directory store. Keeps audio out of `gh-pages`. |
 | **The imprint (EPIC-28 Part B)** | [`docs/EPIC-28_Book_Home.md`](docs/EPIC-28_Book_Home.md) | Spec § 13 M4. Part A (the home page) shipped 11 November 2026. Part B — `imprint.toml`, a catalog fold, `bower imprint build/status/push` — puts all three books under one root, after EPIC-27. Sets each book's `MdBookRenderer::site_path` to its path under the imprint (corrigendum 5). |
@@ -404,7 +396,8 @@ is Bower-for-others a goal, or a side effect?
 
     The output is readable to a person, and it exits non-zero on a fixed list
     of findings so CI can gate on it.
-  - **`verify --sandbox`**, which runs the same commands in a container: no
+  - ~~**`verify --sandbox`**~~ — shipped 23 December 2026 as EPIC-30's
+    `bower verify --runner sandbox`. Only `bower inspect` is left. Was: runs the same commands in a container: no
     network after the dependencies are fetched, the step's tree mounted
     read-only except `target/`, and the process group's timeout kept. Docker or
     Podman, chosen the way `need` chooses `pandoc`.
@@ -444,7 +437,8 @@ workspace member, so `make ayce` never sees them.
 Carried from the EPIC corrigenda. Detail and file references in
 [`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md).
 
-- [ ] Three Aikido findings are still unfixed, planned in EPIC-29 Phases 5–6 ([`docs/SECURITY_Aikido_Findings.md`](docs/SECURITY_Aikido_Findings.md) § Open). The worst two: `branch-report` (80) and `bin/check-branches` (73) run a fetched branch's code with the operator's privileges. Three more wait on upstream crates: `rand` 0.9 through `pkcore`, `bowery` and `proptest`, and `heapless` 0.8 through `gix`
+- [ ] Dependency advisories blocked upstream: `rand` 0.9 through `pkcore`, `bowery` and `proptest`. `heapless` 0.8 goes with `deps/gix-0.91` (§ In flight)
+- [ ] EPIC-29 and EPIC-30 left decided limits ([`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md) § From EPIC-29, § From EPIC-30). Worst: `repl_build` still runs a book's code on the host at render time, and docker has never been tested as the sandbox engine
 - [ ] `bower verify` does not run the book's own gate — the defect it found was caught by eye, not by the tool
 - [ ] `GitHubForge` is untested, releases included — every `gh` and `git push` call is the acknowledged last inch. It has now cost two real defects (the lease, and the garbled release refusal); `push_ref_args` and `push_refs_args` (which replaced `push_branch_args` in EPIC-09 slice 2) are the first pieces pulled out into something testable
 - [ ] Play cells (spec § 15) are neither rendered nor verified
@@ -457,8 +451,8 @@ Carried from the EPIC corrigenda. Detail and file references in
 - [ ] An SVG epub cover is legal but unevenly supported; no reader has been tested
 - [ ] EPIC-14 left five decided limits ([`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md) § From EPIC-14): a mixed step is refused by `next --hands-on` (open question 1), `bower-follow check` has no timeout (matters for `check --at` in CI), commands split on whitespace, recovery without the state file lands at the start step, and staleness is checked on main-line steps only
 - [ ] 🤖 Two notes on the verify worker pool: Ctrl-C no longer reaches a running step (the price of the timeout's process group), and old work directories keep a stale `target/`
-- [ ] 🤖 Twenty-seven items from the 11 November 2026 deep review ([`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md) § Deep review, 11 November 2026); two closed the same day (`--record` over a drifted REPL transcript, and `op="copy"`/`hand:` symlinks). Worst open: the site fingerprint ignores `bower.toml`; REPL replies are judged with `[...]` elision, which EPIC-25 rules out
-- [ ] 🤖 Nine open findings from the 15 September 2026 deep review ([`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md) § Automated review findings). The timeout finding closed 18 September; `verify --record` rewriting chapters in place closed 10 November (staged, then renamed)
+- [ ] 🤖 Twenty-two items from the 11 November 2026 deep review ([`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md) § Deep review, 11 November 2026); two closed the same day (`--record` over a drifted REPL transcript, and `op="copy"`/`hand:` symlinks). Worst open: the site fingerprint ignores `bower.toml`; REPL replies are judged with `[...]` elision, which EPIC-25 rules out
+- [ ] 🤖 Eight open findings from the 15 September 2026 deep review ([`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md) § Automated review findings). The timeout finding closed 18 September; `verify --record` rewriting chapters in place closed 10 November (staged, then renamed)
 - [ ] EPIC-28 Part A left three ([`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md) § From EPIC-28 Part A); two are open: a home page can link a PDF that was never built, and suffix chapters list under the last part. ~~`404.html` is unstyled on any project site~~ — fixed 15 November 2026: `bower publish` passes `[book] site`'s path to mdBook as `site-url`; a push of `hello-playbook` puts it live
 - [ ] EPIC-09 left thirteen debt items. Two can strand a live repository: a push interrupted while main stands on a stepping stone leaves the remote failing the marker gate for good, and the gate reads `STEPS.md` from the forge's default branch rather than `main`. Most of the rest are edges no book reaches yet: an all-branch book, a branch named like a `-end` tag, unescaped `|` and `)` in branch names and PR titles, and one mistake reported twice. One is nearly free since slice 2: naming remote branches the book dropped, because `schedule` already reads every remote head.
 
@@ -576,6 +570,17 @@ repository. See `bower-spec.md` § 12.
 
 ## Recently completed
 
+- **[EPIC-30 — the sandbox runner](docs/EPIC-30_Sandbox_Runner.md)** (23
+  December 2026, PRs #41 and #43) — `bower verify --runner sandbox` and
+  `bower branch-report` run a book's commands in a rootless podman or docker
+  container: no network, no host files, resource limits. The image is built
+  locally with `make sandbox-image` and never pulled. `make slow` proves it
+  against hostile refs. `verify`'s default is still `host`.
+- **[EPIC-29 — untrusted books](docs/EPIC-29_Untrusted_Books.md)** (19
+  December 2026, PRs #31, #32, #34, #38–#40, and `4c88d7b`) — the answer to
+  the Aikido pentest: links refused in a book, private scratch, a clean child
+  environment, terminal-safe display, the `Runner` seam, a sealed site, a
+  hostile-book fixture, and [`SECURITY.md`](SECURITY.md).
 - **[EPIC-14 — `bower follow`](docs/EPIC-14_Follow.md)** (built 26
   November 2026, merged as PR #30, `e08a62f`) — a reader's CLI for a
   generated repo. Every repo's final tree carries `.bower/steps`, and the
@@ -724,13 +729,13 @@ repository. See `bower-spec.md` § 12.
 
 | Signal | State |
 |---|---|
-| Tests | 1157 passing, 0 failing, 18 ignored (`cargo test --workspace`, 6 December 2026 at `4c88d7b`) |
-| Slow lanes | 18 `#[ignore]`d; `make slow` green 27 November 2026, before the review fixes |
-| Clippy | 0 warnings, pedantic, `--all-features` |
+| Tests | 1295 passing, 0 failing, 35 ignored (`cargo test --workspace`, 23 December 2026 at `a6b7a93`) |
+| Slow lanes | 35 `#[ignore]`d; `slow.yml` green on `main` 23 December 2026 |
+| Clippy | 0 warnings, pedantic, `--all-features` (by CI) |
 | Kernel purity | `cargo tree -p bower-core -e normal` prints one line |
 | Code markers | none in code. One prose `TODO` in *Rust for Failures* (`prelude/ch00e-the_plan.md:46`) |
-| Stale EPIC headers | None. EPIC-29 and the Aikido ledger corrected for Phase 4 on 6 December 2026. Earlier: EPIC-13, 14 and 29 corrected 30 November 2026. Was: EPIC-13 still says *uncommitted* (and its Actions say "Commit and open the PR"); it merged as PR #25 (`c6d6e78`). EPIC-14 says *Built* and its Actions say "Merge"; it merged as PR #30 (`e08a62f`). EPIC-11, 19, 22 and 25 corrected 11 November 2026 |
+| Stale EPIC Actions | EPIC-15 still says it is blocked on EPIC-13, which merged 17 November 2026. EPIC-29's Actions list Aikido findings the ledger now counts as closed |
 | Free functions | none outside `fn main`, tests and eight `#[deprecated]` wrappers (16 November 2026) |
 | Open GitHub issues | none |
-| `make ayce` | green: clean, fmt, build, test, lint, security-scan, docs |
+| `make ayce` | not run in this refresh; its lanes are green in CI at `a6b7a93` |
 | CI | GitHub Actions: `ci.yml` (the `ayce` lanes, in parallel) on every push and PR; `slow.yml` (the `#[ignore]`d lanes and the sample book rendered) on `main`, weekly, and on demand |
