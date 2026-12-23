@@ -18,31 +18,29 @@
 - **Status:** In progress. Phase 1 (the image) merged as PR #41
   (`5d32e38`). Phases 2 (`SandboxRunner`) and 3 (the fetch pass and
   the caches) built 20 December 2026, merged locally; Phase 4 (choosing a
-  runner) and 5 (the hostile-ref proof) built 21 December 2026; Phase 5's
-  CI lane has not run yet. Phase 6 planned. EPIC-29 item 5a, the `Runner` seam,
+  runner) and 5 (the hostile-ref proof) built 21 December 2026, and proven
+  on Linux by CI. Phase 6's docs are written; Aikido (6c) waits for the merge. EPIC-29 item 5a, the `Runner` seam,
   merged in PR #38 (`1ffcd2b`).
 
 ---
 
 ## Actions
 
-*Checked 20 December 2026 at `5d32e38`.*
+*Checked 23 December 2026 at `72bef5a`.*
 
 Phases 0 and 1 are done; Phase 1 merged as PR #41. `make sandbox-image`
 builds `bower-sandbox:0.2.3` with podman, and a hand-run smoke test proved
 the two-pass design (see Corrigenda 1–4). Phases 2–5 are built
 (Corrigenda 5–11). `bower verify --runner sandbox` and `bower
-branch-report` run a book's commands in the sandbox, against podman 6 on
-macOS.
+branch-report` run a book's commands in the sandbox, on macOS (podman 6
+client, 5.1 VM) and on Linux (podman 5.7, `slow` run 50968420753).
 
-1. **Run the `slow` workflow on this branch** (`workflow_dispatch`). The
-   sandbox has only ever run on macOS; Linux parity (5c) and podman 4.9 on
-   Ubuntu are unproven until it passes.
-2. **Then Phase 6**, docs and Aikido. 6b's README section is new: the
-   README has no `branch-report` section today. `repl_build` still runs on
-   the host at render time (Corrigendum 10). 3b must leave the fetch copy writable
-   (Corrigendum 3).
-3. **6a needs `SECURITY.md`**, which EPIC-29 item 6c added.
+1. **Merge Phases 2–6** to `main`.
+2. **Then 6c**, Aikido: unsnooze 1156678557 so the rescan of `main` can
+   close it, and ignore 1156678505.
+3. **Left open:** `repl_build` still runs on the host at render time
+   (Corrigendum 10; `docs/TECHNICAL_DEBT.md`). docker, and podman 4.9, have
+   never been tested.
 
 ---
 
@@ -124,8 +122,8 @@ So the fetch pass also runs in the sandbox. It sees a checked
 | Phase 2: `SandboxRunner`: arguments, run, kill | **Built** 20 December 2026, not yet merged |
 | Phase 3: the fetch pass and the caches | **Built** 20 December 2026, not yet merged |
 | Phase 4: choosing a runner | **Built** 21 December 2026, not yet merged |
-| Phase 5: hostile-ref proof and CI | **Built** 21 December 2026, not yet merged; passes on macOS, not yet run on Linux |
-| Phase 6: docs and Aikido | Planned |
+| Phase 5: hostile-ref proof and CI | **Built** 21 December 2026, not yet merged; passes on macOS and, in CI, on Linux |
+| Phase 6: docs and Aikido | Docs **built** 23 December 2026; 6c after the merge |
 
 ---
 
@@ -445,19 +443,18 @@ Podman and Docker run a Linux VM on macOS. Three consequences:
   sandbox`: no sentinel appears, the listener sees nothing, the outside file
   is unchanged, the fork bomb ends at the pids limit or the timeout, and the
   two config tricks are refused before anything runs.
-- [ ] **5c.** Parity: hello-playbook's full `bower verify` under `--runner
+- [x] **5c.** Parity: hello-playbook's full `bower verify` under `--runner
   sandbox` on Linux gives the same verdicts and recorded output as under
-  `host`. *The test exists and passes on macOS; ticked when CI passes it on
-  Linux.*
-- [ ] **5d.** `slow.yml` installs podman, runs `make sandbox-image`, and
-  runs the 5b and 5c tests. *Written; ticked when it has run.*
+  `host`. *Passed in `slow` run 50968420753, 22 December 2026.*
+- [x] **5d.** `slow.yml` installs podman, runs `make sandbox-image`, and
+  runs the 5b and 5c tests. *Same run.*
 
 ### Phase 6 — Docs and Aikido
 
-- [ ] **6a.** `SECURITY.md` (EPIC-29 item 6c) gains "Running book code":
+- [x] **6a.** `SECURITY.md` (EPIC-29 item 6c) gains "Running book code":
   what each runner allows, and that CI should verify pull requests with
   `--runner sandbox`.
-- [ ] **6b.** The README's `branch-report` section names the podman
+- [x] **6b.** The README's `branch-report` section names the podman
   prerequisite.
 - [ ] **6c.** Aikido: unsnooze 1156678557 and let the rescan of `main`
   close it. Ignore 1156678505 (`bin/check-branches`) with the reason "runs

@@ -63,6 +63,9 @@
   shows that none gets out of the sandbox, and that hello-playbook verifies
   with the same output under both runners. `make slow` runs both, so it now
   needs podman or docker and `make sandbox-image`.
+- `SECURITY.md` gains "Running book code", and the README a `branch-report`
+  section (EPIC-30 Phase 6): what each runner allows, what the sandbox does
+  not cover, and that CI should verify pull requests with `--runner sandbox`.
 
 - `make sandbox-image` (EPIC-30 Phase 1): builds `sandbox/Dockerfile` as
   `bower-sandbox:<version>` with podman, or docker if podman is absent
