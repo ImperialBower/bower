@@ -287,7 +287,11 @@ impl Replayer<'_> {
             .detach();
         let mut index = repo.index_from_tree(&tree).map_err(Self::git)?;
         index
-            .write(gix::index::write::Options::default())
+            .write(
+                gix::index::write::Options::default(),
+                // The umask decides, as for every other file bower writes.
+                gix::fs::SharedPermissions::Umask,
+            )
             .map_err(Self::git)?;
         Ok(())
     }

@@ -13,7 +13,7 @@ allow = [
     "Apache-2.0",   # the workspace's own, and most of the tree
     "MIT",          # the workspace's own, and most of the tree
     "Unicode-3.0",  # unicode-ident
-    "BSD-3-Clause", # encoding_rs, via gix
+    "BSD-3-Clause", # sha1_smol, via uuid (pkcore, bowery)
     "Zlib",         # foldhash and zlib-rs, via gix
     # MPL-2.0 is weak, file-level copyleft — the only non-permissive licence in
     # this tree. It arrives through `uluru`, a small LRU cache pulled in by

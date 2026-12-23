@@ -264,6 +264,11 @@
 
 ### Changed
 
+- `gix` 0.87 to 0.91, for GHSA-q54r-jf2p-rfr2 and the advisories in
+  `gix-fs`, `gix-commitgraph` and `gix-mailmap`. `heapless` 0.8 leaves the
+  tree with it. Built repositories are byte-identical: every ref of
+  hello-playbook has the hash it had.
+
 - `bower verify` stops reading a command's output once the command is over:
   at most two seconds after a timeout kills it, or after its deadline if it
   finished. A daemon that left the process group used to hold the pipe and
