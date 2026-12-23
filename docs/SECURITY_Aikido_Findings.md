@@ -16,14 +16,14 @@ wrong, what fixed it, and where the fix landed.
 
 ## Status
 
-*As of 6 December 2026, `main` at `4c88d7b` (EPIC-29 Phase 4).*
+*As of 23 December 2026, `main` at `0964c19` (EPIC-30).*
 
 | Outcome | Count |
 |---|---|
-| **Fixed**, merged to `main` | 35 |
+| **Fixed**, merged to `main` | 36 |
 | **Documented**, `--help` only, by design | 1 |
-| **Dismissed** in Aikido (false positive or by design) | 10 |
-| **Open**, planned in EPIC-29 Phases 5–6 | 3 |
+| **Dismissed** in Aikido (false positive or by design) | 11 |
+| **Open** in Aikido: fixed, to be resolved by hand | 1 |
 | **Blocked upstream** (dependency advisories) | 3 |
 | **Total**, from the 28 November scan | 52 |
 
@@ -40,6 +40,7 @@ ledger records the fix, not Aikido's state.
 | [#32](https://github.com/ImperialBower/bower/pull/32) | 30 November 2026 | `6686215` | 6 fixed, 1 documented |
 | [#34](https://github.com/ImperialBower/bower/pull/34) | 6 December 2026 | `04cbc81` | 5 fixed, 2 dismissed |
 | none, direct to `main` | 6 December 2026 | `4c88d7b` | 4 fixed |
+| [#43](https://github.com/ImperialBower/bower/pull/43) | 23 December 2026 | `9a20459` | 1 fixed, 1 dismissed |
 
 ---
 
@@ -86,6 +87,7 @@ Every issue, by ID. Links go to the issue in Aikido.
 | [1156678519](https://app.aikido.dev/issues/single/1156678519?groupId=179505) | pentest | 30 | Control bytes in PR titles | `Shown` | `4c88d7b` |
 | [1156678484](https://app.aikido.dev/issues/single/1156678484?groupId=179505) | pentest | 28 | Control bytes in `SUMMARY` links | `Shown` | `4c88d7b` |
 | [1156678488](https://app.aikido.dev/issues/single/1156678488?groupId=179505) | pentest | 27 | Control bytes in remote marker text | `Shown` | `4c88d7b` |
+| [1156678557](https://app.aikido.dev/issues/single/1156678557?groupId=179505) | pentest | 80 | `branch-report` runs fetched code | `SandboxRunner` | #43 |
 
 ### Documented
 
@@ -95,8 +97,9 @@ Every issue, by ID. Links go to the issue in Aikido.
 
 ### Dismissed in Aikido
 
-The first eight were ignored on 28 November 2026, the last two on
-6 December 2026 (EPIC-29 item 3e). The reason below is the one recorded on
+The first eight were ignored on 28 November 2026, the next two on
+6 December 2026 (EPIC-29 item 3e), the last on 23 December 2026 (EPIC-30
+item 6c). The reason below is the one recorded on
 the issue.
 
 | Aikido ID | Type | Finding | Reason |
@@ -111,15 +114,12 @@ the issue.
 | [1155713734](https://app.aikido.dev/issues/single/1155713734?groupId=179505) | SAST | File inclusion, `check-m7.mjs` | A dev/CI check script that reads SVGs by names hard-coded in the script. It is never deployed. |
 | [1155714190](https://app.aikido.dev/issues/single/1155714190?groupId=179505) | SAST | `Command` from a string, `publish.rs:1150` | False positive. `Publish::tool_present` runs `<tool> --version`, and its only caller, `Publish::need`, passes the constants `pandoc`, `mdbook` and `typst`. |
 | [1242969051](https://app.aikido.dev/issues/single/1242969051?groupId=179505) | SAST | `Command` from a string, `bower-follow/src/run.rs:47` | By design. `bower-follow` runs the commands of a repo the reader cloned, on their own machine: the same trust as typing `cargo test` in it. `bower verify`, which runs other people's books, clears the environment with `ChildEnv`. |
+| [1156678505](https://app.aikido.dev/issues/single/1156678505?groupId=179505) | pentest | `check-branches` runs fetched code | Runs this repo's own branches; opt-in via `CHECK_BRANCHES_RUN=1`; out of scope for EPIC-30. |
 
 ### Open
 
-These are planned in EPIC-29; the work items name each ID.
-
 | Aikido ID | Type | Sev | Finding | Plan |
 |---|---|---|---|---|
-| [1156678557](https://app.aikido.dev/issues/single/1156678557?groupId=179505) | pentest | 80 | `branch-report` runs fetched code | Stopgap merged in PR #38 (`1ffcd2b`): runs nothing fetched without `--run-fetched-code`. Snoozed in Aikido until 19 March 2027. Stays open until the sandbox, EPIC-30. |
-| [1156678505](https://app.aikido.dev/issues/single/1156678505?groupId=179505) | pentest | 73 | `check-branches` runs fetched code | Stopgap merged in PR #38 (`1ffcd2b`): `--remote` refused without `CHECK_BRANCHES_RUN=1`. Snoozed in Aikido until 19 March 2027. Stays open until the sandbox, EPIC-30. |
 | [1156678481](https://app.aikido.dev/issues/single/1156678481?groupId=179505) | pentest | 52 | Site published after a marker-only check | Fixed in PR #39 (`46422a8`, 19 December 2026): the site's SHA-256 seal, recorded in the user cache at render, is checked by `status`, the push plan and the staged copy (EPIC-29 § Phase 6 as built). Resolve by hand in Aikido, citing `46422a8`; it then moves to Fixed. |
 
 ### Filed since the scan
@@ -357,3 +357,12 @@ literal backslash, and paths printed with `.display()` elsewhere. See
 
 **Tests:** 1157 pass, up from 1148. The four finding tests were seen
 failing with `Shown` printing its text raw.
+
+### PR #43: the sandbox runner (`9a20459`, EPIC-30)
+
+| Finding | Defect | Fix |
+|---|---|---|
+| 1156678557 | `branch-report` ran a fetched ref's `check` and `verify` on the operator's machine, with their files and network. | Each ref runs in a rootless container with no network, no host files and process limits (`SandboxRunner`). `--run-fetched-code` is the opt-in to the host. |
+
+**Tests:** `bower/tests/sandbox.rs` runs four hostile refs in the sandbox,
+on Linux in the `slow` workflow.

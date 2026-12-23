@@ -15,30 +15,25 @@
 - **Proves it:** a hostile-ref fixture whose `check` tries to read a host
   file, print a secret, reach the network and fork-bomb. Each attempt fails,
   and `make slow` runs it on CI.
-- **Status:** In progress. Phase 1 (the image) merged as PR #41
-  (`5d32e38`). Phases 2 (`SandboxRunner`) and 3 (the fetch pass and
-  the caches) built 20 December 2026, merged locally; Phase 4 (choosing a
-  runner) and 5 (the hostile-ref proof) built 21 December 2026, and proven
-  on Linux by CI. Phase 6's docs are written; Aikido (6c) waits for the merge. EPIC-29 item 5a, the `Runner` seam,
-  merged in PR #38 (`1ffcd2b`).
+- **Status:** Merged: Phase 1 as PR #41 (`5d32e38`), Phases 2–6 as PR #43
+  (`9a20459`). Open: resolve 1156678557 by hand in Aikido (6c).
 
 ---
 
 ## Actions
 
-*Checked 23 December 2026 at `72bef5a`.*
+*Checked 23 December 2026 at `0964c19`.*
 
 Phases 0 and 1 are done; Phase 1 merged as PR #41. `make sandbox-image`
 builds `bower-sandbox:0.2.3` with podman, and a hand-run smoke test proved
-the two-pass design (see Corrigenda 1–4). Phases 2–5 are built
-(Corrigenda 5–11). `bower verify --runner sandbox` and `bower
+the two-pass design (see Corrigenda 1–4). Phases 2–6 merged as
+PR #43 (Corrigenda 5–12). `bower verify --runner sandbox` and `bower
 branch-report` run a book's commands in the sandbox, on macOS (podman 6
 client, 5.1 VM) and on Linux (podman 5.7, `slow` run 50968420753).
 
-1. **Merge Phases 2–6** to `main`.
-2. **Then 6c**, Aikido: unsnooze 1156678557 so the rescan of `main` can
-   close it, and ignore 1156678505.
-3. **Left open:** `repl_build` still runs on the host at render time
+1. **Resolve 1156678557 in the Aikido UI**, citing `9a20459`; then tick 6c.
+   It is unsnoozed, and 1156678505 is ignored (Corrigendum 12).
+2. **Left open:** `repl_build` still runs on the host at render time
    (Corrigendum 10; `docs/TECHNICAL_DEBT.md`). docker, and podman 4.9, have
    never been tested.
 
@@ -119,11 +114,11 @@ So the fetch pass also runs in the sandbox. It sees a checked
 | EPIC-29 Phase 5a: `Runner` seam and `HostRunner` | **Complete**, PR #38 (`1ffcd2b`) |
 | Phase 0: decisions Q1–Q3 (items 0b–0d) | **Complete** (28 November 2026) |
 | Phase 1: the image | **Complete**, PR #41 (`5d32e38`) |
-| Phase 2: `SandboxRunner`: arguments, run, kill | **Built** 20 December 2026, not yet merged |
-| Phase 3: the fetch pass and the caches | **Built** 20 December 2026, not yet merged |
-| Phase 4: choosing a runner | **Built** 21 December 2026, not yet merged |
-| Phase 5: hostile-ref proof and CI | **Built** 21 December 2026, not yet merged; passes on macOS and, in CI, on Linux |
-| Phase 6: docs and Aikido | Docs **built** 23 December 2026; 6c after the merge |
+| Phase 2: `SandboxRunner`: arguments, run, kill | **Complete**, PR #43 (`9a20459`) |
+| Phase 3: the fetch pass and the caches | **Complete**, PR #43 |
+| Phase 4: choosing a runner | **Complete**, PR #43 |
+| Phase 5: hostile-ref proof and CI | **Complete**, PR #43; passes on macOS and, in CI, on Linux |
+| Phase 6: docs and Aikido | Docs **complete**, PR #43; 6c needs one resolve by hand in Aikido |
 
 ---
 
@@ -746,6 +741,11 @@ Found building Phase 1, 20 December 2026.
       network reaches the listener before the sandboxed one fails to.
       The fork bomb never runs on the host, and stops itself at 2000.
 
+12. **A rescan does not close 1156678557** (item 6c). It is an AI pentest
+    finding, and those stay open until resolved by hand in the Aikido UI
+    (EPIC-29 § Actions, item 7). On 23 December 2026 it was unsnoozed, and
+    1156678505 was ignored with 6c's reason.
+
 ## Verification
 
 ```bash
@@ -764,5 +764,5 @@ Exit criteria:
    under `host` and `sandbox` on Linux.
 3. `bower branch-report` never runs a fetched ref on the host unless
    `--run-fetched-code` was passed.
-4. Aikido 1156678557 is closed by a rescan, and 1156678505 is ignored with
+4. Aikido 1156678557 is resolved by hand (Corrigendum 12), and 1156678505 is ignored with
    the reason in 6c.
