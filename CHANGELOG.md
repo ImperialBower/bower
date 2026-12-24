@@ -414,6 +414,13 @@
 
 ### Fixed
 
+- `bower push` commits the site without the operator's global git config. A
+  global ignore file could leave files out of the published site without a
+  word, and commit signing or a global hook could stop the push.
+- `bower status` reports the site as stale when `bower.toml` changes. It holds
+  the link templates and `repl_build`, and was not in the site's fingerprint.
+  **Every published site reports stale once**, until it is next rendered and
+  pushed.
 - Text from a book, a fetched branch or a remote no longer reaches the
   terminal raw (EPIC-29 Phase 4). A control character in a file name, lock
   line, PR title, `SUMMARY.md` link or remote marker could overwrite,

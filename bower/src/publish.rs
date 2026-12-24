@@ -1308,8 +1308,9 @@ impl Publish {
         out
     }
 
-    /// What the HTML book loads that is not under `src/`: `book.toml` and every
-    /// file under `theme/`, sorted, book-root-relative (`theme/table.js`).
+    /// What the HTML book is made from that is not under `src/`: `book.toml`,
+    /// `bower.toml` and every file under `theme/`, sorted, book-root-relative
+    /// (`theme/table.js`).
     ///
     /// These never reach paper — a chapter cannot link them — so they are not
     /// [`Publish::book_assets`]. But they decide what the rendered site *is*: `book.toml`
@@ -1318,15 +1319,22 @@ impl Publish {
     /// left `bower status` saying the site was in sync (found by EPIC-18, which
     /// left it for the next EPIC rather than mark every book's site stale as a
     /// side effect of a spike).
+    ///
+    /// `bower.toml` holds the link templates in every step's footer, and the
+    /// `repl_build` that makes a page's wasm. All of it is hashed, though some
+    /// keys (`check`, `github`) never reach a page: a false "stale" costs one
+    /// re-render, and a list of the keys that count could miss one.
     #[must_use]
     pub fn theme_assets(book_root: &Path) -> Vec<RenderAsset> {
         let mut out = Vec::new();
-        let toml = book_root.join("book.toml");
-        if toml.is_file() {
-            out.push(RenderAsset {
-                rel: "book.toml".to_string(),
-                from: toml.into(),
-            });
+        for name in ["book.toml", "bower.toml"] {
+            let toml = book_root.join(name);
+            if toml.is_file() {
+                out.push(RenderAsset {
+                    rel: name.to_string(),
+                    from: toml.into(),
+                });
+            }
         }
         let theme = book_root.join("theme");
         let mut files = Vec::new();
@@ -1507,7 +1515,7 @@ impl Publish {
 
     /// Every asset of the book at `book_root`, read — what [`Publish::site_fingerprint`]
     /// needs beside the book and the lock: the `src/` files paper also gets,
-    /// then `book.toml` and `theme/**`, which only the HTML book loads
+    /// then `book.toml`, `bower.toml` and `theme/**`, which only the HTML book uses
     /// ([`Publish::theme_assets`]). A book with neither keeps the fingerprint it had.
     ///
     /// # Errors
@@ -2825,6 +2833,20 @@ mod publish_tests {
         .unwrap();
         let after = Publish::site_fingerprint(&book, "lock", &Publish::site_assets(&dir).unwrap());
         assert_ne!(before, after, "book.toml decides what the HTML loads");
+    }
+
+    #[test]
+    fn site_assets__a_bower_toml_edit_changes_the_fingerprint() {
+        // A link template is in every step's footer, and `repl_build` makes the
+        // wasm the page loads. Neither is in the lock or a chapter.
+        let (book, _) = Fx::sample_plan();
+        let dir = Fx::theme_fixture("bower-toml");
+        let blob = |host: &str| format!("[repos.r.links]\nblob = \"https://{host}/{{path}}\"\n");
+        std::fs::write(dir.join("bower.toml"), blob("a.example")).unwrap();
+        let before = Publish::site_fingerprint(&book, "lock", &Publish::site_assets(&dir).unwrap());
+        std::fs::write(dir.join("bower.toml"), blob("b.example")).unwrap();
+        let after = Publish::site_fingerprint(&book, "lock", &Publish::site_assets(&dir).unwrap());
+        assert_ne!(before, after, "bower.toml decides where every link goes");
     }
 
     #[test]

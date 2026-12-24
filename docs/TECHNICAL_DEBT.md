@@ -86,7 +86,7 @@
 >
 > Re-checked 23 December 2026 at `1ba0971`, after PR #44 (bowery 0.4, pkcore
 > 0.25, Rust 1.100.1): nothing new, and still no code markers. The site-commit
-> and `bower.toml` fingerprint items were re-read and still stand. Other items
+> and `bower.toml` fingerprint items were re-read, then fixed the same day. Other items
 > were not re-read, and the deep review was not re-run. EPIC-26's six limits
 > are on its unmerged branch, `epic-26-section-media`.
 >
@@ -716,7 +716,10 @@ was not shown to occur.
   that inherited the pipe keeps it open and `verify` hangs — the hang the
   timeout exists to stop. Suggested: receive the drain on a channel with a
   grace period; test with `setsid sleep 30 &`. *Plausible.*
-- [ ] 🤖 **The site fingerprint ignores `bower.toml`.** `site_fingerprint`
+- [x] 🤖 ~~**The site fingerprint ignores `bower.toml`.**~~ Closed 23 December 2026,
+  test first (`site_assets__a_bower_toml_edit_changes_the_fingerprint`): the
+  file's bytes are hashed beside `book.toml`. Every published site reports
+  stale once, until its next push. Was: `site_fingerprint`
   (`bower/src/publish.rs:1105`) hashes the lock, chapters, parts and
   `src/**`, `book.toml`, `theme/**`. Editing a link template (`blob`,
   `commit`, `error_code`, …) or `repl_build` changes every footer or the
@@ -766,7 +769,9 @@ was not shown to occur.
   Every early return before 893 skips the cleanup. `fresh_work_dir`
   (`branch_report.rs:246`) already closes this. Suggested: use it, with a
   drop guard. *Confirmed; exploit plausible.*
-- [ ] 🤖 **The site commit picks up the user's global git config.**
+- [x] 🤖 ~~**The site commit picks up the user's global git config.**~~ Closed 23 December
+  2026, test first (`commit_site__*`): `ForgeCli::commit_site` runs with no
+  global or system config, and `git add` is forced. Was:
   `git add -A` honours `core.excludesFile`, so a globally ignored `*.map` or
   `build/` is silently not committed while `count_files` still counts the
   staging dir; `commit.gpgsign` and `core.hooksPath` apply to the

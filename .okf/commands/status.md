@@ -65,8 +65,8 @@ site_fingerprint(book, lock, assets) = digest(
 ```
 
 `assets` comes from `site_assets`: every non-chapter file under `src/` (the
-figures, images), then `book.toml` and `theme/**`, which only the HTML book
-loads. Parts and assets go last, and only when present, so a book without them
+figures, images), then `book.toml`, `bower.toml` (link templates, `repl_build`)
+and `theme/**`, which only the HTML book uses. Parts and assets go last, and only when present, so a book without them
 keeps the fingerprint it had before they were counted.
 
 Deliberately **not the lock alone**. The lock omits commit subjects and prose,
