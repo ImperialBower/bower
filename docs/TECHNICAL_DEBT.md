@@ -890,15 +890,15 @@ A `/backlog` sweep, not a code review.
 - [x] 🤖 ~~**About 380 module-level free functions break the house rule.**~~
   Closed 16 November 2026 by `b6f2118` (`plan.rs`, `render.rs`) and
   `253710d` (every other module, testkit and integration tests included).
-  The breaking moves are in `CHANGELOG.md` § Unreleased § Breaking; the
+  The breaking moves are in `CHANGELOG.md` § 0.3.0 § Breaking; the
   kernel's `plan`, `lock_text`, `drift`, `error_codes`, `normalize`,
   `rewrite`, `tidy` and `show_marker` stay one release as `#[deprecated]`
   wrappers. A `/backlog` re-scan found no free fn outside `fn main`,
   `#[test]`/`#[rstest]` and those wrappers.
-- [ ] 🤖 **Drop the `#[deprecated]` kernel wrappers at the next release.**
-  The house rule allows them for one release only. Suggested: when the
-  workspace leaves 0.2.x, delete them and their prelude re-exports, and say
-  so under that release's § Breaking.
+- [ ] 🤖 **Drop the `#[deprecated]` kernel wrappers in the release after 0.3.0.**
+  The house rule keeps them for one release, and 0.3.0 is the first tagged
+  one that has them. Delete them and their prelude re-exports after it, and
+  say so under the next release's § Breaking.
 
 ### Branch report, 26 October 2026
 

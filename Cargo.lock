@@ -151,7 +151,7 @@ dependencies = [
 
 [[package]]
 name = "bower"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "bower-core",
  "bower-testkit",
@@ -169,14 +169,14 @@ dependencies = [
 
 [[package]]
 name = "bower-core"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "rstest",
 ]
 
 [[package]]
 name = "bower-follow"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "bower",
  "bower-core",
@@ -185,7 +185,7 @@ dependencies = [
 
 [[package]]
 name = "bower-testkit"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "bower-core",
  "proptest",

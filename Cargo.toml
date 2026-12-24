@@ -10,7 +10,7 @@ exclude = [
 ]
 
 [workspace.package]
-version = "0.2.3"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.100.1"
 license = "MIT OR Apache-2.0"
@@ -18,8 +18,8 @@ repository = "https://github.com/ImperialBower/bower"
 authors = ["ImperialBower"]
 
 [workspace.dependencies]
-bower-core = { path = "bower-core", version = "0.2.0" }
-bower-testkit = { path = "bower-testkit", version = "0.2.0" }
+bower-core = { path = "bower-core", version = "0.3.0" }
+bower-testkit = { path = "bower-testkit", version = "0.3.0" }
 # The poker table control (EPIC-21). Default features off: the rlib bower links
 # carries no wasm-bindgen. The book vendors the same release's browser build.
 bowery = { version = "0.4", default-features = false }

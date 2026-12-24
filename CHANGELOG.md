@@ -2,8 +2,28 @@
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-24
+
+Everything since `v0.1.2` (19 September 2026). The 0.2.x versions were never
+tagged. Every generated commit names the bower version that made it, so the
+next `bower build` gives every commit in a generated repo a new hash, and the
+push after it moves the branches and tags. `--runner sandbox` needs
+`make sandbox-image` run again.
+
 ### Added
 
+- From before this file was started (16 November 2026), in brief:
+  - The `bowery` block: a poker table in the page, live in HTML and a still
+    in the epub and PDF (EPIC-21).
+  - `bower branch-report`: checks every branch and tag on a book's remote
+    (EPIC-22).
+  - `part="…"`: one file written as several fences (EPIC-24).
+  - `repl="…"` and `prompt="…"`: a REPL transcript that `bower verify`
+    judges, and a live prompt in HTML (EPIC-25).
+  - `home="…"`: a generated home page for a book (EPIC-28 Part A).
+  - `output="run"`: records what a step's program prints.
+  - `op="copy"`: takes a file from the book instead of from a fence.
+  - `show_region_markers`, and the whole file on hover for a partial block.
 - `bower::sandbox` (EPIC-30 item 2a): `Engine`, podman or docker.
   `Engine::detect` reads `BOWER_SANDBOX_ENGINE`, else picks the first of
   podman, docker that answers `--version`. An unknown value, or an engine
@@ -291,9 +311,9 @@
 
 ### Breaking
 
+- The Rust toolchain needed is 1.100.1; `v0.1.2` needed 1.98.1.
 - `bower branch-report` runs each fetched ref's `check` and `verify` in
-  the sandbox by default (EPIC-30 4b). Before this release they did not
-  run at all without `--run-fetched-code`. With no podman or docker, or no
+  the sandbox by default (EPIC-30 4b). With no podman or docker, or no
   `bower-sandbox` image, it refuses and names `make sandbox-image` and
   `--run-fetched-code`. `--run-fetched-code` still runs them on this
   machine. `make branch-report-hello` now runs sandboxed.
@@ -308,8 +328,6 @@
   new field, `digest`, and so does `SiteDrift::InSync`. `MdBookRenderer`
   has a new field, `seal`.
 
-- `bower branch-report` no longer runs a fetched ref's `check` and `verify`
-  unless `--run-fetched-code` is passed.
 - `Verifier` has a new public field, `runner: &dyn Runner`; pass
   `&HostRunner` for the old behaviour. `Verifier::run_tree` takes the runner
   as a new first argument. `BranchReport::build_report`,
