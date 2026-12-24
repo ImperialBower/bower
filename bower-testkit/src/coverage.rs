@@ -44,11 +44,13 @@ pub enum Mechanism {
     NamedSolution,
     /// An exercise whose solution is never printed, `reveal="never"`.
     HiddenSolution,
+    /// A media sheet beside a chapter (EPIC-26).
+    MediaSheet,
 }
 
 impl Mechanism {
     #[must_use]
-    pub fn all() -> [Mechanism; 15] {
+    pub fn all() -> [Mechanism; 16] {
         [
             Self::HiddenLines,
             Self::Regions,
@@ -65,6 +67,7 @@ impl Mechanism {
             Self::NamedTests,
             Self::NamedSolution,
             Self::HiddenSolution,
+            Self::MediaSheet,
         ]
     }
 }
@@ -87,6 +90,7 @@ impl std::fmt::Display for Mechanism {
             Self::NamedTests => "named-tests",
             Self::NamedSolution => "named-solution",
             Self::HiddenSolution => "hidden-solution",
+            Self::MediaSheet => "media-sheet",
         };
         write!(f, "{s}")
     }
@@ -202,6 +206,9 @@ impl CoverageReport {
         }
         if !fixture.book.library.is_empty() {
             self.mechanisms.insert(Mechanism::Include.to_string());
+        }
+        if !fixture.book.media.is_empty() {
+            self.mechanisms.insert(Mechanism::MediaSheet.to_string());
         }
         // Which `expect` an exercise sits on is a plan-time fact: the block
         // form learns its step only when bound.

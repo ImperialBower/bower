@@ -1,5 +1,13 @@
 # Update Log
 
+## 2026-12-23
+
+EPIC-26, section media.
+
+* **Creation**: [Section media](/model/media.md) — sections and their mdBook ids, the media sheet, `MediaPlan`, and staleness by digest.
+* **Creation**: [bower media](/commands/media.md) — the report, `--init`, `--record`.
+* **Update**: [errors](/model/errors.md) has 72 variants; [book source](/model/book.md) carries the sheets; [bower status](/commands/status.md) has a media line.
+
 ## 2026-11-26
 
 EPIC-14, `bower-follow`.

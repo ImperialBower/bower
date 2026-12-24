@@ -256,7 +256,16 @@
 > bookkeeping left. The five `gix` advisories should close on Aikido's next
 > rescan; `rand` 0.9 is the only one still blocked upstream.
 
+> 23 December 2026, later still: **EPIC-26 (section media) is built**, but for
+> its item 15, the author's own recording of `hello-playbook` chapter 1. Its
+> six known limits are in the debt doc (§ From EPIC-26). S1 is resolved.
+> EPIC-27 (media hosting) is unblocked once this merges.
+
 ## In flight
+
+- **[EPIC-26 — section media](docs/EPIC-26_Section_Media.md)** (built 23
+  December 2026, not yet merged). Left: item 15, the author reads
+  `hello-playbook` chapter 1 aloud; the steps are in the EPIC's Actions.
 
 - **Aikido loose ends (UI only).** Resolve 1156678557 citing `9a20459`, then
   tick EPIC-30 item 6c, and resolve 1156678481 citing `46422a8`. After the next
@@ -313,7 +322,6 @@
 
 | Work | Source | Note |
 |---|---|---|
-| **Section media** | [`docs/EPIC-26_Section_Media.md`](docs/EPIC-26_Section_Media.md) | Filed 10 November 2026. A media sheet per chapter binds author-supplied audio/video to a section or step with a start time; HTML gets a play button per heading and one player per page; `bower media` reports narrated, unnarrated and stale-since-recorded sections. Kernel learns `Section`; `digest` moves out of `bower::publish`. No lock, tag or SHA moves. Proven on `hello-playbook` ch01. First of three. |
 | **Media hosting** | [`docs/EPIC-27_Media_Hosting.md`](docs/EPIC-27_Media_Hosting.md) | After EPIC-26. A `MediaHost` beside `Forge`, content-addressed keys, `media.lock`, `[media]` in `bower.toml`; `bower push` uploads first and `status` reports `MediaDrift`. Tested end to end against a directory store. Keeps audio out of `gh-pages`. |
 | **The imprint (EPIC-28 Part B)** | [`docs/EPIC-28_Book_Home.md`](docs/EPIC-28_Book_Home.md) | Spec § 13 M4. Part A (the home page) shipped 11 November 2026. Part B — `imprint.toml`, a catalog fold, `bower imprint build/status/push` — puts all three books under one root, after EPIC-27. Sets each book's `MdBookRenderer::site_path` to its path under the imprint (corrigendum 5). |
 | **`--target ipynb`** | spec § 15 | The fourth publishing target. Needs play cells, which nothing renders yet. A Python proof of concept at `docs/spikes/bower-jupyter/bower-ipynb-poc/` renders one chapter to a notebook and verifies it headless, against the `pkcore.py` wheel, not a book-grown `bindings/` crate. It exercises the three play-cell plan errors and `expect="raises"` (open question 8). |
@@ -334,7 +342,7 @@ Aligned 11 November 2026. There are two tracks, and they meet at editions.
 | 1 | ~~**28 Part A**, the home page~~ | — | **Shipped 11 November 2026.** Its relocatable-site test guards every link the later EPICs add. Built the generated-block seam (S5). |
 | 2 | ~~**12**, back matter~~ | — | **Merged 17 November 2026** as PR #24 (`b6d9c2b`). `FileBiography` is ready for EPIC-15; the PDF has step labels, so print links work. |
 | 3 | ~~**13**, exercises~~ | — | **Merged 17 November 2026** as PR #25 (`c6d6e78`). Unblocks 14; its `reveal="never"` binds 15. |
-| 4 | **26**, section media | — | Independent of the reader track; can run beside 2–3. Takes `digest` into the kernel (S1). |
+| 4 | **26**, section media | — | **Built 23 December 2026**, bar the author's recording. Took `digest` into the kernel (S1). |
 | 5 | ~~**14**, `bower follow`~~ | 13 | **Merged 27 November 2026** as PR #30 (`e08a62f`). Set the `.bower/steps` `format 1` convention, so EPIC-26's media sheet cites a shipped format (S4). |
 | 6 | **27**, media hosting | 26 | Content-addressed keys are what let an edition pin its recordings. |
 | 7 | **16**, editions | 26, 27 | Pins text and media together. Decides S2. |
@@ -343,7 +351,7 @@ Aligned 11 November 2026. There are two tracks, and they meet at editions.
 
 Seams. Each one is the same thing planned twice, or a rule one EPIC breaks for another. Each now has a line in every EPIC it touches (`e1e7737`):
 
-- **S1 — `digest` moves into the kernel twice.** EPIC-16 (Status row "`digest` moved in") and EPIC-26 (Kernel row) both promote `publish.rs`'s FNV-1a `digest`. The first one to ship moves it; the other reuses it. EPIC-26's section digest is also what EPIC-16's errata ask ("what changed since X"), so errata could be reported per section.
+- **S1 — `digest` moves into the kernel twice.** *Resolved by EPIC-26: it is `bower_core::prelude::Digest`; EPIC-16 reuses it.* EPIC-16 (Status row "`digest` moved in") and EPIC-26 (Kernel row) both promote `publish.rs`'s FNV-1a `digest`. The first one to ship moves it; the other reuses it. EPIC-26's section digest is also what EPIC-16's errata ask ("what changed since X"), so errata could be reported per section.
 - **S2 — A frozen epub links to a living page.** EPIC-26's epub and PDF "listen" line links to the hosted HTML page. EPIC-16's `TagScope` makes the epub and PDF frozen and the HTML living, so an edition's epub would play whatever was recorded *later*. EPIC-16 has to scope the listen link too, either to an edition URL or to EPIC-27's never-overwritten key.
 - **S3 — Page scripts have two conventions.** EPIC-15 still says it writes "the project's first JavaScript" and plans `bower/assets/scrubber.js`. Since then `repl.js` has shipped as `bower/src/repl.js` + `include_str!` (`bower/src/repl.rs:31`), and EPIC-26's `media.js` copies that. EPIC-15 should copy it too.
 - **S4 — One line format, four files.** *Resolved by EPIC-14: `.bower/steps` shipped first and set the `format 1` header and parse convention (`bower_core::follow::Manifest`).* The other three follow it: the media sheet (EPIC-26), `EditionManifest` (EPIC-16) and `media.lock` (EPIC-27).

@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use bower_core::prelude::{BookPlan, BookSource};
+use bower_core::prelude::{BookPlan, BookSource, Digest};
 use serde::Deserialize;
 
 use crate::config::LinkTemplates;
@@ -1425,26 +1425,16 @@ impl Publish {
         Ok(())
     }
 
-    /// A short, stable fingerprint of a plan.
-    ///
-    /// FNV-1a, written out rather than pulled in: "did this change" needs no
-    /// cryptography, and this project has declined a dependency for less. Stable
-    /// across runs and machines, which is all the site marker asks of it.
+    /// A short, stable fingerprint of a plan: the kernel's [`Digest`].
     #[must_use]
     pub fn digest(text: &str) -> String {
-        Self::digest_bytes(text.as_bytes())
+        Digest::of(text)
     }
 
-    /// [`Publish::digest`] over raw bytes. A figure's SVG is text; its `.wasm` is not, and
-    /// the site fingerprint has to hash both.
+    /// [`Publish::digest`] over raw bytes.
     #[must_use]
     pub fn digest_bytes(bytes: &[u8]) -> String {
-        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-        for b in bytes {
-            h ^= u64::from(*b);
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-        format!("{h:016x}")
+        Digest::of_bytes(bytes)
     }
 
     /// What the rendered book depends on, as one string to digest.
@@ -1508,14 +1498,20 @@ impl Publish {
     /// Every asset of the book at `book_root`, read — what [`Publish::site_fingerprint`]
     /// needs beside the book and the lock: the `src/` files paper also gets,
     /// then `book.toml` and `theme/**`, which only the HTML book loads
-    /// ([`Publish::theme_assets`]). A book with neither keeps the fingerprint it had.
+    /// ([`Publish::theme_assets`]), then the media sheets in `sheets` and the
+    /// recordings they name ([`crate::media::Media::fingerprinted`]). A book
+    /// with none of these keeps the fingerprint it had.
     ///
     /// # Errors
     ///
     /// As [`Publish::read_assets`].
-    pub fn site_assets(book_root: &Path) -> Result<Vec<AssetBytes>, PublishError> {
+    pub fn site_assets(
+        book_root: &Path,
+        sheets: &BTreeMap<String, String>,
+    ) -> Result<Vec<AssetBytes>, PublishError> {
         let mut all = Self::book_assets(book_root);
         all.extend(Self::theme_assets(book_root));
+        all.extend(crate::media::Media::fingerprinted(sheets, book_root));
         Self::read_assets(&all)
     }
 
@@ -2806,9 +2802,17 @@ mod publish_tests {
         let dir = Fx::theme_fixture("edit");
         std::fs::create_dir_all(dir.join("theme")).unwrap();
         std::fs::write(dir.join("theme/table.js"), "// one").unwrap();
-        let before = Publish::site_fingerprint(&book, "lock", &Publish::site_assets(&dir).unwrap());
+        let before = Publish::site_fingerprint(
+            &book,
+            "lock",
+            &Publish::site_assets(&dir, &BTreeMap::new()).unwrap(),
+        );
         std::fs::write(dir.join("theme/table.js"), "// two").unwrap();
-        let after = Publish::site_fingerprint(&book, "lock", &Publish::site_assets(&dir).unwrap());
+        let after = Publish::site_fingerprint(
+            &book,
+            "lock",
+            &Publish::site_assets(&dir, &BTreeMap::new()).unwrap(),
+        );
         assert_ne!(before, after, "a theme script changes the rendered site");
     }
 
@@ -2817,13 +2821,21 @@ mod publish_tests {
         let (book, _) = Fx::sample_plan();
         let dir = Fx::theme_fixture("toml");
         std::fs::write(dir.join("book.toml"), "[output.html]\n").unwrap();
-        let before = Publish::site_fingerprint(&book, "lock", &Publish::site_assets(&dir).unwrap());
+        let before = Publish::site_fingerprint(
+            &book,
+            "lock",
+            &Publish::site_assets(&dir, &BTreeMap::new()).unwrap(),
+        );
         std::fs::write(
             dir.join("book.toml"),
             "[output.html]\nadditional-js = [\"theme/table.js\"]\n",
         )
         .unwrap();
-        let after = Publish::site_fingerprint(&book, "lock", &Publish::site_assets(&dir).unwrap());
+        let after = Publish::site_fingerprint(
+            &book,
+            "lock",
+            &Publish::site_assets(&dir, &BTreeMap::new()).unwrap(),
+        );
         assert_ne!(before, after, "book.toml decides what the HTML loads");
     }
 
@@ -2834,9 +2846,16 @@ mod publish_tests {
         let (book, _) = Fx::sample_plan();
         let dir = Fx::theme_fixture("plain");
         let src_only = Publish::read_assets(&Publish::book_assets(&dir)).unwrap();
-        assert_eq!(Publish::site_assets(&dir).unwrap(), src_only);
         assert_eq!(
-            Publish::site_fingerprint(&book, "lock", &Publish::site_assets(&dir).unwrap()),
+            Publish::site_assets(&dir, &BTreeMap::new()).unwrap(),
+            src_only
+        );
+        assert_eq!(
+            Publish::site_fingerprint(
+                &book,
+                "lock",
+                &Publish::site_assets(&dir, &BTreeMap::new()).unwrap()
+            ),
             Publish::site_fingerprint(&book, "lock", &src_only)
         );
     }

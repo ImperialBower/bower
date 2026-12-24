@@ -42,3 +42,7 @@ books/*/bowery/playwright-report/
 books/*/e2e/node_modules/
 books/*/e2e/test-results/
 books/*/e2e/playwright-report/
+
+# Recordings a media sheet names (EPIC-26). Large, and the author's; a small
+# book may commit one with `git add -f`.
+books/*/media/files/

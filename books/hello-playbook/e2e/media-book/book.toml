@@ -1,0 +1,9 @@
+[book]
+title = "Read Aloud"
+description = "EPIC-26's fixture: a small narrated book for tests/media.spec.ts."
+
+[output.html.print]
+enable = true
+
+[preprocessor.bower]
+command = "mdbook-bower"

@@ -25,6 +25,7 @@ no renderers.
 * [Captured output](captured-output.md) - what `check`, `verify`, or the block's own `run=` program printed at a step, recorded in the book and checked on every verify.
 * [REPL transcript](repl.md) - a session with the step's own program: checked by verify, a live prompt in HTML.
 * [Back matter](back-matter.md) - `index=` places a generated failure, step, or file index; the rows are a pure fold over the plan.
+* [Section media](media.md) - the author's recordings, bound to sections and steps by a sheet, with staleness when the text moves on.
 * [Play cell](play-cell.md) - a live Python cell bound to a step, for the notebook target.
 * [Branch](branch.md) - a line of history the fold keeps a tree for, forked from main and merged back with a real two-parent commit.
 * [The step manifest](manifest.md) - `.bower/steps`: per step its tag, claim, line, URL, exercise, and the given/yours/mixed split a hands-on reader meets.
@@ -33,4 +34,4 @@ no renderers.
 # When it goes wrong
 
 * [Expectation — controlled failure as an executable claim](expectation.md) - `pass`, `compile_fail`, `test_fail`, `none`.
-* [Errors — located and collected](errors.md) - 66 variants, each carrying its chapter and line.
+* [Errors — located and collected](errors.md) - 72 variants, each carrying its chapter and line.

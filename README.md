@@ -363,6 +363,42 @@ unless `bower.toml` sets `timeout = <seconds>`. A step that is killed is
 broken, whatever it claimed: a hung test has not failed the way the book
 says.
 
+### Media
+
+A chapter can carry its author's recordings: a narration read aloud, a screen
+capture of a step. Bower binds them to the book and says when the text has
+moved on since. It never makes, opens or judges one.
+
+A *media sheet* sits beside the chapter's path, `media/ch01.media` for
+`src/ch01.md`, and holds one line per recorded section or step:
+
+```text
+format 1
+
+audio a-repo-that-builds  file="ch01.m4a" at=0:00
+audio hi-jeffercodians    file="ch01.m4a" at=1:42
+video step:cargo-init     file="cargo-init.mp4" at=0:00 captions="cargo-init.vtt"
+```
+
+1. `bower media --init ch01` writes the sheet, every section commented out.
+2. Put the recordings in `media/files/`, uncomment a line for each section you
+   read, and set where it starts (`m:ss`, `h:mm:ss`, or either with `.mmm`).
+   It stops where the next mark in the same file starts.
+3. Listen, then sign: `bower media --record` stamps each line with a digest of
+   the section's text.
+4. `bower media` lists what is narrated, what is not, and what is stale: edited
+   since you signed. It exits non-zero on a stale recording. Editing a
+   directive is not an edit to the words; editing the code is.
+
+In HTML each recorded heading gets a Listen button and one player at the foot
+of the page. Without JavaScript the button is a link to the file at its start.
+The epub and the PDF print a line that links to that section of the hosted
+book, if `[book] site` is set. A mark for a section or step the chapter does
+not have fails the build at the sheet's line. A sheet changes no plan, lock,
+tag or SHA. Recordings are git-ignored in this repo (`books/*/media/files/`),
+and `bower publish --target html` refuses to ship a page whose file is missing.
+Design: [`docs/EPIC-26_Section_Media.md`](docs/EPIC-26_Section_Media.md).
+
 ## Security
 
 A book is untrusted input. [`SECURITY.md`](SECURITY.md) has the threat

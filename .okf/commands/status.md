@@ -3,7 +3,7 @@ type: CLI Command
 title: bower status
 description: The drift report between book, lock, built repository, and rendered site — with absence carefully distinguished from drift so it is safe in CI on a fresh checkout.
 tags: [command, drift, ci]
-timestamp: '2026-11-07T00:00:00Z'
+timestamp: '2026-12-23T00:00:00Z'
 ---
 
 # Usage
@@ -43,6 +43,10 @@ reports as the lines that moved rather than as everything after the change.
 Drift detail is indented 14 spaces, using `-`/`+` for lock lines and
 `missing tag` / `extra tag` / `differs` / `missing` / `extra` for the repo. At
 most 5 are shown, the rest summarized as `… and N more`.
+
+A book with [media sheets](/model/media.md) gets a fourth line, `media`, with how
+many sections are narrated and each stale mark by name. It never makes
+`status` fail: nothing bower can rebuild is out of date. `bower media` is the gate.
 
 # Absence is not drift — and this is the load-bearing rule
 

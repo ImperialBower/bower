@@ -22,10 +22,11 @@ use bower::config::BookConfig;
 use bower::home::Home;
 use bower::loader::BookLoader;
 use bower::mdbook;
+use bower::media::Media;
 use bower::publish::BookMeta;
 use bower::publish::Target;
 use bower::tables::Tables;
-use bower_core::prelude::BookPlan;
+use bower_core::prelude::{BookPlan, MediaPlan};
 
 /// The renderers this preprocessor knows how to rewrite for. HTML only: the
 /// elision rendering spec § 3.4 describes for epub is a different shape, and
@@ -100,6 +101,11 @@ impl Preprocessor {
         let resolved = BookPlan::resolve(&source, &config.catalog())
             .map_err(|errs| format!("the book does not resolve:\n{errs}"))?;
 
+        // A sheet's marks are checked here too (EPIC-26): a button for a section
+        // that is not there fails the build, at the sheet's line.
+        let media = MediaPlan::resolve(&source, &resolved)
+            .map_err(|errs| format!("the media sheets do not fit the book:\n{errs}"))?;
+
         // Every ```bowery block is checked before any chapter is rewritten
         // (EPIC-21): a false table fails `mdbook build` with its chapter and line.
         let tables = Tables::check(&mdbook::MdBook::book_source(&book), &context.root)?;
@@ -115,7 +121,13 @@ impl Preprocessor {
         // `bower.toml` `bower publish` reads.
         let meta = BookMeta::load(&context.root).map_err(|e| e.to_string())?;
         let mut renders = tables.renders(Target::Html, config.site.as_deref());
-        renders.extend(Home::new(meta, &config).renders(&source, &resolved));
+        renders.extend(Home::new(meta, &config).renders(&source, &resolved, &media));
+        renders.extend(Media::renders(
+            &media,
+            &resolved,
+            Target::Html,
+            config.site.as_deref(),
+        ));
         // Back matter (EPIC-12), through the same seam.
         renders.extend(Indices::renders(&source, &resolved, &links, Target::Html));
         mdbook::MdBook::map_chapters(&mut book, |path, text| {

@@ -4,6 +4,19 @@
 
 ### Added
 
+- Section media (EPIC-26): an author's recordings, bound to the book by a
+  media sheet, `media/<chapter>.media`. `bower media` reports which sections
+  are narrated, unnarrated, unstamped or stale, and fails on a stale one;
+  `--init <chapter>` writes a sheet, `--record` signs one. HTML gets a Listen
+  button on each bound heading and one player per page (`media/media.js`),
+  the epub and the PDF a line linking to the hosted section, `home="media"`
+  a count and a place to start, and `bower status` a media line. A sheet moves
+  no lock line, tag or SHA, and a book without one renders as before.
+  Kernel: `Section`, `Chapter::sections` and `section_at`, `Digest`,
+  `MediaSheet`, `MediaPlan` and `Narration`, and six `BowerError` variants
+  (`MediaParse`, `MediaBadTime`, `MediaUnknownSection`, `MediaUnknownStep`,
+  `MediaDuplicate`, `MediaOutOfOrder`). CLI library: `bower::media::Media`,
+  `Renders::insert_after`.
 - `bower::sandbox` (EPIC-30 item 2a): `Engine`, podman or docker.
   `Engine::detect` reads `BOWER_SANDBOX_ENGINE`, else picks the first of
   podman, docker that answers `--version`. An unknown value, or an engine
@@ -264,6 +277,8 @@
 
 ### Changed
 
+- The loader refuses a symbolic link under `media/`, as it does under `src/`
+  and `theme/`.
 - `gix` 0.87 to 0.91, for GHSA-q54r-jf2p-rfr2 and the advisories in
   `gix-fs`, `gix-commitgraph` and `gix-mailmap`. `heapless` 0.8 leaves the
   tree with it. Built repositories are byte-identical: every ref of
@@ -284,6 +299,9 @@
 
 ### Breaking
 
+- `BookSource` has a new public field, `media`, and `StatusReport` has one of
+  the same name (EPIC-26). `Home::renders` takes the `&MediaPlan`, and
+  `Publish::site_assets` the book's sheets.
 - `bower branch-report` runs each fetched ref's `check` and `verify` in
   the sandbox by default (EPIC-30 4b). Before this release they did not
   run at all without `--run-fetched-code`. With no podman or docker, or no

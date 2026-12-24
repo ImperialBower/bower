@@ -1,0 +1,8 @@
+[book]
+epoch = 2026-09-01T00:00:00Z
+
+[identity]
+name = "Read Aloud"
+email = "read-aloud@example.invalid"
+
+[repos.aloud]

@@ -68,6 +68,7 @@ impl Renders {
 
             if !Directive::is_directive_line(line) {
                 out.push((*line).to_string());
+                self.push_after(&mut out, chapter_path, i + 1);
                 i += 1;
                 continue;
             }
@@ -93,6 +94,7 @@ impl Renders {
                 i = Self::skip_directive_fence(&lines, i);
                 continue;
             }
+            self.push_after(&mut out, chapter_path, directive_line);
             Self::push_merge_line(&mut out, merges.get(&directive_line), forge);
 
             // A REPL block (EPIC-25) or a block-form exercise replaces its fence.
@@ -199,6 +201,14 @@ impl Renders {
             if !next.is_some_and(|l| l.trim().is_empty()) {
                 out.push(String::new());
             }
+        }
+    }
+
+    /// What [`Renders::insert_after`] adds after `line`, a blank line on each
+    /// side: beside a heading or a paragraph it would be read as part of it.
+    fn push_after(&self, out: &mut Vec<String>, chapter_path: &str, line: usize) {
+        if let Some(text) = self.after.get(&(chapter_path.to_string(), line)) {
+            out.extend([String::new(), text.clone(), String::new()]);
         }
     }
 
@@ -370,35 +380,49 @@ impl BareFence {
 
 /// What [`Renders::chapter`] puts in place of a bare fence or a generated directive,
 /// keyed by chapter and the line it opens on: a table (EPIC-21), a home block
-/// (EPIC-28). Empty for a book with neither, so such a book renders
+/// (EPIC-28); and what it adds after a line it keeps: a recording's control
+/// (EPIC-26). Empty for a book with none of them, so such a book renders
 /// byte-identically.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Renders(BTreeMap<(String, usize), String>);
+pub struct Renders {
+    replace: BTreeMap<(String, usize), String>,
+    after: BTreeMap<(String, usize), String>,
+}
 
 impl Renders {
     /// Replace the bare fence opening at `line` of `chapter` with `text` — or,
     /// when `line` holds a directive, that directive (a generated block).
     pub fn insert(&mut self, chapter: &str, line: usize, text: String) {
-        self.0.insert((chapter.to_string(), line), text);
+        self.replace.insert((chapter.to_string(), line), text);
+    }
+
+    /// Print `text`, as a block of its own, after the heading at `line` of
+    /// `chapter` — or, when `line` holds a step's directive, after the step's
+    /// anchor.
+    pub fn insert_after(&mut self, chapter: &str, line: usize, text: String) {
+        self.after.insert((chapter.to_string(), line), text);
     }
 
     /// The replacement for the fence or directive at `line` of `chapter`, if
     /// any.
     #[must_use]
     pub fn get(&self, chapter: &str, line: usize) -> Option<&str> {
-        self.0.get(&(chapter.to_string(), line)).map(String::as_str)
+        self.replace
+            .get(&(chapter.to_string(), line))
+            .map(String::as_str)
     }
 
     /// Add every replacement `other` holds; where both have one for a line,
     /// `other`'s wins.
     pub fn extend(&mut self, other: Renders) {
-        self.0.extend(other.0);
+        self.replace.extend(other.replace);
+        self.after.extend(other.after);
     }
 
-    /// No replacements at all.
+    /// Nothing to replace, and nothing to add.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.replace.is_empty() && self.after.is_empty()
     }
 }
 
@@ -749,7 +773,7 @@ impl Renders {
     /// Every directive line of a step no page shows: the answer to an
     /// exercise with `reveal="never"` (EPIC-13). All its blocks (prose ones
     /// too), outputs and transcripts are consumed; its anchor stays.
-    fn hidden_by_line(plan: &BookPlan, chapter_path: &str) -> BTreeSet<usize> {
+    pub(crate) fn hidden_by_line(plan: &BookPlan, chapter_path: &str) -> BTreeSet<usize> {
         let mut out = BTreeSet::new();
         for repo in &plan.repos {
             for step in &repo.steps {

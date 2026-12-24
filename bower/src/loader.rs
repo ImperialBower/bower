@@ -11,7 +11,7 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use bower_core::prelude::{BookSource, Chapter, PartError, PartMark};
+use bower_core::prelude::{BookSource, Chapter, MediaSheet, PartError, PartMark};
 
 use crate::display::Shown;
 
@@ -49,9 +49,10 @@ pub enum LoadError {
     /// the same reason as [`LoadError::UnsafeLink`], and more so: what it
     /// names would be committed to a public repository.
     UnsafeAsset { src: String, reason: String },
-    /// A symbolic link under `src/` or `theme/` (EPIC-29, Q1). mdBook copies
-    /// both into the site and follows links, so a link there would publish
-    /// whatever it points at. Refused wherever it points.
+    /// A symbolic link under `src/`, `theme/` or `media/` (EPIC-29, Q1).
+    /// mdBook copies the first two into the site and follows links, and bower
+    /// publishes from the third, so a link there would publish whatever it
+    /// points at. Refused wherever it points.
     Link { reason: String },
     /// A part title with no chapter under it — almost always a heading left
     /// behind after a chapter moved. mdBook would draw a bare label; Bower
@@ -194,16 +195,17 @@ impl BookLoader {
         self.attach_assets(book)
     }
 
-    /// Refuse a book with a symbolic link anywhere under `src/` or `theme/`
-    /// (EPIC-29, Q1): mdBook copies both into the site and follows links.
+    /// Refuse a book with a symbolic link anywhere under `src/`, `theme/` or
+    /// `media/` (EPIC-29, Q1): mdBook copies the first two into the site and
+    /// follows links, and a recording is published from the third.
     /// Elsewhere in the book is not walked: `e2e/node_modules/.bin` is all
-    /// links, and nothing there is published. A missing `theme/` is fine.
+    /// links, and nothing there is published. A missing one is fine.
     ///
     /// # Errors
     ///
     /// [`LoadError::Link`] for the first link found, or [`LoadError::Read`].
     pub fn refuse_links(&self) -> Result<(), LoadError> {
-        for dir in ["src", "theme"] {
+        for dir in ["src", "theme", "media"] {
             let path = self.root.join(dir);
             match crate::materialize::BookTree::files(&path, false) {
                 Ok(_) => {}
@@ -220,10 +222,11 @@ impl BookLoader {
     }
 
     /// The same book with every file its `op="copy"` directives name read
-    /// into [`BookSource::assets`]. A `src` is book-relative, like
+    /// into [`BookSource::assets`], and every media sheet into
+    /// [`BookSource::media`]. A `src` is book-relative, like
     /// `template`: `src="code/session/lib.rs"` reads
-    /// `<book>/code/session/lib.rs`. No directory is scanned; only what a
-    /// directive names is read.
+    /// `<book>/code/session/lib.rs`. No directory but `media/` is scanned;
+    /// only what a directive names is read.
     ///
     /// A `src` that is not on disk is left out, so the kernel reports it as
     /// `AssetMissing` at the directive's line.
@@ -241,6 +244,7 @@ impl BookLoader {
     /// [`Self::with_assets`] after its link check, for `load`, which has
     /// already made it.
     fn attach_assets(&self, mut book: BookSource) -> Result<BookSource, LoadError> {
+        book.media = self.sheets()?;
         for src in book.copy_sources() {
             crate::materialize::Materialize::check_path(&src).map_err(|e| {
                 LoadError::UnsafeAsset {
@@ -264,6 +268,31 @@ impl BookLoader {
             }
         }
         Ok(book)
+    }
+
+    /// Every media sheet (EPIC-26), `media/**/*.media`, by its book-relative
+    /// path. The recordings beside them are not read.
+    fn sheets(&self) -> Result<std::collections::BTreeMap<String, String>, LoadError> {
+        let dir = self.root.join("media");
+        let names = match crate::materialize::BookTree::files(&dir, true) {
+            Ok(names) => names,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(source) => return Err(LoadError::Read { path: dir, source }),
+        };
+        names
+            .into_iter()
+            .filter(|name| name.ends_with(MediaSheet::EXTENSION))
+            .map(|name| {
+                let rel = format!("media/{name}");
+                let text = crate::materialize::BookFile::read(&self.root, &rel)
+                    .and_then(|b| String::from_utf8(b).map_err(std::io::Error::other))
+                    .map_err(|source| LoadError::Read {
+                        path: self.root.join(&rel),
+                        source,
+                    })?;
+                Ok((rel, text))
+            })
+            .collect()
     }
 }
 
@@ -693,13 +722,14 @@ mod loader_tests {
     /// site, following links, so a link there would publish what it points at.
     #[cfg(unix)]
     #[test]
-    fn loader__refuses_a_symlink_anywhere_under_src_or_theme() {
+    fn loader__refuses_a_symlink_anywhere_under_src_theme_or_media() {
         let outside = std::env::temp_dir().join("bower-loader-link-secret.txt");
         std::fs::write(&outside, b"not the book's\n").unwrap();
         for (case, link) in [
             ("bower-loader-link-src", "src/images/a.png"),
             ("bower-loader-link-theme", "theme/head.hbs"),
             ("bower-loader-link-dir", "src/shared"),
+            ("bower-loader-link-media", "media/files/a.m4a"),
         ] {
             let dir = CopyBook::at(case, "code/lib.rs", &[("code/lib.rs", b"x\n")]);
             let at = dir.join(link);
@@ -718,9 +748,27 @@ mod loader_tests {
         }
     }
 
+    #[test]
+    fn loader__reads_every_media_sheet_and_no_recording() {
+        let dir = CopyBook::at(
+            "bower-loader-media",
+            "code/lib.rs",
+            &[
+                ("code/lib.rs", b"x\n"),
+                ("media/ch.media", b"format 1\n"),
+                ("media/sub/two.media", b"format 1\n# two\n"),
+                ("media/files/ch.m4a", b"\xff\xfe not text"),
+            ],
+        );
+        let book = BookLoader::new(&dir).load().unwrap();
+        let sheets: Vec<&str> = book.media.keys().map(String::as_str).collect();
+        assert_eq!(sheets, ["media/ch.media", "media/sub/two.media"]);
+        assert_eq!(book.media["media/sub/two.media"], "format 1\n# two\n");
+    }
+
     #[cfg(unix)]
     #[test]
-    fn loader__a_symlink_outside_src_and_theme_is_not_its_business() {
+    fn loader__a_symlink_outside_those_is_not_its_business() {
         // `node_modules/.bin` is all links, and a book's e2e tests carry one.
         let dir = CopyBook::at(
             "bower-loader-link-e2e",

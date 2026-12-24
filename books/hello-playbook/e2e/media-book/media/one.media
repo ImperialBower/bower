@@ -1,0 +1,7 @@
+# the recordings are made by tests/media.spec.ts: a WAV of tones
+format 1
+
+audio one              file="read aloud.wav" at=0:00
+audio two-seconds-in   file="read aloud.wav" at=0:02
+audio the-last-word    file="read aloud.wav" at=0:04
+video step:hello       file="hello.mp4"      at=0:00

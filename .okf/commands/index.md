@@ -12,6 +12,7 @@ and exits non-zero in every command — empty output plus exit 0 reads as succes
 * [bower build](build.md) - replay the plan into a git repository, one commit per step.
 * [bower verify](verify.md) - run each step's declared expectation against a real compiler.
 * [bower status](status.md) - report drift between book, lock, built repo, and rendered site.
+* [bower media](media.md) - which sections have a recording, and which recordings no longer match their text.
 
 # Shipping
 

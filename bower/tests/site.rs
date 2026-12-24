@@ -145,7 +145,7 @@ fn a_prose_edit_alone_makes_the_site_stale() {
     let book = BookLoader::new(&Fx::book_root()).load().unwrap();
     let lock = resolved.lock_text();
 
-    let assets = Publish::site_assets(&Fx::book_root()).unwrap();
+    let assets = Publish::site_assets(&Fx::book_root(), &book.media).unwrap();
     let before = Publish::site_fingerprint(&book, &lock, &assets);
     let mut edited = book.clone();
     edited.chapters[1].text.push_str("\nAn added paragraph.\n");
@@ -219,7 +219,7 @@ impl Fx {
         let fingerprint = Publish::site_fingerprint(
             &book,
             &resolved.lock_text(),
-            &Publish::site_assets(&Self::book_root()).unwrap(),
+            &Publish::site_assets(&Self::book_root(), &book.media).unwrap(),
         );
         let repo = resolved.repos[0].clone();
         (cfg, resolved, repo, fingerprint)

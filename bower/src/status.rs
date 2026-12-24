@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use bower_core::prelude::{BookPlan, RepoPlan};
 
 use crate::materialize::{Blobs, Materialize};
+use crate::media::MediaCount;
 use crate::replay::{BRANCH, Replayer};
 use crate::seal::Sealed;
 
@@ -129,6 +130,8 @@ pub struct StatusReport {
     pub lock: LockDrift,
     pub repo_state: RepoDrift,
     pub site: SiteDrift,
+    /// The book's recordings (EPIC-26); `None` for a book with no sheets.
+    pub media: Option<MediaCount>,
 }
 
 impl StatusReport {
@@ -139,6 +142,9 @@ impl StatusReport {
     /// that distinction every fresh checkout is a red build, and a red build
     /// nobody believes is one they mute. `TagsPacked` is likewise an admission
     /// that a check could not run, not a claim that it failed.
+    ///
+    /// A stale recording is not drift here either: nothing bower can rebuild
+    /// is out of date, and `bower media` is the command that fails for it.
     #[must_use]
     pub fn has_drift(&self) -> bool {
         matches!(self.lock, LockDrift::Stale { .. })
@@ -241,6 +247,22 @@ impl fmt::Display for StatusReport {
                 )?;
                 writeln!(f, "              run `bower publish --target html`")?;
             }
+        }
+
+        if let Some(m) = &self.media {
+            write!(
+                f,
+                "  media     {} of {} sections narrated",
+                m.narrated, m.sections
+            )?;
+            if m.unstamped > 0 {
+                write!(f, ", {} unstamped", m.unstamped)?;
+            }
+            if !m.stale.is_empty() {
+                write!(f, ", {} stale", m.stale.len())?;
+            }
+            writeln!(f)?;
+            StatusReport::list(f, "stale", &m.stale)?;
         }
         Ok(())
     }
@@ -914,6 +936,7 @@ mod report_tests {
                 lock,
                 repo_state,
                 site: SiteDrift::NotConfigured,
+                media: None,
             }
         }
     }

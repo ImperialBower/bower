@@ -34,6 +34,32 @@ fn every_broken_fixture_produces_its_named_error() {
 }
 
 #[test]
+fn every_valid_fixtures_media_binds() {
+    for f in fixtures::Fixture::valid() {
+        let plan = BookPlan::resolve(&f.book, &f.catalog).unwrap();
+        let media = MediaPlan::resolve(&f.book, &plan);
+        assert!(media.is_ok(), "fixture `{}`: {media:?}", f.name);
+        assert_eq!(media.unwrap().chapters.len(), f.book.media.len());
+    }
+}
+
+/// A broken sheet is a false recording, never a broken book: the plan
+/// resolves, and the media plan reports exactly the error it is named for.
+#[test]
+fn every_broken_sheet_produces_its_named_error() {
+    for (variant, f) in MediaFixtures::broken() {
+        let plan = BookPlan::resolve(&f.book, &f.catalog).unwrap();
+        let errs = MediaPlan::resolve(&f.book, &plan)
+            .err()
+            .unwrap_or_else(|| panic!("broken sheet `{variant}` bound cleanly"));
+        assert_eq!(errs.len(), 1, "`{variant}`: {errs}");
+        assert!(format!("{:?}", errs.0[0]).starts_with(variant), "{errs:?}");
+        let loc = errs.0[0].location().unwrap();
+        assert!(loc.chapter.ends_with(".media"), "`{variant}`: {loc}");
+    }
+}
+
+#[test]
 fn corpus_state_coverage_is_complete() {
     let mut corpus = fixtures::Fixture::valid();
     corpus.extend(fixtures::Fixture::broken().into_iter().map(|(_, f)| f));

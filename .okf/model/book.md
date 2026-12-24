@@ -18,6 +18,7 @@ a file to get it.
 | `parts` | `Vec<PartMark>` | Book part titles (EPIC-17), in reading order. Empty for a book without parts. **The planner never reads them.** |
 | `library` | `BTreeMap<String, String>` | The block library, addressed by the `include=` key on a [directive](/model/directive.md). |
 | `assets` | `BTreeMap<String, Vec<u8>>` | Raw bytes for `op="copy"`. |
+| `media` | `BTreeMap<String, String>` | [Media sheets](/model/media.md), by path. The planner never reads them. |
 
 Constructed in tests and doc examples with `BookSource::from_chapters`.
 

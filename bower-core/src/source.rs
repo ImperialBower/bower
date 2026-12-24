@@ -20,6 +20,9 @@ pub struct BookSource {
     pub library: BTreeMap<String, String>,
     /// Binary assets for `op="copy"`: book-relative path → bytes.
     pub assets: BTreeMap<String, Vec<u8>>,
+    /// Media sheets (EPIC-26): book-relative path → text. Like parts, the
+    /// planner never reads them; [`crate::media::MediaPlan::resolve`] does.
+    pub media: BTreeMap<String, String>,
 }
 
 impl BookSource {

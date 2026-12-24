@@ -172,6 +172,80 @@ impl PartFixtures {
     }
 }
 
+/// Media sheets (EPIC-26): one chapter, and what a sheet can say about it.
+pub struct MediaFixtures;
+
+impl MediaFixtures {
+    const CHAPTER: &'static str = concat!(
+        "# Ranks\n\nA rank is a card's height.\n\n",
+        "## The enum\n\n",
+        "<!-- bower repo=\"failers\" step=\"rank\" file=\"src/rank.rs\" -->\n",
+        "```rust\npub enum Rank { Ace }\n```\n\n",
+        "## Again\n\nOnce more.\n\n",
+        "## Again\n\nAnd a last time.\n",
+    );
+
+    fn sheet(name: &'static str, text: &str) -> Fixture {
+        let mut book =
+            BookSource::from_chapters(vec![Fixture::chapter("src/ranks.md", Self::CHAPTER)]);
+        book.media
+            .insert("media/ranks.media".to_string(), text.to_string());
+        Fixture::new(name, book, Fixture::failers())
+    }
+
+    /// Every shape a sheet can take at once: two files in one chapter, a
+    /// section numbered by mdBook, a video on a step with its still and its
+    /// captions, an audio and a video on one section, a stamp that no longer
+    /// holds, and a section nobody has read.
+    #[must_use]
+    pub fn narrated() -> Fixture {
+        Self::sheet(
+            "narrated",
+            concat!(
+                "# read on a Tuesday\n",
+                "format 1\n\n",
+                "audio ranks      file=\"ranks.m4a\" at=0:00\n",
+                "audio the-enum   file=\"ranks.m4a\" at=0:41.500 text=0000000000000000\n",
+                "video the-enum   file=\"enum.mp4\" at=0:00\n",
+                "video step:rank  file=\"enum.mp4\" at=1:10 poster=\"enum.jpg\" captions=\"enum.vtt\"\n",
+                "audio again-1    file=\"again.m4a\" at=0:00\n",
+            ),
+        )
+    }
+
+    /// Broken sheets, one per error. Their books plan; only
+    /// [`MediaPlan::resolve`] refuses them.
+    #[must_use]
+    pub fn broken() -> Vec<(&'static str, Fixture)> {
+        [
+            ("MediaParse", "format 1\naudio ranks at=0:00\n"),
+            (
+                "MediaBadTime",
+                "format 1\naudio ranks file=\"a.m4a\" at=1:75\n",
+            ),
+            (
+                "MediaUnknownSection",
+                "format 1\naudio rank file=\"a.m4a\" at=0:00\n",
+            ),
+            (
+                "MediaUnknownStep",
+                "format 1\nvideo step:ranks file=\"a.mp4\" at=0:00\n",
+            ),
+            (
+                "MediaDuplicate",
+                "format 1\naudio ranks file=\"a.m4a\" at=0:00\naudio ranks file=\"b.m4a\" at=0:00\n",
+            ),
+            (
+                "MediaOutOfOrder",
+                "format 1\naudio ranks file=\"a.m4a\" at=0:30\naudio again file=\"a.m4a\" at=0:10\n",
+            ),
+        ]
+        .into_iter()
+        .map(|(name, text)| (name, Self::sheet(name, text)))
+        .collect()
+    }
+}
+
 /// Books with a REPL transcript (EPIC-25).
 pub struct ReplFixtures;
 
@@ -718,6 +792,7 @@ impl Fixture {
             Self::line_textures(),
             Self::back_matter(),
             PartFixtures::part_groups(),
+            MediaFixtures::narrated(),
             Self::hello_playbook(),
         ]
     }

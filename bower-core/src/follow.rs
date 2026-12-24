@@ -564,7 +564,7 @@ impl Manifest {
     }
 
     /// One `key=value` field; returns the rest of the line after it.
-    fn field(s: &str) -> Result<(&str, String, &str), String> {
+    pub(crate) fn field(s: &str) -> Result<(&str, String, &str), String> {
         let s = s.trim_start();
         let (key, after) = s
             .split_once('=')
@@ -577,7 +577,7 @@ impl Manifest {
     }
 
     /// A bare token, or a `{:?}`-quoted string.
-    fn value(s: &str) -> Result<(String, &str), String> {
+    pub(crate) fn value(s: &str) -> Result<(String, &str), String> {
         let s = s.trim_start();
         if s.starts_with('"') {
             Self::unquote(s)
@@ -591,7 +591,7 @@ impl Manifest {
     }
 
     /// A value as written: bare when it is plainly one token, quoted otherwise.
-    fn token(s: &str) -> String {
+    pub(crate) fn token(s: &str) -> String {
         let bare = !s.is_empty()
             && s.chars()
                 .all(|c| c.is_ascii_alphanumeric() || "._/-:+@#%,~".contains(c))

@@ -94,7 +94,7 @@ facing half.
 
 | Component | Status |
 |---|---|
-| **A.** `home="…"` directive and its four blocks | **Done** — `media` renders empty until EPIC-26 |
+| **A.** `home="…"` directive and its four blocks | **Done** — `media` filled in by EPIC-26, 23 December 2026 |
 | **A.** `BookMeta` gains `description`; cover inlined on the page | **Done** — corrigendum 3 |
 | **A.** A relocatable site, asserted by a test | **Done** — one mdBook exception, corrigendum 5 |
 | **A.** `hello-playbook` opens on a home page | **Done** |

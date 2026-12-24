@@ -81,6 +81,7 @@ slow: ## the #[ignore]d lanes: the verify sweep, a real mdbook build, the hands-
 	cargo build -p bower --all-features
 	PATH="$(CURDIR)/target/debug:$$PATH" cargo test -p bower --test preprocessor -- --ignored
 	PATH="$(CURDIR)/target/debug:$$PATH" cargo test -p bower --test publish -- --ignored
+	PATH="$(CURDIR)/target/debug:$$PATH" cargo test -p bower --test media -- --ignored
 	cargo test -p bower --lib -- --ignored
 	cargo test -p bower --test runner_choice -- --ignored --test-threads=1
 	cargo test -p bower --test sandbox -- --ignored --test-threads=1
@@ -117,7 +118,7 @@ $(HELLO_E2E)/node_modules/.package-lock.json: $(HELLO_E2E)/package-lock.json
 hello-browser: $(HELLO_E2E)/node_modules/.package-lock.json ## install the headless Chromium the sample book's Playwright needs, if missing
 	cd $(HELLO_E2E) && npx playwright install --only-shell chromium
 
-hello-e2e: hello-browser book ## the proof: ch08's REPL answers a typed line in the rendered sample book, from one origin
+hello-e2e: hello-browser book ## the proof: ch08's REPL answers a typed line in the rendered sample book, and a small narrated book plays from its headings
 	cd $(HELLO_E2E) && npx playwright test
 
 epub: ## render the sample book as an epub (needs pandoc)

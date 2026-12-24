@@ -172,6 +172,51 @@ impl Generators {
         })
     }
 
+    /// An arbitrary valid book with a valid media sheet (EPIC-26): headings
+    /// that often repeat, so ids get numbered, and a mark for some of them,
+    /// in one of two files, with comments and blank lines between.
+    pub fn arb_narrated_book() -> impl Strategy<Value = (BookSource, RepoCatalog)> {
+        let heading = ("[a-c]{1,2}", Self::line());
+        let mark = (any::<bool>(), any::<bool>(), 1..90_000_u64, 0..3_usize);
+        (
+            Self::arb_book(),
+            prop::collection::vec(heading, 1..=5),
+            prop::collection::vec(prop::option::of(mark), 6),
+        )
+            .prop_map(|((mut book, catalog), headings, marks)| {
+                let chapter = &mut book.chapters[0];
+                for (title, prose) in &headings {
+                    let _ = write!(chapter.text, "## {title}\n\n{prose}\n\n");
+                }
+                let mut sheet = String::from("# generated\nformat 1\n");
+                let mut at = [0_u64; 2];
+                for (section, mark) in chapter.sections().into_iter().zip(marks) {
+                    let Some((video, second, gap, quiet)) = mark else {
+                        continue;
+                    };
+                    let file = usize::from(second);
+                    at[file] += gap;
+                    let mark = Mark {
+                        kind: if video {
+                            MediaKind::Video
+                        } else {
+                            MediaKind::Audio
+                        },
+                        anchor: Anchor::Section(section.id),
+                        file: format!("take {file}.m4a"),
+                        at: MediaTime(at[file]),
+                        text: None,
+                        poster: None,
+                        captions: None,
+                    };
+                    let _ = writeln!(sheet, "{}{mark}", ["", "\n", "# a note\n"][quiet]);
+                }
+                let path = MediaSheet::path_for(&chapter.path);
+                book.media.insert(path, sheet);
+                (book, catalog)
+            })
+    }
+
     fn build(files: &[GenFile]) -> (BookSource, RepoCatalog) {
         let mut text = String::from("# Generated\n\n");
 

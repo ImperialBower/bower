@@ -10,9 +10,10 @@
 //! holds a home block is left out of the epub and the PDF
 //! ([`crate::publish::Publish::render_plan`]).
 
-use bower_core::prelude::{BookPlan, BookSource, HomeKind};
+use bower_core::prelude::{BookPlan, BookSource, HomeKind, MediaPlan};
 
 use crate::config::BookConfig;
+use crate::media::Media;
 use crate::publish::{BookMeta, Publish};
 use crate::push::PushPlan;
 use crate::render::{Renders, StepText};
@@ -92,16 +93,14 @@ impl Home {
     /// One render per home block in `plan`, keyed by its directive's line. A
     /// block with nothing to show renders as nothing.
     #[must_use]
-    pub fn renders(&self, book: &BookSource, plan: &BookPlan) -> Renders {
+    pub fn renders(&self, book: &BookSource, plan: &BookPlan, media: &MediaPlan) -> Renders {
         let mut out = Renders::default();
         for home in &plan.homes {
             let text = match home.kind {
                 HomeKind::Cover => self.cover(),
                 HomeKind::Editions => self.editions(),
                 HomeKind::Contents => Self::contents(book, plan, &home.loc.chapter),
-                // EPIC-26 brings the media plan; until then there is nothing
-                // to listen to.
-                HomeKind::Media => String::new(),
+                HomeKind::Media => Media::home_block(book, plan, media, &home.loc.chapter),
             };
             out.insert(&home.loc.chapter, home.loc.line, text);
         }
@@ -234,7 +233,7 @@ impl Home {
         }
     }
 
-    fn escape_html(text: &str) -> String {
+    pub(crate) fn escape_html(text: &str) -> String {
         let mut out = String::with_capacity(text.len());
         for c in text.chars() {
             match c {
@@ -445,7 +444,11 @@ mod home_tests {
         let text = "# Home\n\n<!-- bower home=\"cover\" -->\n<!-- bower home=\"media\" -->\n";
         let book = Fixture::book(&[("src/home.md", text)]);
         let p = BookPlan::resolve(&book, &RepoCatalog::from_names(&["hello"])).unwrap();
-        let renders = Home::new(Fixture::meta(), &Fixture::published()).renders(&book, &p);
+        let renders = Home::new(Fixture::meta(), &Fixture::published()).renders(
+            &book,
+            &p,
+            &MediaPlan::default(),
+        );
         assert!(
             renders
                 .get("src/home.md", 3)

@@ -14,7 +14,7 @@
 - **Proves it:** `hello-playbook` chapter 1 plays from each heading. Edit one
   paragraph and `bower media` names that section as stale. No lock line, tag
   or SHA moves.
-- **Status:** Planned, filed 10 November 2026. Nothing built.
+- **Status:** Built 23 December 2026, except the author's own recording (item 15).
 
 This is the first of three. [EPIC-27](EPIC-27_Media_Hosting.md) moves the
 files off the site and onto a media host. [EPIC-28](EPIC-28_Book_Home.md)
@@ -24,25 +24,28 @@ gives a book a home page and puts many books under one imprint.
 
 ## Actions
 
-*Checked 17 November 2026 at `b6d9c2b`.*
+*Updated 23 December 2026, on a working tree at `db4b0e7`.*
 
-Fourth in the build order ([`BACKLOG.md`](../BACKLOG.md) § Order and seams).
-Nothing blocks it, and it can run beside EPIC-13.
+Phases 0–4 and items 16–17 are built. One item is left, and only the author
+can do it.
 
-1. **Record `hello-playbook` chapter 1, read aloud.** Only the author can, and
-   Phase 5 needs the file.
-2. **Phase 0 (items 0a, 0b).** `make` green; `media/files/` in the sample
-   book's `.gitignore`.
-3. **Phases 1–2, the kernel.** `Section` and `sections()`; `digest` moved into
-   the kernel, which EPIC-16 then reuses (seam S1); the sheet grammar and
-   `MediaPlan`. This is the first of four line-oriented files, so its `format
-   1` header and parse rules become the shared convention (seam S4).
-4. **Phases 3–5.** `bower media`; play buttons and `media.js`, embedded as
-   `repl.js` is (S3); the "listen" link built in one function so EPIC-16 can
-   scope it (S2); the sample book and docs.
+1. **Item 15: record `hello-playbook` chapter 1, read aloud.**
 
-Open questions: six, none decided. Question 5 (text before the first heading)
-bears on how a mark binds, so answer it before Phase 2.
+   ```bash
+   cargo run -q -p bower -- --book books/hello-playbook media --init ch01-a-repo-that-builds
+   # put the recording in books/hello-playbook/media/files/, then uncomment
+   # and time the lines in books/hello-playbook/media/ch01-a-repo-that-builds.media
+   make book serve-hello      # listen to each heading
+   cargo run -q -p bower -- --book books/hello-playbook media --record
+   git add -f books/hello-playbook/media/files/<the recording>
+   ```
+
+2. **Then the testkit's copy of the sample book needs the sheet.**
+   `Fixture::hello_playbook` must `include_str!` it into `BookSource::media`, or
+   `loader__matches_the_testkit_fixture_exactly` fails.
+3. **Exit criterion 1 waits on item 15.** The other four are met.
+
+Known limits are in [`TECHNICAL_DEBT.md`](TECHNICAL_DEBT.md) § From EPIC-26.
 
 ---
 
@@ -99,14 +102,14 @@ recorded. The third is the one that goes stale silently.
 
 | Component | Status |
 |---|---|
-| Kernel: `Section` and `sections()` over a chapter | **Planned** |
-| Kernel: the media sheet grammar, parser and writer, round-trip | **Planned** |
-| Kernel: `MediaPlan`, binding marks to sections and steps, located errors | **Planned** |
-| Kernel: `digest` promoted from `bower::publish`; section text digest | **Planned** |
-| `bower media`: the report, `--init`, `--record` | **Planned** |
-| HTML render: play buttons, one player per page, `media.js` | **Planned** |
-| epub / PDF render: a "listen" line linking to the hosted page | **Planned** |
-| `hello-playbook` chapter 1, narrated by the author | **Planned** |
+| Kernel: `Section` and `sections()` over a chapter | **Done** |
+| Kernel: the media sheet grammar, parser and writer, round-trip | **Done** |
+| Kernel: `MediaPlan`, binding marks to sections and steps, located errors | **Done** |
+| Kernel: `digest` promoted from `bower::publish`; section text digest | **Done** |
+| `bower media`: the report, `--init`, `--record` | **Done** |
+| HTML render: play buttons, one player per page, `media.js` | **Done** |
+| epub / PDF render: a "listen" line linking to the hosted page | **Done** |
+| `hello-playbook` chapter 1, narrated by the author | **Open** — item 15, the author's |
 
 ---
 
@@ -283,44 +286,44 @@ travelling. The markup does not change between the two.
 
 ### Phase 0 — Prerequisites
 
-- [ ] **0a.** `make` is green at the starting commit.
-- [ ] **0b.** `media/files/` added to the sample book's `.gitignore`, with
+- [x] **0a.** `make` is green at the starting commit.
+- [x] **0b.** `media/files/` added to the sample book's `.gitignore`, with
   the one sample recording force-added (it is small and it is the proof).
 
 ### Phase 1 — Kernel: sections
 
-- [ ] **1.** `Section` and `Chapter::sections()`; fenced headings skipped.
-- [ ] **2.** The id rule, with duplicates numbered.
-- [ ] **3.** `digest` moved; `publish::digest` re-exports it.
-- [ ] **4.** `Section::spoken()` and its digest.
+- [x] **1.** `Section` and `Chapter::sections()`; fenced headings skipped.
+- [x] **2.** The id rule, with duplicates numbered.
+- [x] **3.** `digest` moved; `publish::digest` re-exports it.
+- [x] **4.** `Section::spoken()` and its digest.
 
 ### Phase 2 — Kernel: sheets and the plan
 
-- [ ] **5.** `MediaSheet::parse` / `text`, round-trip, comments kept.
-- [ ] **6.** `media_plan`: binding, the six errors, `Narration`.
-- [ ] **7.** Testkit: fixtures for each error, a generator for valid sheets,
+- [x] **5.** `MediaSheet::parse` / `text`, round-trip, comments kept.
+- [x] **6.** `media_plan`: binding, the six errors, `Narration`.
+- [x] **7.** Testkit: fixtures for each error, a generator for valid sheets,
   and media added to the state coverage report.
-- [ ] **8.** `cargo test -p bower-core && make purity`.
+- [x] **8.** `cargo test -p bower-core && make purity`.
 
 ### Phase 3 — CLI
 
-- [ ] **9.** Loader reads `media/**/*.media` into `BookSource`.
-- [ ] **10.** `bower media`, `--init`, `--record` (atomic write).
-- [ ] **11.** `status` media line.
+- [x] **9.** Loader reads `media/**/*.media` into `BookSource`.
+- [x] **10.** `bower media`, `--init`, `--record` (atomic write).
+- [x] **11.** `status` media line.
 
 ### Phase 4 — Render
 
-- [ ] **12.** Heading render in HTML; `media.js`; asset wiring.
-- [ ] **13.** The paper line in epub and PDF.
-- [ ] **14.** Bound files as render assets when no `media_base` is set.
+- [x] **12.** Heading render in HTML; `media.js`; asset wiring.
+- [x] **13.** The paper line in epub and PDF.
+- [x] **14.** Bound files as render assets when no `media_base` is set.
 
 ### Phase 5 — The sample book and docs
 
 - [ ] **15.** **Author:** record chapter 1 of `hello-playbook`, mark its
   sections, `--record`. This is the one item code cannot do.
-- [ ] **16.** A scripted browser check in `make slow`, or a note in the
+- [x] **16.** A scripted browser check in `make slow`, or a note in the
   corrigendum saying it was checked by hand (EPIC-25 corrigendum 10).
-- [ ] **17.** README § Media; spec § 18; `.okf/model/media.md`.
+- [x] **17.** README § Media; spec § 18; `.okf/model/media.md`.
 
 ---
 
@@ -427,12 +430,37 @@ are the backlog's.
 
 | # | Question |
 |---|---|
-| 1 | **Does code count as spoken?** Decision 6 says yes. A book whose narrator skips listings will see stale marks on every refactor. A per-book `spoken = "prose"` key is the escape; wait for the first narrated chapter to say. |
-| 2 | **A heading renamed is a section lost.** The id is derived from the title, so a rename orphans the mark, and the error says "unknown section". Should the report suggest the nearest id? mdBook's `{#id}` attribute would let an author pin one; does the kernel honour it? |
-| 3 | **Importing marks.** Editors export label tracks and chapter lists. An importer saves typing and is not content generation. Which format first, and is it this EPIC's? |
-| 4 | **Captions.** A narrated section has its own text as a transcript. A video does not. Should `bower media` report a video with no `captions`? |
-| 5 | **The start of a chapter.** Text before the first heading belongs to no section. Mark it with the chapter's own H1, or allow an anchor of `top`? |
-| 6 | **Reading the file's length.** Checking `at` against the duration means opening a container, which § *What this EPIC does not do* refuses. An optional `ffprobe` check, like the font check, is the lean. |
+| 1 | **Does code count as spoken?** Decision 6 says yes. A book whose narrator skips listings will see stale marks on every refactor. A per-book `spoken = "prose"` key is the escape; wait for the first narrated chapter to say. **Open.** |
+| 2 | **A heading renamed is a section lost.** The id is derived from the title, so a rename orphans the mark, and the error says "unknown section". Should the report suggest the nearest id? mdBook's `{#id}` attribute would let an author pin one; does the kernel honour it? **Decided:** `{#id}` is honoured, and the error lists every section id the chapter has. |
+| 3 | **Importing marks.** Editors export label tracks and chapter lists. An importer saves typing and is not content generation. Which format first, and is it this EPIC's? **Open**, and not this EPIC's. |
+| 4 | **Captions.** A narrated section has its own text as a transcript. A video does not. Should `bower media` report a video with no `captions`? **Decided:** yes, as a note that never fails. |
+| 5 | **The start of a chapter.** Text before the first heading belongs to no section. Mark it with the chapter's own H1, or allow an anchor of `top`? **Decided:** mark the H1. A step above the first heading is stamped against that opening text. |
+| 6 | **Reading the file's length.** Checking `at` against the duration means opening a container, which § *What this EPIC does not do* refuses. An optional `ffprobe` check, like the font check, is the lean. **Open.** |
+
+## Corrigenda
+
+Where the build differs from the text above, 23 December 2026.
+
+1. **`media_plan()` is `MediaPlan::resolve()`**, and `digest` is `Digest::of`:
+   the project has no free functions. `Publish::digest` still works.
+2. **The sheet follows `.bower/steps`, not the other way round.** EPIC-14
+   shipped first, so the sheet reuses `Manifest`'s field reader.
+3. **`spoken()` drops blank lines too.** Removing a directive leaves a blank
+   line behind, which nobody hears.
+4. **`--init` comments its lines out.** A line with no `at=` is an error, so a
+   sheet of untimed marks would have broken the book it was written for.
+5. **A sheet for no chapter is refused** (`MediaParse`): a renamed chapter
+   must not lose its recordings without a word.
+6. **`status` reports a stale recording and does not fail for it.** It fails
+   for what bower can rebuild. `bower media` is the gate.
+7. **`publish --target html` refuses a mark whose file is missing;**
+   `bower media` only notes it, since recordings are git-ignored.
+8. **The `.gitignore` rule is in the root file**, as every `books/*/` rule is.
+9. **The browser check is in `make hello-e2e`** (which `slow.yml` runs), not
+   `make slow`: that is where Playwright lives. It publishes its own small
+   narrated book, `e2e/media-book/`, with generated tones, so it does not wait
+   for item 15 and no fake narration is in the sample book.
+10. **A link's fallback carries the end too:** `#t=102,161`.
 
 ## Verification
 

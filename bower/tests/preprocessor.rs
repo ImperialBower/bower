@@ -402,6 +402,57 @@ impl SelfLinks {
 /// The site works wherever it is served: at a domain's root, or under a path
 /// in an imprint (EPIC-28 Decision 5). The test is what keeps every link
 /// relative. Ignored for the same reason as the build above.
+/// EPIC-26 Decision 5: a section's id is computed in the kernel, and is the id
+/// mdBook gives the heading. Every heading of the sample book, and a page of
+/// the awkward ones, through a real build.
+#[test]
+#[ignore = "needs mdbook installed and mdbook-bower on PATH"]
+fn section_ids_are_the_ids_mdbook_gives() {
+    const EDGE: &str = concat!(
+        "# Hi Jeffercodians!\n\n## Hi Jeffercodians!\n\n## Hi Jeffercodians -1\n\n",
+        "## Hi Jeffercodians!-1\n\n## `op=\"none\"` & friends <T>\n\n",
+        "## Über_Straße 2.0 — it's *emph* and **bold**\n\n## A [link](http://x.y/z) here ##\n\n",
+        "## Pinned {#my-pin}\n\n## my-pin\n\n## Classy {.foo}\n\n#NoSpace\n\n  ### two spaces\n\n",
+        "    # four spaces\n\n## !!!\n\n## A  double  space\n\n## a -- b's \"quote\"...\n\n",
+        "~~~\n# in tildes\n~~~\n\n```sh\n# in a fence\n```\n\n<!--\n# in a comment\n-->\n\n",
+        "## snake_case_name and a\\*b &amp; c\n\n##\tTabbed\n\n##\n\n## ![alt](x.png) pic\n\n",
+        "## Trailing # hash#\n\n## `--passes`: a flag\n\n## _emphasised_ word\n\n",
+        "## See `a--b` & a--b\n\n## <https://x.example/a> auto\n\n## ***both*** and ~~gone~~\n\n",
+        "## 2 * 3 * 4\n\n## Rock &#38; roll\n\n## a <em>tag</em> b\n\n## ``a ` b`` code\n",
+    );
+    let real = std::fs::read_to_string(Fx::book_root().join("src/SUMMARY.md")).unwrap();
+    let dir = Fx::sample_copy("ids", &format!("{real}\n[Edge](edge.md)\n"));
+    std::fs::write(dir.join("src/edge.md"), EDGE).unwrap();
+    Fx::mdbook_toc(&dir);
+
+    let book = bower::loader::BookLoader::new(&dir).load().unwrap();
+    let mut seen = 0;
+    for chapter in &book.chapters {
+        let ours: Vec<String> = chapter.sections().into_iter().map(|s| s.id).collect();
+        let page = bower_core::follow::Manifest::html_name(&chapter.path);
+        let html = std::fs::read_to_string(dir.join("book").join(page)).unwrap();
+        let main = html.split("<main>").nth(1).unwrap();
+        let theirs: Vec<String> = main
+            .split("<h")
+            .skip(1)
+            .filter(|h| h.starts_with(|c: char| c.is_ascii_digit()))
+            .filter_map(|h| h.split_once('>')?.0.split_once(" id=\""))
+            .filter_map(|(_, rest)| rest.split_once('"'))
+            .map(|(id, _)| id.to_string())
+            .collect();
+        // The file index (EPIC-12) prints a heading per file: on the page, but
+        // not in the chapter, so not sections.
+        let written = if chapter.text.contains("index=\"files\"") {
+            &theirs[..ours.len().min(theirs.len())]
+        } else {
+            &theirs[..]
+        };
+        assert_eq!(ours, written, "{}", chapter.path);
+        seen += ours.len();
+    }
+    assert!(seen > 50, "only {seen} headings compared");
+}
+
 #[test]
 #[ignore = "needs mdbook installed and mdbook-bower on PATH"]
 fn site_has_no_absolute_self_links() {
@@ -439,10 +490,27 @@ impl Fx {
     }
 
     /// A minimal mdBook `[context, book]` envelope with one chapter.
+    /// The sample book's two configuration files and nothing else, for an
+    /// envelope that is not its chapters: a media sheet in the real root would
+    /// be for a chapter the envelope lacks.
+    fn bare_root() -> PathBuf {
+        static ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+        ROOT.get_or_init(|| {
+            let dir = std::env::temp_dir()
+                .join(format!("bower-preprocessor-bare-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            for name in ["bower.toml", "book.toml"] {
+                std::fs::copy(Self::book_root().join(name), dir.join(name)).unwrap();
+            }
+            dir
+        })
+        .clone()
+    }
+
     fn envelope(chapter_content: &str) -> String {
         serde_json::json!([
             {
-                "root": Self::book_root(),
+                "root": Self::bare_root(),
                 "config": {},
                 "renderer": "html",
                 "mdbook_version": "0.4.0"

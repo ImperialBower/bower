@@ -32,11 +32,14 @@ pub mod backmatter;
 pub mod block;
 pub mod branch;
 pub mod capture;
+pub mod digest;
 pub mod directive;
 pub mod display;
 pub mod follow;
 pub mod home;
+pub mod media;
 pub mod plan;
+pub mod section;
 pub mod source;
 pub mod step;
 pub mod tree;
@@ -56,14 +59,20 @@ pub mod prelude {
     pub use crate::capture::{
         Drift, ELISION, Recorded, Scrub, drift, error_codes, normalize, rewrite, tidy,
     };
+    pub use crate::digest::Digest;
     pub use crate::directive::{Capture, Directive, Expect, HomeKind, IndexKind, Op, Reveal};
     pub use crate::display::{BlockDisplay, DisplaySpan, LineRange};
     pub use crate::home::HomeBlock;
+    pub use crate::media::{
+        Anchor, BoundMark, ChapterMedia, Mark, MediaKind, MediaPlan, MediaSheet, MediaTime,
+        Narration, SectionMedia,
+    };
     #[allow(deprecated)]
     pub use crate::plan::{
         BookPlan, CapturedOutput, Exchange, Exercise, ExerciseForm, PlannedStep, PlayCell,
         ReplCell, RepoPlan, lock_text, plan,
     };
+    pub use crate::section::Section;
     pub use crate::source::{
         BookSource, Chapter, Location, PartError, PartMark, RepoCatalog, RepoName, RepoSpec,
     };
@@ -73,6 +82,7 @@ pub mod prelude {
 }
 
 use crate::directive::{Capture, Expect, IndexKind};
+use crate::media::{Anchor, MediaKind, MediaTime};
 use crate::source::Location;
 
 /// The central kernel error. Every variant carries enough context to point
@@ -391,6 +401,38 @@ pub enum BowerError {
     PrUnknownBranch { loc: Location, branch: String },
     /// A branch already has a pull request; reported at the second one.
     PrDuplicate { loc: Location, branch: String },
+    /// A media sheet (EPIC-26) line could not be read, or the sheet is for no
+    /// chapter of the book. `loc` is in the sheet, here and below.
+    MediaParse { loc: Location, reason: String },
+    /// An `at=` that is not `m:ss`, `h:mm:ss`, or either with `.mmm`.
+    MediaBadTime { loc: Location, value: String },
+    /// A mark names a section its chapter does not have. `known` is every
+    /// section id the chapter has, in order.
+    MediaUnknownSection {
+        loc: Location,
+        section: String,
+        chapter: String,
+        known: Vec<String>,
+    },
+    /// A mark names a step that is not anchored in its chapter.
+    MediaUnknownStep {
+        loc: Location,
+        step: String,
+        chapter: String,
+    },
+    /// The anchor already has a mark of this kind; reported at the second.
+    MediaDuplicate {
+        loc: Location,
+        kind: MediaKind,
+        anchor: Anchor,
+    },
+    /// A mark starts no later than the mark before it in the same file.
+    MediaOutOfOrder {
+        loc: Location,
+        file: String,
+        at: MediaTime,
+        after: MediaTime,
+    },
 }
 
 impl BowerError {
@@ -470,7 +512,13 @@ impl BowerError {
             | Self::MergeConflict { loc, .. }
             | Self::PrWithoutBranch { loc }
             | Self::PrUnknownBranch { loc, .. }
-            | Self::PrDuplicate { loc, .. } => Some(loc),
+            | Self::PrDuplicate { loc, .. }
+            | Self::MediaParse { loc, .. }
+            | Self::MediaBadTime { loc, .. }
+            | Self::MediaUnknownSection { loc, .. }
+            | Self::MediaUnknownStep { loc, .. }
+            | Self::MediaDuplicate { loc, .. }
+            | Self::MediaOutOfOrder { loc, .. } => Some(loc),
             Self::OrderingCycle { .. } => None,
         }
     }
@@ -838,6 +886,36 @@ impl std::fmt::Display for BowerError {
             Self::PrDuplicate { loc, branch } => {
                 write!(f, "{loc}: branch `{branch}` already has a pull request")
             }
+            Self::MediaParse { loc, reason } => write!(f, "{loc}: {reason}"),
+            Self::MediaBadTime { loc, value } => write!(
+                f,
+                "{loc}: `{value}` is not a time; write `m:ss` or `h:mm:ss`, with `.mmm` if needed"
+            ),
+            Self::MediaUnknownSection {
+                loc,
+                section,
+                chapter,
+                known,
+            } => write!(
+                f,
+                "{loc}: `{chapter}` has no section `{section}`; its sections are: {}",
+                known.join(", ")
+            ),
+            Self::MediaUnknownStep { loc, step, chapter } => {
+                write!(f, "{loc}: `{chapter}` has no step `{step}`")
+            }
+            Self::MediaDuplicate { loc, kind, anchor } => {
+                write!(f, "{loc}: `{anchor}` already has a mark for {kind}")
+            }
+            Self::MediaOutOfOrder {
+                loc,
+                file,
+                at,
+                after,
+            } => write!(
+                f,
+                "{loc}: `{file}` at {at} does not come after the mark before it, at {after}"
+            ),
         }
     }
 }

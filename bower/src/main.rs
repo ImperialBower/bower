@@ -14,7 +14,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use bower_core::prelude::{BookPlan, PlannedStep};
+use bower_core::prelude::{BookPlan, BookSource, MediaPlan, PlannedStep};
 use clap::{Parser, Subcommand};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -23,6 +23,7 @@ use bower::backmatter::Indices;
 use bower::config::BookConfig;
 use bower::forge::{Forge, GitHubForge, PagesAction, Release};
 use bower::loader::BookLoader;
+use bower::media::Media;
 use bower::publish::{
     BookMeta, MdBookRenderer, PandocRenderer, RenderPlan, Renderer, Target, TypstRenderer,
 };
@@ -65,6 +66,19 @@ enum Command {
         /// Limit the run to one target repository.
         #[arg(long)]
         repo: Option<String>,
+    },
+    /// Report which sections have a recording, and which recordings no longer
+    /// match their text. Fails when one is stale, or a sheet is wrong.
+    Media {
+        /// Write a media sheet for this chapter, listing its sections. Never
+        /// overwrites one.
+        #[arg(long, value_name = "CHAPTER", conflicts_with = "record")]
+        init: Option<String>,
+
+        /// Sign every recording against its section's text as it is now. It
+        /// means you listened, and it says what the section says.
+        #[arg(long)]
+        record: bool,
     },
     /// Render the book: `--target html` or `--target epub`.
     Publish {
@@ -261,6 +275,7 @@ fn main() -> ExitCode {
         Command::Follow { args } => Cli::run_follow(&args),
         Command::Plan { repo } => Cli::run_plan(&cli.book, &cfg, repo.as_deref()),
         Command::Build { repo, out } => Cli::run_build(&cli.book, &cfg, repo.as_deref(), &out),
+        Command::Media { init, record } => Cli::run_media(&cli.book, &cfg, init.as_deref(), record),
         Command::Status { repo, out, site } => {
             let site = site.unwrap_or_else(|| cli.book.join("book"));
             Cli::run_status(&cli.book, &cfg, repo.as_deref(), &out, &site)
@@ -607,6 +622,72 @@ impl Cli {
                 None
             }
         }
+    }
+
+    /// The book's recordings, bound — or `None` after saying why not.
+    fn media(book: &BookSource, resolved: &BookPlan) -> Option<MediaPlan> {
+        MediaPlan::resolve(book, resolved)
+            .map_err(|errs| eprintln!("bower: the media sheets do not fit the book:\n{errs}"))
+            .ok()
+    }
+
+    /// How much of the book is narrated: `None` for a book with no sheets, or
+    /// `Err` (said on stderr) for a sheet that does not fit it.
+    fn media_count(
+        book: &BookSource,
+        resolved: &BookPlan,
+    ) -> Result<Option<bower::media::MediaCount>, ()> {
+        let media = Self::media(book, resolved).ok_or(())?;
+        Ok((!media.chapters.is_empty()).then(|| Media::count(book, resolved, &media)))
+    }
+
+    fn run_media(book_root: &Path, cfg: &BookConfig, init: Option<&str>, record: bool) -> ExitCode {
+        match Self::media_command(book_root, cfg, init, record) {
+            Ok(code) => code,
+            Err(e) => {
+                eprintln!("bower: {e}");
+                ExitCode::FAILURE
+            }
+        }
+    }
+
+    fn media_command(
+        book_root: &Path,
+        cfg: &BookConfig,
+        init: Option<&str>,
+        record: bool,
+    ) -> Result<ExitCode, String> {
+        let book = BookLoader::new(book_root)
+            .load()
+            .map_err(|e| e.to_string())?;
+        if let Some(chapter) = init {
+            let path = Media::init(&book, book_root, chapter)?;
+            println!("wrote {path}; uncomment a line for each section you record");
+            return Ok(ExitCode::SUCCESS);
+        }
+        let resolved = BookPlan::resolve(&book, &cfg.catalog())
+            .map_err(|errs| format!("the book does not resolve:\n{errs}"))?;
+        let Some(media) = Self::media(&book, &resolved) else {
+            return Ok(ExitCode::FAILURE);
+        };
+        if record {
+            let signed = Media::record(&book, &media, book_root)?;
+            if signed.is_empty() {
+                println!("nothing to sign: every recording already matches its text");
+            }
+            for mark in signed {
+                println!("signed {}", bower::display::Shown(&mark));
+            }
+            return Ok(ExitCode::SUCCESS);
+        }
+        print!("{}", Media::report(&book, &resolved, &media, book_root));
+        if media.stale().is_empty() {
+            return Ok(ExitCode::SUCCESS);
+        }
+        eprintln!(
+            "\na section changed after it was recorded. listen again, re-record what no longer fits, then run `bower media --record`"
+        );
+        Ok(ExitCode::FAILURE)
     }
 
     fn run_plan(book_root: &Path, cfg: &BookConfig, only: Option<&str>) -> ExitCode {
@@ -1227,6 +1308,25 @@ impl Cli {
         (unstarted, timed_out)
     }
 
+    /// How to bring everything `status` found out of date up to date.
+    ///
+    /// The verdicts say *what* drifted; this says what to type. The hint has to
+    /// carry `--book`, or it is wrong from anywhere but the book's own directory
+    /// — which is exactly where `make` never runs it. bower is not installed
+    /// anywhere, only run from this workspace, so the hint is the `cargo run`
+    /// that works there.
+    fn print_fixes(book_root: &Path, fixes: &[String]) {
+        let book = if book_root == Path::new(".") {
+            String::new()
+        } else {
+            format!(" --book {}", book_root.display())
+        };
+        eprintln!("\nsomething is out of date. to fix it, run:");
+        for fix in fixes {
+            eprintln!("  cargo run -q -p bower --{book} {fix}");
+        }
+    }
+
     fn run_status(
         book_root: &Path,
         cfg: &BookConfig,
@@ -1240,6 +1340,9 @@ impl Cli {
         // The site's fingerprint covers the chapters' prose and figures, not only
         // the plan.
         let Some((book_for_site, site_assets)) = Self::site_inputs(book_root) else {
+            return ExitCode::FAILURE;
+        };
+        let Ok(narrated) = Self::media_count(&book_for_site, &resolved) else {
             return ExitCode::FAILURE;
         };
         let Some(seal) = Self::site_seal() else {
@@ -1316,6 +1419,7 @@ impl Cli {
                 // applies to.
                 lock: lock.clone(),
                 repo_state,
+                media: narrated.clone(),
             };
             print!("{report}");
             drifted |= report.has_drift();
@@ -1333,20 +1437,7 @@ impl Cli {
         }
 
         if drifted {
-            // The verdicts above say *what* drifted; this says what to type. The
-            // hint has to carry `--book`, or it is wrong from anywhere but the
-            // book's own directory — which is exactly where `make` never runs it.
-            // bower is not installed anywhere, only run from this workspace, so
-            // the hint is the `cargo run` that works there.
-            let book = if book_root == Path::new(".") {
-                String::new()
-            } else {
-                format!(" --book {}", book_root.display())
-            };
-            eprintln!("\nsomething is out of date. to fix it, run:");
-            for fix in &fixes {
-                eprintln!("  cargo run -q -p bower --{book} {fix}");
-            }
+            Self::print_fixes(book_root, &fixes);
             ExitCode::FAILURE
         } else {
             ExitCode::SUCCESS
@@ -1446,25 +1537,17 @@ impl Cli {
     }
 
     fn run_publish(book_root: &Path, cfg: &BookConfig, target: Target, out: &Path) -> ExitCode {
-        let book = match BookLoader::new(book_root).load() {
-            Ok(b) => b,
-            Err(e) => {
-                eprintln!("bower: {e}");
-                return ExitCode::FAILURE;
-            }
-        };
-        let Some(site_assets) = Self::site_assets(book_root) else {
+        let Some((book, site_assets)) = Self::site_inputs(book_root) else {
             return ExitCode::FAILURE;
         };
-        let Some(resolved) = Self::resolve(book_root, cfg) else {
+        let bound = Self::resolve(book_root, cfg)
+            .and_then(|plan| Self::media(&book, &plan).map(|media| (plan, media)));
+        let Some((resolved, media)) = bound else {
             return ExitCode::FAILURE;
         };
-        let tables = match Tables::check(&book, book_root) {
-            Ok(t) => t,
-            Err(e) => {
-                eprintln!("bower: {e}");
-                return ExitCode::FAILURE;
-            }
+        let tables = Tables::check(&book, book_root).map_err(|e| eprintln!("bower: {e}"));
+        let Ok(tables) = tables else {
+            return ExitCode::FAILURE;
         };
         let meta = match BookMeta::load(book_root) {
             Ok(m) => m,
@@ -1489,7 +1572,13 @@ impl Cli {
         // The home page's blocks (EPIC-28) and the back matter (EPIC-12) go
         // through the same seam as a table.
         let mut renders = tables.renders(target, cfg.site.as_deref());
-        renders.extend(bower::home::Home::new(meta.clone(), cfg).renders(&book, &resolved));
+        renders.extend(bower::home::Home::new(meta.clone(), cfg).renders(&book, &resolved, &media));
+        renders.extend(Media::renders(
+            &media,
+            &resolved,
+            target,
+            cfg.site.as_deref(),
+        ));
         renders.extend(Indices::renders(&book, &resolved, &links, target));
         let plan: RenderPlan = renders.render_plan(
             &book,
@@ -1501,9 +1590,8 @@ impl Cli {
             assets,
         );
 
-        // The modules the HTML book's REPL controls load (EPIC-25).
-        let repl_modules = match bower::repl::Repl::modules_for(target, &resolved, cfg, book_root) {
-            Ok(modules) => modules,
+        let extra = match Self::site_extra(target, &resolved, &media, cfg, book_root) {
+            Ok(extra) => extra,
             Err(e) => {
                 eprintln!("bower: {e}");
                 return ExitCode::FAILURE;
@@ -1522,7 +1610,7 @@ impl Cli {
             Target::Epub => Box::new(PandocRenderer),
             Target::Html => Box::new(MdBookRenderer {
                 book_root: book_root.to_path_buf(),
-                extra: repl_modules,
+                extra,
                 // Only a book that ships a site needs the marker beside its HTML.
                 // Marked exactly when sealed: when the book ships a site.
                 site_marker: seal.is_some().then(|| {
@@ -1567,6 +1655,26 @@ impl Cli {
                 ExitCode::FAILURE
             }
         }
+    }
+
+    /// What the HTML book carries beside its pages: the recordings and their
+    /// player (EPIC-26), and the modules its REPL controls load (EPIC-25).
+    /// The recordings first: a missing file costs nothing, a module a build.
+    fn site_extra(
+        target: Target,
+        resolved: &BookPlan,
+        media: &MediaPlan,
+        cfg: &BookConfig,
+        book_root: &Path,
+    ) -> Result<Vec<bower::publish::RenderAsset>, String> {
+        let mut extra = match target {
+            Target::Html => Media::assets(media, book_root)?,
+            Target::Epub | Target::Pdf => Vec::new(),
+        };
+        extra.extend(bower::repl::Repl::modules_for(
+            target, resolved, cfg, book_root,
+        )?);
+        Ok(extra)
     }
 
     /// Print one repo's push plan and, with `--execute`, carry it out.
@@ -1815,23 +1923,19 @@ impl Cli {
 
     /// The book and its assets, read for the site fingerprint — or `None` after
     /// saying why not.
-    fn site_inputs(
-        book_root: &Path,
-    ) -> Option<(
-        bower_core::prelude::BookSource,
-        Vec<bower::publish::AssetBytes>,
-    )> {
-        let Ok(book) = BookLoader::new(book_root).load() else {
-            eprintln!("bower: cannot read the book");
-            return None;
-        };
-        Some((book, Self::site_assets(book_root)?))
+    fn site_inputs(book_root: &Path) -> Option<(BookSource, Vec<bower::publish::AssetBytes>)> {
+        let book = BookLoader::new(book_root)
+            .load()
+            .map_err(|e| eprintln!("bower: {e}"))
+            .ok()?;
+        let assets = Self::site_assets(book_root, &book)?;
+        Some((book, assets))
     }
 
     /// The book's assets, read for the site fingerprint — or `None` after saying
     /// why not. A figure that cannot be read is a site nobody can render.
-    fn site_assets(book_root: &Path) -> Option<Vec<bower::publish::AssetBytes>> {
-        bower::publish::Publish::site_assets(book_root)
+    fn site_assets(book_root: &Path, book: &BookSource) -> Option<Vec<bower::publish::AssetBytes>> {
+        bower::publish::Publish::site_assets(book_root, &book.media)
             .map_err(|e| eprintln!("bower: {e}"))
             .ok()
     }

@@ -27,7 +27,7 @@ pub mod textures;
 pub mod prelude {
     //! One import for a test file.
     pub use crate::coverage::{CoverageReport, Mechanism};
-    pub use crate::fixtures::{self, Fixture, PartFixtures};
+    pub use crate::fixtures::{self, Fixture, MediaFixtures, PartFixtures};
     pub use crate::generators::{Generators, PartSplit};
     pub use bower_core::prelude::*;
 }

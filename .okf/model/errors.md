@@ -1,9 +1,9 @@
 ---
 type: Domain Concept
 title: Errors — located and collected
-description: One non-exhaustive enum of 66 variants, each carrying the chapter and line that caused it, reported all at once rather than one rebuild at a time.
+description: One non-exhaustive enum of 72 variants, each carrying the chapter and line that caused it, reported all at once rather than one rebuild at a time.
 tags: [model, kernel, errors]
-timestamp: '2026-11-16T00:00:00Z'
+timestamp: '2026-12-23T00:00:00Z'
 ---
 
 # The posture
@@ -21,7 +21,7 @@ Failures."* The tool for a book about failing well is itself built to fail well.
 # The type
 
 `BowerError` — `#[non_exhaustive]`, `Clone + Debug + Eq + Hash + PartialEq`,
-implements `Display` and `std::error::Error`. **66 variants**, grouped by what
+implements `Display` and `std::error::Error`. **72 variants**, grouped by what
 goes wrong:
 
 | Group | Variants |
@@ -41,6 +41,7 @@ goes wrong:
 | [Run outputs](/model/captured-output.md) | `RunCommandMissing`, `RunCommandMisplaced` |
 | [REPL transcripts](/model/repl.md) | `ReplUnbound`, `ReplUnknownStep`, `ReplConflictingKeys`, `ReplNeverRuns`, `ReplReplyBeforeInput` |
 | [Branches](/model/branch.md) and [pull requests](/model/pull-request.md) | `InvalidBranchName`, `ConflictingLineInStep`, `UnknownFrom`, `FromNotOnMain`, `FromOnLaterStep`, `MergeUnknownBranch`, `MergeOnBranch`, `BranchAlreadyMerged`, `MergeConflict`, `PrWithoutBranch`, `PrUnknownBranch`, `PrDuplicate` |
+| [Section media](/model/media.md) | `MediaParse`, `MediaBadTime`, `MediaUnknownSection`, `MediaUnknownStep`, `MediaDuplicate`, `MediaOutOfOrder` |
 
 Two misuses reuse older variants rather than adding new ones: a blank
 `part`, `repl` or `prompt` is `BadValue`, and a `prompt=` on anything but a
@@ -85,8 +86,8 @@ pub struct Errors(pub Vec<BowerError>);
 # Almost every variant has a fixture
 
 [`bower-testkit`](/architecture/crate-bower-testkit.md)'s `fixtures::broken()`
-yields **63** broken books, each named for the variant it must produce — 63 of
-the 66. The three without one: `SpanNotInTree`, unreachable by design;
+yields **63** broken books, each named for the variant it must produce, and
+`MediaFixtures::broken()` six broken sheets — 69 of the 72. The three without one: `SpanNotInTree`, unreachable by design;
 `ConflictingRepoInStep`, which is raised (`step.rs`) but has no fixture yet;
 and `HomeConflictingKeys` (EPIC-28), tested in `home.rs` but not in the
 corpus.

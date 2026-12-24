@@ -37,6 +37,8 @@
 //! 19. **The hands-on tree is bounded by its two steps** — laying every file a
 //!     step touches over its first parent gives the step's tree, and laying
 //!     none gives the parent's (EPIC-14 Decision 5).
+//! 20. **A valid media sheet always binds, and the plan never sees it**
+//!     (EPIC-26 Decision 4).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -522,5 +524,37 @@ fn exercise_laws_hold_on_the_fixture_corpus() {
     for f in fixtures::Fixture::valid() {
         let plan = BookPlan::resolve(&f.book, &f.catalog).unwrap();
         assert_eq!(ExerciseLaws::check(&plan), Ok(()), "{}", f.name);
+    }
+}
+
+proptest! {
+    /// EPIC-26: a valid sheet always binds, reads back as written, and moves
+    /// nothing the planner makes.
+    #[test]
+    fn a_valid_sheet_binds_and_the_plan_never_sees_it(
+        (book, catalog) in Generators::arb_narrated_book(),
+    ) {
+        let mut silent = book.clone();
+        silent.media.clear();
+        let plan = BookPlan::resolve(&book, &catalog).unwrap();
+        let without = BookPlan::resolve(&silent, &catalog).unwrap();
+        prop_assert_eq!(&plan, &without);
+        prop_assert_eq!(plan.lock_text(), without.lock_text());
+
+        let media = MediaPlan::resolve(&book, &plan).unwrap();
+        for c in &media.chapters {
+            let text = &book.media[&c.sheet];
+            let mut sheet = MediaSheet::parse(&c.sheet, text).unwrap();
+            prop_assert_eq!(&sheet.text(), text);
+            prop_assert_eq!(sheet.marks().count(), c.marks.len());
+            // Signing every mark leaves none stale and none unstamped.
+            for m in &c.marks {
+                sheet.stamp(m.loc.line, &m.current);
+            }
+            let mut signed = book.clone();
+            signed.media.insert(c.sheet.clone(), sheet.text());
+            let again = MediaPlan::resolve(&signed, &plan).unwrap();
+            prop_assert!(again.marks().all(|m| m.narration() == Narration::Narrated));
+        }
     }
 }

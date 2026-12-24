@@ -1043,12 +1043,54 @@ Hello, Ada!
 - **Not a Rust REPL.** No compiler runs in the page. The reader drives the
   chapter's own command language through one seam.
 
+## 18. Section media: recordings bound to the book
+
+A recording of a chapter has three facts the book does not hold: which file
+it is, where in the file a section starts, and what the section said on the
+day it was recorded. The third goes stale silently. A **media sheet** holds
+all three (EPIC-26).
+
+- **A section** is an ATX heading outside any fence or HTML comment, with the
+  text down to the next heading of any level. Its id is the anchor mdBook
+  gives that heading, a `{#id}` included; bower computes it by mdBook's rule
+  and pins the rule against a real build. Text above the first heading belongs
+  to no section.
+- **The sheet** for `src/x.md` is `media/x.media`, in the line format of
+  `.bower/steps` (§ 7): a `format 1` header, `#` comments, one mark per line.
+
+  ```text
+  mark  := ("audio" | "video") anchor field*
+  anchor := <section id> | "step:" <step id>
+  field := file="…" | at=m:ss[.mmm] | at=h:mm:ss[.mmm] | text=<16 hex digits>
+         | poster="…" | captions="…"          (the last two: video only)
+  ```
+
+  `file`, `poster` and `captions` are plain paths under `media/files/`.
+- **A mark ends** where the next mark in the same file starts, in any chapter,
+  or at the end of the file. Within one sheet, times in one file increase.
+- **`MediaPlan` is its own fold**, over the book and the plan. `plan()` never
+  sees a sheet: no lock line, tree, tag or SHA moves because a chapter was
+  read aloud. Its errors are located in the sheet: `MediaParse`,
+  `MediaBadTime`, `MediaUnknownSection`, `MediaUnknownStep`, `MediaDuplicate`,
+  `MediaOutOfOrder`.
+- **Staleness.** `text=` is the digest of what a listener could hear: the
+  section's source without its directive lines, blank lines and trailing
+  spaces. Code stays in. `bower media --record` writes it, and is the author's
+  signature: bower cannot hear. A mark without one is *unstamped*, which is
+  reported and is not drift. A section with no mark is *unnarrated*, and that
+  is not an error.
+- **Bower opens no recording**, generates none, and computes no timestamp.
+- **The page.** HTML gets a control under each bound heading, a link that
+  `media/media.js` turns into a button and one player; a video is a `<video>`.
+  Paper gets one line linking to the hosted section, or nothing without
+  `site`. The files travel with the site under `media/files/`.
+
 ---
 
 *Spec drafted against pkcore @ HEAD 2026-08-31 (DIARY.md, docs/deconstruct,
 scripts/build_epub.sh, src/play/game.rs). Draft 0.2: system named Bower;
 added display markers (§ 3.4), publishing roadmap (§ 13), authoring bridges
-(§ 14); notebook target (§ 15); reader environments via devenv (§ 16); embedded apps (§ 17).
+(§ 14); notebook target (§ 15); reader environments via devenv (§ 16); embedded apps (§ 17); section media (§ 18).
 **Phase 1 is built**: the `bower` workspace
 ships `bower-core` and `bower-testkit` — 73 tests, clippy-pedantic clean, spec
 § 9's rank saga as an executable fixture, § 15 play cells bound in the plan,

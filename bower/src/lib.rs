@@ -21,6 +21,7 @@ pub mod forge;
 pub mod home;
 pub mod loader;
 pub mod materialize;
+pub mod media;
 pub mod publish;
 pub mod push;
 pub mod record;

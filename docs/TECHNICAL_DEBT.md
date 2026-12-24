@@ -621,6 +621,29 @@ Decided limits and untested ground, from the EPIC's Actions and corrigenda
   `--run-fetched-code`**, so they run fetched code on the host. hellbook's
   `make ci` needs more than the sandbox image holds.
 
+### From EPIC-26 (section media), 23 December 2026
+
+Known limits, from the EPIC's corrigenda
+([`EPIC-26_Section_Media.md`](EPIC-26_Section_Media.md)).
+
+- [ ] **A generated heading can shift a section's id.** `index="files"` prints
+  a heading per file, which mdBook numbers along with the chapter's own. A
+  heading *after* the index with the same text gets `-1` on the page and no
+  suffix in the kernel, so its button is right and its `#id` link is not.
+- [ ] **A setext heading, or one in a quote or a list, has an id on the page
+  and is no section.** Like the rest of the kernel, `Chapter::sections` reads
+  ATX headings at the left margin. If its text repeats, later ids shift as above.
+- [ ] **`bower media --record` signs the whole book.** There is no way to sign
+  one chapter, so a stale mark elsewhere is signed along with it.
+- [ ] **Every recording is read whole for the site fingerprint**, by `publish`,
+  `status` and `push`. Fine for one chapter; slow for a narrated book, until
+  EPIC-27 keys files by content.
+- [ ] **A clone without the recordings reports the site as stale.** Only files
+  on disk join the fingerprint, and the recordings are git-ignored.
+- [ ] **`print.html` keeps the plain links of a book whose only recordings are
+  in nested chapters.** The script that removes them is linked relative to the
+  chapter, and mdBook does not rewrite a script's path there.
+
 ## 🤖 Automated review findings
 
 <!-- Promote good ones up to "Tracked debt", delete the rest. -->
