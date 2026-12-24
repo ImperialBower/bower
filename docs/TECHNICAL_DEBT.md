@@ -90,6 +90,12 @@
 > were not re-read, and the deep review was not re-run. EPIC-26's six limits
 > are on its unmerged branch, `epic-26-section-media`.
 >
+> Re-checked 24 December 2026 at `4f8025c`: the stepping-stone item is closed.
+> 89 items are open, and there are still no code markers. Five were re-read
+> against the code and stand: `jobs == 0`, packed refs in `status`, `nest_svg`,
+> `check_fonts`, and two regions with one name. Other items were not re-read,
+> and the deep review was not re-run.
+>
 > There are **no `TODO`, `FIXME`, `HACK`, or `XXX` markers anywhere in this
 > codebase**, so nothing here came from a code comment. (The one `TODO` in the
 > repo is book prose — `books/rust4failures/src/prelude/ch00e-the_plan.md:46` —

@@ -264,6 +264,14 @@
 > wait. Next on the reader track is EPIC-15. Workspace 0.2.3; newest tag still
 > `v0.1.2`. No `TODO`/`FIXME` in code, no open issues or PRs.
 
+> 24 December 2026, at `4f8025c`: three defects closed since the last note.
+> PR #45 (`c6dc443`) made the site commit ignore the user's git config and put
+> `bower.toml` in the site fingerprint, so every published site reports stale
+> once, until its next push. `4f8025c`, straight to `main`, lets `bower push`
+> recover a remote left on a stepping stone. 1306 tests pass; CI and `slow`
+> are green on `main`. Workspace 0.2.3; newest tag still `v0.1.2`. No
+> `TODO`/`FIXME` in code, no open issues or PRs.
+
 ## In flight
 
 - **Aikido loose ends (UI only).** Resolve 1156678557 citing `9a20459`, then
@@ -746,13 +754,14 @@ repository. See `bower-spec.md` § 12.
 
 | Signal | State |
 |---|---|
-| Tests | 1295 passing, 0 failing, 35 ignored (`cargo test --workspace`, 23 December 2026 at `a6b7a93`) |
-| Slow lanes | 35 `#[ignore]`d; `slow.yml` green on `main` 23 December 2026 |
+| Tests | 1306 passing, 0 failing, 35 ignored (`cargo test --workspace`, 24 December 2026 at `4f8025c`) |
+| Slow lanes | 35 `#[ignore]`d; `slow.yml` green on `main` 24 December 2026 at `4f8025c` |
 | Clippy | 0 warnings, pedantic, `--all-features` (by CI) |
 | Kernel purity | `cargo tree -p bower-core -e normal` prints one line |
 | Code markers | none in code. One prose `TODO` in *Rust for Failures* (`prelude/ch00e-the_plan.md:46`) |
-| Stale EPIC Actions | EPIC-15 still says it is blocked on EPIC-13, which merged 17 November 2026. EPIC-29's Actions list Aikido findings the ledger now counts as closed |
+| Stale docs | EPIC-15's Actions still say it is blocked on EPIC-13, which merged 17 November 2026. EPIC-26's header on `main` says *Nothing built*; it is built on its branch. EPIC-29's Actions list Aikido findings the ledger now counts as closed. The ledger still blames `pkcore` and `bowery` for `rand` 0.9; since PR #44 it is only `proptest` |
+| Leftover branches | 🤖 `tag-report` (local and remote; its work merged as PR #19) and `docs-epic-headers` (local, one doc commit from 30 November 2026, since overtaken) look safe to delete |
 | Free functions | none outside `fn main`, tests and eight `#[deprecated]` wrappers (16 November 2026) |
 | Open GitHub issues | none |
-| `make ayce` | not run in this refresh; its lanes are green in CI at `a6b7a93` |
+| `make ayce` | not run in this refresh; its lanes are green in CI at `4f8025c` |
 | CI | GitHub Actions: `ci.yml` (the `ayce` lanes, in parallel) on every push and PR; `slow.yml` (the `#[ignore]`d lanes and the sample book rendered) on `main`, weekly, and on demand |
