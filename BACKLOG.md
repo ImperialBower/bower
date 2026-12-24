@@ -251,14 +251,16 @@
 > open issues or PRs. Next on the media track is EPIC-26; on the reader track,
 > EPIC-15.
 
+> 23 December 2026, later, at `ab1f7fd`: **`gix` 0.91 is on `main`**
+> (`471c43f`, merged with no PR), so the security track has only Aikido
+> bookkeeping left. The five `gix` advisories should close on Aikido's next
+> rescan; `rand` 0.9 is the only one still blocked upstream.
+
 ## In flight
 
-- **`gix` 0.87 to 0.91** — local branch `deps/gix-0.91` (`471c43f`, 23
-  December 2026), one commit on top of `main`, not pushed, no PR. It fixes
-  GHSA-q54r-jf2p-rfr2 (Aikido severity 73) and four more `gix-*` advisories,
-  and drops `heapless` 0.8, one of the three findings blocked upstream.
 - **Aikido loose ends (UI only).** Resolve 1156678557 citing `9a20459`, then
-  tick EPIC-30 item 6c, and resolve 1156678481 citing `46422a8`. The ledger is
+  tick EPIC-30 item 6c, and resolve 1156678481 citing `46422a8`. After the next
+  rescan, check that the five `gix` advisories closed. The ledger is
   [`docs/SECURITY_Aikido_Findings.md`](docs/SECURITY_Aikido_Findings.md).
 
 - **Migration — *Rust for Failures*** (spec § 11 Phase 5). The book lives in
@@ -437,7 +439,7 @@ workspace member, so `make ayce` never sees them.
 Carried from the EPIC corrigenda. Detail and file references in
 [`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md).
 
-- [ ] Dependency advisories blocked upstream: `rand` 0.9 through `pkcore`, `bowery` and `proptest`. `heapless` 0.8 goes with `deps/gix-0.91` (§ In flight)
+- [ ] Dependency advisories blocked upstream: `rand` 0.9 through `pkcore`, `bowery` and `proptest`. `heapless` 0.8 left the tree with `gix` 0.91 on 23 December 2026
 - [ ] EPIC-29 and EPIC-30 left decided limits ([`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md) § From EPIC-29, § From EPIC-30). Worst: `repl_build` still runs a book's code on the host at render time, and docker has never been tested as the sandbox engine
 - [ ] `bower verify` does not run the book's own gate — the defect it found was caught by eye, not by the tool
 - [ ] `GitHubForge` is untested, releases included — every `gh` and `git push` call is the acknowledged last inch. It has now cost two real defects (the lease, and the garbled release refusal); `push_ref_args` and `push_refs_args` (which replaced `push_branch_args` in EPIC-09 slice 2) are the first pieces pulled out into something testable
