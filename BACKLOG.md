@@ -277,7 +277,8 @@
 - **Aikido loose ends.** 1156678557 and 1156678481 are resolved (24 December
   2026), which closes the pentest and EPIC-30 item 6c. Aikido has not
   rescanned since `gix` 0.91: after the next rescan, check that the five
-  `gix` advisories and `heapless` closed. The ledger is
+  `gix` advisories, `heapless` and `bumpalo` (3.20.4 since 24 December)
+  closed. The ledger is
   [`docs/SECURITY_Aikido_Findings.md`](docs/SECURITY_Aikido_Findings.md).
 
 - **EPIC-26, section media: built, tabled 23 December 2026.** On the branch
@@ -460,7 +461,7 @@ workspace member, so `make ayce` never sees them.
 Carried from the EPIC corrigenda. Detail and file references in
 [`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md).
 
-- [ ] Dependency advisory blocked upstream: `rand` 0.9, now only through `proptest` (tests only; `pkcore` and `bowery` moved to `rand` 0.10 in PR #44). `heapless` 0.8 left the tree with `gix` 0.91 on 23 December 2026
+- [ ] Dependency advisories blocked upstream: `smallvec` 1.15 (through `gix`), `bit-vec` 0.8 (tests only, through `proptest`), and `rand` 0.9, now only through `proptest` (tests only; `pkcore` and `bowery` moved to `rand` 0.10 in PR #44). `heapless` 0.8 left the tree with `gix` 0.91 on 23 December 2026
 - [ ] EPIC-29 and EPIC-30 left decided limits ([`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md) § From EPIC-29, § From EPIC-30). Worst: `repl_build` still runs a book's code on the host at render time, and docker has never been tested as the sandbox engine
 - [ ] `bower verify` does not run the book's own gate — the defect it found was caught by eye, not by the tool
 - [ ] `GitHubForge` is untested, releases included — every `gh` and `git push` call is the acknowledged last inch. It has now cost two real defects (the lease, and the garbled release refusal); `push_ref_args` and `push_refs_args` (which replaced `push_branch_args` in EPIC-09 slice 2) are the first pieces pulled out into something testable
@@ -760,7 +761,7 @@ repository. See `bower-spec.md` § 12.
 | Clippy | 0 warnings, pedantic, `--all-features` (by CI) |
 | Kernel purity | `cargo tree -p bower-core -e normal` prints one line |
 | Code markers | none in code. One prose `TODO` in *Rust for Failures* (`prelude/ch00e-the_plan.md:46`) |
-| Stale docs | EPIC-15's Actions still say it is blocked on EPIC-13, which merged 17 November 2026. EPIC-26's header on `main` says *Nothing built*; it is built on its branch. EPIC-29's Actions list Aikido findings the ledger now counts as closed. The ledger still blames `pkcore` and `bowery` for `rand` 0.9; since PR #44 it is only `proptest` |
+| Stale docs | EPIC-15's Actions still say it is blocked on EPIC-13, which merged 17 November 2026. EPIC-26's header on `main` says *Nothing built*; it is built on its branch. EPIC-29's Actions list Aikido findings the ledger now counts as closed. |
 | Leftover branches | 🤖 `tag-report` (local and remote; its work merged as PR #19) and `docs-epic-headers` (local, one doc commit from 30 November 2026, since overtaken) look safe to delete |
 | Free functions | none outside `fn main`, tests and eight `#[deprecated]` wrappers (16 November 2026) |
 | Open GitHub issues | none |

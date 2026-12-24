@@ -137,6 +137,12 @@ Found by later scans of `main`; not part of the 52.
 | [1357453706](https://app.aikido.dev/issues/single/1357453706?groupId=179505) | dependency | 65 | GHSA-xw69-xv93-5fjv, `gix-fs` 0.22.1 | Fixed by the `gix` 0.91 upgrade, 23 December 2026: `gix-fs` 1.0.0. Should close on a rescan. |
 | [1357453666](https://app.aikido.dev/issues/single/1357453666?groupId=179505) | dependency | 55 | GHSA-989c-xj77-266r, `gix-commitgraph` 0.39.0 | Fixed by the `gix` 0.91 upgrade, 23 December 2026: `gix-commitgraph` 0.43.0. Should close on a rescan. |
 | [1357453731](https://app.aikido.dev/issues/single/1357453731?groupId=179505) | dependency | 25 | GHSA-pmpw-wwcm-r8rc, `gix-mailmap` 0.34.1 | Fixed by the `gix` 0.91 upgrade, 23 December 2026: `gix-mailmap` 0.36.2. Should close on a rescan. |
+| [1502368002](https://app.aikido.dev/issues/single/1502368002?groupId=179505) | SAST | 70 | Command injection, `runner.rs:84` (`HostRunner::run`) | Ignored 24 December 2026, by design: running the book's own command is the job. No shell, and a cleaned environment; `--runner sandbox` contains it. |
+| [1534618926](https://app.aikido.dev/issues/single/1534618926?groupId=179505) | IaC | 65 | `sandbox/Dockerfile` sets no user | Ignored 24 December 2026: bower starts the image as the calling user (`--userns keep-id` or `--user`), with all capabilities dropped (`SandboxRunner::run_args`). |
+| [1534623095](https://app.aikido.dev/issues/single/1534623095?groupId=179505) | SAST | 60 | Path traversal, `bower-testkit/src/hostile.rs:74` | Ignored 24 December 2026: the test fixture plants links on purpose. |
+| [1357453634](https://app.aikido.dev/issues/single/1357453634?groupId=179505), [1357453754](https://app.aikido.dev/issues/single/1357453754?groupId=179505), [1357453775](https://app.aikido.dev/issues/single/1357453775?groupId=179505) | dependency | 20 | GHSA-j7wg-xg3h-2pr6, `bumpalo` 3.20.3 | Fixed 24 December 2026: 3.20.4 in all three lock files. Should close on a rescan. |
+| [1357453610](https://app.aikido.dev/issues/single/1357453610?groupId=179505) | dependency | 20 | CVE-2026-68510, `bit-vec` 0.8.0 | Blocked upstream: only through `proptest`, for tests. |
+| [1427596520](https://app.aikido.dev/issues/single/1427596520?groupId=179505) | dependency | 20 | GHSA-95wf-3g22-8397, `smallvec` 1.15.2 | Blocked upstream: through `gix`, so it ships in `bower`. The only fix Aikido lists is 2.0.0-rc.2. |
 
 ### Blocked upstream
 
@@ -145,8 +151,8 @@ bump them itself.
 
 | Aikido ID | Advisory | Comes in through |
 |---|---|---|
-| [1155693397](https://app.aikido.dev/issues/single/1155693397?groupId=179505) | AIKIDO-2026-875754, `rand` 0.9 | `pkcore`, `bowery`, `proptest` |
-| [1155693448](https://app.aikido.dev/issues/single/1155693448?groupId=179505) | AIKIDO-2026-875754, `rand` 0.9 | `pkcore`, `bowery`, `proptest` |
+| [1155693397](https://app.aikido.dev/issues/single/1155693397?groupId=179505) | AIKIDO-2026-875754, `rand` 0.9 | `proptest`, for tests (`pkcore` and `bowery` left it in PR #44) |
+| [1155693448](https://app.aikido.dev/issues/single/1155693448?groupId=179505) | AIKIDO-2026-875754, `rand` 0.9 | the `m6-wasm-js` spike's own lock file, through its `pkcore` 0.15.2; never shipped |
 
 ---
 
