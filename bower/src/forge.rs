@@ -836,43 +836,7 @@ impl Forge for GitHubForge {
             .map_err(|e| fail("staging the site", e.to_string()))?;
         let staging = staged.path().to_path_buf();
 
-        let git = |args: &[&str]| -> Result<(bool, String), ForgeError> {
-            let out = std::process::Command::new("git")
-                .arg("-C")
-                .arg(&staging)
-                .args(args)
-                .output()
-                .map_err(|e| fail(&format!("git {}", args.join(" ")), e.to_string()))?;
-            Ok((
-                out.status.success(),
-                String::from_utf8_lossy(&out.stderr).into_owned(),
-            ))
-        };
-
-        // The staging branch's own name never leaves this directory: the push
-        // names the remote branch in its refspec (`site_push_args`).
-        for args in [vec!["init", "-q", "-b", "site"], vec!["add", "-A"]] {
-            let (ok, stderr) = git(&args)?;
-            if !ok {
-                return Err(fail(&format!("git {}", args.join(" ")), stderr));
-            }
-        }
-
-        // The same fixed identity every generated commit uses, so a site
-        // commit is not stamped with whoever happened to run the command.
-        let (ok, stderr) = git(&[
-            "-c",
-            "user.name=bower",
-            "-c",
-            "user.email=bower@invalid",
-            "commit",
-            "-q",
-            "-m",
-            "docs: rendered book",
-        ])?;
-        if !ok {
-            return Err(fail("git commit", stderr));
-        }
+        ForgeCli::commit_site(&staging, &[])?;
 
         // Force, without a lease: an orphan commit shares no history with what
         // is there, so a lease could only ever say no. The gate has already
@@ -1279,6 +1243,58 @@ impl ForgeCli {
             ));
         }
         Ok(staged)
+    }
+
+    /// Commit everything in `staging` as the site's one orphan commit.
+    ///
+    /// The operator's own git config does not apply: a global ignore file
+    /// would drop part of the site without a word, and commit signing or a
+    /// global hook would stop the commit. Pointing the global and system
+    /// config at `/dev/null` is not enough for `$XDG_CONFIG_HOME/git/ignore`
+    /// and `attributes`, which git reads by default. So `add` is forced, which
+    /// also covers a `.gitignore` in the site, and `core.attributesFile` is
+    /// set. The push is separate and keeps the operator's config, for its
+    /// credential helper.
+    ///
+    /// `env` is set on each git command first, so nothing in it can undo this.
+    fn commit_site(staging: &Path, env: &[(&str, &Path)]) -> Result<(), ForgeError> {
+        // The staging branch's own name never leaves this directory: the push
+        // names the remote branch in its refspec (`site_push_args`).
+        let steps: [&[&str]; 3] = [
+            &["init", "-q", "-b", "site"],
+            &["-c", "core.attributesFile=/dev/null", "add", "-A", "-f"],
+            // The same fixed identity every generated commit uses, so a site
+            // commit is not stamped with whoever happened to run the command.
+            &[
+                "-c",
+                "user.name=bower",
+                "-c",
+                "user.email=bower@invalid",
+                "commit",
+                "-q",
+                "-m",
+                "docs: rendered book",
+            ],
+        ];
+        for args in steps {
+            let fail = |stderr: String| ForgeError::Failed {
+                what: format!("git {}", args.join(" ")),
+                stderr,
+            };
+            let out = std::process::Command::new("git")
+                .arg("-C")
+                .arg(staging)
+                .args(args)
+                .envs(env.iter().copied())
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .env("GIT_CONFIG_SYSTEM", "/dev/null")
+                .output()
+                .map_err(|e| fail(e.to_string()))?;
+            if !out.status.success() {
+                return Err(fail(String::from_utf8_lossy(&out.stderr).into_owned()));
+            }
+        }
+        Ok(())
     }
 
     /// Recursively copy `from` into `to`, skipping any `.git` already present.
@@ -1757,9 +1773,80 @@ mod forge_tests {
             }
             (repo, bare, sentinel)
         }
+
+        /// Commit a two-file site as an operator whose global git config is
+        /// `config`, with `{home}` standing for their home directory. Returns
+        /// the paths committed.
+        fn site_committed_under(case: &str, config: &str) -> Vec<String> {
+            let root = std::env::temp_dir()
+                .join(format!("bower-forge-site-{case}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            let (home, site) = (root.join("home"), root.join("site"));
+            std::fs::create_dir_all(home.join("xdg/git")).unwrap();
+            std::fs::create_dir_all(home.join("hooks")).unwrap();
+            std::fs::create_dir_all(&site).unwrap();
+            std::fs::write(home.join("ignored"), "*.map\n").unwrap();
+            std::fs::write(home.join("xdg/git/ignore"), "*.map\n").unwrap();
+            let hook = home.join("hooks/pre-commit");
+            std::fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            let global = home.join("gitconfig");
+            let config = config.replace("{home}", &home.display().to_string());
+            std::fs::write(&global, config).unwrap();
+            std::fs::write(site.join("index.html"), "<p>").unwrap();
+            std::fs::write(site.join("book.js.map"), "{}").unwrap();
+
+            let xdg = home.join("xdg");
+            ForgeCli::commit_site(
+                &site,
+                &[("GIT_CONFIG_GLOBAL", &global), ("XDG_CONFIG_HOME", &xdg)],
+            )
+            .unwrap();
+            let out = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&site)
+                .args(["ls-tree", "-r", "--name-only", "HEAD"])
+                .output()
+                .unwrap();
+            String::from_utf8(out.stdout)
+                .unwrap()
+                .lines()
+                .map(str::to_string)
+                .collect()
+        }
     }
 
     const URL: &str = "https://github.com/folkengine/rust4failures.git";
+
+    #[test]
+    fn commit_site__a_globally_ignored_file_is_still_published() {
+        let config = "[core]\n\texcludesFile = {home}/ignored\n";
+        let files = Fx::site_committed_under("excludes", config);
+        assert_eq!(files, ["book.js.map", "index.html"]);
+    }
+
+    #[test]
+    fn commit_site__the_default_global_ignore_file_does_not_apply() {
+        // `$XDG_CONFIG_HOME/git/ignore` is read with no config naming it.
+        let files = Fx::site_committed_under("xdg", "");
+        assert_eq!(files, ["book.js.map", "index.html"]);
+    }
+
+    #[test]
+    fn commit_site__the_operators_signing_does_not_apply() {
+        let config = "[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = false\n";
+        assert_eq!(Fx::site_committed_under("sign", config).len(), 2);
+    }
+
+    #[test]
+    fn commit_site__the_operators_hooks_do_not_run() {
+        let config = "[core]\n\thooksPath = {home}/hooks\n";
+        assert_eq!(Fx::site_committed_under("hooks", config).len(), 2);
+    }
 
     #[test]
     fn push__a_planted_pre_push_hook_does_not_run() {

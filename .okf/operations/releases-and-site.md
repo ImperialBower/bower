@@ -57,7 +57,7 @@ from a local staging branch with the fixed name `site`.
 - `.bower-site` — the book marker plus `plan-digest: {fingerprint}`, which is
   what lets [`bower status`](/commands/status.md) tell a stale site from an
   unpublished one. The fingerprint covers the lock, the prose, the parts,
-  every asset under `src/`, `book.toml`, and `theme/**` — so a figure or a
+  every asset under `src/`, `book.toml`, `bower.toml`, and `theme/**` — so a figure or a
   stylesheet edit changes it too.
 
 # The order, and why

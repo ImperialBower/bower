@@ -933,7 +933,8 @@ it cannot. Three consequences:
 - **The fingerprint reaches it.** `bower status` compares the published site
   with the book through `site_fingerprint`, which hashes the lock, the
   chapters, the parts, every file under `src/`, and — since EPIC-19 —
-  `book.toml` and every file under `theme/`. An edited upgrade script is a
+  `book.toml` and every file under `theme/`. `bower.toml`, which holds the
+  link templates, joined them on 23 December 2026. An edited upgrade script is a
   stale site. The cost is one false "stale" the day a book's `theme/` is
   first hashed.
 
