@@ -84,6 +84,12 @@
 > and `test_fail` items were narrowed. Other older items were not re-read, and
 > the deep review was not re-run.
 >
+> Re-checked 23 December 2026 at `1ba0971`, after PR #44 (bowery 0.4, pkcore
+> 0.25, Rust 1.100.1): nothing new, and still no code markers. The site-commit
+> and `bower.toml` fingerprint items were re-read and still stand. Other items
+> were not re-read, and the deep review was not re-run. EPIC-26's six limits
+> are on its unmerged branch, `epic-26-section-media`.
+>
 > There are **no `TODO`, `FIXME`, `HACK`, or `XXX` markers anywhere in this
 > codebase**, so nothing here came from a code comment. (The one `TODO` in the
 > repo is book prose — `books/rust4failures/src/prelude/ch00e-the_plan.md:46` —

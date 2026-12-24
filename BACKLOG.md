@@ -256,12 +256,25 @@
 > bookkeeping left. The five `gix` advisories should close on Aikido's next
 > rescan; `rand` 0.9 is the only one still blocked upstream.
 
+> 23 December 2026, last, at `1ba0971`: **bowery 0.4, pkcore 0.25 and Rust
+> 1.100.1 merged as PR #44**; CI, `slow` and `figures` are green on `main`.
+> pkcore and bowery now use `rand` 0.10, so `rand` 0.9 comes in only through
+> `proptest`, for tests. **EPIC-26 (section media) is built but tabled** on the
+> branch `epic-26-section-media` (`e3ad3db`), so EPIC-27 and what follows it
+> wait. Next on the reader track is EPIC-15. Workspace 0.2.3; newest tag still
+> `v0.1.2`. No `TODO`/`FIXME` in code, no open issues or PRs.
+
 ## In flight
 
 - **Aikido loose ends (UI only).** Resolve 1156678557 citing `9a20459`, then
   tick EPIC-30 item 6c, and resolve 1156678481 citing `46422a8`. After the next
   rescan, check that the five `gix` advisories closed. The ledger is
   [`docs/SECURITY_Aikido_Findings.md`](docs/SECURITY_Aikido_Findings.md).
+
+- **EPIC-26, section media: built, tabled 23 December 2026.** On the branch
+  `epic-26-section-media` (`e3ad3db`), pushed, no PR. Left: item 15, the
+  author's own recording of `hello-playbook` chapter 1. The branch forked
+  before PR #44 and conflicts with `main` in `CHANGELOG.md`.
 
 - **Migration — *Rust for Failures*** (spec § 11 Phase 5). The book lives in
   `books/rust4failures/`, beside the sample, and publishes both its code and
@@ -313,7 +326,6 @@
 
 | Work | Source | Note |
 |---|---|---|
-| **Section media** | [`docs/EPIC-26_Section_Media.md`](docs/EPIC-26_Section_Media.md) | Filed 10 November 2026. A media sheet per chapter binds author-supplied audio/video to a section or step with a start time; HTML gets a play button per heading and one player per page; `bower media` reports narrated, unnarrated and stale-since-recorded sections. Kernel learns `Section`; `digest` moves out of `bower::publish`. No lock, tag or SHA moves. Proven on `hello-playbook` ch01. First of three. |
 | **Media hosting** | [`docs/EPIC-27_Media_Hosting.md`](docs/EPIC-27_Media_Hosting.md) | After EPIC-26. A `MediaHost` beside `Forge`, content-addressed keys, `media.lock`, `[media]` in `bower.toml`; `bower push` uploads first and `status` reports `MediaDrift`. Tested end to end against a directory store. Keeps audio out of `gh-pages`. |
 | **The imprint (EPIC-28 Part B)** | [`docs/EPIC-28_Book_Home.md`](docs/EPIC-28_Book_Home.md) | Spec § 13 M4. Part A (the home page) shipped 11 November 2026. Part B — `imprint.toml`, a catalog fold, `bower imprint build/status/push` — puts all three books under one root, after EPIC-27. Sets each book's `MdBookRenderer::site_path` to its path under the imprint (corrigendum 5). |
 | **`--target ipynb`** | spec § 15 | The fourth publishing target. Needs play cells, which nothing renders yet. A Python proof of concept at `docs/spikes/bower-jupyter/bower-ipynb-poc/` renders one chapter to a notebook and verifies it headless, against the `pkcore.py` wheel, not a book-grown `bindings/` crate. It exercises the three play-cell plan errors and `expect="raises"` (open question 8). |
@@ -334,7 +346,7 @@ Aligned 11 November 2026. There are two tracks, and they meet at editions.
 | 1 | ~~**28 Part A**, the home page~~ | — | **Shipped 11 November 2026.** Its relocatable-site test guards every link the later EPICs add. Built the generated-block seam (S5). |
 | 2 | ~~**12**, back matter~~ | — | **Merged 17 November 2026** as PR #24 (`b6d9c2b`). `FileBiography` is ready for EPIC-15; the PDF has step labels, so print links work. |
 | 3 | ~~**13**, exercises~~ | — | **Merged 17 November 2026** as PR #25 (`c6d6e78`). Unblocks 14; its `reveal="never"` binds 15. |
-| 4 | **26**, section media | — | Independent of the reader track; can run beside 2–3. Takes `digest` into the kernel (S1). |
+| 4 | **26**, section media | — | **Built, tabled 23 December 2026** on `epic-26-section-media`, not merged. Takes `digest` into the kernel (S1). |
 | 5 | ~~**14**, `bower follow`~~ | 13 | **Merged 27 November 2026** as PR #30 (`e08a62f`). Set the `.bower/steps` `format 1` convention, so EPIC-26's media sheet cites a shipped format (S4). |
 | 6 | **27**, media hosting | 26 | Content-addressed keys are what let an edition pin its recordings. |
 | 7 | **16**, editions | 26, 27 | Pins text and media together. Decides S2. |
@@ -439,7 +451,7 @@ workspace member, so `make ayce` never sees them.
 Carried from the EPIC corrigenda. Detail and file references in
 [`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md).
 
-- [ ] Dependency advisories blocked upstream: `rand` 0.9 through `pkcore`, `bowery` and `proptest`. `heapless` 0.8 left the tree with `gix` 0.91 on 23 December 2026
+- [ ] Dependency advisory blocked upstream: `rand` 0.9, now only through `proptest` (tests only; `pkcore` and `bowery` moved to `rand` 0.10 in PR #44). `heapless` 0.8 left the tree with `gix` 0.91 on 23 December 2026
 - [ ] EPIC-29 and EPIC-30 left decided limits ([`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md) § From EPIC-29, § From EPIC-30). Worst: `repl_build` still runs a book's code on the host at render time, and docker has never been tested as the sandbox engine
 - [ ] `bower verify` does not run the book's own gate — the defect it found was caught by eye, not by the tool
 - [ ] `GitHubForge` is untested, releases included — every `gh` and `git push` call is the acknowledged last inch. It has now cost two real defects (the lease, and the garbled release refusal); `push_ref_args` and `push_refs_args` (which replaced `push_branch_args` in EPIC-09 slice 2) are the first pieces pulled out into something testable
@@ -572,6 +584,9 @@ repository. See `bower-spec.md` § 12.
 
 ## Recently completed
 
+- **bowery 0.4, pkcore 0.25, Rust 1.100.1** (23 December 2026, PR #44) — in a
+  table a reader plays, the big blind now moves one player per hand. *Rust for
+  Failures* vendors the `v0.4.0` browser build.
 - **[EPIC-30 — the sandbox runner](docs/EPIC-30_Sandbox_Runner.md)** (23
   December 2026, PRs #41 and #43) — `bower verify --runner sandbox` and
   `bower branch-report` run a book's commands in a rootless podman or docker
