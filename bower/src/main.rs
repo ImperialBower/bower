@@ -1042,11 +1042,7 @@ impl Cli {
                     OutputResult::TimedOut => "time",
                     OutputResult::CouldNotRun(_) => "err ",
                 };
-                let command = o
-                    .run
-                    .as_deref()
-                    .map(|c| format!(" $ {c}"))
-                    .unwrap_or_default();
+                let command = o.run.as_deref().map_or_default(|c| format!(" $ {c}"));
                 if o.repl {
                     println!("       {mark} repl          {}{command}", o.loc);
                 } else {

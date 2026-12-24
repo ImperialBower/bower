@@ -3,16 +3,16 @@
 # src/bowery/ and rewrites [files]; `make bowery-check` proves the committed
 # bytes are still these, and that the build is the bowery bower links.
 # Edit `tag`, run fetch, commit both.
-tag = "v0.3.0"
+tag = "v0.4.0"
 
 [files]
 "LICENSE-APACHE" = "sha256:775ebac50d3042c8c90b52418414588ea1b7b433fbc854899e908b6f8ec92158"
 "LICENSE-MIT" = "sha256:a5fb933e5d0221688f909047fbe29b70b11cb25d5cb9a08e59a269df7ee15266"
-"MANIFEST.sha256" = "sha256:8fe75ef55fbf2cb390f83a77f4eb81b84f9d0c1cbc92ca95b7a3171857e40bda"
-"README.md" = "sha256:979163b6838ddd3d19b4ccf1d4d0256077873a94f56124e2b7498aff31c0cb23"
-"SOURCE" = "sha256:0137ffcba3a6e26ad44d35acb14c607fb957715d14985758deff83ca3c97da50"
+"MANIFEST.sha256" = "sha256:1199f3df1f566297af0d69f4691ac9bcbd5a93537a96defa54e4c88eb2585cb8"
+"README.md" = "sha256:bb5c2a9731f5c070b7eb852cfc8fc66e9da42d3316c7802619e37eb55f6deb56"
+"SOURCE" = "sha256:8cdd147797e423c95914fd36acfbdc42da9b14166985084c247e9d745623c480"
 "bowery.css" = "sha256:d65cb8ffb19b0dc148f15f892231f2c71af7fa84b66c4c70c398a2f02e62999c"
 "bowery.js" = "sha256:46c0da48d362f38d11771ab4fe749d37d71888b432215cfdd77b388ab74ed626"
 "bowery_wasm.js" = "sha256:f3c13a7ce1868e3e7b4123e32468af1c65d13bbf0d470c4f6c34fa12ded1e441"
-"bowery_wasm_bg.wasm" = "sha256:ac8831908c9edbafc55789565283f6dd138a77781e83429fda560b8d6086a502"
-"package.json" = "sha256:dc87d748e5e64d4545a5d7f1ede67a73415a868c006bc93d7d9d4c3e19a06b95"
+"bowery_wasm_bg.wasm" = "sha256:477d0297d225b6de6a6817fd5167c67dcc7c0830122bb64f00b8533a67ad70ef"
+"package.json" = "sha256:2c4fb2e90e3a89c1310a6aa42b0a35cf21043766161b1ef30ca2d113f9469b72"

@@ -73,7 +73,8 @@ backtick fence instead.
 It replaced EPIC-19's pkarena0-web table embed, whose `play/` tooling,
 `theme/table.*` and four Make targets were removed. It depends on EPIC-20,
 which shipped bowery as its own repository (v0.1.0, 22 October 2026). Built
-25 October 2026 against bowery v0.3.0, PR #20.
+25 October 2026 against bowery v0.3.0, PR #20. It has linked and vendored
+bowery v0.4.0 since 23 December 2026.
 
 # Citations
 

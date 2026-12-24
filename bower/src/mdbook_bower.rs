@@ -45,7 +45,7 @@ fn main() -> ExitCode {
     }
 
     if args.first().map(String::as_str) == Some("supports") {
-        let renderer = args.get(1).map(String::as_str).unwrap_or_default();
+        let renderer = args.get(1).map_or_default(String::as_str);
         return if SUPPORTED.contains(&renderer) {
             ExitCode::SUCCESS
         } else {

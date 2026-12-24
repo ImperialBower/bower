@@ -48,7 +48,7 @@ drafts now sit in `src/old/`, out of the summary.
   replaying "The Hand" from `src/hands/the_hand.yaml`. bower checks each
   against pkcore at build time and fails the build on a false table. The
   bowery release is vendored in `src/bowery/`, pinned by `bowery/bowery.lock`
-  at `v0.3.0` with sha256 digests. This superseded EPIC-19's pkarena0-web
+  at `v0.4.0` with sha256 digests. This superseded EPIC-19's pkarena0-web
   embed, whose book-side footprint was retired. See
   [the bowery block](/architecture/bowery-block.md) and
   [embeds named by bower](/decisions/embeds-named-by-bower.md).
@@ -72,7 +72,7 @@ drafts now sit in `src/old/`, out of the summary.
 `epoch = 2026-09-05T00:00:00Z`, `version = "0.1.4"`, publishing both halves to
 `abstecker/rust4failures` — code on the default branch, the rendered book on
 `gh-pages`. The repo pins `toolchain = "1.98.1"`, its own pin and not the
-workspace's 1.99.0. It has no cover files yet, unlike
+workspace's 1.100.1. It has no cover files yet, unlike
 [hello-playbook](/books/hello-playbook.md).
 
 # Published, with a branch report
