@@ -1,4 +1,4 @@
-.PHONY: open bowery-fetch bowery-check bowery-browser bowery-e2e hello-browser hello-e2e default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity follow-light minimal plan slow book epub pdf figures figures-check serve-hello ship-hello ship-hello-execute branch-report-hello failures-book failures-epub failures-pdf serve-failures failures-plan failures-record failures ship-failures ship-failures-execute branch-report-failures hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute branch-report-hell sandbox-image
+.PHONY: open bowery-fetch bowery-check bowery-browser bowery-e2e hello-browser hello-e2e default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity follow-light minimal plan slow book epub pdf figures figures-check serve-hello ship-hello ship-hello-execute branch-report-hello failures-book failures-epub failures-pdf serve-failures failures-plan failures-record failures ship-failures ship-failures-execute branch-report-failures hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute branch-report-hell sandbox-image release-notes
 default: help
 
 help:  ## self-documenting: every target has a '## comment' printed here
@@ -187,6 +187,27 @@ sandbox-image: ## build the sandbox image, bower-sandbox:<version>, with podman 
 		*) platform=$$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}') ;; \
 	esac || exit 1; \
 	set -x; $(SANDBOX_ENGINE) build --platform "$$platform" --tag bower-sandbox:$(SANDBOX_VERSION) sandbox
+
+# The text of a GitHub release: CHANGELOG.md's section for RELEASE, by default
+# the workspace version. GitHub shows every line break in a release, so wrapped
+# lines are joined. Fails when the section is missing or empty.
+RELEASE ?= $(SANDBOX_VERSION)
+
+release-notes: ## print a version's changelog section, for a GitHub release (RELEASE=<version>)
+	@awk -v version="$(RELEASE)" ' \
+		function flush() { if (line != "") print line; line = "" } \
+		/^## /          { wanted = ($$2 == version); next } \
+		!wanted         { next } \
+		/^ *```/        { flush(); fenced = !fenced; print; next } \
+		fenced          { print; next } \
+		/^ *$$/         { flush(); if (found) print ""; next } \
+		                { found = 1 } \
+		/^#/            { flush(); print; next } \
+		/^ *([-*]|[0-9]+\.) / { flush(); line = $$0; next } \
+		line == ""      { line = $$0; next } \
+		                { sub(/^ +/, ""); line = line " " $$0 } \
+		END { flush(); if (!found) { print "release-notes: CHANGELOG.md has no section for " version > "/dev/stderr"; exit 1 } } \
+	' CHANGELOG.md
 
 # ---------------------------------------------------------------------------
 # Rust for Failures — the real book (spec § 11 Phase 5).
