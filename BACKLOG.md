@@ -274,9 +274,10 @@
 
 ## In flight
 
-- **Aikido loose ends (UI only).** Resolve 1156678557 citing `9a20459`, then
-  tick EPIC-30 item 6c, and resolve 1156678481 citing `46422a8`. After the next
-  rescan, check that the five `gix` advisories closed. The ledger is
+- **Aikido loose ends.** 1156678557 and 1156678481 are resolved (24 December
+  2026), which closes the pentest and EPIC-30 item 6c. Aikido has not
+  rescanned since `gix` 0.91: after the next rescan, check that the five
+  `gix` advisories and `heapless` closed. The ledger is
   [`docs/SECURITY_Aikido_Findings.md`](docs/SECURITY_Aikido_Findings.md).
 
 - **EPIC-26, section media: built, tabled 23 December 2026.** On the branch

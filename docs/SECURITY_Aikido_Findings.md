@@ -16,14 +16,14 @@ wrong, what fixed it, and where the fix landed.
 
 ## Status
 
-*As of 23 December 2026, `main` at `0964c19` (EPIC-30).*
+*As of 24 December 2026, `main` at `4f8025c`.*
 
 | Outcome | Count |
 |---|---|
-| **Fixed** | 37 |
+| **Fixed** | 38 |
 | **Documented**, `--help` only, by design | 1 |
 | **Dismissed** in Aikido (false positive or by design) | 11 |
-| **Open** in Aikido: fixed, to be resolved by hand | 1 |
+| **Open** in Aikido | 0 |
 | **Blocked upstream** (dependency advisories) | 2 |
 | **Total**, from the 28 November scan | 52 |
 
@@ -40,6 +40,7 @@ ledger records the fix, not Aikido's state.
 | [#32](https://github.com/ImperialBower/bower/pull/32) | 30 November 2026 | `6686215` | 6 fixed, 1 documented |
 | [#34](https://github.com/ImperialBower/bower/pull/34) | 6 December 2026 | `04cbc81` | 5 fixed, 2 dismissed |
 | none, direct to `main` | 6 December 2026 | `4c88d7b` | 4 fixed |
+| [#39](https://github.com/ImperialBower/bower/pull/39) | 19 December 2026 | `46422a8` | 1 fixed |
 | [#43](https://github.com/ImperialBower/bower/pull/43) | 23 December 2026 | `9a20459` | 1 fixed, 1 dismissed |
 
 ---
@@ -88,6 +89,7 @@ Every issue, by ID. Links go to the issue in Aikido.
 | [1156678484](https://app.aikido.dev/issues/single/1156678484?groupId=179505) | pentest | 28 | Control bytes in `SUMMARY` links | `Shown` | `4c88d7b` |
 | [1156678488](https://app.aikido.dev/issues/single/1156678488?groupId=179505) | pentest | 27 | Control bytes in remote marker text | `Shown` | `4c88d7b` |
 | [1156678557](https://app.aikido.dev/issues/single/1156678557?groupId=179505) | pentest | 80 | `branch-report` runs fetched code | `SandboxRunner` | #43 |
+| [1156678481](https://app.aikido.dev/issues/single/1156678481?groupId=179505) | pentest | 52 | Site published after a marker-only check | Site seal, checked by `status`, the push plan and the staged copy | #39 |
 | [1155692379](https://app.aikido.dev/issues/single/1155692379?groupId=179505) | dependency | 35 | AIKIDO-2025-10808, `heapless` 0.8 | Gone from the tree with `gix` 0.91 | — |
 
 ### Documented
@@ -119,9 +121,8 @@ the issue.
 
 ### Open
 
-| Aikido ID | Type | Sev | Finding | Plan |
-|---|---|---|---|---|
-| [1156678481](https://app.aikido.dev/issues/single/1156678481?groupId=179505) | pentest | 52 | Site published after a marker-only check | Fixed in PR #39 (`46422a8`, 19 December 2026): the site's SHA-256 seal, recorded in the user cache at render, is checked by `status`, the push plan and the staged copy (EPIC-29 § Phase 6 as built). Resolve by hand in Aikido, citing `46422a8`; it then moves to Fixed. |
+None from the 28 November scan. The last one, 1156678481, was resolved by
+hand; recorded 24 December 2026.
 
 ### Filed since the scan
 

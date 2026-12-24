@@ -46,8 +46,8 @@ items 5 and 7 is left.
    19 December 2026: 1156678557 and 1156678505 are snoozed in Aikido until
    19 March 2027, citing PR #38. EPIC-30 is unblocked.
 5. ~~**Commit 6b**~~, the site seal: merged as PR #39 (`46422a8`)
-   ([§ Phase 6 as built](#phase-6-as-built)). **Resolve 1156678481 in
-   Aikido**, citing `46422a8`.
+   ([§ Phase 6 as built](#phase-6-as-built)). 1156678481 is resolved in
+   Aikido (recorded 24 December 2026).
 6. ~~**Merge 6a and 6c**~~, the hostile-book fixture (`d9bceb8`) and
    `SECURITY.md` (`cfd7ea2`): merged as PR #40 (`8c94002`). The EPIC is
    closed.

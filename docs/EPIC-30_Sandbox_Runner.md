@@ -16,7 +16,8 @@
   file, print a secret, reach the network and fork-bomb. Each attempt fails,
   and `make slow` runs it on CI.
 - **Status:** Merged: Phase 1 as PR #41 (`5d32e38`), Phases 2–6 as PR #43
-  (`9a20459`). Open: resolve 1156678557 by hand in Aikido (6c).
+  (`9a20459`). Aikido 1156678557 resolved by hand (6c). Every work item is
+  done.
 
 ---
 
@@ -31,8 +32,8 @@ PR #43 (Corrigenda 5–12). `bower verify --runner sandbox` and `bower
 branch-report` run a book's commands in the sandbox, on macOS (podman 6
 client, 5.1 VM) and on Linux (podman 5.7, `slow` run 50968420753).
 
-1. **Resolve 1156678557 in the Aikido UI**, citing `9a20459`; then tick 6c.
-   It is unsnoozed, and 1156678505 is ignored (Corrigendum 12).
+1. ~~**Resolve 1156678557 in the Aikido UI.**~~ Done by 24 December 2026;
+   1156678505 is ignored (Corrigendum 12).
 2. **Left open:** `repl_build` still runs on the host at render time
    (Corrigendum 10; `docs/TECHNICAL_DEBT.md`). docker, and podman 4.9, have
    never been tested.
@@ -118,7 +119,7 @@ So the fetch pass also runs in the sandbox. It sees a checked
 | Phase 3: the fetch pass and the caches | **Complete**, PR #43 |
 | Phase 4: choosing a runner | **Complete**, PR #43 |
 | Phase 5: hostile-ref proof and CI | **Complete**, PR #43; passes on macOS and, in CI, on Linux |
-| Phase 6: docs and Aikido | Docs **complete**, PR #43; 6c needs one resolve by hand in Aikido |
+| Phase 6: docs and Aikido | Docs **complete**, PR #43; 6c **complete**, 24 December 2026 |
 
 ---
 
@@ -451,7 +452,7 @@ Podman and Docker run a Linux VM on macOS. Three consequences:
   `--runner sandbox`.
 - [x] **6b.** The README's `branch-report` section names the podman
   prerequisite.
-- [ ] **6c.** Aikido: unsnooze 1156678557 and let the rescan of `main`
+- [x] **6c.** Aikido: unsnooze 1156678557 and let the rescan of `main`
   close it. Ignore 1156678505 (`bin/check-branches`) with the reason "runs
   this repo's own branches; opt-in via `CHECK_BRANCHES_RUN=1`; out of scope
   for EPIC-30".
@@ -744,7 +745,8 @@ Found building Phase 1, 20 December 2026.
 12. **A rescan does not close 1156678557** (item 6c). It is an AI pentest
     finding, and those stay open until resolved by hand in the Aikido UI
     (EPIC-29 § Actions, item 7). On 23 December 2026 it was unsnoozed, and
-    1156678505 was ignored with 6c's reason.
+    1156678505 was ignored with 6c's reason. 1156678557 was then resolved by
+    hand, recorded here on 24 December 2026.
 
 ## Verification
 
