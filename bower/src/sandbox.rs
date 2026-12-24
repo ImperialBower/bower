@@ -455,6 +455,13 @@ pub struct SandboxRunner {
 }
 
 impl SandboxRunner {
+    /// Runs the words after it with stderr joined to stdout inside the
+    /// container. The engine carries the two streams apart and joins them
+    /// again outside, where a line of one can land inside a line of the other.
+    /// The script is fixed: a book's words are its arguments, never parsed as
+    /// shell, and `exec` leaves the command as the container's first process.
+    const ONE_STREAM: [&str; 4] = ["/bin/sh", "-c", r#"exec "$@" 2>&1"#, "sh"];
+
     /// The full argument list for one command, after the engine's program.
     ///
     /// Pure, so a test asserts it with no engine installed. Every variable
@@ -543,6 +550,7 @@ impl SandboxRunner {
             push(&["--interactive"]);
         }
         push(&[&self.image]);
+        push(&Self::ONE_STREAM);
         args.extend(cmd.line.split_whitespace().map(str::to_string));
         args
     }
@@ -1316,13 +1324,29 @@ mod sandbox_tests {
 
     #[test]
     fn run_args__the_command_is_split_not_handed_to_a_shell() {
-        // As `HostRunner` runs it, so a verdict cannot differ by runner.
-        let args = Fx::args(Engine::Podman, Pass::Run);
-        assert_eq!(
-            args[args.len() - 4..],
-            ["bower-sandbox:9.9.9", "cargo", "test", "--quiet"],
-            "{args:?}"
-        );
+        // As `HostRunner` runs it, so a verdict cannot differ by runner. The
+        // `sh` only joins the streams: its script is fixed, and the book's
+        // words are its arguments, which it never parses.
+        let cmd = Fx::cmd("cargo test && echo $HOME", Fx::ENV);
+        for pass in [Pass::Run, Pass::Fetch] {
+            let args = Fx::runner(Engine::Podman).run_args(&cmd, "bower-x", pass);
+            let image = args.iter().position(|a| a == "bower-sandbox:9.9.9");
+            assert_eq!(
+                args[image.unwrap() + 1..],
+                [
+                    "/bin/sh",
+                    "-c",
+                    r#"exec "$@" 2>&1"#,
+                    "sh",
+                    "cargo",
+                    "test",
+                    "&&",
+                    "echo",
+                    "$HOME"
+                ],
+                "{pass:?}: {args:?}"
+            );
+        }
     }
 
     #[test]
@@ -2005,6 +2029,49 @@ mod sandbox_tests {
         let out = Live::new().run("false", Fx::ENV, None, 60);
         assert!(!out.success);
         assert!(!out.timed_out);
+    }
+
+    #[test]
+    #[ignore = "needs podman or docker, and make sandbox-image"]
+    fn sandbox__output_keeps_its_lines_whole_and_in_order() {
+        // The engine carries stdout and stderr apart and joins them again
+        // outside. Cargo's stderr used to land inside a libtest result line,
+        // and the test it named then "never ran" (CI, 24 December 2026).
+        const ROUNDS: usize = 4000;
+        let live = Live::new();
+        std::fs::write(
+            live.dir.path().join("tree/mix.sh"),
+            format!(
+                "i=0\nwhile [ $i -lt {ROUNDS} ]; do\n\
+                 echo \"     Running tests/n$i.rs\" >&2\n\
+                 printf 'test n%s ... ' $i; echo FAILED\n\
+                 i=$((i+1))\ndone\n"
+            ),
+        )
+        .unwrap();
+        let out = live.run("sh mix.sh", Fx::ENV, None, 60);
+        assert!(out.success, "{}", out.output);
+        let wrong = (0..ROUNDS)
+            .flat_map(|i| {
+                [
+                    format!("     Running tests/n{i}.rs"),
+                    format!("test n{i} ... FAILED"),
+                ]
+            })
+            .zip(out.output.lines())
+            .find(|(want, got)| want != got);
+        assert_eq!(wrong, None);
+        assert_eq!(out.output.lines().count(), 2 * ROUNDS);
+    }
+
+    #[test]
+    #[ignore = "needs podman or docker, and make sandbox-image"]
+    fn sandbox__a_command_the_image_lacks_is_an_outcome() {
+        // `sh` reports it now, not the engine: still a failure of the command
+        // that names it, never of the engine.
+        let out = Live::new().run("no-such-program --flag", Fx::ENV, None, 60);
+        assert!(!out.success);
+        assert!(out.output.contains("no-such-program"), "{}", out.output);
     }
 
     #[test]

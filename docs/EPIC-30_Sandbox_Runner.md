@@ -578,7 +578,9 @@ Found building Phase 1, 20 December 2026.
      it means on the host", but `HostRunner` splits the line on whitespace
      and uses no shell (`runner.rs:72`). A shell in the container would let
      a pipeline pass there and fail on the host, against exit criterion 2.
-     `run_args` ends with the image and the split words.
+     `run_args` ends with the image and the split words. *(24 December
+     2026: a fixed `sh -c 'exec "$@" 2>&1' sh` now stands between them; see
+     Corrigendum 13. The words are still never parsed by a shell.)*
    - **Variables go by name.** The host's (`USER`, `LANG`, `LC_*`, `TERM`)
      and the step's (`step_env`, including `[repos.X] env`) are passed as
      `--env NAME`, and the engine reads the value from its own environment.
@@ -747,6 +749,14 @@ Found building Phase 1, 20 December 2026.
     (EPIC-29 § Actions, item 7). On 23 December 2026 it was unsnoozed, and
     1156678505 was ignored with 6c's reason. 1156678557 was then resolved by
     hand, recorded here on 24 December 2026.
+13. **The two streams are joined inside the container** (24 December 2026).
+    The engine carries stdout and stderr apart, and bower joined them again
+    outside, so a line of cargo's stderr could land inside a libtest result
+    line. `slow` run 51613301112 failed that way: `yell_raises_the_voice`
+    "never ran". `SandboxRunner::ONE_STREAM` now starts each command through
+    `/bin/sh -c 'exec "$@" 2>&1' sh`, so an image given to `--sandbox-image`
+    must have `/bin/sh`. Test:
+    `sandbox__output_keeps_its_lines_whole_and_in_order`.
 
 ## Verification
 
