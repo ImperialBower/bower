@@ -132,8 +132,7 @@ impl<G: Git, R: Runner> Follow<G, R> {
         let steps_md = self
             .git
             .show(Self::MAIN, "STEPS.md")?
-            .map(|b| String::from_utf8_lossy(&b).into_owned())
-            .unwrap_or_default();
+            .map_or_default(|b| String::from_utf8_lossy(&b).into_owned());
         let Some(book) = Marker::book_in(&steps_md) else {
             return Err(FollowError::NotBower);
         };

@@ -1900,7 +1900,7 @@ mod tests {
         // The opposite direction from the pin test above, and the exact
         // case the plan's own Review Focus names: a tree with *no*
         // `rust-toolchain.toml`/`rust-toolchain` of its own must still see
-        // the repo's `toolchain` key reach it as `RUSTUP_TOOLCHAIN`. "1.99.0"
+        // the repo's `toolchain` key reach it as `RUSTUP_TOOLCHAIN`. "1.100.1"
         // is this very workspace's own pinned toolchain (`rust-toolchain.toml`
         // at the repo root), already installed wherever these tests run —
         // including CI, which must install it just to build `bower` — so
@@ -1919,7 +1919,7 @@ mod tests {
         let cfg = RepoConfig {
             check: Some("sh s.sh".to_string()),
             verify: Some("true".to_string()),
-            toolchain: Some("1.99.0".to_string()),
+            toolchain: Some("1.100.1".to_string()),
             ..RepoConfig::default()
         };
 
@@ -1936,7 +1936,7 @@ mod tests {
         let branches = report.branches.unwrap();
         let outcome = Fx::tested(&branches[0].outcome);
         assert_eq!(
-            outcome.check.output, "1.99.0\n",
+            outcome.check.output, "1.100.1\n",
             "the repo's toolchain key must reach a tree that pins none of its own"
         );
     }

@@ -264,6 +264,13 @@
 
 ### Changed
 
+- `bowery` 0.3 to 0.4 and `pkcore` 0.20 to 0.25.1, together, because the hand
+  goes into bowery's `Config`. Rust for Failures vendors the `v0.4.0` browser
+  build. In a table a reader plays, the big blind now moves one player per
+  hand, so nobody skips it or posts it twice in a row.
+- The workspace toolchain and `rust-version` go from 1.99.0 to 1.100.1, which
+  pkcore needs. Each book keeps its own compiler pin.
+
 - `gix` 0.87 to 0.91, for GHSA-q54r-jf2p-rfr2 and the advisories in
   `gix-fs`, `gix-commitgraph` and `gix-mailmap`. `heapless` 0.8 leaves the
   tree with it. Built repositories are byte-identical: every ref of

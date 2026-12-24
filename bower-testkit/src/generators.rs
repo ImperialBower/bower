@@ -210,7 +210,7 @@ impl Generators {
     }
 
     fn directive_line(file_idx: usize, op: &str, step: Option<&str>) -> String {
-        let step_key = step.map(|s| format!(" step=\"{s}\"")).unwrap_or_default();
+        let step_key = step.map_or_default(|s| format!(" step=\"{s}\""));
         format!("<!-- bower repo=\"gen\" file=\"f{file_idx}.rs\" op=\"{op}\"{step_key} -->\n")
     }
 

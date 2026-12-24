@@ -114,7 +114,7 @@ book's — teaching the reader the wrong lesson about the right failure.
 `epoch = 2026-09-01T00:00:00Z`, `version = "0.2.0"`, publishing to
 `abstecker/hello-playbook` with `site_branch = "gh-pages"` and
 `assets = "published"`. The repo pins `toolchain = "1.95.0"` — not the
-workspace's 1.99.0 — sets `show_region_markers = true`, and builds its REPL
+workspace's 1.100.1 — sets `show_region_markers = true`, and builds its REPL
 module with
 `repl_build = "wasm-pack build --target web --no-typescript --no-pack --out-dir {out} -- --features wasm"`.
 It ships `cover.svg` + `cover.png`, a `template.typ`, a step-0 `template/`
