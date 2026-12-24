@@ -1,4 +1,4 @@
-.PHONY: open bowery-fetch bowery-check bowery-browser bowery-e2e hello-browser hello-e2e default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity follow-light minimal plan slow book epub pdf figures figures-check serve-hello ship-hello ship-hello-execute branch-report-hello failures-book failures-epub failures-pdf serve-failures failures-plan failures-record failures ship-failures ship-failures-execute branch-report-failures hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute branch-report-hell sandbox-image release-notes
+.PHONY: open bowery-fetch bowery-check bowery-browser bowery-e2e hello-browser hello-e2e default help check-dependencies clean fmt fmt-check build test lint security-scan docs ayce purity follow-light minimal plan slow book epub pdf figures figures-check serve-hello ship-hello ship-hello-execute branch-report-hello failures-book failures-epub failures-pdf serve-failures failures-plan failures-record failures ship-failures ship-failures-execute branch-report-failures hell-plan hell-record hell-book hell-epub hell-pdf hell ship-hell ship-hell-execute branch-report-hell sandbox-image release-notes release
 default: help
 
 help:  ## self-documenting: every target has a '## comment' printed here
@@ -208,6 +208,20 @@ release-notes: ## print a version's changelog section, for a GitHub release (REL
 		                { sub(/^ +/, ""); line = line " " $$0 } \
 		END { flush(); if (!found) { print "release-notes: CHANGELOG.md has no section for " version > "/dev/stderr"; exit 1 } } \
 	' CHANGELOG.md
+
+# Publishes, so it refuses unless main is checked out and v<RELEASE> is a tag on
+# origin with no GitHub release yet. It never makes or moves a tag. A failed
+# lookup is not taken for "no release": only gh's own "release not found" is.
+release: ## create the GitHub release for a version already tagged on origin, quoting its changelog section
+	@set -eu; tag="v$(RELEASE)"; \
+	branch=$$(git branch --show-current); \
+	if [ "$$branch" != main ]; then echo "release: on '$${branch:-a detached HEAD}', not main" >&2; exit 1; fi; \
+	found=$$(git ls-remote origin "refs/tags/$$tag"); \
+	if [ -z "$$found" ]; then echo "release: origin has no tag $$tag; push it first" >&2; exit 1; fi; \
+	if seen=$$(gh release view "$$tag" --json url --jq .url 2>&1); then echo "release: $$tag is already released: $$seen" >&2; exit 1; fi; \
+	if [ "$$seen" != "release not found" ]; then echo "release: cannot tell whether $$tag is released: $$seen" >&2; exit 1; fi; \
+	notes=$$($(MAKE) -s --no-print-directory release-notes RELEASE="$(RELEASE)"); \
+	gh release create "$$tag" --verify-tag --title "$$tag" --notes "$$notes"
 
 # ---------------------------------------------------------------------------
 # Rust for Failures — the real book (spec § 11 Phase 5).
