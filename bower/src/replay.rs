@@ -185,6 +185,15 @@ impl Replayer<'_> {
         })
     }
 
+    /// The commit `tag` names in the repository at `dir`, peeled through its
+    /// tag object. `None` when the repository or the tag cannot be read.
+    #[must_use]
+    pub fn tagged_commit(dir: &Path, tag: &str) -> Option<String> {
+        let repo = gix::open_opts(dir, gix::open::Options::isolated()).ok()?;
+        let mut found = repo.find_reference(&format!("refs/tags/{tag}")).ok()?;
+        Some(found.peel_to_id().ok()?.detach().to_string())
+    }
+
     /// Git's own time format: seconds since the epoch, then a UTC offset. Held
     /// at `+0000` deliberately — a local offset would change every SHA.
     fn stamp(&self, seq: usize) -> String {

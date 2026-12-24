@@ -11,6 +11,11 @@
 //! anything, Bower reads that remote's `STEPS.md` and refuses unless it says the
 //! repository was generated from *this* book.
 //!
+//! One remote of ours has no `STEPS.md`: one whose push was killed while main
+//! stood on a stepping stone. It is known by its commit instead. If main is
+//! exactly a stone of the built repository, the push goes on
+//! (`PushPlan::left_on_a_stone`).
+//!
 //! **There is no override.** No flag, no environment variable, no configuration
 //! key. A guard with a documented bypass is a guard that gets bypassed at 2am,
 //! and the thing on the other side of it is somebody's years of work. To adopt
@@ -219,7 +224,7 @@ impl fmt::Display for ExecuteError {
             )?;
             write!(
                 f,
-                "\n  push {head} to main by hand before the next bower push"
+                "\n  run bower push again before changing the book: it will move main to {head}"
             )?;
         }
         Ok(())
@@ -233,6 +238,17 @@ impl std::error::Error for ExecuteError {}
 struct MainAt {
     lease: Option<String>,
     at: Option<String>,
+}
+
+/// What the gate decided.
+enum GateDecision {
+    Blocked(String),
+    Pass {
+        state: RemoteState,
+        /// The remote's branch heads, when main was recognized as a stepping
+        /// stone by them.
+        stone_heads: Option<BTreeMap<String, String>>,
+    },
 }
 
 /// What the release half of a push decided.
@@ -367,18 +383,10 @@ impl PushPlan {
             RepoDrift::InSync => {}
         }
 
-        let state = forge.probe(&remote).map_err(PushError::Forge)?;
-        let steps_md = match state {
-            // Nothing to read, and nothing to destroy.
-            RemoteState::Absent | RemoteState::Empty => None,
-            RemoteState::HasContent => forge.read_steps_md(&remote).map_err(PushError::Forge)?,
+        let (state, stone_heads) = match Self::plan_gate(forge, &remote, plan, dir, &book)? {
+            GateDecision::Blocked(why) => return blocked(why),
+            GateDecision::Pass { state, stone_heads } => (state, stone_heads),
         };
-
-        if let MarkerVerdict::Refuse(why) =
-            Self::marker_verdict(&remote, state, steps_md.as_deref(), &book, "STEPS.md")
-        {
-            return blocked(why);
-        }
 
         // The site half, decided separately: it is its own question, with its own
         // gate, and inlining it pushed this function past the line limit — which
@@ -399,11 +407,12 @@ impl PushPlan {
         };
 
         // Read only now, after the gate: a remote that is not ours has nothing
-        // of its PRs read, let alone written (Decision 21).
-        let remote_heads = if state == RemoteState::Absent {
-            BTreeMap::new()
-        } else {
-            forge.remote_heads(&remote).map_err(PushError::Forge)?
+        // of its PRs read, let alone written (Decision 21). Heads the gate judged
+        // a stone by are kept, so main is leased at the commit it recognized.
+        let remote_heads = match stone_heads {
+            Some(heads) => heads,
+            None if state == RemoteState::Absent => BTreeMap::new(),
+            None => forge.remote_heads(&remote).map_err(PushError::Forge)?,
         };
         let on_forge =
             if state == RemoteState::HasContent && plan.branches.iter().any(|b| b.pr.is_some()) {
@@ -435,6 +444,66 @@ impl PushPlan {
         })
     }
 
+    /// Read the remote and put it through the gate: the marker, and for a
+    /// remote with no `STEPS.md`, whether an interrupted push left it on a
+    /// stepping stone.
+    fn plan_gate(
+        forge: &dyn Forge,
+        remote: &str,
+        plan: &RepoPlan,
+        dir: &Path,
+        book: &str,
+    ) -> Result<GateDecision, PushError> {
+        let state = forge.probe(remote).map_err(PushError::Forge)?;
+        let steps_md = match state {
+            // Nothing to read, and nothing to destroy.
+            RemoteState::Absent | RemoteState::Empty => None,
+            RemoteState::HasContent => forge.read_steps_md(remote).map_err(PushError::Forge)?,
+        };
+        let MarkerVerdict::Refuse(why) =
+            Self::marker_verdict(remote, state, steps_md.as_deref(), book, "STEPS.md")
+        else {
+            return Ok(GateDecision::Pass {
+                state,
+                stone_heads: None,
+            });
+        };
+
+        let stones = Schedule::stones(plan);
+        // A `STEPS.md` that is there has already answered.
+        if steps_md.is_some() || stones.is_empty() {
+            return Ok(GateDecision::Blocked(why));
+        }
+        let heads = forge.remote_heads(remote).map_err(PushError::Forge)?;
+        if Self::left_on_a_stone(dir, &stones, &heads) {
+            Ok(GateDecision::Pass {
+                state,
+                stone_heads: Some(heads),
+            })
+        } else {
+            Ok(GateDecision::Blocked(format!(
+                "{why} If an interrupted push of this book left it so, build the \
+                 same sources with the same bower version that push used, and push again."
+            )))
+        }
+    }
+
+    /// Whether the remote's main is exactly one of `stones` as built in `dir`:
+    /// where a push killed between `main → <stone>` and `main → <head>` leaves
+    /// it.
+    ///
+    /// A stone has no `STEPS.md`, but its SHA covers its tree, its history and
+    /// the book its trailers name, so an equal SHA is stronger proof than the
+    /// marker. Nothing weaker counts: a stone built from other sources, or by
+    /// another bower version, is another commit, and is refused.
+    fn left_on_a_stone(dir: &Path, stones: &[String], heads: &BTreeMap<String, String>) -> bool {
+        heads.get(BRANCH).is_some_and(|main| {
+            stones
+                .iter()
+                .any(|s| Replayer::tagged_commit(dir, s).as_ref() == Some(main))
+        })
+    }
+
     /// The built repository's branch heads, read as loose refs — how a replay
     /// leaves them (`status` reads them the same way). A branch whose ref is
     /// missing is simply absent from the map.
@@ -460,8 +529,8 @@ impl PushPlan {
     /// is a moment when the PR's head is new history and its base still old. It
     /// stops at the first failure and names what went out — and if main is
     /// standing on a stepping stone when it stops, it first moves main back to
-    /// its head. A stone is an older commit with no `STEPS.md`, and a remote left
-    /// there would fail the marker gate on every later push.
+    /// its head. A stone is an older commit with no `STEPS.md`; a remote left
+    /// there passes the gate only while the build still holds that same stone.
     ///
     /// # Errors
     ///
@@ -1383,6 +1452,47 @@ mod plan_tests {
             Schedule::new(&p, &heads, &BTreeMap::new(), &[], "book")
         }
 
+        /// The branch saga, really built, so its tags are commits: what a push
+        /// stopped on a stone is recognized by. Its one stone is
+        /// `step-003-lib-doc`.
+        fn plan_built_saga(
+            case: &str,
+            forge: &mut FakeForge,
+            main_at: Option<&str>,
+        ) -> Result<PushPlan, PushError> {
+            let f = bower_testkit::fixtures::Fixture::branch_saga();
+            let p = BookPlan::resolve(&f.book, &f.catalog)
+                .unwrap()
+                .repos
+                .remove(0);
+            let mut cfg = Self::config(Some(REMOTE));
+            let repo = cfg.repos.remove("r").unwrap();
+            cfg.repos.insert(p.repo.0.clone(), repo);
+            let root = Self::book_root(case);
+            let dir = Self::scratch(&format!("{case}-repo")).join("repo");
+            Replayer {
+                config: &cfg,
+                book_root: &root,
+                out_dir: &dir,
+            }
+            .run(&p)
+            .unwrap();
+            if let Some(tag) = main_at {
+                let sha = Replayer::tagged_commit(&dir, tag).unwrap();
+                forge.heads.insert(BRANCH.to_string(), sha);
+            }
+            PushPlan::plan_push(
+                forge,
+                &cfg,
+                FP,
+                &p,
+                &dir,
+                Path::new("/no-site"),
+                &Self::seal_of(Path::new("/no-site")),
+                &root,
+            )
+        }
+
         /// A config with a book `version` and/or a repo `assets` directory.
         fn config_with(
             github: Option<&str>,
@@ -1591,7 +1701,8 @@ mod plan_tests {
 
     #[test]
     fn execute__a_failure_after_a_stone_puts_main_back_on_its_head() {
-        // A stone has no STEPS.md: a remote left on one fails the gate forever.
+        // A stone has no STEPS.md: a remote left on one is refused once the
+        // book is rebuilt with other SHAs.
         let mut forge = FakeForge::new(RemoteState::HasContent, None);
         forge.fail_on = Some("open_pr from-char".to_string());
         let heads = BTreeMap::from([(BRANCH.to_string(), "old".to_string())]);
@@ -1618,6 +1729,86 @@ mod plan_tests {
             err.error
         );
         assert!(err.stranded.is_none(), "{:?}", err.stranded);
+    }
+
+    #[test]
+    fn plan__a_remote_left_on_a_stone_is_ours_and_moves_on_to_its_head() {
+        // A push killed between main → stone and main → head: the stone has no
+        // STEPS.md, but it is a commit only this book's build makes.
+        let mut forge = FakeForge::new(RemoteState::HasContent, None);
+        let got = Fx::plan_built_saga("stone-left", &mut forge, Some("step-003-lib-doc")).unwrap();
+        let PushPlan::Ready {
+            schedule,
+            remote_heads,
+            ..
+        } = got
+        else {
+            panic!("expected Ready, got {got:?}");
+        };
+        assert_eq!(remote_heads, forge.heads, "main is leased at the stone");
+        let last_main = schedule.moves.iter().rev().find_map(|m| match m {
+            Move::Main { at, .. } => Some(at.as_str()),
+            _ => None,
+        });
+        assert_eq!(last_main, Some("step-006-merge-from-char"));
+        assert!(!forge.mutated(), "{:?}", forge.calls());
+    }
+
+    #[test]
+    fn plan__a_remote_left_on_a_stone_after_its_pr_opened_is_still_ours() {
+        // The PR went out before the push died, so this schedule has no stone
+        // of its own; the remote is on one all the same.
+        let mut forge = FakeForge::new(RemoteState::HasContent, None);
+        forge.prs = vec![ForgePr {
+            number: 5,
+            branch: "from-char".to_string(),
+            state: ForgePrState::Open,
+            head: "0".to_string(),
+            digest: None,
+        }];
+        let got = Fx::plan_built_saga("stone-pr", &mut forge, Some("step-003-lib-doc")).unwrap();
+        assert!(matches!(got, PushPlan::Ready { .. }), "{got:?}");
+    }
+
+    #[test]
+    fn plan__main_on_a_commit_that_is_not_a_stone_is_refused() {
+        // Neither a stranger's commit nor a step no push ever stops on.
+        for (case, at) in [
+            ("stone-stranger", None),
+            ("stone-other-step", Some("step-001-rank-enum")),
+        ] {
+            let mut forge = FakeForge::new(RemoteState::HasContent, None);
+            let got = Fx::plan_built_saga(case, &mut forge, at).unwrap();
+            let PushPlan::Blocked { reason, .. } = got else {
+                panic!("{case}: expected Blocked, got {got:?}");
+            };
+            assert!(reason.contains("no Bower marker"), "{reason}");
+            assert!(reason.contains("interrupted"), "{reason}");
+            assert!(!forge.calls().contains(&"pull_requests".to_string()));
+            assert!(!forge.mutated(), "{:?}", forge.calls());
+        }
+    }
+
+    #[test]
+    fn plan__a_steps_md_outranks_a_stone() {
+        // A STEPS.md that is there has answered the question, whatever main is.
+        for (case, text) in [
+            ("stone-other-book", Trailers::marker_line("another-book")),
+            ("stone-hand-written", "# Steps\n".to_string()),
+        ] {
+            let mut forge = FakeForge::new(RemoteState::HasContent, Some(text));
+            let got = Fx::plan_built_saga(case, &mut forge, Some("step-003-lib-doc")).unwrap();
+            assert!(matches!(got, PushPlan::Blocked { .. }), "{got:?}");
+        }
+    }
+
+    #[test]
+    fn plan__unreadable_heads_are_an_error_not_a_refusal() {
+        let mut forge = FakeForge::new(RemoteState::HasContent, None);
+        forge.fail_on = Some("remote_heads".to_string());
+        let err =
+            Fx::plan_built_saga("stone-unread", &mut forge, Some("step-003-lib-doc")).unwrap_err();
+        assert!(matches!(err, PushError::Forge(_)), "{err:?}");
     }
 
     #[test]

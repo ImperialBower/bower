@@ -22,10 +22,10 @@
 
 **None. Closed.** What it left behind:
 
-1. **Two debt items can strand a live repository.** A push interrupted while
-   main stands on a stepping stone leaves the remote failing the marker gate
-   for good, and the gate reads `STEPS.md` from the forge's default branch,
-   not from `main`. Both are in [`TECHNICAL_DEBT.md`](TECHNICAL_DEBT.md); the
+1. **One debt item can strand a live repository.** The gate reads `STEPS.md`
+   from the forge's default branch, not from `main`. A second, a push
+   interrupted while main stands on a stepping stone, closed 24 December
+   2026. Both are in [`TECHNICAL_DEBT.md`](TECHNICAL_DEBT.md); the
    other EPIC-09 debt items are edges no book reaches yet.
 2. **Deferred features**, each waiting for a chapter that needs it: branches
    off branches, merges into branches, rebases, closing a PR without merging

@@ -253,6 +253,18 @@ impl Schedule {
             .map(PlannedStep::tag)
     }
 
+    /// Every stepping stone a push of `plan` can stop main on, as step tags in
+    /// branch order: one per merged branch that declares a pull request,
+    /// whether or not that PR has been opened yet.
+    #[must_use]
+    pub fn stones(plan: &RepoPlan) -> Vec<String> {
+        plan.branches
+            .iter()
+            .filter(|b| b.pr.is_some())
+            .filter_map(|b| Self::stone_for(plan, b.merged_at?))
+            .collect()
+    }
+
     /// Decide the whole push (Decisions 20–22, 26).
     ///
     /// On a remote with main: every branch, then — per merged PR that needs a

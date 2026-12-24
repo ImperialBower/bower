@@ -18,6 +18,24 @@ use bower_core::prelude::{BookPlan, BookSource, Chapter, RepoCatalog, RepoPlan};
 use bower_testkit::fixtures;
 
 #[test]
+fn tagged_commit__is_the_commit_git_peels_the_tag_to() {
+    let f = fixtures::Fixture::branch_saga();
+    let plan = BookPlan::resolve(&f.book, &f.catalog)
+        .unwrap()
+        .repos
+        .remove(0);
+    let (dir, refs) = Fx::replay(&plan, "tagged-commit");
+    for tag in Replayer::expected_tags(&plan) {
+        assert_eq!(
+            Replayer::tagged_commit(&dir, &tag).as_ref(),
+            refs.get(&format!("refs/tags/{tag}")),
+            "{tag}"
+        );
+    }
+    assert_eq!(Replayer::tagged_commit(&dir, "no-such-tag"), None);
+}
+
+#[test]
 fn replay__is_byte_identical_across_runs() {
     let p = Fx::plan_of(fixtures::BRANCH_SAGA);
     let (_, a) = Fx::replay(&p, "run-a");
