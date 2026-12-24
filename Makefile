@@ -169,6 +169,9 @@ branch-report-hello: ## report every branch and tag on hello-playbook's remote, 
 # The sandbox image (EPIC-30), tagged with the workspace version so bower can
 # name the one it expects. podman first, docker if podman is absent;
 # BOWER_SANDBOX_ENGINE=<podman|docker> picks one, as it does for bower itself.
+# The build names the engine's own platform, because podman otherwise reuses a
+# local copy of the pinned base whatever its architecture, and an emulated
+# image puts a platform warning in every command's output.
 SANDBOX_VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
 SANDBOX_ENGINE  := $(or $(BOWER_SANDBOX_ENGINE),$(shell command -v podman >/dev/null 2>&1 && echo podman || { command -v docker >/dev/null 2>&1 && echo docker; }))
 
@@ -179,7 +182,11 @@ sandbox-image: ## build the sandbox image, bower-sandbox:<version>, with podman 
 		"") echo "sandbox-image: needs podman (brew install podman) or docker"; exit 1 ;; \
 		*) echo "sandbox-image: BOWER_SANDBOX_ENGINE must be podman or docker, not '$(SANDBOX_ENGINE)'"; exit 1 ;; \
 	esac
-	$(SANDBOX_ENGINE) build --tag bower-sandbox:$(SANDBOX_VERSION) sandbox
+	@case "$(SANDBOX_ENGINE)" in \
+		podman) platform=$$(podman info --format '{{.Host.OS}}/{{.Host.Arch}}') ;; \
+		*) platform=$$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}') ;; \
+	esac || exit 1; \
+	set -x; $(SANDBOX_ENGINE) build --platform "$$platform" --tag bower-sandbox:$(SANDBOX_VERSION) sandbox
 
 # ---------------------------------------------------------------------------
 # Rust for Failures — the real book (spec § 11 Phase 5).

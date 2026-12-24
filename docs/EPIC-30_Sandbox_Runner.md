@@ -757,6 +757,10 @@ Found building Phase 1, 20 December 2026.
     `/bin/sh -c 'exec "$@" 2>&1' sh`, so an image given to `--sandbox-image`
     must have `/bin/sh`. Test:
     `sandbox__output_keeps_its_lines_whole_and_in_order`.
+14. **`make sandbox-image` names the platform** (24 December 2026). Without
+    `--platform`, podman reused a local amd64 copy of the pinned base on an
+    arm64 Mac and built an emulated image. The target now asks the engine for
+    its own platform and passes it, and stops if the engine does not answer.
 
 ## Verification
 
