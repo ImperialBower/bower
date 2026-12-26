@@ -105,6 +105,12 @@ that `bower-follow` depends on `bower-core` alone (`make follow-light`), and
 on every sweep without changing `ayce`'s prerequisites. If that purity line ever
 grows a second row, something crossed a boundary it should not have.
 
+Plans and notes that span repositories are in
+[pkdocs](https://github.com/ImperialBower/pkdocs). Bower numbers its own EPICs,
+and those numbers overlap pkcore's, so write "bower EPIC-32" outside this
+repository. The numbering policy is pkdocs
+[`reference/epic-numbering.md`](https://github.com/ImperialBower/pkdocs/blob/main/reference/epic-numbering.md).
+
 ## Building the sample book's repo
 
 ```
