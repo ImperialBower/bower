@@ -272,7 +272,25 @@
 > are green on `main`. Workspace 0.2.3; newest tag still `v0.1.2`. No
 > `TODO`/`FIXME` in code, no open issues or PRs.
 
+> 24 December 2026, later, at `8c73f57`: **0.3.0 is released** (`1668eba`,
+> tag `v0.3.0`, GitHub release up), the first tag since `v0.1.2`. That starts
+> the clock on the eight `#[deprecated]` wrappers: they can go in the next
+> release. The tag sits on `77d4e8a`, so it holds two late sandbox fixes
+> (`cf7cef9` joins stdout and stderr inside the container; `77d4e8a` builds
+> the image for the engine's own platform). `make release-notes` and `make release` are
+> new. All three published books were last built by bower 0.2.3 (§ In
+> flight). 1306 tests pass; CI, `slow` and `figures` are green on `main`. No
+> `TODO`/`FIXME` in code, no open issues or PRs. No `GOALS.md`.
+
 ## In flight
+
+- 🤖 **The published books are still on bower 0.2.3.** `hello-playbook`,
+  `rust4failures` and `hellbook` were last pushed on 24 December 2026, before
+  the release, and their `main` says `Generated-By: bower v0.2.3`. Nothing is
+  broken. The next build with 0.3.0 gives every commit a new hash and the push
+  moves every branch and tag ([`CHANGELOG.md`](CHANGELOG.md) § 0.3.0), so
+  choose when to take that. `make ship-hello`, `ship-failures` and `ship-hell`
+  are the dry runs.
 
 - **Aikido loose ends.** 1156678557 and 1156678481 are resolved (24 December
   2026), which closes the pentest and EPIC-30 item 6c. Aikido has not
@@ -468,7 +486,7 @@ Carried from the EPIC corrigenda. Detail and file references in
 - [ ] Play cells (spec § 15) are neither rendered nor verified
 - [x] ~~The site staging directory is `temp_dir()/bower-site-<pid>`.~~ Fixed 25 November 2026: a random `0700` `TempDir`, removed on every exit (`ForgeCli::stage_site`). Was: On a shared `/tmp`, another local user can create it first and read or add to what `bower push` publishes. Use a random `0700` directory and clean it up on failure too ([`docs/TECHNICAL_DEBT.md`](docs/TECHNICAL_DEBT.md) § From the Aikido scan, 21 November 2026)
 - [x] ~~The REPL control's browser side has no scripted check.~~ Fixed 25 November 2026: `make hello-e2e` (`books/hello-playbook/e2e/`), run by `slow.yml`, drives ch08's and ch09's prompts (EPIC-25 corrigendum 11)
-- [ ] 🤖 Eight `#[deprecated]` kernel wrappers (`plan`, `lock_text`, `drift`, `error_codes`, `normalize`, `rewrite`, `tidy`, `show_marker`) left by the free-function sweep ship in 0.3.0 and must go in the release after it. ~~~380 module-level free functions~~ — cleared 16 November 2026 (`b6f2118`, `253710d`)
+- [ ] 🤖 Eight `#[deprecated]` kernel wrappers (`plan`, `lock_text`, `drift`, `error_codes`, `normalize`, `rewrite`, `tidy`, `show_marker`) left by the free-function sweep shipped in 0.3.0 (24 December 2026) and must go in the next release. ~~~380 module-level free functions~~ — cleared 16 November 2026 (`b6f2118`, `253710d`)
 - [ ] Exercises have no place to *discuss* a reader's answer — a per-exercise link to a Discussion or similar (exercises spec § 2). Narrowed 26 November 2026: *judging* one is built — `bower-follow check` on the reader's machine, and `check --at <step>` in their fork's CI (EPIC-14). A place to discuss one waits on `bower-ideas.md` Part F Q8
 - [x] ~~Exercises cannot carry a hidden solution the book does not print~~ — closed 17 November 2026 by EPIC-13's `solution=` and `reveal="never"`
 - [ ] Nothing reports whether a *published artifact* is current — `status` covers the lock, the repo, and the site, but not the PDF or epub
@@ -756,14 +774,14 @@ repository. See `bower-spec.md` § 12.
 
 | Signal | State |
 |---|---|
-| Tests | 1306 passing, 0 failing, 35 ignored (`cargo test --workspace`, 24 December 2026 at `4f8025c`) |
-| Slow lanes | 35 `#[ignore]`d; `slow.yml` green on `main` 24 December 2026 at `4f8025c` |
+| Tests | 1306 passing, 0 failing, 37 ignored (`cargo test --workspace`, 24 December 2026 at `8c73f57`) |
+| Slow lanes | 37 `#[ignore]`d; `slow.yml` green on `main` 24 December 2026 at `8c73f57` |
 | Clippy | 0 warnings, pedantic, `--all-features` (by CI) |
 | Kernel purity | `cargo tree -p bower-core -e normal` prints one line |
 | Code markers | none in code. One prose `TODO` in *Rust for Failures* (`prelude/ch00e-the_plan.md:46`) |
 | Stale docs | EPIC-15's Actions still say it is blocked on EPIC-13, which merged 17 November 2026. EPIC-26's header on `main` says *Nothing built*; it is built on its branch. EPIC-29's Actions list Aikido findings the ledger now counts as closed. |
-| Leftover branches | 🤖 `tag-report` (local and remote; its work merged as PR #19) and `docs-epic-headers` (local, one doc commit from 30 November 2026, since overtaken) look safe to delete |
+| Leftover branches | 🤖 `tag-report` (local and remote; its work merged as PR #19) and `docs-epic-headers` (local, one doc commit from 30 November 2026, since overtaken) look safe to delete. `stash@{0}` ("cards", 8 October 2026) holds an old edit of `ch02-cards.md`; look before dropping it |
 | Free functions | none outside `fn main`, tests and eight `#[deprecated]` wrappers (16 November 2026) |
 | Open GitHub issues | none |
-| `make ayce` | not run in this refresh; its lanes are green in CI at `4f8025c` |
+| `make ayce` | not run in this refresh; its lanes are green in CI at `8c73f57` |
 | CI | GitHub Actions: `ci.yml` (the `ayce` lanes, in parallel) on every push and PR; `slow.yml` (the `#[ignore]`d lanes and the sample book rendered) on `main`, weekly, and on demand |

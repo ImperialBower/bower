@@ -96,6 +96,11 @@
 > `check_fonts`, and two regions with one name. Other items were not re-read,
 > and the deep review was not re-run.
 >
+> Re-checked 24 December 2026, later, at `8c73f57`, after the 0.3.0 release:
+> no new items, 89 still open, no code markers. The `#[deprecated]` wrappers
+> can go now that 0.3.0 is tagged. Other items were not re-read, and the deep
+> review was not re-run.
+>
 > There are **no `TODO`, `FIXME`, `HACK`, or `XXX` markers anywhere in this
 > codebase**, so nothing here came from a code comment. (The one `TODO` in the
 > repo is book prose — `books/rust4failures/src/prelude/ch00e-the_plan.md:46` —
