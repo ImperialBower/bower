@@ -23,7 +23,8 @@
 - **Proves it:** `npx playwright test --list` still reports 135 and 47 per
   project; both projects are green; no `*.spec.ts` holds a selector string or
   a `page.goto`; `git diff` shows `www/` untouched.
-- **Status:** Planned, filed 25 December 2026. Nothing built.
+- **Status:** Built in pktoy-leduc, 27 December 2026 (§ As built).
+  pktoy-kuhn (Phase 2, and its half of 3 to 5) is not started.
 
 ---
 
@@ -123,12 +124,12 @@ not a replaced `Math.random`.
 
 | Component | Status |
 |---|---|
-| Phase 0 — Baseline run and the count guard | Planned |
-| Phase 1 — pkleduc-web: `lab.ts`, `parts.ts`, specs moved | Planned |
+| Phase 0 — Baseline run and the count guard | **Complete** in pktoy-leduc; pktoy-kuhn open |
+| Phase 1 — pkleduc-web: `lab.ts`, `parts.ts`, specs moved | **Complete** (27 December 2026) |
 | Phase 2 — pkkuhn-web: `lab.ts`, `parts.ts`, specs moved | Planned |
-| Phase 3 — The `embedded` target in both | Planned |
-| Phase 4 — `LAB.md`, the contract | Planned |
-| Phase 5 — Run from another repository; docs | Planned |
+| Phase 3 — The `embedded` target in both | **Complete** in pktoy-leduc; pktoy-kuhn open |
+| Phase 4 — `LAB.md`, the contract | **Complete** in pktoy-leduc; pktoy-kuhn open |
+| Phase 5 — Run from another repository; docs | **Complete** in pktoy-leduc; pktoy-kuhn open |
 
 ---
 
@@ -330,6 +331,33 @@ git diff --stat <base> -- www/
 ```
 
 ---
+
+## As built: pktoy-leduc
+
+27 December 2026, from `61645a0`. `www/` is unchanged. The baseline was 114
+tests, all passing: 48 for the trainer (one more than this EPIC counted) and 66
+for the math page, which is newer than this EPIC. Now 164 pass: 48 on `page`,
+48 on `embedded`, 66 on `math` and 2 on `contract`.
+
+Where it differs from the design:
+
+1. **The math page is not a lab.** Its spec keeps its own selectors and
+   addresses, and runs as its own project, `math`. Only its addresses changed.
+2. **The tests have their own server,** on port 8081, open to this machine
+   only. It serves the whole repository, `.git` included. `make serve` keeps
+   port 8080 and still serves only `www/`. A server that is already running is
+   never reused, since it could be another page repository's.
+3. **A fourth project, `contract`,** opens no browser. It holds 4b's check, and
+   the check that no lab spec has a selector, a `goto` or a timed wait.
+4. **No `lab.firstVisit()`.** Each test starts with empty storage, so the
+   first `lab.open()` is the first visit and the second is not.
+5. **`lab.option()` and `lab.selector()`** are new: one choice in a list, and
+   the one test that must run its code inside the lab.
+
+Checked, beyond the suite: a wrong `deal` selector fails at `lab.open()` and
+names the part; a page 500 px wide fails all 8 phone tests; a missing test or a
+part missing from `LAB.md` fails; and the 19 game tests pass on the live site
+through `LAB_URL` and a `LAB_DRIVER` of its own.
 
 ## Open questions
 
