@@ -93,7 +93,7 @@ The success of the experiment is beyond my wildest dreams. I've proven that the 
 be used as the foundation for a number of different web applications straight from GitHub, without a server required
 at all. In order for this to work, the library had to be under 10mb, which is crazy to me.
 
-- A [Kuhn Poker app](https://imperialbower.github.io/pktoy-kuhn/), that is one of the examples used for [teaching game theory](https://en.wikipedia.org/wiki/Kuhn_poker). You don't have to just read about it, you can actually play it.
+- A [Kuhn Poker app](https://imperialbower.github.io/pktoy/kuhn/), that is one of the examples used for [teaching game theory](https://en.wikipedia.org/wiki/Kuhn_poker). You don't have to just read about it, you can actually play it.
 - A [GTO style poker ranges](https://imperialbower.github.io/pkgto-web/) ui.
 - A [poker table](https://imperialbower.github.io/pkarena0-web/) that turns GitHub into a mock casino, where you get to play against bots of different playing styles or just watch them battle it out against each other. I turned GitHub into a casino!!! (Pretend casino... no real money is exchanged... just for funsies!)
 

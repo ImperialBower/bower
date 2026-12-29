@@ -1,5 +1,12 @@
 # EPIC-31: Lab specs — the trainers' browser tests, run against any page (LAB)
 
+> **Moved 28 December 2026.** Both games were moved into
+> [`pktoy`](https://github.com/ImperialBower/pktoy). The lab contract is
+> `pktoy/tests/leduc/LAB.md`, and the Playwright projects are `leduc-page` and
+> `leduc-embedded`. The Kuhn half, still open, is now work in `pktoy`: its
+> specs are in `tests/kuhn/`, and it can use Leduc's `lab.ts` by path. The
+> text below keeps the old names and paths.
+
 *Names: pkkuhn-web and pkleduc-web were renamed `pktoy-kuhn` and
 `pktoy-leduc` on 26 December 2026 (pkdocs
 [`theory-book-concept.md`](https://github.com/ImperialBower/pkdocs/blob/main/concepts/theory-book-concept.md)
