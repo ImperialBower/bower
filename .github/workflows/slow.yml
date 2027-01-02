@@ -56,7 +56,7 @@ jobs:
       # and the 0.5 envelope key, and the `#[ignore]`d preprocessor test is
       # what proves it — pinning here would hide the next rename instead of
       # reporting it.
-      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
         with:
           tool: mdbook,cargo-audit,cargo-deny,wasm-pack
 
